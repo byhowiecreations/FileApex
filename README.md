@@ -12,9 +12,14 @@ Browse, send and sync between your own devices without a cloud in the middle.**
 
 [**Download**](#download) • [**Features**](#features) • [**Pairing**](#pairing) • [**Notifications & Bulletin Board**](#notifications--bulletin-board) • [**Networking**](#networking) • [**Privacy**](#privacy) • [**License**](#license)
 
-[**Google Play**](https://play.google.com/store/apps/details?id=com.fileapex)
+Also available on: [**Google Play**](https://play.google.com/store/apps/details?id=com.fileapex)
 
+## Featured in
+
+- [MakeUseOf: There's a better way to share files than messaging yourself](https://www.makeuseof.com/theres-a-better-way-to-share-files-than-messaging-yourself/) (November 2026)
+- [Android MT (Ouest-France): Comment envoyer photos et liens du téléphone au PC sans passer par une messagerie ?](https://android-mt.ouest-france.fr/tutoriel/comment-envoyer-photos-et-liens-du-telephone-au-pc-sans-passer-par-une-messagerie/232996/) (November 2026, French)
 </div>
+
 <p align="center">
   <img width="480" alt="Kinetic menu" src="https://github.com/user-attachments/assets/946d73d8-afaa-43f5-b694-134374cff2f4" />
   <img width="480" alt="Bulletin Board" src="https://github.com/user-attachments/assets/26d7b1b5-ef22-4146-9e19-19077c08e28c" />
@@ -170,4 +175,3 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 </details>
-
