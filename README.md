@@ -13,12 +13,12 @@ Browse, send and sync between your own devices without a cloud in the middle.**
 [**Download**](#download) • [**Features**](#features) • [**Pairing**](#pairing) • [**Notifications & Bulletin Board**](#notifications--bulletin-board) • [**Networking**](#networking) • [**Privacy**](#privacy) • [**License**](#license)
 
 Also available on: [**Google Play**](https://play.google.com/store/apps/details?id=com.fileapex)
+</div>
 
 ## Featured in
 
 - [MakeUseOf: There's a better way to share files than messaging yourself](https://www.makeuseof.com/theres-a-better-way-to-share-files-than-messaging-yourself/) (November 2026)
 - [Android MT (Ouest-France): Comment envoyer photos et liens du téléphone au PC sans passer par une messagerie ?](https://android-mt.ouest-france.fr/tutoriel/comment-envoyer-photos-et-liens-du-telephone-au-pc-sans-passer-par-une-messagerie/232996/) (November 2026, French)
-</div>
 
 <p align="center">
   <img width="439" height="450" alt="Simple Home as shown on Mac" src="https://github.com/user-attachments/assets/4e71deaf-5f74-487b-ba03-7966780352cc" />
