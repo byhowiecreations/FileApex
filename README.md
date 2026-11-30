@@ -21,6 +21,7 @@ Also available on: [**Google Play**](https://play.google.com/store/apps/details?
 </div>
 
 <p align="center">
+  <img width="439" height="450" alt="Simple Home as shown on Mac" src="https://github.com/user-attachments/assets/4e71deaf-5f74-487b-ba03-7966780352cc" />
   <img width="480" alt="Kinetic menu" src="https://github.com/user-attachments/assets/946d73d8-afaa-43f5-b694-134374cff2f4" />
   <img width="480" alt="Bulletin Board" src="https://github.com/user-attachments/assets/26d7b1b5-ef22-4146-9e19-19077c08e28c" />
   <br>
