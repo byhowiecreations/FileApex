@@ -55,6 +55,7 @@ class BaseAppSettings(
     private val pinRequired = MutableStateFlow(store.getBoolean(KEY_PIN_REQUIRED, false))
 
     private val pin = MutableStateFlow(store.getString(KEY_DEVICE_PIN, ""))
+    private val pinLockout = MutableStateFlow(store.getBoolean(KEY_PIN_LOCKOUT, false))
     private val pinIdle = MutableStateFlow(
         PinIdleTimeout.fromStorage(store.getString(KEY_PIN_IDLE_TIMEOUT, PinIdleTimeout.DEFAULT.name))
     )
@@ -300,6 +301,7 @@ class BaseAppSettings(
 
     override val pinRequiredEnabled: StateFlow<Boolean> = pinRequired.asStateFlow()
     override val devicePin: StateFlow<String> = pin.asStateFlow()
+    override val pinLockoutEnabled: StateFlow<Boolean> = pinLockout.asStateFlow()
     override val pinIdleTimeout: StateFlow<PinIdleTimeout> = pinIdle.asStateFlow()
     override val checkForUpdatesEnabled: StateFlow<Boolean> = updateCheck.enabled
     override val checkForUpdatesIntervalUnit: StateFlow<UpdateCheckUnit> = updateCheck.intervalUnit
@@ -596,6 +598,11 @@ class BaseAppSettings(
         pin.value = cleaned
     }
 
+    override fun setPinLockoutEnabled(enabled: Boolean) {
+        store.putBoolean(KEY_PIN_LOCKOUT, enabled)
+        pinLockout.value = enabled
+    }
+
     override fun setPinIdleTimeout(timeout: PinIdleTimeout) {
         store.putString(KEY_PIN_IDLE_TIMEOUT, timeout.name)
         pinIdle.value = timeout
@@ -879,6 +886,7 @@ class BaseAppSettings(
         liveTransferShowQueueFlow.value = false
         pinRequired.value = false
         pin.value = ""
+        pinLockout.value = false
         pinIdle.value = PinIdleTimeout.DEFAULT
         updateCheck.forgetInMemory()
         serviceWatchdog.value = true
@@ -1008,6 +1016,7 @@ class BaseAppSettings(
 
 
         const val KEY_PIN_REQUIRED = "pin_required"
+        const val KEY_PIN_LOCKOUT = "pin_lockout"
         const val KEY_DEVICE_PIN = "device_pin"
         const val KEY_PIN_IDLE_TIMEOUT = "pin_idle_timeout"
         const val KEY_CHECK_FOR_UPDATES = "auto_update"

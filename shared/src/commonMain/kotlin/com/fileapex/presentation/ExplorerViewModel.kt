@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.coroutines.cancellation.CancellationException
 
-
 class ExplorerViewModel(
     private val target: BrowseTarget
 ) : ViewModel() {
@@ -60,7 +59,11 @@ class ExplorerViewModel(
     )
     val uiState: StateFlow<ExplorerUiState> = _uiState.asStateFlow()
 
-    private val previewActions = ExplorerPreviewActions(_uiState, viewModelScope, target, preview, transfers, isRemote)
+    private val previewActions = ExplorerPreviewActions(
+        _uiState, viewModelScope, target, preview,
+        downloadRemote = { item, onProgress -> transfers.downloadRemote(listOf(item), onProgress) },
+        isRemote = isRemote
+    )
     private val mutations = ExplorerMutationActions(_uiState, viewModelScope, target, browser, browseRoot, remoteDeviceId, { refresh() }, { selection.selectedItems() })
     private val copying = ExplorerCopyActions(_uiState, viewModelScope, settings, transfers, { refresh() }, { selection.selectedItems() })
     private val selection = ExplorerSelectionActions(

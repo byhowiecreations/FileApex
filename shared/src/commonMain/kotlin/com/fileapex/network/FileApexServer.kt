@@ -132,10 +132,7 @@ class FileApexServer(
                     exception<Throwable> { call, cause ->
                         onLog("Unhandled route exception", cause)
                         cancellableCatching("answering after an unhandled route error") {
-                            call.respond(
-                                HttpStatusCode.InternalServerError,
-                                cause.message ?: "Internal server error"
-                            )
+                            call.respond(HttpStatusCode.InternalServerError, "Internal server error")
                         }
                     }
                 }
@@ -385,16 +382,7 @@ class FileApexServer(
         return host.takeIf { NetworkUtils.isPrivateLanPeerHost(it) }
     }
 
-    /**
-     * When PIN required is off, always accept.
-     * When on, require a non-blank configured PIN that matches the peer-provided value.
-     */
-    internal fun isPeerPinAccepted(provided: String): Boolean {
-        val settings = FileApexServices.settings
-        if (!settings.pinRequiredEnabled.value) return true
-        val expected = settings.devicePin.value
-        return expected.isNotBlank() && provided == expected
-    }
+    internal val pinGate = PeerPinGate()
 
     /**
      * Reads an upload body without hanging when the sender closes early or stalls.

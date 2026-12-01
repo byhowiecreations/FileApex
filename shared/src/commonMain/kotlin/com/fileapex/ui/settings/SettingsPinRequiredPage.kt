@@ -39,6 +39,7 @@ internal fun PinRequiredSettingsPage(
     onBack: () -> Unit,
     onToggle: (Boolean) -> Unit,
     onPinChange: (String) -> Unit,
+    onLockoutToggle: (Boolean) -> Unit,
     onIdleTimeoutSelected: (PinIdleTimeout) -> Unit
 ) {
     var timeoutExpanded by remember { mutableStateOf(false) }
@@ -85,6 +86,16 @@ internal fun PinRequiredSettingsPage(
                     isError = state.pinError != null,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+                )
+                ListItem(
+                    headlineContent = { Text(stringRes("pin_lockout"), softWrap = true) },
+                    supportingContent = { Text(stringRes("pin_lockout_desc"), softWrap = true) },
+                    trailingContent = {
+                        Switch(
+                            checked = state.pinLockoutEnabled,
+                            onCheckedChange = onLockoutToggle
+                        )
+                    }
                 )
             }
 

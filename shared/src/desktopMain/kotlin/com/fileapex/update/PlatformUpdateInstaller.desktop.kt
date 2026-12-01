@@ -61,7 +61,8 @@ actual object PlatformUpdateInstaller {
         scriptFile.writeText(
             buildMacUpdateScript(
                 assetPath = asset.absolutePath,
-                targetAppPath = targetApp.absolutePath
+                targetAppPath = targetApp.absolutePath,
+                pinnedCertSha1 = MacReleaseIdentity.CERT_SHA1
             ),
             Charsets.UTF_8
         )
@@ -126,7 +127,7 @@ actual object PlatformUpdateInstaller {
         return appBundle
     }
 
-    private fun buildMacUpdateScript(assetPath: String, targetAppPath: String): String {
+    private fun buildMacUpdateScript(assetPath: String, targetAppPath: String, pinnedCertSha1: String): String {
         val asset = shellQuote(assetPath)
         val target = shellQuote(targetAppPath)
         val d = Char(36).toString()
@@ -140,13 +141,12 @@ actual object PlatformUpdateInstaller {
             appendLine("cleanup() { rm -rf \"${d}TMP_DIR\"; }")
             appendLine("trap cleanup EXIT")
             appendLine()
-            appendLine(macUpdateIdentityGuardShell())
+            appendLine(macUpdateIdentityGuardShell(pinnedCertSha1))
             appendLine()
             appendLine("verify_app() {")
             appendLine("  codesign --verify --deep --strict \"${d}1\" || { echo \"FileApex update: signature check failed\" >&2; return 1; }")
             appendLine(
-                "  identity_allowed \"${d}(installed_identity \"${d}TARGET\")\" \"${d}(installed_identity \"${d}1\")\" " +
-                    "|| { echo \"FileApex update: signed by a different identity\" >&2; return 1; }"
+                "  pinned_identity_ok \"${d}1\" || { echo \"FileApex update: signed by a different identity\" >&2; return 1; }"
             )
             appendLine(
                 "  [[ \"${d}(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' \"${d}1/Contents/Info.plist\")\" == \"com.fileapex\" ]] " +

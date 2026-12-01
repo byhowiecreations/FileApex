@@ -48,6 +48,7 @@ import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.presentation.ExplorerViewModel
 import com.fileapex.ui.ExpandableSearchPillRow
 import com.fileapex.ui.ExplorerIcon
+import com.fileapex.ui.SelectHeaderButton
 import com.fileapex.ui.ExplorerViewModeToggle
 import com.fileapex.ui.NavDockPositionToggle
 import com.fileapex.ui.adaptive.JadedRaisedTile
@@ -91,12 +92,13 @@ internal fun ExplorerTopBarActions(
                     )
                 }
             } else if (state.isRemoteTarget) {
+                val downloading = state.isDownloading || state.isPreviewDownloading
                 TextButton(
                     onClick = viewModel::downloadSelected,
-                    enabled = state.canDownloadSelection && !state.isDownloading
+                    enabled = state.canDownloadSelection && !downloading
                 ) {
                     Text(
-                        if (state.isDownloading) "…" else stringRes("download"),
+                        if (downloading) "…" else stringRes("download"),
                         color = if (jadedOrbital) KineticStyleLook.steel else if (embeddedInCompactShell && isFileApexCleanCurved()) Color.White else Color.Unspecified
                     )
                 }
@@ -120,12 +122,10 @@ internal fun ExplorerTopBarActions(
         }
         else -> {
             if (!hasExternalRefresh) {
-                TextButton(onClick = { viewModel.enterSelectionMode() }) {
-                    Text(
-                        text = stringRes("select"),
-                        color = if (jadedOrbital) KineticStyleLook.steel else if (embeddedInCompactShell && isFileApexCleanCurved()) Color.White else Color.Unspecified
-                    )
-                }
+                SelectHeaderButton(
+                    onClick = { viewModel.enterSelectionMode() },
+                    tint = if (jadedOrbital) KineticStyleLook.steel else if (embeddedInCompactShell && isFileApexCleanCurved()) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 if (state.canPaste) {
                     TextButton(onClick = viewModel::pasteHere) {
                         Text(

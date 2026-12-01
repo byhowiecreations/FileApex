@@ -89,4 +89,32 @@ class FileViewerLogicTest {
         assertFalse(FileViewerLogic.canSwipeImage(1.2f))
         assertFalse(FileViewerLogic.canSwipeImage(2.5f))
     }
+
+    @Test
+    fun `modal window size policy caps desktop dialogs inside window and clears macOS traffic lights`() {
+        val desktopBounds = ModalWindowSizePolicy.resolve(
+            availableWidthDp = 1280f,
+            availableHeightDp = 860f,
+            isDesktop = true
+        )
+        assertEquals(880f, desktopBounds.widthDp, 0.5f)
+        assertEquals(680f, desktopBounds.heightDp, 0.5f)
+        assertTrue(desktopBounds.topInsetDp >= 36f)
+
+        val compactDesktop = ModalWindowSizePolicy.resolve(
+            availableWidthDp = 800f,
+            availableHeightDp = 600f,
+            isDesktop = true
+        )
+        assertTrue(compactDesktop.widthDp < 800f)
+        assertTrue(compactDesktop.heightDp < 600f)
+
+        val phoneBounds = ModalWindowSizePolicy.resolve(
+            availableWidthDp = 390f,
+            availableHeightDp = 844f,
+            isDesktop = false
+        )
+        assertTrue(phoneBounds.widthDp in 350f..389f)
+        assertTrue(phoneBounds.heightDp in 700f..800f)
+    }
 }

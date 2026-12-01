@@ -26,12 +26,9 @@ private fun FileApexServer.writeNeedsPin(absolutePath: String, backup: Boolean):
     return !PathUtils.isWithinRoot(PathUtils.normalize(absolutePath), inbox)
 }
 
-/** Answers 403 pin_required, or 507 when the disk would be left under the reserve, and returns true when the write must not go ahead. */
+/** Answers 403 pin_required, 429 for a locked-out peer, or 507 when the disk would be left under the reserve, and returns true when the write must not go ahead. */
 internal suspend fun FileApexServer.denyWrite(call: ApplicationCall, absolutePath: String, backup: Boolean = false): Boolean {
-    if (writeNeedsPin(absolutePath, backup) && !isPeerPinAccepted(providedPin(call))) {
-        call.respond(HttpStatusCode.Forbidden, "pin_required")
-        return true
-    }
+    if (writeNeedsPin(absolutePath, backup) && denyPin(call)) return true
     val incoming = call.request.headers[io.ktor.http.HttpHeaders.ContentLength]?.toLongOrNull() ?: 0L
     if (SocketFileStreamer.hasRoomFor(absolutePath, incoming)) return false
     call.respond(HttpStatusCode.InsufficientStorage, "insufficient_storage")
@@ -47,10 +44,7 @@ internal fun Route.registerFileDeleteRoute(server: FileApexServer) {
                 call.respond(HttpStatusCode.Forbidden, "Path outside shared root")
                 return@cancellableCatching
             }
-            if (!server.isPeerPinAccepted(server.providedPin(call))) {
-                call.respond(HttpStatusCode.Forbidden, "pin_required")
-                return@cancellableCatching
-            }
+            if (server.denyPin(call)) return@cancellableCatching
             com.fileapex.platform.trashLocalEntriesQuietly(listOf(path))
             server.onLog("Remote delete: 1 item", null)
             call.respondText("ok", io.ktor.http.ContentType.Text.Plain, HttpStatusCode.OK)

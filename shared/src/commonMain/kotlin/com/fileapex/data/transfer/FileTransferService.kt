@@ -295,14 +295,17 @@ class FileTransferService(
 
     /**
      * Streams remote file(s) onto this device under Downloads/FileApex.
+     * [onProgress] reports bytes for a single file download.
      */
     suspend fun downloadRemoteToDownloads(
         host: String,
         port: Int,
         items: List<RemoteFileItem>,
-        destinationDirectory: String? = null
+        destinationDirectory: String? = null,
+        onProgress: ((receivedBytes: Long, totalBytes: Long) -> Unit)? = null
     ): List<String> = withContext(TransferRuntime.outbound) {
         require(items.isNotEmpty()) { AppI18n.t("select_at_least_one_file_to_download") }
+        require(onProgress == null || items.singleOrNull()?.isDirectory == false)
         val downloadsRoot = destinationDirectory?.takeIf { it.isNotBlank() } ?: defaultDownloadsDir()
         SystemFileSystem.createDirectories(Path(downloadsRoot))
         val downloadedPaths = mutableListOf<String>()
@@ -312,7 +315,7 @@ class FileTransferService(
             downloadedPaths += targetPath
             if (!item.isDirectory) {
                 jobs += fileJob(item.name, item.sizeBytes, item.name) {
-                    download(host, port, item.absolutePath, targetPath, item.sizeBytes)
+                    download(host, port, item.absolutePath, targetPath, item.sizeBytes, onProgress)
                 }
                 continue
             }
@@ -379,14 +382,22 @@ class FileTransferService(
         }
     }
 
-    private suspend fun download(host: String, port: Int, remotePath: String, target: String, sizeBytes: Long) {
+    private suspend fun download(
+        host: String,
+        port: Int,
+        remotePath: String,
+        target: String,
+        sizeBytes: Long,
+        onProgress: ((Long, Long) -> Unit)? = null
+    ) {
         Path(target).parent?.let { SystemFileSystem.createDirectories(it) }
         client.downloads.downloadToLocal(
             host = host,
             port = port,
             remotePath = remotePath,
             localTargetPath = target,
-            expectedSizeBytes = sizeBytes.takeIf { it > 0L }
+            expectedSizeBytes = sizeBytes.takeIf { it > 0L },
+            onProgress = onProgress
         )
     }
 

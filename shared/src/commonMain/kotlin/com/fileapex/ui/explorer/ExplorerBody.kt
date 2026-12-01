@@ -6,10 +6,12 @@ import com.fileapex.ui.LOCAL_SECONDARY_VM_KEY
 import com.fileapex.ui.ExplorerNavigationAction
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -40,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -264,7 +267,30 @@ internal fun ColumnScope.ExplorerPanes(
                         }
                 ) {
                     val leftLabel = if (target is BrowseTarget.Local) stringRes("pane_local") else target.displayName
-                    PaneSourceLabel(leftLabel)
+                    if (onSwitchPrimaryPeer != null && target !is BrowseTarget.Local) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(end = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Box(modifier = Modifier.weight(1f)) {
+                                PaneSourceLabel(leftLabel)
+                            }
+                            TextButton(
+                                onClick = onSwitchPrimaryPeer,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = stringRes("switch_remote_peer"),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    } else {
+                        PaneSourceLabel(leftLabel)
+                    }
                     Spacer(modifier = Modifier.height(3.dp))
                     ExplorerBreadcrumb(
                         label = null,
@@ -368,59 +394,6 @@ internal fun ColumnScope.ExplorerPanes(
             ExplorerSingleFolderView(notes, breadcrumbLabel)
         }
     } } } }
-}
-
-@Composable
-internal fun ExplorerScope.ExplorerBodyOverlays() {
-    with(inputs) { with(frame) { with(live) {
-        if (state.isRemoteTarget && state.isLoading && (state.paneDirectories.isNotEmpty() || state.contentDirectories.isNotEmpty() || state.contentFiles.isNotEmpty())) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(bottom = if (showCopyFabs) 140.dp else 24.dp, end = 20.dp),
-                contentAlignment = Alignment.BottomEnd
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.95f),
-                    shadowElevation = 8.dp,
-                    border = BorderStroke(
-                        1.dp,
-                        (if (jadedOrbital) KineticStyleLook.steel else MaterialTheme.colorScheme.primary).copy(alpha = 0.5f)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = if (jadedOrbital) KineticStyleLook.steel else MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringRes("opening_folder"),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-        if (state.isMultiCopying) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(ExplorerActionCopy.SEND_TO_IN_PROGRESS)
-                }
-            }
-        }
-    } } }
 }
 
 @Composable

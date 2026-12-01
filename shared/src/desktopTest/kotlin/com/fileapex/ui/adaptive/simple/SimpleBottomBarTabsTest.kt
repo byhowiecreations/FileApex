@@ -7,9 +7,9 @@ import org.junit.Test
 
 class SimpleBottomBarTabsTest {
     @Test
-    fun theCompactBarCarriesBulletinBoardOnEveryHost() {
+    fun theCompactBarCarriesHomeLocalSplitViewAndSettings() {
         assertEquals(
-            listOf(SimpleRailEntry.LocalFiles, SimpleRailEntry.Browse, SimpleRailEntry.BulletinBoard, SimpleRailEntry.Settings),
+            listOf(SimpleRailEntry.Home, SimpleRailEntry.LocalFiles, SimpleRailEntry.Browse, SimpleRailEntry.Settings),
             SimpleBottomBarLayoutPolicy.tabs()
         )
     }
@@ -21,11 +21,14 @@ class SimpleBottomBarTabsTest {
     }
 
     @Test
-    fun theRemoteDeviceEntryIsCalledRemoteFilesToMatchLocalFiles() {
+    fun theRailAndBottomBarUseHomeLocalFilesSplitViewAndSettingsLabels() {
+        assertEquals("home", SimpleRailCatalog.labelKey(SimpleRailEntry.Home))
         assertEquals("local_files", SimpleRailCatalog.labelKey(SimpleRailEntry.LocalFiles))
-        assertEquals("remote_files", SimpleRailCatalog.labelKey(SimpleRailEntry.Browse))
+        assertEquals("split_view_label", SimpleRailCatalog.labelKey(SimpleRailEntry.Browse))
         assertEquals("bulletin_board", SimpleRailCatalog.labelKey(SimpleRailEntry.BulletinBoard))
-        assertEquals("Remote Files", AppI18n.t("remote_files"))
+        assertEquals("settings", SimpleRailCatalog.labelKey(SimpleRailEntry.Settings))
+        assertEquals("Home", AppI18n.t("home"))
         assertEquals("Local Files", AppI18n.t("local_files"))
+        assertEquals("Split View", AppI18n.t("split_view_label"))
     }
 }

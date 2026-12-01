@@ -157,6 +157,7 @@ internal fun SettingsPageScope.PagesGeneral() {
             onBack = goUp,
             onToggle = viewModel::setPinRequired,
             onPinChange = viewModel::setDevicePin,
+            onLockoutToggle = viewModel::setPinLockout,
             onIdleTimeoutSelected = viewModel::setPinIdleTimeout
         )
         SettingsPage.BackgroundPersistence -> BackgroundPersistenceSettingsPage(

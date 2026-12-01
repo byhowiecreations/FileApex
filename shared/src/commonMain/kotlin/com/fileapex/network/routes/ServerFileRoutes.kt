@@ -46,10 +46,7 @@ private const val MAX_LIST_PAGE = 5_000
 internal fun Route.registerFileRoutes(server: FileApexServer) {
     get("/api/v1/files/list") {
         cancellableCatching {
-            if (!server.isPeerPinAccepted(server.providedPin(call))) {
-                call.respond(HttpStatusCode.Forbidden, "pin_required")
-                return@cancellableCatching
-            }
+            if (server.denyPin(call)) return@cancellableCatching
             val rawPath = call.request.queryParameters["path"].orEmpty().trim()
             val sharedRoot = server.identityProvider().rootPath
             val pathStr = if (rawPath.isBlank() || rawPath == "/" || rawPath == "\\") {
@@ -68,7 +65,8 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                 if (missing) {
                     call.respond(HttpStatusCode.NotFound)
                 } else {
-                    call.respond(HttpStatusCode.BadRequest, error.message ?: "list_failed")
+                    server.onLog("GET /api/v1/files/list failed", error)
+                    call.respond(HttpStatusCode.BadRequest, "list_failed")
                 }
                 return@cancellableCatching
             }
@@ -104,10 +102,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
 
     get("/api/v1/files/stream") {
         cancellableCatching {
-            if (!server.isPeerPinAccepted(server.providedPin(call))) {
-                call.respond(HttpStatusCode.Forbidden, "pin_required")
-                return@cancellableCatching
-            }
+            if (server.denyPin(call)) return@cancellableCatching
             val rawPath = call.request.queryParameters["path"].orEmpty().trim()
             if (rawPath.isBlank()) {
                 return@cancellableCatching call.respond(HttpStatusCode.BadRequest)

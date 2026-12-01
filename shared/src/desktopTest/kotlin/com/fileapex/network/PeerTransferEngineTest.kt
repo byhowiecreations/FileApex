@@ -2,6 +2,8 @@ package com.fileapex.network
 
 import com.fileapex.util.TestPorts
 import com.fileapex.data.identity.LocalIdentity
+import com.fileapex.data.transfer.FileTransferService
+import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.iroh.IrohBridgePorts
 import java.io.File
 import java.security.MessageDigest
@@ -76,6 +78,31 @@ class PeerTransferEngineTest {
         assertArrayEquals(data, target.readBytes())
         assertEquals(data.size.toLong(), lastReceived)
         assertFalse("part file must be renamed away", File(local, "a.bin.part").exists())
+    }
+
+    @Test
+    fun explorerDownloadReportsStreamProgressAndReturnsTheSavedPath() = runBlocking {
+        val peer = startPeer()
+        val data = payload(300_000)
+        val source = File(peer.root, "app.apk").also { it.writeBytes(data) }
+        val item = RemoteFileItem(
+            source.name, source.absolutePath, data.size.toLong(), 0L, false, "application/vnd.android.package-archive"
+        )
+        val progress = mutableListOf<Long>()
+
+        val paths = FileTransferService(client = client).downloadRemoteToDownloads(
+            "127.0.0.1", peer.port, listOf(item), destinationDirectory = local.absolutePath
+        ) { received, total ->
+            assertEquals(item.sizeBytes, total)
+            progress += received
+        }
+
+        assertTrue(progress.any { it in 1 until item.sizeBytes })
+        assertEquals(item.sizeBytes, progress.last())
+        val saved = File(paths.single())
+        assertEquals(File(local, item.name), saved)
+        assertArrayEquals(data, saved.readBytes())
+        assertFalse(File(local, "${item.name}.part").exists())
     }
 
     @Test

@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LocationOn
@@ -37,6 +38,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,6 +52,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
@@ -60,7 +64,9 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -69,6 +75,7 @@ import com.fileapex.domain.peer.PeerPlatform
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.presentation.DevicesViewModel
+import com.fileapex.ui.BatteryTerminalOverlay
 import com.fileapex.ui.adaptive.SimpleDestination
 import kotlin.math.roundToInt
 import com.fileapex.ui.adaptive.SimplePopover
@@ -82,9 +89,11 @@ internal fun SimpleHomeDialogs(
     active: DeviceListRow?,
     showSwitchDialog: Boolean,
     onDismissSwitch: () -> Unit,
-    confirmRemove: Boolean,
+    removeTarget: DeviceListRow?,
     onDismissRemove: () -> Unit,
-    onAfterRemove: () -> Unit,
+    onAfterRemove: (String) -> Unit,
+    renameTarget: DeviceListRow?,
+    onDismissRename: () -> Unit,
     showOtherThemesHint: Boolean,
     onDismissOtherThemesHint: () -> Unit
 ) {
@@ -119,20 +128,59 @@ internal fun SimpleHomeDialogs(
         )
     }
 
-    val removeTarget = active
-    if (confirmRemove && removeTarget != null) {
+    if (removeTarget != null) {
         AlertDialog(
             onDismissRequest = onDismissRemove,
             title = { Text(stringRes("remove_device")) },
             text = { Text(stringRes("remove_device_body", removeTarget.deviceName)) },
             confirmButton = {
                 TextButton(onClick = {
-                    devicesViewModel.removeDevice(removeTarget.deviceId)
+                    val id = removeTarget.deviceId
+                    devicesViewModel.removeDevice(id)
                     onDismissRemove()
-                    onAfterRemove()
+                    onAfterRemove(id)
                 }) { Text(stringRes("remove")) }
             },
             dismissButton = { TextButton(onClick = onDismissRemove) { Text(stringRes("cancel")) } }
+        )
+    }
+
+    if (renameTarget != null) {
+        var nameField by remember(renameTarget.deviceId) {
+            mutableStateOf(TextFieldValue(renameTarget.deviceName, TextRange(0, renameTarget.deviceName.length)))
+        }
+        AlertDialog(
+            onDismissRequest = onDismissRename,
+            title = { Text(stringRes("rename_device")) },
+            text = {
+                val focus = remember { FocusRequester() }
+                LaunchedEffect(renameTarget.deviceId) { focus.requestFocus() }
+                OutlinedTextField(
+                    value = nameField,
+                    onValueChange = { nameField = it },
+                    singleLine = true,
+                    modifier = Modifier.focusRequester(focus)
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = nameField.text.isNotBlank(),
+                    onClick = {
+                        devicesViewModel.confirmRename(renameTarget.deviceId, nameField.text.trim())
+                        onDismissRename()
+                    }
+                ) { Text(stringRes("save")) }
+            },
+            dismissButton = { TextButton(onClick = onDismissRename) { Text(stringRes("cancel")) } }
+        )
+    }
+
+    state.batteryOverlayState?.let { overlay ->
+        BatteryTerminalOverlay(
+            items = overlay.items,
+            logLines = overlay.logLines,
+            isComplete = overlay.isComplete,
+            onDismiss = devicesViewModel::dismissBatteryOverlay
         )
     }
 
@@ -201,6 +249,7 @@ internal fun SimpleHomePopoverLayer(
                 if (active != null) SimpleManagementItem(Icons.Filled.Delete, stringRes("remove"), danger = true) { onChangePopover(null); onConfirmRemove() }
             }
             SimplePopover.More -> {
+                if (SimpleRailEntry.Home in hiddenEntries) SimpleManagementItem(Icons.Filled.Home, stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Home))) { onChangePopover(null); onNavigate(SimpleDestination.Home) }
                 if (SimpleRailEntry.LocalFiles in hiddenEntries) SimpleManagementItem(Icons.Filled.Folder, stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.LocalFiles))) { onChangePopover(null); onNavigate(SimpleDestination.LocalFiles) }
                 if (SimpleRailEntry.Browse in hiddenEntries) SimpleManagementItem(Icons.Filled.Devices, stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Browse))) { onChangePopover(null); onNavigate(SimpleDestination.Browse) }
                 if (SimpleRailEntry.Clipboard in hiddenEntries) SimpleManagementItem(Icons.Filled.ContentPaste, stringRes("send_clipboard")) { onChangePopover(null); onSendClipboard() }

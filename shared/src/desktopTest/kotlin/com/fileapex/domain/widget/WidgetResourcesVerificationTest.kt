@@ -123,9 +123,14 @@ class WidgetResourcesVerificationTest {
     fun phoneSimpleHomeIncludesLiveTransferBannerAndBackupDropsScreenshotHint() {
         val sharedRoot = File(composeAppDir().parentFile, "shared/src/commonMain/kotlin/com/fileapex")
         val simpleHomeSrc = File(sharedRoot, "ui/adaptive/SimpleHome.kt").readText()
+        val simpleHomeShellSrc = File(sharedRoot, "ui/adaptive/simple/SimpleHomeShell.kt").readText()
         assertTrue(
-            "SimpleHome must mount LiveTransferBanner so phone transfers remain visible",
-            simpleHomeSrc.contains("LiveTransferBanner(")
+            "SimpleHome must mount SimpleHomeAdaptiveLayout",
+            simpleHomeSrc.contains("SimpleHomeAdaptiveLayout(")
+        )
+        assertTrue(
+            "SimpleHome shell must mount LiveTransferBanner so phone transfers remain visible",
+            simpleHomeShellSrc.contains("LiveTransferBanner(")
         )
 
         val backupPageSrc = File(sharedRoot, "ui/settings/SettingsBackupPage.kt").readText()

@@ -32,7 +32,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
-import com.fileapex.domain.pairing.PairingPayload
 import com.fileapex.domain.share.IncomingShareFile
 import com.fileapex.domain.share.IncomingSharePayload
 import com.fileapex.network.FileShareServerService
@@ -72,7 +71,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
-        private val PAIRING_URI_SCHEMES = setOf("fileapex", "apex", "omninode")
     }
 
     private var hasStoragePermission by mutableStateOf(false)
@@ -87,8 +85,6 @@ class MainActivity : ComponentActivity() {
         )
     )
     private var exactAlarmWarningActive by mutableStateOf(false)
-    private var scannedPayload by mutableStateOf<PairingPayload?>(null)
-    private var qrScanError by mutableStateOf<String?>(null)
 
     private var incomingShare by mutableStateOf<IncomingSharePayload?>(null)
     private var directShareDeviceId by mutableStateOf<String?>(null)
@@ -209,10 +205,6 @@ class MainActivity : ComponentActivity() {
                     appVersionName = runCatching {
                         packageManager.getPackageInfo(packageName, 0).versionName
                     }.getOrNull().orEmpty().ifBlank { com.fileapex.update.FileApexAppVersion.NAME },
-                    scannedPayload = scannedPayload,
-                    onScannedPayloadConsumed = { scannedPayload = null },
-                    qrScanError = qrScanError,
-                    onQrScanErrorConsumed = { qrScanError = null },
                     incomingShare = incomingShare,
                     isPreparingShare = isPreparingShare,
                     sharePrepareError = sharePrepareError,
@@ -392,21 +384,6 @@ class MainActivity : ComponentActivity() {
             }
             if (host == "friend" && scheme == "fileapex") {
                 com.fileapex.friends.ui.FriendsUi.openWithInvite(uri.toString())
-                return
-            }
-            if (host == "pair" && scheme in PAIRING_URI_SCHEMES) {
-                val candidates = listOf(
-                    pairingTextFromDeepLink(uri),
-                    uri.toString()
-                ).distinct()
-                val payload = PairingPayload.parseFirstOrNull(candidates)
-                if (payload != null) {
-                    qrScanError = null
-                    scannedPayload = payload
-                } else {
-                    scannedPayload = null
-                    qrScanError = PairingPayload.parseFailureMessage(candidates.first())
-                }
                 return
             }
         }
@@ -785,18 +762,6 @@ class MainActivity : ComponentActivity() {
         }
         pendingCellularOptInProceed = onProceed
         phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
-    }
-
-    /** Rebuild pairing URI text without Android Uri.toString() path-style drift (`fileapex:///pair`). */
-    private fun pairingTextFromDeepLink(uri: Uri): String = buildString {
-        append(uri.scheme?.lowercase().orEmpty())
-        append("://")
-        append(uri.host?.lowercase().orEmpty())
-        val query = uri.encodedQuery?.takeIf { it.isNotBlank() } ?: uri.query?.takeIf { it.isNotBlank() }
-        if (query != null) {
-            append('?')
-            append(query)
-        }
     }
 
     private fun startShareServer(force: Boolean = false) {

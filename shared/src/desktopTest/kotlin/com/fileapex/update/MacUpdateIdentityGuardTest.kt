@@ -1,36 +1,37 @@
 package com.fileapex.update
 
-import java.util.concurrent.TimeUnit
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** An update may only replace the app with one signed by the same identity, unless the installed app has no identity to keep. */
+/** An update must be signed by the release certificate pinned in the app, never by whatever signed the installed copy. */
 class MacUpdateIdentityGuardTest {
-    private val adHocA = """designated => cdhash H"aaaa""""
-    private val adHocB = """designated => cdhash H"bbbb""""
-    private val ours = """designated => identifier "com.fileapex" and certificate root = H"6563d236""""
-    private val other = """designated => identifier "com.fileapex" and certificate root = H"deadbeef""""
+    private val pin = "6563d236bcc3aadcfa9c9fe5372eb7a38e24581d"
 
-    private fun allowed(installed: String, incoming: String): Boolean {
-        val script = macUpdateIdentityGuardShell() + "\nidentity_allowed \"\$1\" \"\$2\""
-        val process = ProcessBuilder("bash", "-c", script, "guard", installed, incoming).redirectErrorStream(true).start()
-        process.inputStream.bufferedReader().readText()
-        assertTrue(process.waitFor(10, TimeUnit.SECONDS))
-        return process.exitValue() == 0
+    @Test fun thePinnedHashInTheAppIsTheOneTheReleaseBuildSignsWith() {
+        val file = File("../macos/signing-identity.sha1").takeIf { it.isFile } ?: File("macos/signing-identity.sha1")
+        assertEquals(file.readText().trim().lowercase(), MacReleaseIdentity.CERT_SHA1)
     }
 
-    @Test fun theSameIdentityMayUpdate() = assertTrue(allowed(ours, ours))
+    @Test fun theGuardRequiresTheIncomingAppToCarryThePinnedCertificate() {
+        val shell = macUpdateIdentityGuardShell(pin)
+        assertTrue(shell.contains("""certificate root = H\"$pin\""""))
+        assertTrue(shell.contains("codesign --verify"))
+    }
 
-    @Test fun anotherIdentityIsRefused() = assertEquals(false, allowed(ours, other))
+    @Test fun theGuardNoLongerLetsTheInstalledAppDecideWhatIsAllowed() {
+        val shell = macUpdateIdentityGuardShell(pin)
+        assertFalse(shell.contains("installed_identity"))
+        assertFalse(shell.contains("cdhash"))
+        assertFalse(shell.contains("identity_allowed"))
+    }
 
-    @Test fun anAdHocBuildCannotReplaceASignedApp() = assertEquals(false, allowed(ours, adHocA))
-
-    @Test fun aSignedBuildMayReplaceAnAdHocOneBecauseThereWasNothingToKeep() = assertTrue(allowed(adHocA, ours))
-
-    @Test fun anAdHocBuildMayReplaceAnotherAdHocBuild() = assertTrue(allowed(adHocA, adHocB))
-
-    @Test fun anInstalledAppWithNoReadableIdentityHasNothingToKeep() = assertTrue(allowed("", ours))
-
-    @Test fun anIncomingAppWithNoReadableIdentityIsRefusedWhenOneIsPinned() = assertEquals(false, allowed(ours, ""))
+    @Test fun aPinThatIsNotFortyHexDigitsIsRefusedSoItCannotCarryShellText() {
+        listOf("", "6563d236", "$pin\"; rm -rf ~; \"", pin.replace('6', 'g'), pin + "0").forEach { bad ->
+            val error = runCatching { macUpdateIdentityGuardShell(bad) }.exceptionOrNull()
+            assertTrue("accepted pin: $bad", error is IllegalArgumentException)
+        }
+    }
 }

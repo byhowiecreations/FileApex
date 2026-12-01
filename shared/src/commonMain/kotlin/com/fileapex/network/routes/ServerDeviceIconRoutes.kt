@@ -48,10 +48,7 @@ internal fun Route.registerDeviceIconRoutes(server: FileApexServer) {
     val host = server.deviceIconHost
     val lastAcceptedFromSender = ConcurrentHashMap<String, Long>()
     post("/api/v1/device-icon") {
-        if (!server.isPeerPinAccepted(server.providedPin(call))) {
-            call.respond(HttpStatusCode.Forbidden, "pin_required")
-            return@post
-        }
+        if (server.denyPin(call)) return@post
         try {
             val body = call.receiveBoundedText(DeviceIconSyncPolicy.MAX_BODY_BYTES)
             val request = server.json.decodeFromString(DeviceIconSyncRequest.serializer(), body)

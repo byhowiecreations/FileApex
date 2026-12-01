@@ -57,10 +57,7 @@ internal fun Route.registerIdentityRoutes(server: FileApexServer) {
                 call.respond(HttpStatusCode.TooManyRequests, "slow_down")
                 return@cancellableCatching
             }
-            if (!server.isPeerPinAccepted(server.providedPin(call))) {
-                call.respond(HttpStatusCode.Forbidden, "pin_required")
-                return@cancellableCatching
-            }
+            if (server.denyPin(call)) return@cancellableCatching
             call.respond(HttpStatusCode.OK)
         }.onFailure { error ->
             server.onLog("POST /api/v1/auth/verify-pin failed", error)

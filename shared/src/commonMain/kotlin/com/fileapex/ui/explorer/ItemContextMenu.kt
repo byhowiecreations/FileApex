@@ -37,6 +37,8 @@ import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.i18n.stringRes
 import com.fileapex.ui.ExplorerIcon
 import com.fileapex.ui.FolderPickerDialog
+import com.fileapex.ui.LocalExplorerBrowseTarget
+import com.fileapex.ui.LocalExplorerItemInspector
 import com.fileapex.ui.LocalExplorerMutations
 import com.fileapex.ui.explorerIcon
 import com.fileapex.ui.explorerIconFamily
@@ -57,6 +59,8 @@ internal fun ItemContextMenu(
     anchor: ContextMenuAnchor? = null,
 ) {
     val mutations = LocalExplorerMutations.current
+    val itemInspector = LocalExplorerItemInspector.current
+    val browseTarget = LocalExplorerBrowseTarget.current
     var infoOpen by remember { mutableStateOf(false) }
     var checksumOpen by remember { mutableStateOf(false) }
     var renameOpen by remember { mutableStateOf(false) }
@@ -181,7 +185,11 @@ internal fun ItemContextMenu(
                 leadingIcon = { MenuGlyph(ExplorerIcon.Info) },
                 onClick = {
                     onDismissRequest()
-                    infoOpen = true
+                    if (itemInspector != null && browseTarget != null) {
+                        itemInspector(item, isRemoteTarget, browseTarget, onSendToDevice)
+                    } else {
+                        infoOpen = true
+                    }
                 }
             )
         }

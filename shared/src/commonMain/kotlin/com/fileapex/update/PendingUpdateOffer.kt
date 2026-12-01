@@ -13,6 +13,7 @@ data class PendingUpdateOffer(
     val assetName: String,
     val assetDownloadUrl: String,
     val assetSizeBytes: Long,
+    val assetDigest: String? = null,
     val localFilePath: String? = null,
     val originNoteId: String? = null,
     val transactionId: String? = null,

@@ -1,7 +1,11 @@
 package com.fileapex.ui.explorer
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
@@ -11,6 +15,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,12 +29,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +57,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -69,7 +77,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.fileapex.i18n.stringRes
+import com.fileapex.platform.usesDesktopFileSelection
+import com.fileapex.presentation.PreviewDownload
 import com.fileapex.ui.theme.FileApexMonoStyle
+import com.fileapex.ui.transfer.TransferProgressBar
 
 /** What the viewer is showing. */
 internal sealed interface ViewerBody {
@@ -91,7 +102,8 @@ internal fun FileViewer(
     position: Pair<Int, Int>?,
     body: ViewerBody,
     canDownload: Boolean,
-    downloading: Boolean,
+    download: PreviewDownload?,
+    canStartDownload: Boolean,
     onDownload: () -> Unit,
     onClose: () -> Unit,
     onPrevious: (() -> Unit)?,
@@ -103,29 +115,56 @@ internal fun FileViewer(
     LaunchedEffect(Unit) { focus.requestFocus() }
     Dialog(
         onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = true)
     ) {
-        Surface(
+        val isDesktop = usesDesktopFileSelection()
+        BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .focusRequester(focus)
-                .focusable()
-                .onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (event.key) {
-                        Key.Escape -> { onClose(); true }
-                        Key.DirectionLeft -> onPrevious?.let { it(); true } ?: false
-                        Key.DirectionRight -> onNext?.let { it(); true } ?: false
-                        Key.Plus, Key.Equals, Key.NumPadAdd -> { zoomCommand = ZoomCommand.In; true }
-                        Key.Minus, Key.NumPadSubtract -> { zoomCommand = ZoomCommand.Out; true }
-                        Key.Zero, Key.NumPad0 -> { zoomCommand = ZoomCommand.Reset; true }
-                        else -> false
-                    }
-                },
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface
+                .background(Color.Black.copy(alpha = 0.56f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClose
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Column(modifier = Modifier.fillMaxSize()) {
+            val bounds = ModalWindowSizePolicy.resolve(
+                availableWidthDp = maxWidth.value,
+                availableHeightDp = maxHeight.value,
+                isDesktop = isDesktop
+            )
+            Surface(
+                modifier = Modifier
+                    .padding(top = bounds.topInsetDp.dp, bottom = 16.dp, start = 12.dp, end = 12.dp)
+                    .width(bounds.widthDp.dp)
+                    .height(bounds.heightDp.dp)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .focusRequester(focus)
+                    .focusable()
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            Key.Escape -> { onClose(); true }
+                            Key.DirectionLeft -> onPrevious?.let { it(); true } ?: false
+                            Key.DirectionRight -> onNext?.let { it(); true } ?: false
+                            Key.Plus, Key.Equals, Key.NumPadAdd -> { zoomCommand = ZoomCommand.In; true }
+                            Key.Minus, Key.NumPadSubtract -> { zoomCommand = ZoomCommand.Out; true }
+                            Key.Zero, Key.NumPad0 -> { zoomCommand = ZoomCommand.Reset; true }
+                            else -> false
+                        }
+                    },
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 16.dp,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                contentColor = MaterialTheme.colorScheme.onSurface
+            ) {
+                Column(modifier = Modifier.fillMaxSize()) {
                 ViewerBar(
                     name = name,
                     sizeText = sizeText,
@@ -134,13 +173,15 @@ internal fun FileViewer(
                     wrap = wrap,
                     onWrap = { wrap = it },
                     canDownload = canDownload,
-                    downloading = downloading,
+                    download = download,
+                    canStartDownload = canStartDownload,
                     onDownload = onDownload,
                     onClose = onClose,
                     onPrevious = onPrevious,
                     onNext = onNext
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ViewerDownloadFeedback(download)
                 Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     when (body) {
                         ViewerBody.Loading -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -167,6 +208,7 @@ internal fun FileViewer(
                 }
             }
         }
+        }
     }
 }
 
@@ -179,7 +221,8 @@ private fun ViewerBar(
     wrap: Boolean,
     onWrap: (Boolean) -> Unit,
     canDownload: Boolean,
-    downloading: Boolean,
+    download: PreviewDownload?,
+    canStartDownload: Boolean,
     onDownload: () -> Unit,
     onClose: () -> Unit,
     onPrevious: (() -> Unit)?,
@@ -207,10 +250,40 @@ private fun ViewerBar(
             TextButton(onClick = { onWrap(!wrap) }) { Text(stringRes(if (wrap) "viewer_wrap_off" else "viewer_wrap_on")) }
         }
         if (canDownload) {
-            TextButton(onClick = onDownload, enabled = !downloading) {
-                Text(if (downloading) stringRes("downloading") else stringRes("download"))
+            if (download == PreviewDownload.Downloaded) {
+                FilledTonalButton(onClick = onDownload, enabled = false, shape = RoundedCornerShape(8.dp)) {
+                    Text(stringRes("downloaded"))
+                }
+            } else {
+                TextButton(onClick = onDownload, enabled = canStartDownload) {
+                    Text(stringRes(if (download is PreviewDownload.Downloading) "downloading" else "download"))
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun ViewerDownloadFeedback(download: PreviewDownload?) {
+    when (download) {
+        is PreviewDownload.Downloading -> Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val percent = download.percent
+            TransferProgressBar(percent?.div(100f), Modifier.weight(1f))
+            if (percent != null) {
+                Text("$percent%", style = MaterialTheme.typography.labelMedium)
+            }
+        }
+        is PreviewDownload.Failed -> Text(
+            download.message,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall
+        )
+        else -> Unit
     }
 }
 

@@ -60,7 +60,7 @@ class ExplorerPreviewCancelTest {
                         cancelled.complete(Unit)
                     }
                 }
-                val actions = ExplorerPreviewActions(state, scope, target, preview, transfers = null, isRemote = true)
+                val actions = ExplorerPreviewActions(state, scope, target, preview, downloadRemote = null, isRemote = true)
                 val item = remoteFile(name, mime)
                 trigger(actions, item)
                 withTimeout(5_000) { started.await() }
@@ -94,7 +94,7 @@ class ExplorerPreviewCancelTest {
                     cancelled.complete(Unit)
                 }
             }
-            val actions = ExplorerPreviewActions(state, scope, target, preview, transfers = null, isRemote = true)
+            val actions = ExplorerPreviewActions(state, scope, target, preview, downloadRemote = null, isRemote = true)
             actions.openImagePreview(remoteFile("slow.png", "image/png"))
             withTimeout(5_000) { started.await() }
 

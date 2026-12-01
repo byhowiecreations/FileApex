@@ -1,10 +1,11 @@
 package com.fileapex.ui.adaptive.simple
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -16,18 +17,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.ui.layout.Layout
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,13 +40,12 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,9 +55,12 @@ import com.fileapex.domain.presence.RouteKind
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.isDesktopHost
 import com.fileapex.presentation.DeviceListRow
+import com.fileapex.presentation.RouteLight
+import com.fileapex.ui.DesktopHoverTooltip
+import com.fileapex.ui.devices.dotColor
 
 /**
- * Connected device action hub matching the approved `proposed` and `notif-setup` Simple Overviews.
+ * Connected device action hub matching the updated Simple Home design.
  */
 @Composable
 internal fun SimpleConnectedOverview(
@@ -78,12 +81,15 @@ internal fun SimpleConnectedOverview(
     onLocatePhone: () -> Unit,
     onDevicesAnchor: (Rect) -> Unit = {},
     onOpenDevices: () -> Unit = {},
+    onAddDevice: () -> Unit = {},
     notificationContent: @Composable () -> Unit,
     onOpenDeviceDetails: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isPhonePeer = !PeerPlatform.isDesktop(active.os, active.platform)
-    val statusSummary = buildCompactStatusPill(
+    val routeLight = resolveLiveRouteLight(active = active, reachedVia = reachedVia)
+    val chipText = buildCompactTrafficChipText(active = active, snapshot = snapshot)
+    val statusTooltip = buildCompactStatusPill(
         active = active,
         snapshot = snapshot,
         reachedVia = reachedVia,
@@ -92,24 +98,33 @@ internal fun SimpleConnectedOverview(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        OverviewAdaptiveHeader(
+        OverviewDeviceHeaderRow(
             deviceName = active.deviceName,
+            routeLight = routeLight,
+            chipText = chipText,
+            statusTooltip = statusTooltip,
             isRefreshingStatus = isRefreshingStatus,
             onRefreshStatus = onRefreshStatus,
-            statusSummary = statusSummary
+            onSwitchDevice = onOpenDevices,
+            onOpenDeviceDetails = onOpenDeviceDetails
         )
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val twoColumns = maxWidth >= 420.dp
-            val shareBesideDrop = SimpleOverviewCardPolicy.shareBesideDrop(isDesktopHost(), maxWidth.value)
+            val desktopHost = isDesktopHost()
+            val twoColumns = SimpleOverviewCardPolicy.twoColumns(desktopHost, maxWidth.value)
+            val shareBesideDrop = SimpleOverviewCardPolicy.shareBesideDrop(desktopHost, maxWidth.value)
+            val compactCards = SimpleOverviewCardPolicy.isCompactDensity(maxWidth.value)
             val inlineClipboard = SimpleOverviewCardPolicy.clipboardStatusInline(twoColumns = twoColumns)
+            val useCompactSend = SimpleOverviewCardPolicy.useCompactSendRow(desktopHost, shareBesideDrop)
+            val rowGap = if (compactCards) 8.dp else 10.dp
             val cardContent: @Composable (OverviewCard, Modifier) -> Unit = { card, cardModifier ->
                 when (card) {
                     OverviewCard.Browse -> BrowseActionCard(
                         deviceName = active.deviceName,
                         onSplitView = onOpenSplitView,
+                        compact = compactCards,
                         modifier = cardModifier
                     )
                     OverviewCard.Share -> QuickActionTile(
@@ -117,6 +132,7 @@ internal fun SimpleConnectedOverview(
                         subtitle = stringRes("share_link_desc_short"),
                         icon = Icons.Outlined.Link,
                         onClick = onShareAsLink,
+                        compact = compactCards,
                         modifier = cardModifier
                     )
                     OverviewCard.Clipboard -> ClipboardActionCard(
@@ -124,6 +140,7 @@ internal fun SimpleConnectedOverview(
                         promptHint = clipboardPromptHint,
                         onClick = onClipboardAction,
                         statusInline = inlineClipboard,
+                        compact = compactCards,
                         modifier = cardModifier
                     )
                     OverviewCard.Locate -> QuickActionTile(
@@ -131,28 +148,30 @@ internal fun SimpleConnectedOverview(
                         subtitle = stringRes("ring_device"),
                         icon = Icons.Outlined.LocationOn,
                         onClick = onLocatePhone,
+                        compact = compactCards,
                         modifier = cardModifier
                     )
-                    OverviewCard.Devices -> QuickActionTile(
-                        title = stringRes("devices"),
-                        subtitle = stringRes("simple_devices_card_desc"),
-                        icon = SimpleChromeIcons.devicesCardIcon,
+                    OverviewCard.Devices -> DevicesActionCard(
                         onClick = onOpenDevices,
+                        onPairClick = onAddDevice,
+                        compact = compactCards,
                         modifier = cardModifier.onGloballyPositioned { onDevicesAnchor(it.boundsInWindow()) }
                     )
                 }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(rowGap)) {
                 if (shareBesideDrop) {
                     Row(
                         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(rowGap)
                     ) {
                         val (dropWeight, shareWeight) = SimpleOverviewCardPolicy.dropRowWeights()
                         UnifiedDropSendCard(
                             deviceName = active.deviceName,
                             hovered = dropHover,
                             enabled = active.online,
+                            useCompactRow = useCompactSend,
+                            compact = compactCards,
                             onChooseFiles = onChooseFilesToSend,
                             modifier = Modifier.weight(dropWeight).fillMaxHeight()
                         )
@@ -161,6 +180,7 @@ internal fun SimpleConnectedOverview(
                             subtitle = stringRes("share_link_desc_short"),
                             icon = Icons.Outlined.Link,
                             onClick = onShareAsLink,
+                            compact = compactCards,
                             modifier = Modifier.weight(shareWeight).fillMaxHeight()
                         )
                     }
@@ -169,15 +189,17 @@ internal fun SimpleConnectedOverview(
                         deviceName = active.deviceName,
                         hovered = dropHover,
                         enabled = active.online,
+                        useCompactRow = useCompactSend,
+                        compact = compactCards,
                         onChooseFiles = onChooseFilesToSend
                     )
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(if (twoColumns) 12.dp else 10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(rowGap)) {
                     for (row in SimpleOverviewCardPolicy.cardRows(isPhonePeer, twoColumns, shareBesideDrop)) {
                         if (twoColumns) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(rowGap)
                             ) {
                                 for (card in row) cardContent(card, Modifier.weight(1f).fillMaxHeight())
                                 if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
@@ -195,116 +217,109 @@ internal fun SimpleConnectedOverview(
         }
 
         com.fileapex.friends.ui.FriendsEntryCard()
-
-        Row(
-            modifier = Modifier
-                .align(Alignment.CenterHorizontally)
-                .clip(RoundedCornerShape(50))
-                .clickable(onClick = onOpenDeviceDetails)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = stringRes("device_details_stats"),
-                style = MaterialTheme.typography.bodySmall,
-                color = SimpleModernPalette.TextSecondary
-            )
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = SimpleModernPalette.TextSecondary,
-                modifier = Modifier.size(16.dp)
-            )
-        }
     }
 }
 
 @Composable
-private fun OverviewAdaptiveHeader(
+private fun OverviewDeviceHeaderRow(
     deviceName: String,
+    routeLight: RouteLight,
+    chipText: String,
+    statusTooltip: String,
     isRefreshingStatus: Boolean,
     onRefreshStatus: () -> Unit,
-    statusSummary: String
+    onSwitchDevice: () -> Unit,
+    onOpenDeviceDetails: () -> Unit
 ) {
-    Layout(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        content = {
-            OverviewTitleAndDevice(
-                deviceName = deviceName,
-                isRefreshingStatus = isRefreshingStatus,
-                onRefreshStatus = onRefreshStatus
-            )
-            CompactStatusPill(statusSummary)
-        }
-    ) { measurables, constraints ->
-        val itemConstraints = constraints.copy(minWidth = 0)
-        val left = measurables[0].measure(itemConstraints)
-        val pill = measurables[1].measure(itemConstraints)
-        val inlineGap = 12.dp.roundToPx()
-        val stackGap = 8.dp.roundToPx()
-        val inline = SimpleHeaderLayoutPolicy.fitsSideBySide(
-            availableWidthPx = constraints.maxWidth.toFloat(),
-            leftWidthPx = left.width.toFloat(),
-            rightWidthPx = pill.width.toFloat(),
-            minGapPx = inlineGap.toFloat()
-        )
-        if (inline) {
-            val totalHeight = maxOf(left.height, pill.height)
-            layout(constraints.maxWidth, totalHeight) {
-                left.placeRelative(0, totalHeight - left.height)
-                pill.placeRelative(constraints.maxWidth - pill.width, totalHeight - pill.height)
-            }
-        } else {
-            val totalHeight = left.height + stackGap + pill.height
-            layout(constraints.maxWidth, totalHeight) {
-                left.placeRelative(0, 0)
-                pill.placeRelative(0, left.height + stackGap)
-            }
-        }
-    }
-}
-
-@Composable
-private fun OverviewTitleAndDevice(
-    deviceName: String,
-    isRefreshingStatus: Boolean,
-    onRefreshStatus: () -> Unit
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = stringRes("simple_overview"),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = SimpleModernPalette.TextPrimary
-        )
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = deviceName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = SimpleModernPalette.TextSecondary
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = SimpleModernPalette.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onOpenDeviceDetails)
+                    .padding(horizontal = 2.dp, vertical = 2.dp)
             )
-            IconButton(
-                onClick = onRefreshStatus,
-                enabled = !isRefreshingStatus,
-                modifier = Modifier.size(24.dp)
-            ) {
-                if (isRefreshingStatus) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 1.6.dp,
-                        color = SimpleModernPalette.AccentMintSoft
-                    )
-                } else {
+            DesktopHoverTooltip(text = stringRes("simple_switch_device")) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, SimpleModernPalette.ChromeBorder, RoundedCornerShape(8.dp))
+                        .clickable(onClick = onSwitchDevice),
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = stringRes("refresh"),
+                        imageVector = Icons.Outlined.SwapHoriz,
+                        contentDescription = stringRes("simple_switch_device"),
                         tint = SimpleModernPalette.TextSecondary,
-                        modifier = Modifier.size(15.dp)
+                        modifier = Modifier.size(16.dp)
                     )
+                }
+            }
+        }
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = "${stringRes("device_details_stats")} >",
+                style = MaterialTheme.typography.labelMedium,
+                color = SimpleModernPalette.TextSecondary,
+                maxLines = 1,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onOpenDeviceDetails)
+                    .padding(horizontal = 4.dp, vertical = 1.dp)
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CompactTrafficStatusChip(
+                    routeLight = routeLight,
+                    chipText = chipText,
+                    tooltipText = statusTooltip,
+                    onClick = onOpenDeviceDetails
+                )
+                DesktopHoverTooltip(text = stringRes("refresh")) {
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(1.dp, SimpleModernPalette.ChromeBorder, RoundedCornerShape(8.dp))
+                            .clickable(enabled = !isRefreshingStatus, onClick = onRefreshStatus),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isRefreshingStatus) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(13.dp),
+                                strokeWidth = 1.6.dp,
+                                color = SimpleModernPalette.AccentMintSoft
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = stringRes("refresh"),
+                                tint = SimpleModernPalette.TextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -312,20 +327,50 @@ private fun OverviewTitleAndDevice(
 }
 
 @Composable
-private fun CompactStatusPill(text: String) {
-    Surface(
-        shape = RoundedCornerShape(50),
-        color = SimpleModernPalette.ChromeSurface,
-        border = BorderStroke(1.dp, SimpleModernPalette.ChromeBorder)
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.labelSmall,
-            color = SimpleModernPalette.TextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        )
+private fun CompactTrafficStatusChip(
+    routeLight: RouteLight,
+    chipText: String,
+    tooltipText: String,
+    onClick: () -> Unit
+) {
+    DesktopHoverTooltip(text = tooltipText) {
+        Surface(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .clickable(onClick = onClick)
+                .semantics { contentDescription = tooltipText },
+            shape = RoundedCornerShape(50),
+            color = SimpleModernPalette.ChromeSurface,
+            border = BorderStroke(1.dp, SimpleModernPalette.ChromeBorder)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(routeLight.dotColor())
+                )
+                if (chipText.isNotEmpty()) {
+                    Text(
+                        text = chipText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SimpleModernPalette.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                    contentDescription = stringRes("device_details_stats"),
+                    tint = SimpleModernPalette.TextSecondary,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
     }
 }
 
@@ -334,6 +379,8 @@ private fun UnifiedDropSendCard(
     deviceName: String,
     hovered: Boolean,
     enabled: Boolean,
+    useCompactRow: Boolean,
+    compact: Boolean,
     onChooseFiles: () -> Unit,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
@@ -346,8 +393,7 @@ private fun UnifiedDropSendCard(
             listOf(SimpleModernPalette.DropZoneTop, SimpleModernPalette.DropZoneBottom)
         }
     )
-    val desktopHost = isDesktopHost()
-    val verticalPadding = SimpleOverviewCardPolicy.compactDropRowVerticalPaddingDp().dp
+    val verticalPadding = if (compact) 8.dp else SimpleOverviewCardPolicy.compactDropRowVerticalPaddingDp().dp
     val cardModifier = modifier
         .clip(shape)
         .background(gradient)
@@ -363,13 +409,13 @@ private fun UnifiedDropSendCard(
             )
         }
         .clickable(enabled = enabled, onClick = onChooseFiles)
-    if (SimpleOverviewCardPolicy.useCompactSendRow(desktopHost)) {
+    if (useCompactRow) {
         Row(
-            modifier = cardModifier.padding(horizontal = 16.dp, vertical = verticalPadding),
+            modifier = cardModifier.padding(horizontal = if (compact) 12.dp else 14.dp, vertical = verticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp)
         ) {
-            OutlinedUploadArrowIcon(modifier = Modifier.size(22.dp))
+            OutlinedUploadArrowIcon(modifier = Modifier.size(if (compact) 18.dp else 20.dp))
             Text(
                 text = stringRes("send_files_to_device", deviceName),
                 style = MaterialTheme.typography.titleSmall,
@@ -383,18 +429,18 @@ private fun UnifiedDropSendCard(
                 onClick = onChooseFiles,
                 enabled = enabled,
                 shape = RoundedCornerShape(50),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 14.dp, vertical = if (compact) 6.dp else 8.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SimpleModernPalette.AccentMint,
                     contentColor = SimpleModernPalette.AccentOnMint
                 )
             ) {
-                Text(stringRes("choose_files"), fontWeight = FontWeight.SemiBold)
+                Text(stringRes("choose_files"), fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     } else {
         Column(
-            modifier = cardModifier.padding(16.dp),
+            modifier = cardModifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
@@ -424,32 +470,5 @@ private fun UnifiedDropSendCard(
                 Text(stringRes("choose_files"), fontWeight = FontWeight.SemiBold)
             }
         }
-    }
-}
-
-@Composable
-private fun OutlinedUploadArrowIcon(modifier: Modifier = Modifier) {
-    val tint = SimpleModernPalette.AccentMintSoft
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = Stroke(width = 1.9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        val tray = Path().apply {
-            moveTo(w * 0.16f, h * 0.62f)
-            lineTo(w * 0.16f, h * 0.77f)
-            quadraticTo(w * 0.16f, h * 0.85f, w * 0.25f, h * 0.85f)
-            lineTo(w * 0.75f, h * 0.85f)
-            quadraticTo(w * 0.84f, h * 0.85f, w * 0.84f, h * 0.77f)
-            lineTo(w * 0.84f, h * 0.62f)
-        }
-        drawPath(tray, color = tint, style = stroke)
-        val arrow = Path().apply {
-            moveTo(w * 0.50f, h * 0.66f)
-            lineTo(w * 0.50f, h * 0.17f)
-            moveTo(w * 0.30f, h * 0.37f)
-            lineTo(w * 0.50f, h * 0.17f)
-            lineTo(w * 0.70f, h * 0.37f)
-        }
-        drawPath(arrow, color = tint, style = stroke)
     }
 }

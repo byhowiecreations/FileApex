@@ -6,9 +6,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +22,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -61,10 +58,7 @@ import com.fileapex.data.settings.LocalAppTheme
 import com.fileapex.data.settings.traits
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.DevicesUiState
-import com.fileapex.ui.ExplorerIcon
 import com.fileapex.ui.HomeTab
-import com.fileapex.ui.explorerIcon
-import com.fileapex.ui.theme.CarouselPalette
 import com.fileapex.ui.theme.CleanModernPalette
 import com.fileapex.ui.theme.fileApexAccent
 import com.fileapex.ui.theme.fileApexAccentDark
@@ -87,34 +81,6 @@ internal fun WideTopBarBrandMark() {
             .size(26.dp)
             .clip(RoundedCornerShape(6.dp))
     )
-}
-
-@Composable
-internal fun ModernHeaderPowerButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isFlux = LocalAppTheme.current.traits.fluxSurfaces
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val hoverBg = if (isFlux) FluxGlassPalette.headerHover else CleanModernPalette.HeaderActionHover
-    val tint = if (hovered) Color(0xFFEF4444) else if (isFlux) FluxGlassPalette.headerIcon else CleanModernPalette.ChromeMuted
-    Box(
-        modifier = modifier
-            .size(34.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .hoverable(interaction)
-            .background(if (hovered) hoverBg else Color.Transparent)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = explorerIcon(ExplorerIcon.Power),
-            contentDescription = stringRes("exit_fileapex"),
-            tint = tint,
-            modifier = Modifier.size(18.dp)
-        )
-    }
 }
 
 internal fun devicesListPaneContainerColor(theme: AppTheme, isFluent: Boolean): Color = when {
@@ -355,35 +321,6 @@ internal fun DockedDevicesActionBar(
                             com.fileapex.friends.ui.FriendsUi.open()
                         }
                     )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun LegacyHeaderPowerButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val jaded = isFileApexJadedSteel()
-    val accent = when {
-        jaded -> KineticStyleLook.steel
-        LocalAppTheme.current == AppTheme.CAROUSEL -> CarouselPalette.accent
-        else -> Color(0xFF00E676)
-    }
-    val iconColor = if (jaded) KineticStyleLook.steel else accent
-    Box(modifier = modifier.size(40.dp).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        if (jaded) {
-            JadedRaisedTile(tileSize = 28.dp) {
-                Icon(explorerIcon(ExplorerIcon.Power), stringRes("exit_fileapex"), Modifier.size(16.dp), tint = iconColor)
-            }
-        } else {
-            Surface(
-                modifier = Modifier.size(28.dp),
-                shape = CircleShape,
-                color = accent.copy(alpha = 0.20f),
-                border = BorderStroke(1.dp, accent.copy(alpha = 0.70f))
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(explorerIcon(ExplorerIcon.Power), stringRes("exit_fileapex"), Modifier.size(16.dp), tint = iconColor)
                 }
             }
         }

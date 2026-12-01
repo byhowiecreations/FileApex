@@ -12,18 +12,15 @@ import com.fileapex.ui.adaptive.SimpleDestination
 import com.fileapex.ui.theme.FileApexTheme
 import java.io.File
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SimpleCompactBottomRenderTest {
-    private fun tapAt(widthDp: Int, tabIndexOfFour: Int, selected: MutableList<SimpleDestination>, notes: IntArray) {
+    private fun tapAt(widthDp: Int, tabIndexOfFour: Int, selected: MutableList<SimpleDestination>) {
         val scene = ImageComposeScene(width = widthDp * 2, height = 200, density = Density(2f)) {
             FileApexTheme(uiStyle = DesktopUiStyle.Standard, appTheme = AppTheme.SIMPLE) {
                 SimpleCompactBottom(
                     destination = SimpleDestination.LocalFiles,
-                    bulletinUnreadCount = 0,
-                    onSelect = { selected += it },
-                    onOpenNotes = { notes[0]++ }
+                    onSelect = { selected += it }
                 )
             }
         }
@@ -43,21 +40,18 @@ class SimpleCompactBottomRenderTest {
     }
 
     @Test
-    fun theThirdTabOpensTheBulletinBoardAtPhoneWidth() {
+    fun theFirstTabOpensHomeAndThirdOpensSplitViewAtPhoneWidth() {
         val selected = mutableListOf<SimpleDestination>()
-        val notes = IntArray(1)
-        tapAt(360, 2, selected, notes)
-        assertEquals(1, notes[0])
-        assertTrue(selected.isEmpty())
+        tapAt(360, 0, selected)
+        tapAt(360, 2, selected)
+        assertEquals(listOf(SimpleDestination.Home, SimpleDestination.Browse), selected)
     }
 
     @Test
-    fun theSecondTabOpensRemoteFilesAndTheFourthSettingsOnANarrowScreen() {
+    fun theSecondTabOpensLocalFilesAndFourthOpensSettingsOnANarrowScreen() {
         val selected = mutableListOf<SimpleDestination>()
-        val notes = IntArray(1)
-        tapAt(320, 1, selected, notes)
-        tapAt(320, 3, selected, notes)
-        assertEquals(listOf(SimpleDestination.Browse, SimpleDestination.Settings), selected)
-        assertEquals(0, notes[0])
+        tapAt(320, 1, selected)
+        tapAt(320, 3, selected)
+        assertEquals(listOf(SimpleDestination.LocalFiles, SimpleDestination.Settings), selected)
     }
 }

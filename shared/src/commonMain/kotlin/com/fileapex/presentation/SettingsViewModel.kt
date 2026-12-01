@@ -73,6 +73,7 @@ data class SettingsUiState(
     val bulletinBoardStyle: BulletinBoardStyle = BulletinBoardStyle.DEFAULT,
     val pinRequiredEnabled: Boolean = false,
     val devicePin: String = "",
+    val pinLockoutEnabled: Boolean = false,
     val pinError: String? = null,
     val pinIdleTimeout: PinIdleTimeout = PinIdleTimeout.FiveMinutes,
     val checkForUpdatesEnabled: Boolean = false,
@@ -143,6 +144,7 @@ class SettingsViewModel : ViewModel() {
             bulletinBoardStyle = settings.bulletinBoardStyle.value,
             pinRequiredEnabled = settings.pinRequiredEnabled.value,
             devicePin = settings.devicePin.value,
+            pinLockoutEnabled = settings.pinLockoutEnabled.value,
             pinIdleTimeout = settings.pinIdleTimeout.value,
             checkForUpdatesEnabled = settings.checkForUpdatesEnabled.value,
             checkForUpdatesIntervalUnit = settings.checkForUpdatesIntervalUnit.value,
@@ -359,6 +361,11 @@ class SettingsViewModel : ViewModel() {
             return
         }
         _uiState.update { it.copy(devicePin = pin, pinError = null) }
+    }
+
+    fun setPinLockout(enabled: Boolean) {
+        settings.setPinLockoutEnabled(enabled)
+        _uiState.update { it.copy(pinLockoutEnabled = enabled) }
     }
 
     fun setPinIdleTimeout(timeout: PinIdleTimeout) {

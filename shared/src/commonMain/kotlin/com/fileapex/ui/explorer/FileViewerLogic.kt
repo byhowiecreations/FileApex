@@ -57,3 +57,27 @@ internal object FileViewerLogic {
 
     fun gutterDigits(lineCount: Int): Int = lineCount.coerceAtLeast(1).toString().length
 }
+
+internal data class ModalWindowBounds(val widthDp: Float, val heightDp: Float, val topInsetDp: Float)
+
+internal object ModalWindowSizePolicy {
+    fun resolve(availableWidthDp: Float, availableHeightDp: Float, isDesktop: Boolean): ModalWindowBounds {
+        val topInset = if (isDesktop) 36f else 16f
+        val horizontalMargin = if (isDesktop) 48f else 18f
+        val bottomInset = if (isDesktop) 24f else 16f
+        val usableWidth = (availableWidthDp - horizontalMargin).coerceAtLeast(280f)
+        val usableHeight = (availableHeightDp - topInset - bottomInset).coerceAtLeast(280f)
+        val wideOrDesktop = isDesktop || availableWidthDp >= 700f
+        val width = if (wideOrDesktop) {
+            (availableWidthDp * 0.82f).coerceAtMost(880f).coerceAtMost(usableWidth)
+        } else {
+            (availableWidthDp * 0.95f).coerceAtMost(usableWidth)
+        }
+        val height = if (wideOrDesktop) {
+            (availableHeightDp * 0.82f).coerceAtMost(680f).coerceAtMost(usableHeight)
+        } else {
+            (availableHeightDp * 0.88f).coerceAtMost(usableHeight)
+        }
+        return ModalWindowBounds(widthDp = width, heightDp = height, topInsetDp = topInset)
+    }
+}

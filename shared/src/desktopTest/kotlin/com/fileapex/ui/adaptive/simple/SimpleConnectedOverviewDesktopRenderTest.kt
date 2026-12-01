@@ -101,15 +101,15 @@ class SimpleConnectedOverviewDesktopRenderTest {
             val bitmap = org.jetbrains.skia.Bitmap.makeFromImage(image)
             // The Choose Files pill is the mint-filled area in the left two thirds of the top row.
             var pillMinX = Int.MAX_VALUE
-            for (y in 60 until 240) for (x in 0 until 300) {
+            for (y in 36 until 200) for (x in 0 until 300) {
                 val c = bitmap.getColor(x, y)
                 val r = org.jetbrains.skia.Color.getR(c); val g = org.jetbrains.skia.Color.getG(c); val b = org.jetbrains.skia.Color.getB(c)
                 if (r in 30..80 && g in 200..240 && b in 180..220) pillMinX = minOf(pillMinX, x)
             }
             assertTrue("the Choose Files pill starts at x=$pillMinX; it belongs at the card's left padding like the other cards' pills", pillMinX in 0..40)
-            click(scene, 60f, 250f, 100L)
+            click(scene, 60f, 180f, 100L)
             scene.render(200_000_000L)
-            assertEquals("the cards start right under a compact drop row, so a tap at y=250 lands on the Browse card", listOf("split"), events.take(1))
+            assertEquals("the cards start right under a compact drop row, so a tap at y=180 lands on the Browse card", listOf("split"), events.take(1))
         } finally {
             scene.close()
         }

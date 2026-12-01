@@ -72,10 +72,7 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
                 call.respondText("clipboard_disabled", status = HttpStatusCode.Forbidden)
                 return@cancellableCatching
             }
-            if (!server.isPeerPinAccepted(server.providedPin(call))) {
-                call.respond(HttpStatusCode.Forbidden, "pin_required")
-                return@cancellableCatching
-            }
+            if (server.denyPin(call)) return@cancellableCatching
             // Never sent in the clear: sealed to the requesting paired device's recorded key.
             val requesterId = server.requesterDeviceId(call)
             val requester = requesterId.takeIf { it.isNotEmpty() }
@@ -125,10 +122,7 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
                 )
                 return@cancellableCatching
             }
-            if (!server.isPeerPinAccepted(server.providedPin(call))) {
-                call.respond(HttpStatusCode.Forbidden, "pin_required")
-                return@cancellableCatching
-            }
+            if (server.denyPin(call)) return@cancellableCatching
             val body = call.receiveBoundedText()
             val request = server.json.decodeFromString(ClipboardSendRequest.serializer(), body)
             if (request.ciphertext.isBlank() || request.senderPublicKey.isBlank()) {
@@ -233,8 +227,7 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
             call.respondText(respJson, ContentType.Application.Json)
         }.onFailure { error ->
             server.onLog("POST /api/v1/web/send-clipboard failed", error)
-            val errMsg = error.message ?: AppI18n.t("web_share_failed")
-            val safeMsg = server.json.encodeToString(errMsg)
+            val safeMsg = server.json.encodeToString(AppI18n.t("web_share_failed"))
             call.respondText(
                 """{"status":"error","message":$safeMsg}""",
                 ContentType.Application.Json,

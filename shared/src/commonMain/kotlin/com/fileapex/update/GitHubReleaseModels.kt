@@ -17,5 +17,7 @@ data class GitHubReleaseAsset(
     val name: String,
     @SerialName("browser_download_url") val browserDownloadUrl: String,
     val size: Long = 0L,
-    @SerialName("content_type") val contentType: String? = null
+    @SerialName("content_type") val contentType: String? = null,
+    /** `sha256:<hex>` computed by GitHub when the file was uploaded; absent on older releases. */
+    val digest: String? = null
 )

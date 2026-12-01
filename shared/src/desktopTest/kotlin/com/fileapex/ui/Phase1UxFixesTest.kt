@@ -2,10 +2,10 @@ package com.fileapex.ui
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ExitToApp
-import androidx.compose.material.icons.automirrored.rounded.ExitToApp
-import androidx.compose.material.icons.automirrored.sharp.ExitToApp
-import androidx.compose.material.icons.automirrored.twotone.ExitToApp
+import androidx.compose.material.icons.outlined.PowerSettingsNew
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.sharp.PowerSettingsNew
+import androidx.compose.material.icons.twotone.PowerSettingsNew
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
@@ -34,11 +34,11 @@ import org.junit.Test
 class Phase1UxFixesTest {
 
     @Test
-    fun `quit icon uses ExitToApp instead of device PowerSettingsNew across all icon families`() {
-        assertEquals(Icons.AutoMirrored.Outlined.ExitToApp, explorerIcon(ExplorerIcon.Power, ExplorerIconFamily.Outlined))
-        assertEquals(Icons.AutoMirrored.Rounded.ExitToApp, explorerIcon(ExplorerIcon.Power, ExplorerIconFamily.Rounded))
-        assertEquals(Icons.AutoMirrored.Sharp.ExitToApp, explorerIcon(ExplorerIcon.Power, ExplorerIconFamily.Sharp))
-        assertEquals(Icons.AutoMirrored.TwoTone.ExitToApp, explorerIcon(ExplorerIcon.Power, ExplorerIconFamily.TwoTone))
+    fun `quit icon uses PowerSettingsNew across all icon families`() {
+        assertEquals(Icons.Outlined.PowerSettingsNew, explorerIcon(ExplorerIcon.Power, ExplorerIconFamily.Outlined))
+        assertEquals(Icons.Rounded.PowerSettingsNew, explorerIcon(ExplorerIcon.Power, ExplorerIconFamily.Rounded))
+        assertEquals(Icons.Sharp.PowerSettingsNew, explorerIcon(ExplorerIcon.Power, ExplorerIconFamily.Sharp))
+        assertEquals(Icons.TwoTone.PowerSettingsNew, explorerIcon(ExplorerIcon.Power, ExplorerIconFamily.TwoTone))
     }
 
     @Test

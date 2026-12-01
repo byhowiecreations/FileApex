@@ -2,6 +2,7 @@ package com.fileapex.ui
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.fileapex.domain.model.RemoteFileItem
+import com.fileapex.presentation.BrowseTarget
 
 class ExplorerMutations(
     val rename: (RemoteFileItem, String) -> Unit,
@@ -13,3 +14,5 @@ class ExplorerMutations(
 )
 
 val LocalExplorerMutations = staticCompositionLocalOf<ExplorerMutations?> { null }
+val LocalExplorerBrowseTarget = staticCompositionLocalOf<BrowseTarget?> { null }
+val LocalExplorerItemInspector = staticCompositionLocalOf<((RemoteFileItem, Boolean, BrowseTarget, () -> Unit) -> Unit)?> { null }

@@ -3,6 +3,7 @@ package com.fileapex.ui.adaptive.simple
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -117,21 +118,15 @@ internal fun SimpleOverview(
         modifier = Modifier
             .fillMaxSize()
             .deviceFileDropTarget(onHoverChange = { dropHover = it }, onFilesDropped = onFilesDropped)
-            .then(
-                if (dropHover) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp))
-                } else {
-                    Modifier
-                }
-            )
     ) {
         val showDropHint = currentPlatformLabel() != "Android" && rows.isEmpty() && !isDemoActive
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .fadeBottomEdge()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, top = 20.dp, end = 20.dp, bottom = if (showDropHint) 44.dp else 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(start = 14.dp, top = 8.dp, end = 14.dp, bottom = if (showDropHint) 40.dp else 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (isDemoActive) {
                 DemoModeBanner(
@@ -203,6 +198,7 @@ internal fun SimpleOverview(
                         onLocatePhone = onLocateDevice,
                         onDevicesAnchor = onDevicesAnchor,
                         onOpenDevices = onOpenDevices,
+                        onAddDevice = onAddDevice,
                         notificationContent = { SimpleNotificationSection(activeDevice) },
                         onOpenDeviceDetails = onOpenDeviceDetails
                     )
@@ -215,6 +211,15 @@ internal fun SimpleOverview(
                 rows = rows,
                 onOpenBackupSettings = onOpenBackupSettings,
                 onOpenStorageTools = onOpenStorageTools
+            )
+        }
+        if (dropHover) {
+            val insets = SimpleOverviewDropHighlightPolicy.insetsDp()
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = insets.start.dp, top = insets.top.dp, end = insets.end.dp, bottom = insets.bottom.dp)
+                    .border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp))
             )
         }
         if (showDropHint) {

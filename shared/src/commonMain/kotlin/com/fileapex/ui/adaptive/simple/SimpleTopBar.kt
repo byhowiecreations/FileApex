@@ -1,6 +1,5 @@
 package com.fileapex.ui.adaptive.simple
 
-import com.fileapex.ui.theme.fileApexHeaderTitleStyle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,13 +7,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.automirrored.outlined.Message
+import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.transfer.TransferActivityGuard
 import com.fileapex.i18n.stringRes
@@ -41,28 +45,33 @@ import com.fileapex.ui.ExplorerIcon
 import com.fileapex.ui.ExplorerViewModeToggle
 import com.fileapex.ui.NavDockPositionToggle
 import com.fileapex.ui.QueuedFilesButton
-import com.fileapex.ui.adaptive.FileApexPowerButton
+import com.fileapex.ui.SelectHeaderButton
+import com.fileapex.ui.adaptive.JadedRaisedTile
 import com.fileapex.ui.explorerIcon
 import com.fileapex.ui.theme.fileApexChromeBottomEdge
 import com.fileapex.ui.theme.fileApexChromeContainerColor
 import com.fileapex.ui.theme.fileApexChromeContentColor
 import com.fileapex.ui.theme.fileApexFloatingChrome
 import com.fileapex.ui.theme.fileApexHeaderActionTint
+import com.fileapex.ui.theme.fileApexHeaderTitleStyle
+import com.fileapex.ui.theme.fileApexTileTint
 import com.fileapex.ui.theme.isFileApexCleanCurved
 import com.fileapex.ui.theme.isFileApexSimpleModern
+import com.fileapex.ui.theme.isFileApexTiledChrome
 import com.fileapex.ui.tools.FavoritesHeaderButton
-import com.fileapex.ui.tools.SplitViewHeaderButton
 import com.fileapex.ui.tools.ToolsHeaderButton
 
 @Composable
 internal fun SimpleTopBar(
-    homeSelected: Boolean,
-    onOpenNotes: (() -> Unit)?,
-    onHome: () -> Unit,
-    onExit: () -> Unit,
+    leftDrawerOpen: Boolean,
+    onToggleLeftDrawer: () -> Unit,
+    onCloseLeftDrawer: () -> Unit,
+    bulletinUnreadCount: Int,
+    onOpenNotes: () -> Unit,
+    showAlertTicker: Boolean,
     onOpenTransferQueue: () -> Unit,
     explorerCommands: ExplorerHeaderCommands?,
-    splitAvailable: Boolean,
+    showViewModeToggle: Boolean,
     onRefreshExplorer: (() -> Unit)?,
     explorerRefreshing: Boolean
 ) {
@@ -90,34 +99,38 @@ internal fun SimpleTopBar(
             style = fileApexHeaderTitleStyle(),
             color = fileApexChromeContentColor()
         )
-        Spacer(modifier = Modifier.width(8.dp))
-        DesktopHoverTooltip(text = stringRes("tooltip_home")) {
-            val activeSimpleHome = homeSelected && isFileApexSimpleModern()
-            val homeShape = RoundedCornerShape(10.dp)
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(homeShape)
-                    .background(if (activeSimpleHome) SimpleTopBarHomeStyle.activeContainerColor else Color.Transparent)
-                    .then(
-                        if (activeSimpleHome) {
-                            Modifier.border(1.dp, SimpleTopBarHomeStyle.activeBorderColor, homeShape)
-                        } else {
-                            Modifier
-                        }
+        if (SimpleTopBarPolicy.showLeftMenuButton) {
+            Spacer(modifier = Modifier.width(10.dp))
+            DesktopHoverTooltip(text = stringRes("menu_toggle")) {
+                val menuShape = RoundedCornerShape(10.dp)
+                val activeSimple = leftDrawerOpen && isFileApexSimpleModern()
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(menuShape)
+                        .background(if (activeSimple) SimpleTopBarHomeStyle.activeContainerColor else Color.Transparent)
+                        .border(
+                            width = 1.dp,
+                            color = if (activeSimple) SimpleTopBarHomeStyle.activeBorderColor else SimpleModernPalette.ChromeBorder,
+                            shape = menuShape
+                        )
+                        .clickable(onClick = onToggleLeftDrawer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Menu,
+                        contentDescription = stringRes("menu_toggle"),
+                        tint = if (activeSimple) SimpleTopBarHomeStyle.activeIconColor else tint,
+                        modifier = Modifier.size(19.dp)
                     )
-                    .clickable(onClick = onHome),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Home,
-                    contentDescription = stringRes("home"),
-                    tint = if (activeSimpleHome) SimpleTopBarHomeStyle.activeIconColor else tint,
-                    modifier = Modifier.size(20.dp)
-                )
+                }
             }
         }
-        Box(modifier = Modifier.weight(1f)) { onOpenNotes?.let { com.fileapex.ui.adaptive.HeaderAlertTicker(it) } }
+        Box(modifier = Modifier.weight(1f)) {
+            if (showAlertTicker) {
+                com.fileapex.ui.adaptive.HeaderAlertTicker(onOpenNotes)
+            }
+        }
         val liveStats by TransferActivityGuard.statsFlow.collectAsState()
         if (liveStats.isActive) {
             Row(
@@ -155,49 +168,166 @@ internal fun SimpleTopBar(
                 commands = commands,
                 tint = tint
             )
-            if (splitAvailable) {
-                val splitActive = explorerViewMode == ExplorerViewMode.Split
-                SplitViewHeaderButton(
-                    active = splitActive,
-                    tint = tint,
-                    onClick = {
-                        FileApexServices.settings.setExplorerViewMode(if (splitActive) ExplorerViewMode.List else ExplorerViewMode.Split)
-                    }
-                )
+            if (showViewModeToggle && !commands.isSelectionMode) {
+                val viewTooltip = stringRes(if (explorerViewMode == ExplorerViewMode.List) "switch_to_grid" else "switch_to_list")
+                DesktopHoverTooltip(text = viewTooltip) {
+                    ExplorerViewModeToggle(
+                        viewMode = explorerViewMode,
+                        onToggle = {
+                            FileApexServices.settings.setExplorerViewMode(explorerViewMode.toggled())
+                        },
+                        includeSplit = false,
+                        iconTint = tint,
+                        modifier = Modifier.size(40.dp)
+                    )
+                }
             }
-            val viewTooltip = stringRes(if (explorerViewMode == ExplorerViewMode.List) "switch_to_grid" else "switch_to_list")
-            DesktopHoverTooltip(text = viewTooltip) {
-                ExplorerViewModeToggle(
-                    viewMode = explorerViewMode,
-                    onToggle = {
-                        FileApexServices.settings.setExplorerViewMode(explorerViewMode.toggled())
-                    },
-                    includeSplit = false,
-                    iconTint = tint,
-                    modifier = Modifier.size(40.dp)
-                )
-            }
-        }
-        if (isDesktopHost()) {
-            NavDockPositionToggle(modifier = Modifier.size(40.dp), iconTint = tint)
         }
         if (onRefreshExplorer != null) {
-            DesktopHoverTooltip(text = stringRes("refresh")) {
-                IconButton(onClick = onRefreshExplorer, enabled = !explorerRefreshing, modifier = Modifier.size(40.dp)) {
-                    if (explorerRefreshing) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            TopBarRefreshButton(
+                refreshing = explorerRefreshing,
+                tint = tint,
+                onClick = onRefreshExplorer
+            )
+        }
+        TopBarBulletinButton(
+            unreadCount = bulletinUnreadCount,
+            tint = tint,
+            onClick = onOpenNotes
+        )
+        if (isDesktopHost()) {
+            NavDockPositionToggle(
+                modifier = Modifier.size(40.dp),
+                iconTint = tint,
+                onBeforeToggle = onCloseLeftDrawer
+            )
+        }
+    }
+}
+
+@Composable
+private fun TopBarRefreshButton(
+    refreshing: Boolean,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    val label = stringRes("refresh")
+    DesktopHoverTooltip(text = label) {
+        if (isFileApexTiledChrome()) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clickable(enabled = !refreshing, onClick = onClick),
+                contentAlignment = Alignment.Center
+            ) {
+                JadedRaisedTile(tileSize = 28.dp) {
+                    if (refreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 1.8.dp,
+                            color = fileApexTileTint()
+                        )
                     } else {
                         Icon(
                             imageVector = explorerIcon(ExplorerIcon.Refresh),
-                            contentDescription = stringRes("refresh"),
-                            tint = tint,
-                            modifier = Modifier.size(22.dp)
+                            contentDescription = label,
+                            tint = fileApexTileTint(),
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
             }
+        } else {
+            IconButton(onClick = onClick, enabled = !refreshing, modifier = Modifier.size(40.dp)) {
+                if (refreshing) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                } else {
+                    Icon(
+                        imageVector = explorerIcon(ExplorerIcon.Refresh),
+                        contentDescription = label,
+                        tint = tint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
         }
-        FileApexPowerButton(onClick = onExit)
+    }
+}
+
+@Composable
+internal fun TopBarBulletinButton(
+    unreadCount: Int,
+    tint: Color,
+    onClick: () -> Unit
+) {
+    val hasUnread = unreadCount > 0
+    val label = stringRes("bulletin_board")
+    DesktopHoverTooltip(text = label) {
+        Box(
+            modifier = Modifier.size(40.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (isFileApexTiledChrome()) {
+                val tileModifier = Modifier.fillMaxSize().clickable(onClick = onClick)
+                Box(modifier = tileModifier, contentAlignment = Alignment.Center) {
+                    if (hasUnread) {
+                        val unreadShape = RoundedCornerShape(8.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(unreadShape)
+                                .background(SimpleModernPalette.PillTint)
+                                .border(1.dp, SimpleModernPalette.AccentMint.copy(alpha = 0.55f), unreadShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.Message,
+                                contentDescription = label,
+                                tint = SimpleModernPalette.AccentMintSoft,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    } else {
+                        JadedRaisedTile(tileSize = 28.dp) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Outlined.Message,
+                                contentDescription = label,
+                                tint = fileApexTileTint(),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            } else {
+                IconButton(onClick = onClick, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Message,
+                        contentDescription = label,
+                        tint = if (hasUnread) SimpleModernPalette.AccentMintSoft else tint,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            if (hasUnread) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                        .clip(CircleShape)
+                        .background(SimpleModernPalette.AccentMint)
+                        .padding(horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (unreadCount > 99) "99+" else unreadCount.toString(),
+                        color = SimpleModernPalette.AccentOnMint,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -208,9 +338,12 @@ internal fun SimpleExplorerHeaderActions(
     toolsModifier: Modifier = Modifier
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onClick = commands.onSelect, contentPadding = PaddingValues(horizontal = 8.dp)) {
-            Text(stringRes("select"), color = fileApexChromeContentColor(), fontWeight = FontWeight.SemiBold)
+        commands.onCancelSelection?.let { onCancel ->
+            TextButton(onClick = onCancel, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text(stringRes("cancel"), color = fileApexChromeContentColor(), fontWeight = FontWeight.SemiBold)
+            }
         }
+        SelectHeaderButton(onClick = commands.onSelect, tint = tint, active = commands.isSelectionMode)
         commands.onOpenFavorites?.let { onOpenFavorites ->
             FavoritesHeaderButton(onClick = onOpenFavorites, tint = tint)
         }

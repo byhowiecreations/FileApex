@@ -88,20 +88,16 @@ class SimpleNavPositionAndOverviewTest {
     }
 
     @Test
-    fun `SimpleRailEntry includes BulletinBoard in primary rail entries`() {
-        assertTrue(SimpleRailEntry.entries.contains(SimpleRailEntry.BulletinBoard))
-    }
-
-    @Test
-    fun `SimpleRail omits Clipboard since Clipboard lives on Overview`() {
+    fun `SimpleRailEntry puts Home first, omits BulletinBoard from primary rail, and keeps Clipboard on Overview`() {
         val railEntries = SimpleRailCatalog.primaryEntries()
         assertFalse(SimpleRailEntry.Clipboard in railEntries)
-        assertTrue(SimpleRailEntry.LocalFiles in railEntries)
-        assertTrue(SimpleRailEntry.Browse in railEntries)
-        assertTrue(SimpleRailEntry.BulletinBoard in railEntries)
+        assertFalse(SimpleRailEntry.BulletinBoard in railEntries)
+        assertEquals(
+            listOf(SimpleRailEntry.Home, SimpleRailEntry.LocalFiles, SimpleRailEntry.Browse, SimpleRailEntry.Settings),
+            railEntries
+        )
         assertEquals(SimpleBottomBarLayoutPolicy.tabs(), railEntries)
         assertFalse("Devices is a card on Overview, not a rail entry", SimpleRailEntry.entries.any { it.name == "DeviceManagement" })
-        assertTrue(SimpleRailEntry.Settings in railEntries)
     }
 
     @Test

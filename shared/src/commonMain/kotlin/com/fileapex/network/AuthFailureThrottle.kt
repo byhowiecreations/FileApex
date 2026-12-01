@@ -19,6 +19,23 @@ class AuthFailureThrottle(private val limit: Int = 30, private val windowMs: Lon
         }
     }
 
+    /** True when [source] already has [limit] or more requests in the window. Records nothing. */
+    fun isLimited(source: String, nowMs: Long): Boolean {
+        val queue = hits[source] ?: return false
+        synchronized(queue) {
+            while (queue.isNotEmpty() && nowMs - queue.first() > windowMs) queue.removeFirst()
+            return queue.size >= limit
+        }
+    }
+
+    fun clear(source: String) {
+        hits.remove(source)
+    }
+
+    fun clearAll() {
+        hits.clear()
+    }
+
     fun clearIdle(nowMs: Long) {
         hits.entries.removeIf { (_, queue) -> synchronized(queue) { queue.isEmpty() || nowMs - queue.last() > windowMs } }
     }

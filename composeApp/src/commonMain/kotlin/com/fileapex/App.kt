@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.fileapex.domain.pairing.PairingPayload
 import com.fileapex.domain.share.IncomingSharePayload
 import com.fileapex.data.settings.backgroundBrush
 import com.fileapex.data.settings.KineticStyle
@@ -125,10 +124,6 @@ fun App(
     onStopShareServer: () -> Unit,
     onExitApp: () -> Unit,
     appVersionName: String,
-    scannedPayload: PairingPayload? = null,
-    onScannedPayloadConsumed: () -> Unit = {},
-    qrScanError: String? = null,
-    onQrScanErrorConsumed: () -> Unit = {},
     incomingShare: IncomingSharePayload? = null,
     isPreparingShare: Boolean = false,
     sharePrepareError: String? = null,
@@ -180,22 +175,6 @@ fun App(
         simpleDestination = SimpleDestination.Settings
         route = AppRoute.Settings
         onOpenSettingsPageConsumed()
-    }
-
-    LaunchedEffect(scannedPayload) {
-        val payload = scannedPayload ?: return@LaunchedEffect
-        devicesViewModel.pairFromQrPayload(payload)
-        onScannedPayloadConsumed()
-        route = AppRoute.Devices
-        wideHomeTab = HomeTab.Devices
-    }
-
-    LaunchedEffect(qrScanError) {
-        val message = qrScanError ?: return@LaunchedEffect
-        devicesViewModel.reportScanError(message)
-        onQrScanErrorConsumed()
-        route = AppRoute.Devices
-        wideHomeTab = HomeTab.Devices
     }
 
     LaunchedEffect(incomingShare, directShareDeviceId) {

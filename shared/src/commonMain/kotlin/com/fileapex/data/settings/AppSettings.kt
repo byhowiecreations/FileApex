@@ -47,6 +47,8 @@ interface AppSettings {
     val driveRelayNotificationsEnabled: StateFlow<Boolean>
     val pinRequiredEnabled: StateFlow<Boolean>
     val devicePin: StateFlow<String>
+    /** Off by default: a peer that keeps entering a wrong Browse PIN is blocked for a while. */
+    val pinLockoutEnabled: StateFlow<Boolean>
     val pinIdleTimeout: StateFlow<PinIdleTimeout>
     val checkForUpdatesEnabled: StateFlow<Boolean>
     /** True once the first-run "check for updates?" question has been answered. */
@@ -269,6 +271,7 @@ interface AppSettings {
 
     fun setPinRequiredEnabled(enabled: Boolean)
     fun setDevicePin(pinValue: String)
+    fun setPinLockoutEnabled(enabled: Boolean)
     fun setPinIdleTimeout(timeout: PinIdleTimeout)
     fun setCheckForUpdatesEnabled(enabled: Boolean)
     fun setUpdateCheckPromptShown(shown: Boolean)

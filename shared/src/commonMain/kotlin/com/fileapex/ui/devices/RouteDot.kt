@@ -29,11 +29,13 @@ private val BehindVersion = Color(0xFFF59E0B)
 
 internal val RouteBadgeSize = 14.dp
 
-private fun RouteLight.color(): Color = when (this) {
+internal fun RouteLight.dotColor(): Color = when (this) {
     RouteLight.Green -> RouteGreen
     RouteLight.Yellow -> RouteYellow
     RouteLight.Red -> RouteRed
 }
+
+private fun RouteLight.color(): Color = dotColor()
 
 /** How far in from the corner a [badge] sits to touch the inside edge of a round icon of [orbSize] on its lower-right diagonal. */
 internal fun orbBadgeInset(orbSize: Dp, badge: Dp = RouteBadgeSize): Dp = (orbSize - badge) * 0.1464f

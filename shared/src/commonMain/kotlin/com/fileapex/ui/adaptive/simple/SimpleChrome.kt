@@ -23,8 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.FileUpload
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -150,17 +150,15 @@ internal fun SimpleDropBox(
 internal fun SimpleRail(
     destination: SimpleDestination,
     popover: SimplePopover?,
-    bulletinUnreadCount: Int,
     onSelect: (SimpleDestination) -> Unit,
-    onOpenNotes: () -> Unit,
     onTogglePopover: (SimplePopover) -> Unit,
     onMenuAnchor: (Rect) -> Unit,
     onHiddenChanged: (Set<SimpleRailEntry>) -> Unit
 ) {
     val labelWidth = SimpleRailLabelPolicy.MAX_LABEL_WIDTH_DP.dp
+    val homeLabel = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Home))
     val localFilesLabel = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.LocalFiles))
-    val browseLabel = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Browse))
-    val bulletinLabel = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.BulletinBoard))
+    val splitViewLabel = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Browse))
     val settingsLabel = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Settings))
     val moreLabel = stringRes("simple_more")
     val cleanCurved = isFileApexCleanCurved()
@@ -175,6 +173,15 @@ internal fun SimpleRail(
     ) {
         AdaptiveRailColumn(
             slots = listOf(
+                RailSlot(SimpleRailEntry.Home) {
+                    RailItem(
+                        selected = destination == SimpleDestination.Home,
+                        onClick = { onSelect(SimpleDestination.Home) },
+                        icon = Icons.Outlined.Home,
+                        label = homeLabel,
+                        labelMaxWidth = labelWidth
+                    )
+                },
                 RailSlot(SimpleRailEntry.LocalFiles) {
                     RailItem(
                         selected = destination == SimpleDestination.LocalFiles,
@@ -189,30 +196,9 @@ internal fun SimpleRail(
                         selected = destination == SimpleDestination.Browse,
                         onClick = { onSelect(SimpleDestination.Browse) },
                         icon = Icons.Outlined.Devices,
-                        label = browseLabel,
+                        label = splitViewLabel,
                         labelMaxWidth = labelWidth
                     )
-                },
-                RailSlot(SimpleRailEntry.BulletinBoard) {
-                    Box {
-                        RailItem(
-                            selected = false,
-                            onClick = onOpenNotes,
-                            icon = Icons.Outlined.PushPin,
-                            label = bulletinLabel,
-                            labelMaxWidth = labelWidth
-                        )
-                        if (bulletinUnreadCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(top = 6.dp, end = 16.dp)
-                                    .size(8.dp)
-                                    .clip(androidx.compose.foundation.shape.CircleShape)
-                                    .background(SimpleModernPalette.AccentMint)
-                            )
-                        }
-                    }
                 },
                 RailSlot(SimpleRailEntry.Settings) {
                     RailItem(
@@ -257,9 +243,7 @@ internal fun SimpleRail(
 @Composable
 internal fun SimpleCompactBottom(
     destination: SimpleDestination,
-    bulletinUnreadCount: Int,
-    onSelect: (SimpleDestination) -> Unit,
-    onOpenNotes: () -> Unit
+    onSelect: (SimpleDestination) -> Unit
 ) {
     Column(modifier = Modifier.navigationBarsPadding()) {
         NavigationBar(
@@ -281,6 +265,12 @@ internal fun SimpleCompactBottom(
         ) {
             Spacer(modifier = Modifier.width(SimpleBottomBarLayoutPolicy.edgeSpacerDp.dp))
             SimpleBarItem(
+                selected = destination == SimpleDestination.Home,
+                onClick = { onSelect(SimpleDestination.Home) },
+                icon = Icons.Outlined.Home,
+                label = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Home))
+            )
+            SimpleBarItem(
                 selected = destination == SimpleDestination.LocalFiles,
                 onClick = { onSelect(SimpleDestination.LocalFiles) },
                 icon = Icons.Outlined.Folder,
@@ -291,14 +281,6 @@ internal fun SimpleCompactBottom(
                 onClick = { onSelect(SimpleDestination.Browse) },
                 icon = Icons.Outlined.Devices,
                 label = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Browse))
-            )
-            SimpleBarItem(
-                selected = false,
-                onClick = onOpenNotes,
-                icon = Icons.Outlined.PushPin,
-                label = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.BulletinBoard)).let {
-                    if (bulletinUnreadCount > 0) "$it ($bulletinUnreadCount)" else it
-                }
             )
             SimpleBarItem(
                 selected = destination == SimpleDestination.Settings,

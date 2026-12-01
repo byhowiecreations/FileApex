@@ -235,6 +235,9 @@ class FileApexClient(
         if (response.statusCode == 403) {
             error(AppI18n.t("incorrect_pin"))
         }
+        if (response.statusCode == 429) {
+            error(AppI18n.t("pin_locked_out"))
+        }
         requireSuccess(response, "PIN check failed (${response.statusCode})")
         rememberSessionPin(host, port, trimmed)
     }

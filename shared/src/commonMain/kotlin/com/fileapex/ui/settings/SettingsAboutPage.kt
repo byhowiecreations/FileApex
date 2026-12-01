@@ -36,7 +36,6 @@ internal fun SettingsAdvancedAndAboutRows(
     SettingsAdvancedSwitchRow(showAdvanced, onShowAdvancedChange)
     utilityRows()
     SettingsNavItem(title = stringRes("about_title"), subtitle = stringRes("about_desc"), onClick = onOpenAbout)
-    Spacer(modifier = Modifier.height(56.dp))
 }
 
 @Composable

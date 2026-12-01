@@ -193,10 +193,6 @@ fun FluxGlassHeader(
                 }
 
                 actions()
-
-                if (showCloseService && onCloseService != null) {
-                    FileApexPowerButton(onClick = onCloseService)
-                }
             }
         }
     }

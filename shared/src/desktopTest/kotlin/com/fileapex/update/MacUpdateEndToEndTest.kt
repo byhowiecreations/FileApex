@@ -17,7 +17,7 @@ import org.junit.Test
 class MacUpdateEndToEndTest {
     private val buildScript = File("../scripts/build-fileapex.sh").absolutePath
 
-    private class Identity(val name: String, val keychain: String)
+    private class Identity(val name: String, val keychain: String, val sha1: String)
     private class Run(val code: Int, val out: String)
 
     private fun temp() = Files.createTempDirectory("fileapex-update").toFile().also { it.deleteOnExit() }
@@ -42,7 +42,10 @@ class MacUpdateEndToEndTest {
         val made = sh("FILEAPEX_SOURCE_ONLY=1 source '$buildScript'; setup_signing", env)
         assertEquals(made.out, 0, made.code)
         val name = Regex("FILEAPEX_MAC_SIGN_IDENTITY=\"(.*)\"").find(File(dir, "env").readText())!!.groupValues[1]
-        return Identity(name, File(dir, "fileapex-signing.keychain-db").absolutePath)
+        val keychain = File(dir, "fileapex-signing.keychain-db").absolutePath
+        val listed = sh("security find-identity -p codesigning '$keychain'")
+        val sha1 = Regex("""\b([0-9A-F]{40})\b""").find(listed.out)!!.groupValues[1].lowercase()
+        return Identity(name, keychain, sha1)
     }
 
     private fun makeApp(parent: File, marker: String, bundleId: String = "com.fileapex", identity: Identity?): File {
@@ -76,10 +79,10 @@ class MacUpdateEndToEndTest {
 
     private fun marker(app: File) = File(app, "Contents/Resources/marker.txt").readText()
 
-    private fun applyUpdate(dmg: File, target: File): Run {
-        val method = PlatformUpdateInstaller::class.java.getDeclaredMethod("buildMacUpdateScript", String::class.java, String::class.java)
+    private fun applyUpdate(dmg: File, target: File, pinned: Identity): Run {
+        val method = PlatformUpdateInstaller::class.java.getDeclaredMethod("buildMacUpdateScript", String::class.java, String::class.java, String::class.java)
         method.isAccessible = true
-        val script = File(temp(), "apply.sh").also { it.writeText(method.invoke(PlatformUpdateInstaller, dmg.absolutePath, target.absolutePath) as String) }
+        val script = File(temp(), "apply.sh").also { it.writeText(method.invoke(PlatformUpdateInstaller, dmg.absolutePath, target.absolutePath, pinned.sha1) as String) }
         val shim = temp()
         File(shim, "open").also { it.writeText("#!/bin/sh\nexit 0\n"); it.setExecutable(true) }
         return sh("PATH='${shim.absolutePath}':\$PATH bash '${script.absolutePath}'")
@@ -87,11 +90,11 @@ class MacUpdateEndToEndTest {
 
     private fun installed(marker: String, identity: Identity?): File = makeApp(temp(), marker, identity = identity)
 
-    @Test fun anUpdateSignedByTheInstalledIdentityReplacesTheApp() {
+    @Test fun anUpdateSignedByThePinnedIdentityReplacesTheApp() {
         assumeTrue(DesktopPlatformPaths.isMacOs())
         val id = newIdentity()
         val target = installed("old", id)
-        val run = applyUpdate(dmgOf(makeApp(temp(), "new", identity = id)), target)
+        val run = applyUpdate(dmgOf(makeApp(temp(), "new", identity = id)), target, id)
         assertEquals(run.out, 0, run.code)
         assertEquals("new", marker(target))
     }
@@ -101,33 +104,55 @@ class MacUpdateEndToEndTest {
         val mine = newIdentity()
         val other = newIdentity()
         val target = installed("old", mine)
-        val run = applyUpdate(dmgOf(makeApp(temp(), "new", identity = other)), target)
+        val run = applyUpdate(dmgOf(makeApp(temp(), "new", identity = other)), target, mine)
         assertTrue(run.out, run.code != 0)
         assertTrue(run.out, run.out.contains("signed by a different identity"))
         assertEquals("old", marker(target))
     }
 
-    @Test fun anAdHocUpdateIsRefusedWhenTheInstalledAppHasAnIdentity() {
+    @Test fun anAdHocUpdateIsRefusedWhenTheInstalledAppHasTheIdentity() {
         assumeTrue(DesktopPlatformPaths.isMacOs())
-        val target = installed("old", newIdentity())
-        val run = applyUpdate(dmgOf(makeApp(temp(), "new", identity = null)), target)
+        val id = newIdentity()
+        val target = installed("old", id)
+        val run = applyUpdate(dmgOf(makeApp(temp(), "new", identity = null)), target, id)
         assertTrue(run.out, run.code != 0)
         assertEquals("old", marker(target))
     }
 
-    @Test fun anInstalledAdHocAppMayMoveToTheSignedBuild() {
+    @Test fun anInstalledAdHocAppMayMoveToTheBuildSignedByThePinnedIdentity() {
         assumeTrue(DesktopPlatformPaths.isMacOs())
+        val id = newIdentity()
         val target = installed("old", null)
-        val run = applyUpdate(dmgOf(makeApp(temp(), "new", identity = newIdentity())), target)
+        val run = applyUpdate(dmgOf(makeApp(temp(), "new", identity = id)), target, id)
         assertEquals(run.out, 0, run.code)
         assertEquals("new", marker(target))
+    }
+
+    @Test fun anInstalledAdHocAppDoesNotMakeAnyOtherSignerAcceptable() {
+        assumeTrue(DesktopPlatformPaths.isMacOs())
+        val pinned = newIdentity()
+        val attacker = newIdentity()
+        val target = installed("old", null)
+        val run = applyUpdate(dmgOf(makeApp(temp(), "new", identity = attacker)), target, pinned)
+        assertTrue(run.out, run.code != 0)
+        assertTrue(run.out, run.out.contains("signed by a different identity"))
+        assertEquals("old", marker(target))
+    }
+
+    @Test fun anInstalledAdHocAppDoesNotMakeAnAdHocUpdateAcceptable() {
+        assumeTrue(DesktopPlatformPaths.isMacOs())
+        val pinned = newIdentity()
+        val target = installed("old", null)
+        val run = applyUpdate(dmgOf(makeApp(temp(), "new", identity = null)), target, pinned)
+        assertTrue(run.out, run.code != 0)
+        assertEquals("old", marker(target))
     }
 
     @Test fun aBundleWithAnotherBundleIdIsRefusedEvenWithTheSameCertificate() {
         assumeTrue(DesktopPlatformPaths.isMacOs())
         val id = newIdentity()
         val target = installed("old", id)
-        val run = applyUpdate(dmgOf(makeApp(temp(), "new", bundleId = "com.example.other", identity = id)), target)
+        val run = applyUpdate(dmgOf(makeApp(temp(), "new", bundleId = "com.example.other", identity = id)), target, id)
         assertTrue(run.out, run.code != 0)
         assertTrue(run.out, run.out.contains("signed by a different identity"))
         assertEquals("old", marker(target))

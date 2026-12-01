@@ -161,9 +161,6 @@ fun CompactHomeTitleBand(
                     )
                 }
                 actions()
-                if (showCloseService && onCloseService != null) {
-                    FileApexPowerButton(onClick = onCloseService)
-                }
             }
         ) {
             when (style) {

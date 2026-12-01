@@ -276,8 +276,9 @@ class TransferManager(
     suspend fun downloadRemoteToDownloads(
         host: String,
         port: Int,
-        items: List<RemoteFileItem>
-    ): List<String> = transferService.downloadRemoteToDownloads(host, port, items)
+        items: List<RemoteFileItem>,
+        onProgress: ((Long, Long) -> Unit)? = null
+    ): List<String> = transferService.downloadRemoteToDownloads(host, port, items, onProgress = onProgress)
 
     /**
      * Share Extension / desktop drop consumer: local absolute files **or folders** + paired device IDs.

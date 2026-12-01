@@ -50,7 +50,12 @@ internal fun rememberExplorerScope(inputs: ExplorerInputs): ExplorerScope {
 
     val paneFocus = LocalExplorerPaneFocus.current
     val splitOpen = ExplorerSplitPolicy.isSplitOpen(hostSplit, state.viewMode, target)
-    val folderPane = layoutExpanded && hostSplit && !splitOpen
+    val folderPane = ExplorerSplitPolicy.showFolderPane(
+        layoutExpanded = layoutExpanded,
+        isPrimaryPane = paneId == ExplorerPaneId.Primary,
+        isPicker = onPickFiles != null || viewModelKey == "friend-file-pick",
+        splitOpen = splitOpen
+    )
     val backEnabled = when {
         paneFocus == null -> true
         !splitOpen && paneId == ExplorerPaneId.Primary -> true
@@ -114,6 +119,13 @@ internal object ExplorerSplitPolicy {
         viewMode == ExplorerViewMode.Split &&
         (target is BrowseTarget.Local || target is BrowseTarget.Remote || target is BrowseTarget.Demo)
 
+    fun showFolderPane(
+        layoutExpanded: Boolean,
+        isPrimaryPane: Boolean,
+        isPicker: Boolean,
+        splitOpen: Boolean
+    ): Boolean = layoutExpanded && isPrimaryPane && !isPicker && !splitOpen
+
     fun defaultSecondaryLocalTarget(): BrowseTarget.Local {
         val identity = FileApexServices.localIdentity
         return BrowseTarget.Local(
@@ -122,4 +134,8 @@ internal object ExplorerSplitPolicy {
             rootPath = identity.rootPath
         )
     }
+}
+
+internal object ExplorerWindowExpansionPolicy {
+    fun shouldExpandDesktopWindow(isPicker: Boolean): Boolean = !isPicker
 }

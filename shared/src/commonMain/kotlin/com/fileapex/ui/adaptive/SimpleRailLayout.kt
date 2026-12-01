@@ -8,17 +8,18 @@ import androidx.compose.ui.unit.dp
 import com.fileapex.ui.adaptive.simple.SimpleRailCapsulePaddingPolicy
 import kotlin.math.max
 
-enum class SimpleRailEntry { LocalFiles, Browse, Clipboard, BulletinBoard, Settings }
+enum class SimpleRailEntry { Home, LocalFiles, Browse, Clipboard, BulletinBoard, Settings }
 
 /** Which popover the rail buttons open. */
 enum class SimplePopover { DeviceManagement, More }
 
 /** Entries that stay on the rail first when space runs out. */
 private val keepOrder = listOf(
+    SimpleRailEntry.Home,
     SimpleRailEntry.LocalFiles,
     SimpleRailEntry.Browse,
-    SimpleRailEntry.BulletinBoard,
     SimpleRailEntry.Settings,
+    SimpleRailEntry.BulletinBoard,
     SimpleRailEntry.Clipboard
 )
 

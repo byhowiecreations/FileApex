@@ -30,5 +30,6 @@ internal class ExplorerInputs(
     val filterBarLeading: (@Composable (modifier: Modifier, compact: Boolean) -> Unit)? = null,
     val onDropBoxFiles: ((List<String>) -> Unit)? = null,
     val onPickFiles: ((List<String>) -> Unit)? = null,
+    val onSwitchPrimaryPeer: (() -> Unit)? = null,
     val viewModel: ExplorerViewModel
 )

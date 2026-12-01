@@ -238,6 +238,7 @@ fun AdaptiveWideHome(
                             onboardingSteps = onboardingSteps,
                             deniedOnboardingStepIds = deniedOnboardingStepIds,
                             onGrantOnboardingStep = onGrantOnboardingStep,
+                            onExitApp = onExitApp,
                             deepLink = settingsDeepLink,
                             onDeepLinkConsumed = onSettingsDeepLinkConsumed
                         )
@@ -504,7 +505,6 @@ private fun WideTopBar(
         } else if (DesktopNavPositionPolicy.showHeaderToggle(currentTheme, isDesktopHost())) {
             NavDockPositionToggle(modifier = Modifier.size(40.dp), iconTint = headerIconTint)
         }
-        FileApexPowerButton(onClick = onExitClick)
     }
 }
 

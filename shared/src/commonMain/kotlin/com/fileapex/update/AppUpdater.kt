@@ -7,6 +7,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.client.statement.request
 import io.ktor.http.HttpHeaders
 import io.ktor.http.isSuccess
 import io.ktor.utils.io.readAvailable
@@ -38,6 +39,7 @@ object AppUpdater {
      * Fetches the latest release and returns [UpdateCheckOutcome.Available] when newer than local.
      */
     suspend fun probeForUpdates(): UpdateCheckOutcome {
+        requireGitHubBuild()
         checkMutex.withLock {
             val localVersion = currentAppVersionName()
             println("AppUpdater: checking for updates (local=$localVersion)")
@@ -69,6 +71,7 @@ object AppUpdater {
                     assetName = asset.name,
                     assetDownloadUrl = asset.browserDownloadUrl,
                     assetSizeBytes = asset.size,
+                    assetDigest = asset.digest,
                     releasePageUrl = release.htmlUrl
                 )
             )
@@ -76,6 +79,7 @@ object AppUpdater {
     }
 
     suspend fun downloadAndInstall(offer: PendingUpdateOffer): UpdateCheckOutcome.Installing {
+        requireGitHubBuild()
         installMutex.withLock {
             val localPath = offer.localFilePath?.takeIf { it.isNotBlank() }
             if (localPath != null && SystemFileSystem.exists(Path(localPath))) {
@@ -114,8 +118,12 @@ object AppUpdater {
             val safeVersion = offer.remoteVersion.replace(Regex("[^a-zA-Z0-9._-]"), "_")
             val targetPath = Path("$cacheDir/$safeVersion-${offer.assetName}")
             val partPath = Path("$targetPath.part")
+            if (!UpdateAssetVerifier.isReleaseAssetUrl(offer.assetDownloadUrl)) {
+                error(AppI18n.t("update_untrusted_download"))
+            }
             downloadToFile(offer.assetDownloadUrl, partPath)
             validateDownloadedAsset(partPath, offer.assetSizeBytes)
+            requirePublishedHash(partPath, offer)
             replaceDownloadedFile(partPath, targetPath)
             val assetSize = SystemFileSystem.metadataOrNull(targetPath)?.size ?: offer.assetSizeBytes
             validateDownloadedAsset(targetPath, assetSize)
@@ -177,6 +185,9 @@ object AppUpdater {
             if (!response.status.isSuccess()) {
                 error(AppI18n.t("update_download_failed"))
             }
+            if (!UpdateAssetVerifier.isTrustedDownloadLanding(response.request.url.toString())) {
+                error(AppI18n.t("update_untrusted_download"))
+            }
             val contentType = response.headers[HttpHeaders.ContentType].orEmpty()
             if (contentType.contains("text/html", ignoreCase = true)) {
                 error(AppI18n.t("update_html_download"))
@@ -210,6 +221,22 @@ object AppUpdater {
             }
         }
         SystemFileSystem.delete(source)
+    }
+
+    /** Play and F-Droid builds are updated by their store; only the GitHub build downloads and installs from a release. */
+    private fun requireGitHubBuild() {
+        check(!FileApexServices.managedByStore) { "The in-app updater is not available in a store build" }
+    }
+
+    private fun requirePublishedHash(part: Path, offer: PendingUpdateOffer) {
+        val failure = when (UpdateAssetVerifier.verify(part.toString(), offer.assetDigest, offer.releaseNotes, offer.assetName)) {
+            UpdateAssetVerifier.Result.Verified -> return
+            UpdateAssetVerifier.Result.Mismatch, UpdateAssetVerifier.Result.Conflict -> "update_checksum_mismatch"
+            UpdateAssetVerifier.Result.NoPublishedHash -> "update_checksum_missing"
+            UpdateAssetVerifier.Result.Unreadable -> "update_file_missing"
+        }
+        SystemFileSystem.delete(part)
+        error(AppI18n.t(failure))
     }
 
     private fun validateDownloadedAsset(target: Path, expectedSizeBytes: Long) {

@@ -74,10 +74,7 @@ internal fun Route.registerNotificationRoutes(server: FileApexServer) {
             call.respond(HttpStatusCode.NotFound, "notifications_unavailable")
             return@post
         }
-        if (!server.isPeerPinAccepted(server.providedPin(call))) {
-            call.respond(HttpStatusCode.Forbidden, "pin_required")
-            return@post
-        }
+        if (server.denyPin(call)) return@post
         val body = call.receiveBoundedText()
         if (body.length > MAX_EVENT_BODY_CHARS) {
             call.respond(HttpStatusCode.PayloadTooLarge, "notification_too_large")
@@ -129,10 +126,7 @@ internal fun Route.registerNotificationRoutes(server: FileApexServer) {
             call.respond(HttpStatusCode.NotFound, "notifications_unavailable")
             return@post
         }
-        if (!server.isPeerPinAccepted(server.providedPin(call))) {
-            call.respond(HttpStatusCode.Forbidden, "pin_required")
-            return@post
-        }
+        if (server.denyPin(call)) return@post
         val body = call.receiveBoundedText()
         if (body.length > MAX_EVENT_BODY_CHARS) {
             call.respond(HttpStatusCode.PayloadTooLarge, "command_too_large")
@@ -197,10 +191,7 @@ internal fun Route.registerNotificationRoutes(server: FileApexServer) {
             call.respond(HttpStatusCode.NotFound, "notifications_unavailable")
             return@post
         }
-        if (!server.isPeerPinAccepted(server.providedPin(call))) {
-            call.respond(HttpStatusCode.Forbidden, "pin_required")
-            return@post
-        }
+        if (server.denyPin(call)) return@post
         val body = call.receiveBoundedText()
         if (body.length > MAX_EVENT_BODY_CHARS) {
             call.respond(HttpStatusCode.PayloadTooLarge, "snapshot_request_too_large")
@@ -251,10 +242,7 @@ internal fun Route.registerNotificationRoutes(server: FileApexServer) {
     }
 
     post("/api/v1/notifications/prompt") {
-        if (!server.isPeerPinAccepted(server.providedPin(call))) {
-            call.respond(HttpStatusCode.Forbidden, "pin_required")
-            return@post
-        }
+        if (server.denyPin(call)) return@post
         val body = call.receiveBoundedText()
         if (body.length > MAX_EVENT_BODY_CHARS) {
             call.respond(HttpStatusCode.PayloadTooLarge, "prompt_too_large")

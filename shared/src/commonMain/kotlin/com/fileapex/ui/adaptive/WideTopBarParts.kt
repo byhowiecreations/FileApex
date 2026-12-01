@@ -2,6 +2,7 @@ package com.fileapex.ui.adaptive
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.fileapex.ui.SelectHeaderButton
 import com.fileapex.ui.tools.FavoritesHeaderButton
 import com.fileapex.ui.tools.ToolsHeaderButton
 import com.fileapex.ui.theme.fileApexTileTint
@@ -85,17 +86,24 @@ internal fun RowScope.TransferStatsPill(onOpenTransferQueue: () -> Unit) {
 @Composable
 internal fun RowScope.ExplorerHeaderCommandButtons(commands: ExplorerHeaderCommands, jadedHeader: Boolean) {
         CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-            TextButton(
-                onClick = commands.onSelect,
-                modifier = Modifier.height(40.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-            ) {
-                Text(
-                    text = stringRes("select"),
-                    color = if (jadedHeader) KineticStyleLook.steel else fileApexChromeContentColor(),
-                    fontWeight = FontWeight.SemiBold
-                )
+            commands.onCancelSelection?.let { onCancel ->
+                TextButton(
+                    onClick = onCancel,
+                    modifier = Modifier.height(40.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) {
+                    Text(
+                        text = stringRes("cancel"),
+                        color = if (jadedHeader) KineticStyleLook.steel else fileApexChromeContentColor(),
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
+            SelectHeaderButton(
+                onClick = commands.onSelect,
+                tint = if (jadedHeader) KineticStyleLook.steel else fileApexChromeContentColor(),
+                active = commands.isSelectionMode
+            )
             commands.onOpenFavorites?.let { onOpenFavorites ->
                 FavoritesHeaderButton(
                     onClick = onOpenFavorites,

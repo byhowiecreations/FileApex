@@ -1,9 +1,7 @@
 package com.fileapex.presentation.explorer
 
-import androidx.lifecycle.viewModelScope
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.domain.preview.FilePreviewManager
-import com.fileapex.domain.transfer.ExplorerTransferManager
 import com.fileapex.i18n.AppI18n
 import com.fileapex.i18n.UserFacingErrors
 import com.fileapex.platform.decodeImageBytes
@@ -15,6 +13,7 @@ import com.fileapex.platform.renderPdfPages
 import com.fileapex.platform.previewMaxEdgePx
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.ExplorerUiState
+import com.fileapex.presentation.PreviewDownload
 import com.fileapex.util.LatestJob
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +28,7 @@ internal class ExplorerPreviewActions(
     private val viewModelScope: CoroutineScope,
     private val target: BrowseTarget,
     private val preview: FilePreviewManager,
-    private val transfers: ExplorerTransferManager?,
+    private val downloadRemote: (suspend (RemoteFileItem, (Long, Long) -> Unit) -> List<String>)?,
     private val isRemote: Boolean
 ) {
     /** Only the newest preview load may write its result, and closing the preview stops the load. */
@@ -204,41 +203,65 @@ internal class ExplorerPreviewActions(
     }
 
     fun downloadPreview() {
-        val item = _uiState.value.previewItem ?: return
-        downloadSingleRemoteItem(item)
+        val current = _uiState.value
+        val item = current.previewItem ?: return
+        if (!current.canDownloadPreview) return
+        val download = downloadRemote ?: return
+        viewModelScope.launch {
+            val state = _uiState.value
+            if (state.isDownloading || state.isPreviewDownloading ||
+                state.previewDownloads[item] == PreviewDownload.Downloaded
+            ) return@launch
+            _uiState.update {
+                it.copy(
+                    previewDownloads = it.previewDownloads + (item to PreviewDownload.Downloading()),
+                    errorMessage = null,
+                    statusMessage = null
+                )
+            }
+            try {
+                val result = cancellableCatching("ExplorerPreviewActions downloadPreview") {
+                    download(item) { received, total ->
+                        if (total > 0) updateDownloadProgress(item, received, total)
+                    }.also { check(it.isNotEmpty()) { AppI18n.t("download_failed") } }
+                }
+                result.fold(
+                    onSuccess = { paths ->
+                        _uiState.update {
+                            it.copy(
+                                previewDownloads = it.previewDownloads + (item to PreviewDownload.Downloaded),
+                                statusMessage = AppI18n.t("downloaded_to", paths.first()),
+                                lastDownloadedPaths = paths
+                            )
+                        }
+                    },
+                    onFailure = { error ->
+                        val message = UserFacingErrors.message(error, "download_failed")
+                        _uiState.update {
+                            it.copy(
+                                previewDownloads = it.previewDownloads + (item to PreviewDownload.Failed(message)),
+                                errorMessage = message
+                            )
+                        }
+                    }
+                )
+            } finally {
+                _uiState.update {
+                    if (it.previewDownloads[item] is PreviewDownload.Downloading) {
+                        it.copy(previewDownloads = it.previewDownloads - item)
+                    } else it
+                }
+            }
+        }
     }
 
-    private fun downloadSingleRemoteItem(
-        item: RemoteFileItem,
-        onDownloadedPath: (String) -> Unit = {}
-    ) {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isDownloading = true, errorMessage = null, statusMessage = null) }
-            cancellableCatching("ExplorerPreviewActions downloadSingleRemoteItem") {
-                transfers?.downloadRemote(listOf(item)) ?: emptyList()
-            }.fold(
-                onSuccess = { paths ->
-                    val downloadedPath = paths.firstOrNull()
-                    _uiState.update {
-                        it.copy(
-                            isDownloading = false,
-                            statusMessage = downloadedPath?.let { path -> AppI18n.t("downloaded_to", path) },
-                            lastDownloadedPaths = paths
-                        )
-                    }
-                    if (downloadedPath != null) {
-                        onDownloadedPath(downloadedPath)
-                    }
-                },
-                onFailure = { error ->
-                    _uiState.update {
-                        it.copy(
-                            isDownloading = false,
-                            errorMessage = UserFacingErrors.message(error, "download_failed")
-                        )
-                    }
-                }
-            )
+    private fun updateDownloadProgress(item: RemoteFileItem, received: Long, total: Long) {
+        val percent = (received.coerceIn(0L, total).toDouble() / total * 100).toInt()
+        _uiState.update {
+            val active = it.previewDownloads[item] as? PreviewDownload.Downloading
+            if (active != null && percent > (active.percent ?: -1)) {
+                it.copy(previewDownloads = it.previewDownloads + (item to PreviewDownload.Downloading(percent)))
+            } else it
         }
     }
 

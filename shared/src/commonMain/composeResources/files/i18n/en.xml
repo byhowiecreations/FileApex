@@ -557,6 +557,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="local_device">Local device</string>
     <string name="preview">Preview</string>
     <string name="downloading">Downloading…</string>
+    <string name="downloaded">Downloaded</string>
     <string name="download">Download</string>
     <string name="select_files">Select files</string>
     <string name="n_selected">%1$s selected</string>
@@ -783,6 +784,9 @@ Tap Central Hub (+) to Pair</string>
     <string name="no_lan_ipv4_reverse">No LAN IPv4 address available for reverse pairing</string>
     <string name="pin_required_error">PIN is required</string>
     <string name="incorrect_pin">Incorrect PIN</string>
+    <string name="pin_locked_out">Too many wrong PINs. Try again in a few minutes.</string>
+    <string name="pin_lockout">Lock out after wrong PINs</string>
+    <string name="pin_lockout_desc">A device that enters a wrong PIN 5 times in 5 minutes is blocked for 5 minutes. Changing the PIN here, or turning this off, lets it try again at once.</string>
     <string name="incorrect_pin_pairing">Incorrect PIN: pairing rejected</string>
     <string name="pairing_code_expired">Pairing code expired or incorrect. Ask the other device to tap Retry.</string>
     <string name="pairing_update_this_device">This device is on an older version of FileApex. Update it, then pair again.</string>
@@ -1001,6 +1005,9 @@ Tap Central Hub (+) to Pair</string>
     <string name="update_too_small">The downloaded update is incomplete. Try again.</string>
     <string name="update_size_mismatch">The downloaded update is incomplete. Try again.</string>
     <string name="update_html_download">The update download failed. Try again.</string>
+    <string name="update_untrusted_download">The update address is not a FileApex release on GitHub, so it was not downloaded.</string>
+    <string name="update_checksum_mismatch">The downloaded update does not match the checksum published for this release, so it was not installed.</string>
+    <string name="update_checksum_missing">This release does not list a checksum for the update file, so it was not installed.</string>
     <string name="update_allow_unknown_apps">Allow Install unknown apps for FileApex in Settings → Check for Updates, then retry.</string>
     <string name="update_invalid_package">The downloaded update could not be verified. Try again.</string>
     <string name="update_wrong_package">The update is for a different app and was not installed.</string>
@@ -1844,5 +1851,30 @@ Tap Central Hub (+) to Pair</string>
     <string name="widget_battery_refresh">Refresh</string>
     <string name="widget_battery_pct_only">%1$d%%</string>
     <string name="widget_battery_charging_fmt">%1$d%% (%2$s)</string>
+    <string name="quit_app">Quit App</string>
+    <string name="quit_app_closes_server">Closes background server</string>
+    <string name="split_view_local_remote">Local/Remote</string>
+    <string name="batteries_short">Batteries</string>
+    <string name="pair_short">+ Pair</string>
+    <string name="join_short">Join</string>
+    <string name="send_clip">Send Clip</string>
+    <string name="browse_files">Browse Files</string>
+    <string name="switch_remote_peer">Switch Remote Peer</string>
+    <string name="item_inspector">Item inspector</string>
+    <string name="send_to_device_named">Send to %1$s</string>
+    <string name="send_to_peer">Send to Peer</string>
+    <string name="device_type_phone">Phone</string>
+    <string name="device_type_desktop">Desktop</string>
+    <string name="device_type_docker">Docker</string>
+    <string name="device_type_device">Device</string>
+    <string name="devices_popover_subtitle">Switch target peer or pair a new device</string>
+    <string name="device_transport">Transport</string>
+    <string name="menu_toggle">Menu</string>
+    <string name="copy_sha256">Copy</string>
+    <string name="back_to_device_details">Back to Device Details</string>
+    <string name="file_path_label">Path</string>
+    <string name="sha256_label">SHA-256</string>
+    <string name="split_view_subtitle">Click any item to inspect metadata, SHA-256, or send to a peer</string>
+    <string name="paired_friends">Friends</string>
 </resources>
 

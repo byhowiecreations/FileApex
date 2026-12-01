@@ -86,7 +86,8 @@ fun navDockPositionIcon(targetPosition: DesktopNavPosition): ImageVector {
 @Composable
 fun NavDockPositionToggle(
     modifier: Modifier = Modifier,
-    iconTint: Color = LocalContentColor.current
+    iconTint: Color = LocalContentColor.current,
+    onBeforeToggle: () -> Unit = {}
 ) {
     val current by FileApexServices.settings.desktopNavPosition.collectAsState()
     val next = current.next()
@@ -102,7 +103,10 @@ fun NavDockPositionToggle(
             Box(
                 modifier = modifier
                     .size(40.dp)
-                    .clickable { FileApexServices.settings.setDesktopNavPosition(next) },
+                    .clickable {
+                        onBeforeToggle()
+                        FileApexServices.settings.setDesktopNavPosition(next)
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 JadedRaisedTile(tileSize = 28.dp) {
@@ -116,7 +120,10 @@ fun NavDockPositionToggle(
             }
         } else {
             IconButton(
-                onClick = { FileApexServices.settings.setDesktopNavPosition(next) },
+                onClick = {
+                    onBeforeToggle()
+                    FileApexServices.settings.setDesktopNavPosition(next)
+                },
                 modifier = modifier
             ) {
                 Icon(

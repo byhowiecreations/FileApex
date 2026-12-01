@@ -12,6 +12,7 @@ actual object PendingUpdateStore {
     private const val KEY_NOTES = "release_notes"
     private const val KEY_ASSET_NAME = "asset_name"
     private const val KEY_ASSET_URL = "asset_url"
+    private const val KEY_ASSET_DIGEST = "asset_digest"
     private const val KEY_ASSET_SIZE = "asset_size"
     private const val KEY_LOCAL_FILE_PATH = "local_file_path"
     private const val KEY_ORIGIN_NOTE_ID = "origin_note_id"
@@ -50,7 +51,7 @@ actual object PendingUpdateStore {
         store.edit {
             if (offer == null) {
                 listOf(
-                    KEY_VERSION, KEY_TITLE, KEY_NOTES, KEY_ASSET_NAME, KEY_ASSET_URL, KEY_ASSET_SIZE,
+                    KEY_VERSION, KEY_TITLE, KEY_NOTES, KEY_ASSET_NAME, KEY_ASSET_URL, KEY_ASSET_DIGEST, KEY_ASSET_SIZE,
                     KEY_LOCAL_FILE_PATH, KEY_ORIGIN_NOTE_ID, KEY_TRANSACTION_ID, KEY_TRANSACTION_TIMESTAMP
                 ).forEach(::remove)
             } else {
@@ -59,6 +60,7 @@ actual object PendingUpdateStore {
                 putString(KEY_NOTES, offer.releaseNotes.orEmpty())
                 putString(KEY_ASSET_NAME, offer.assetName)
                 putString(KEY_ASSET_URL, offer.assetDownloadUrl)
+                putString(KEY_ASSET_DIGEST, offer.assetDigest.orEmpty())
                 putLong(KEY_ASSET_SIZE, offer.assetSizeBytes)
                 putString(KEY_LOCAL_FILE_PATH, offer.localFilePath.orEmpty())
                 putString(KEY_ORIGIN_NOTE_ID, offer.originNoteId.orEmpty())
@@ -81,6 +83,7 @@ actual object PendingUpdateStore {
             assetName = assetName,
             assetDownloadUrl = assetUrl,
             assetSizeBytes = store.getLong(KEY_ASSET_SIZE),
+            assetDigest = store.trimmed(KEY_ASSET_DIGEST),
             localFilePath = store.trimmed(KEY_LOCAL_FILE_PATH),
             originNoteId = store.trimmed(KEY_ORIGIN_NOTE_ID),
             transactionId = store.trimmed(KEY_TRANSACTION_ID),

@@ -39,6 +39,7 @@ data class ExplorerUiState(
     val previewPages: List<ImageBitmap> = emptyList(),
     val isPreviewLoading: Boolean = false,
     val canDownloadPreview: Boolean = false,
+    val previewDownloads: Map<RemoteFileItem, PreviewDownload> = emptyMap(),
     val isDownloading: Boolean = false,
     val showMultiCopyIntro: Boolean = false,
     val showMultiCopyPicker: Boolean = false,
@@ -50,4 +51,13 @@ data class ExplorerUiState(
     val pinUnlockError: String? = null,
     val viewMode: ExplorerViewMode = ExplorerViewMode.List,
     val sourceDeviceId: String? = null,
-)
+) {
+    val previewDownload: PreviewDownload? get() = previewItem?.let(previewDownloads::get)
+    val isPreviewDownloading: Boolean get() = previewDownloads.values.any { it is PreviewDownload.Downloading }
+}
+
+sealed interface PreviewDownload {
+    data class Downloading(val percent: Int? = null) : PreviewDownload
+    data object Downloaded : PreviewDownload
+    data class Failed(val message: String) : PreviewDownload
+}

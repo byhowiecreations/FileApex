@@ -75,12 +75,21 @@ private fun iconFor(model: TransferRowModel): ImageVector = when (model.state) {
 
 @Composable
 private fun Bar(model: TransferRowModel, accent: Color, modifier: Modifier = Modifier) {
-    val progress = model.progress
-    when {
-        progress != null && model.working -> LinearProgressIndicator(
+    if (model.working) TransferProgressBar(model.progress, modifier, accent)
+}
+
+@Composable
+internal fun TransferProgressBar(
+    progress: Float?,
+    modifier: Modifier,
+    accent: Color = MaterialTheme.colorScheme.primary
+) {
+    if (progress != null) {
+        LinearProgressIndicator(
             progress = { progress }, modifier = modifier, color = accent, trackColor = accent.copy(alpha = 0.2f)
         )
-        model.working -> LinearProgressIndicator(modifier = modifier, color = accent, trackColor = accent.copy(alpha = 0.2f))
+    } else {
+        LinearProgressIndicator(modifier = modifier, color = accent, trackColor = accent.copy(alpha = 0.2f))
     }
 }
 

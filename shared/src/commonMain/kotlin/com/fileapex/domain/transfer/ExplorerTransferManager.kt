@@ -55,7 +55,10 @@ class ExplorerTransferManager(
         }
     }
 
-    suspend fun downloadRemote(items: List<RemoteFileItem>): List<String> {
+    suspend fun downloadRemote(
+        items: List<RemoteFileItem>,
+        onProgress: ((Long, Long) -> Unit)? = null
+    ): List<String> {
         if (target is BrowseTarget.Demo) {
             kotlinx.coroutines.coroutineScope {
                 items.forEach { item ->
@@ -67,7 +70,7 @@ class ExplorerTransferManager(
         val remote = target as? BrowseTarget.Remote
             ?: error(AppI18n.t("download_remote_only"))
         require(items.isNotEmpty()) { AppI18n.t("select_at_least_one_file_to_download") }
-        return transferManager.downloadRemoteToDownloads(remote.host, remote.port, items)
+        return transferManager.downloadRemoteToDownloads(remote.host, remote.port, items, onProgress)
     }
 
     suspend fun buildMultiCopyOptions(): List<MultiCopyDeviceOption> {

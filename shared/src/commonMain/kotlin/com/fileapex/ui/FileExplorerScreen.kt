@@ -44,7 +44,10 @@ class ExplorerHeaderCommands(
     val onSelect: () -> Unit,
     val onPaste: (() -> Unit)?,
     val onOpenTools: (() -> Unit)? = null,
-    val onOpenFavorites: (() -> Unit)? = null
+    val onOpenFavorites: (() -> Unit)? = null,
+    val isSelectionMode: Boolean = false,
+    val selectedCount: Int = 0,
+    val onCancelSelection: (() -> Unit)? = null
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,13 +78,9 @@ fun FileExplorerScreen(
     filterBarLeading: (@Composable (modifier: Modifier, compact: Boolean) -> Unit)? = null,
     onDropBoxFiles: ((List<String>) -> Unit)? = null,
     onPickFiles: ((List<String>) -> Unit)? = null,
+    onSwitchPrimaryPeer: (() -> Unit)? = null,
     viewModel: ExplorerViewModel = viewModel(key = viewModelKey) { ExplorerViewModel(target) }
 ) {
-    DisposableEffect(Unit) {
-        FileManagerPresence.enter()
-        onDispose { FileManagerPresence.leave() }
-    }
-
     // A friend's Send shows this device's files here; the first screen for them claims the request and becomes a picker.
     val sendRequest by FriendSendSession.pending.collectAsState()
     var friendSend by remember(target.deviceId) { mutableStateOf<FriendSendTarget?>(null) }
@@ -95,6 +94,17 @@ fun FileExplorerScreen(
         }
     }
     val picking = friendSend
+    val expandDesktopWindow = com.fileapex.ui.explorer.ExplorerWindowExpansionPolicy.shouldExpandDesktopWindow(
+        isPicker = onPickFiles != null || picking != null
+    )
+    DisposableEffect(expandDesktopWindow) {
+        if (expandDesktopWindow) {
+            FileManagerPresence.enter()
+            onDispose { FileManagerPresence.leave() }
+        } else {
+            onDispose {}
+        }
+    }
     val explorer = rememberExplorerScope(
         ExplorerInputs(
             target = target,
@@ -122,6 +132,7 @@ fun FileExplorerScreen(
                 friendSend = null
                 onBack()
             },
+            onSwitchPrimaryPeer = onSwitchPrimaryPeer,
             viewModel = if (picking != null) viewModel(key = "friend-file-pick") { ExplorerViewModel(target) } else viewModel
         )
     )

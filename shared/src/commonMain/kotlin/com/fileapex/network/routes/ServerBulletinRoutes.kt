@@ -147,8 +147,7 @@ internal fun Route.registerBulletinRoutes(server: FileApexServer) {
             call.respondText("""{"status":"ok"}""", ContentType.Application.Json)
         }.onFailure { error ->
             server.onLog("POST /api/v1/web/post-bulletin failed", error)
-            val errMsg = error.message ?: AppI18n.t("could_not_post_bulletin")
-            val safeMsg = server.json.encodeToString(errMsg)
+            val safeMsg = server.json.encodeToString(AppI18n.t("could_not_post_bulletin"))
             call.respondText(
                 """{"status":"error","message":$safeMsg}""",
                 ContentType.Application.Json,

@@ -250,10 +250,6 @@ class DevicesViewModel : ViewModel() {
         super.onCleared()
     }
 
-    fun reportScanError(message: String) {
-        _uiState.update { it.copy(errorMessage = message) }
-    }
-
     fun initialListScrollIndex(): Int = listScrollIndex
 
     fun initialListScrollOffset(): Int = listScrollOffset

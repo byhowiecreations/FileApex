@@ -20,10 +20,7 @@ import kotlinx.io.files.SystemFileSystem
 internal fun Route.registerFileThumbnailRoute(server: FileApexServer) {
     get("/api/v1/files/thumbnail") {
         cancellableCatching {
-            if (!server.isPeerPinAccepted(server.providedPin(call))) {
-                call.respond(HttpStatusCode.Forbidden, "pin_required")
-                return@cancellableCatching
-            }
+            if (server.denyPin(call)) return@cancellableCatching
             val rawPath = call.request.queryParameters["path"].orEmpty().trim()
             if (rawPath.isBlank()) {
                 return@cancellableCatching call.respond(HttpStatusCode.BadRequest)

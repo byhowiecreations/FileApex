@@ -50,10 +50,7 @@ internal fun Route.registerDiagnosticRoutes(server: FileApexServer) {
     }
 
     get("/api/v1/diagnostics") {
-        if (!server.isPeerPinAccepted(server.providedPin(call))) {
-            call.respond(HttpStatusCode.Forbidden, "pin_required")
-            return@get
-        }
+        if (server.denyPin(call)) return@get
         val summaryOnly = call.request.queryParameters["detail"] == "summary"
         val groups = com.fileapex.domain.diagnostics.DiagnosticGroups.decode(call.request.queryParameters["groups"])
         val snapshot = withContext(Dispatchers.IO) {
@@ -75,10 +72,7 @@ internal fun Route.registerDiagnosticRoutes(server: FileApexServer) {
     }
 
     get("/api/v1/battery") {
-        if (!server.isPeerPinAccepted(server.providedPin(call))) {
-            call.respond(HttpStatusCode.Forbidden, "pin_required")
-            return@get
-        }
+        if (server.denyPin(call)) return@get
         val snapshot = withContext(Dispatchers.IO) {
             cancellableCatching("collecting battery diagnostics") { collectFastBatteryDiagnostics() }
                 .getOrElse {

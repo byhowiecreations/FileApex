@@ -19,9 +19,7 @@ class SimpleRailLabelWidthRenderTest {
                 SimpleRail(
                     destination = SimpleDestination.Browse,
                     popover = null,
-                    bulletinUnreadCount = 0,
                     onSelect = {},
-                    onOpenNotes = {},
                     onTogglePopover = {},
                     onMenuAnchor = {},
                     onHiddenChanged = {}

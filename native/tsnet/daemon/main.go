@@ -35,6 +35,9 @@ func main() {
 	if dataDir == "" {
 		dataDir = "/app/data"
 	}
+	if err := dropPrivileges(dataDir); err != nil {
+		log.Fatalf("Startup failed: %v", err)
+	}
 	fmt.Println("=== FileApex Daemon (cluster joiner) ===")
 	node, err := newNode(dataDir)
 	if err != nil {

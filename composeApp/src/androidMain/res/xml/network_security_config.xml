@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
+    <!--
+      Plain HTTP stays allowed because the peer client (OkHttp) addresses a peer as http://<LAN address>:<port> while its
+      socket factory runs TLS against the pinned certificate, and OkHttp on Android checks this policy before it connects.
+      Peers are LAN or tailnet addresses that change, which this file cannot match by range. The server refuses every
+      peer route that does not arrive through its TLS front. This file is the only cleartext setting; the manifest has none.
+    -->
     <base-config cleartextTrafficPermitted="true" />
 </network-security-config>

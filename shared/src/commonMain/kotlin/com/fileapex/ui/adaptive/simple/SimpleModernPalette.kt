@@ -77,15 +77,16 @@ object SimpleSplitViewPolicy {
 
 object SimpleRailCatalog {
     fun primaryEntries(): List<SimpleRailEntry> = listOf(
+        SimpleRailEntry.Home,
         SimpleRailEntry.LocalFiles,
         SimpleRailEntry.Browse,
-        SimpleRailEntry.BulletinBoard,
         SimpleRailEntry.Settings
     )
 
     fun labelKey(entry: SimpleRailEntry): String = when (entry) {
+        SimpleRailEntry.Home -> "home"
         SimpleRailEntry.LocalFiles -> "local_files"
-        SimpleRailEntry.Browse -> "remote_files"
+        SimpleRailEntry.Browse -> "split_view_label"
         SimpleRailEntry.Clipboard -> "clipboard"
         SimpleRailEntry.BulletinBoard -> "bulletin_board"
         SimpleRailEntry.Settings -> "settings"
@@ -190,9 +191,9 @@ object SimpleBottomBarLayoutPolicy {
     const val showTopActionPills = false
 
     fun tabs(): List<SimpleRailEntry> = listOf(
+        SimpleRailEntry.Home,
         SimpleRailEntry.LocalFiles,
         SimpleRailEntry.Browse,
-        SimpleRailEntry.BulletinBoard,
         SimpleRailEntry.Settings
     )
 }
@@ -202,7 +203,15 @@ enum class OverviewCard { Browse, Share, Clipboard, Locate, Devices }
 object SimpleOverviewCardPolicy {
     fun clipboardStatusInline(twoColumns: Boolean): Boolean = !twoColumns
 
+    fun twoColumns(isDesktopHost: Boolean, contentWidthDp: Float): Boolean =
+        contentWidthDp >= if (isDesktopHost) 320f else 340f
+
+    fun isCompactDensity(contentWidthDp: Float): Boolean = contentWidthDp < 460f
+
     fun useCompactSendRow(isDesktopHost: Boolean): Boolean = !isDesktopHost
+
+    fun useCompactSendRow(isDesktopHost: Boolean, shareBesideDrop: Boolean): Boolean =
+        !isDesktopHost || !shareBesideDrop
 
     fun compactDropRowVerticalPaddingDp(): Int = 11
 

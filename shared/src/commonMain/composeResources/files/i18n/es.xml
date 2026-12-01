@@ -548,6 +548,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="local_device">Dispositivo local</string>
     <string name="preview">Vista previa</string>
     <string name="downloading">Descargando…</string>
+    <string name="downloaded">Descargado</string>
     <string name="download">Descargar</string>
     <string name="select_files">Seleccionar archivos</string>
     <string name="n_selected">%1$s seleccionados</string>
@@ -771,6 +772,9 @@ Toca el hub central (+) para emparejar</string>
     <string name="no_lan_ipv4_reverse">No hay dirección IPv4 LAN para el emparejamiento inverso</string>
     <string name="pin_required_error">Se requiere PIN</string>
     <string name="incorrect_pin">PIN incorrecto</string>
+    <string name="pin_locked_out">Demasiados PIN incorrectos. Inténtalo de nuevo en unos minutos.</string>
+    <string name="pin_lockout">Bloquear tras PIN incorrectos</string>
+    <string name="pin_lockout_desc">Un dispositivo que introduce un PIN incorrecto 5 veces en 5 minutos queda bloqueado 5 minutos. Cambiar el PIN aquí, o desactivar esto, le permite intentarlo de nuevo al instante.</string>
     <string name="incorrect_pin_pairing">PIN incorrecto: emparejamiento rechazado</string>
     <string name="pairing_code_expired">El código de emparejamiento caducó o es incorrecto. Pide al otro dispositivo que pulse Reintentar.</string>
     <string name="pairing_update_this_device">Este dispositivo usa una versión anterior de FileApex. Actualízalo y vuelve a emparejar.</string>
@@ -988,6 +992,9 @@ Toca el hub central (+) para emparejar</string>
     <string name="update_too_small">La actualización descargada está incompleta. Inténtalo de nuevo.</string>
     <string name="update_size_mismatch">La actualización descargada está incompleta. Inténtalo de nuevo.</string>
     <string name="update_html_download">Falló la descarga de la actualización. Inténtalo de nuevo.</string>
+    <string name="update_untrusted_download">La dirección de la actualización no es una versión de FileApex en GitHub, así que no se descargó.</string>
+    <string name="update_checksum_mismatch">La actualización descargada no coincide con la suma de verificación publicada para esta versión, así que no se instaló.</string>
+    <string name="update_checksum_missing">Esta versión no indica una suma de verificación para el archivo de actualización, así que no se instaló.</string>
     <string name="update_allow_unknown_apps">Permite Instalar apps desconocidas para FileApex en Ajustes → Buscar actualizaciones y vuelve a intentarlo.</string>
     <string name="update_invalid_package">No se pudo verificar la actualización descargada. Inténtalo de nuevo.</string>
     <string name="update_wrong_package">La actualización es de otra aplicación y no se instaló.</string>
@@ -1844,5 +1851,30 @@ Toca el hub central (+) para emparejar</string>
     <string name="widget_battery_refresh">Actualizar</string>
     <string name="widget_battery_pct_only">%1$d%%</string>
     <string name="widget_battery_charging_fmt">%1$d%% (%2$s)</string>
+    <string name="quit_app">Salir de la aplicación</string>
+    <string name="quit_app_closes_server">Cierra el servidor en segundo plano</string>
+    <string name="split_view_local_remote">Local/Remoto</string>
+    <string name="batteries_short">Baterías</string>
+    <string name="pair_short">+ Vincular</string>
+    <string name="join_short">Unirse</string>
+    <string name="send_clip">Enviar portapapeles</string>
+    <string name="browse_files">Explorar archivos</string>
+    <string name="switch_remote_peer">Cambiar dispositivo remoto</string>
+    <string name="item_inspector">Inspector de elementos</string>
+    <string name="send_to_device_named">Enviar a %1$s</string>
+    <string name="send_to_peer">Enviar a dispositivo</string>
+    <string name="device_type_phone">Teléfono</string>
+    <string name="device_type_desktop">Escritorio</string>
+    <string name="device_type_docker">Docker</string>
+    <string name="device_type_device">Dispositivo</string>
+    <string name="devices_popover_subtitle">Cambia el dispositivo activo o vincula uno nuevo</string>
+    <string name="device_transport">Transporte</string>
+    <string name="menu_toggle">Menú</string>
+    <string name="copy_sha256">Copiar</string>
+    <string name="back_to_device_details">Volver a detalles del dispositivo</string>
+    <string name="file_path_label">Ruta</string>
+    <string name="sha256_label">SHA-256</string>
+    <string name="split_view_subtitle">Toca cualquier elemento para ver metadatos, SHA-256 o enviarlo</string>
+    <string name="paired_friends">Amigos</string>
 </resources>
 

@@ -12,6 +12,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fileapex.data.settings.LocalAppTheme
 import com.fileapex.data.settings.traits
 import com.fileapex.ui.ExplorerMutations
+import com.fileapex.ui.LocalExplorerBrowseTarget
 import com.fileapex.ui.LocalExplorerMutations
 import com.fileapex.ui.LocalExplorerPaneFocus
 
@@ -20,6 +21,7 @@ internal fun ExplorerScope.ExplorerProvidedContent() {
     with(inputs) { with(frame) { with(live) {
     CompositionLocalProvider(
         LocalExplorerPaneFocus provides ownedFocus,
+        LocalExplorerBrowseTarget provides target,
         LocalExplorerMutations provides ExplorerMutations(
             rename = viewModel::renameItem,
             compress = viewModel::compressItem,

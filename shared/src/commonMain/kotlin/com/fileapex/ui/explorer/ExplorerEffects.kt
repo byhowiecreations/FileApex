@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fileapex.platform.FileApexBackHandler
@@ -15,6 +16,13 @@ import com.fileapex.ui.ExplorerHeaderCommands
 internal fun ExplorerScope.ExplorerEffects() {
     with(inputs) { with(frame) { with(live) {
     LaunchedEffect(viewModel) { viewModel.onScreenShown() }
+    DisposableEffect(viewModel) {
+        onDispose {
+            if (viewModel.uiState.value.isSelectionMode) {
+                viewModel.exitSelectionMode()
+            }
+        }
+    }
     AccessingDeviceSnackbar(snackbarHostState, state.isRemoteTarget, state.firstListingSettled, state.deviceTitle)
     LaunchedEffect(Unit) {
         com.fileapex.platform.StorageToolsEvents.closeRequests.collect { toolsOpen = false }
@@ -30,18 +38,20 @@ internal fun ExplorerScope.ExplorerEffects() {
     LaunchedEffect(state.isRefreshing, viewModel) {
         onRegisterRefresh?.invoke(state.isRefreshing, viewModel::refresh)
     }
-    LaunchedEffect(state.isSelectionMode, state.canPaste, viewModel, toolsAvailable, favoritesAvailable) {
+    LaunchedEffect(state.isSelectionMode, state.selectedFileIds.size, state.canPaste, viewModel, toolsAvailable, favoritesAvailable) {
         onRegisterHeaderCommands?.invoke(
-            if (state.isSelectionMode) {
-                null
-            } else {
-                ExplorerHeaderCommands(
-                    onSelect = viewModel::enterSelectionMode,
-                    onPaste = if (state.canPaste) viewModel::pasteHere else null,
-                    onOpenTools = if (toolsAvailable) ({ toolsOpen = true }) else null,
-                    onOpenFavorites = if (favoritesAvailable) ({ favoritesOpen = true }) else null
-                )
-            }
+            ExplorerHeaderCommandsPolicy.build(
+                isSelectionMode = state.isSelectionMode,
+                selectedCount = state.selectedFileIds.size,
+                canPaste = state.canPaste,
+                toolsAvailable = toolsAvailable,
+                favoritesAvailable = favoritesAvailable,
+                onEnterSelection = viewModel::enterSelectionMode,
+                onExitSelection = viewModel::exitSelectionMode,
+                onPaste = viewModel::pasteHere,
+                onOpenTools = { toolsOpen = true },
+                onOpenFavorites = { favoritesOpen = true }
+            )
         )
     }
     FileApexBackHandler(enabled = backEnabled) {
@@ -79,4 +89,36 @@ internal fun ExplorerScope.ExplorerEffects() {
         }
     }
     } } }
+}
+
+internal object ExplorerHeaderCommandsPolicy {
+    fun build(
+        isSelectionMode: Boolean,
+        selectedCount: Int,
+        canPaste: Boolean,
+        toolsAvailable: Boolean,
+        favoritesAvailable: Boolean,
+        onEnterSelection: () -> Unit,
+        onExitSelection: () -> Unit,
+        onPaste: () -> Unit,
+        onOpenTools: () -> Unit,
+        onOpenFavorites: () -> Unit
+    ): ExplorerHeaderCommands = if (isSelectionMode) {
+        ExplorerHeaderCommands(
+            onSelect = onExitSelection,
+            onPaste = null,
+            onOpenTools = null,
+            onOpenFavorites = null,
+            isSelectionMode = true,
+            selectedCount = selectedCount,
+            onCancelSelection = onExitSelection
+        )
+    } else {
+        ExplorerHeaderCommands(
+            onSelect = onEnterSelection,
+            onPaste = if (canPaste) onPaste else null,
+            onOpenTools = if (toolsAvailable) onOpenTools else null,
+            onOpenFavorites = if (favoritesAvailable) onOpenFavorites else null
+        )
+    }
 }

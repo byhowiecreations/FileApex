@@ -241,7 +241,8 @@ internal fun ExplorerScope.ExplorerPreviewDialog() {
                 else -> ViewerBody.Unsupported
             },
             canDownload = state.canDownloadPreview,
-            downloading = state.isDownloading,
+            download = state.previewDownload,
+            canStartDownload = !state.isDownloading && !state.isPreviewDownloading,
             onDownload = viewModel::downloadPreview,
             onClose = viewModel::dismissPreview,
             onPrevious = neighbours?.previous?.let { target -> { viewModel.activateFile(target) } },

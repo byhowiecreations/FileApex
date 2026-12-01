@@ -222,10 +222,7 @@ private suspend fun FileApexServer.acceptableJoiner(
         call.respond(HttpStatusCode.BadRequest, "Missing required device fields")
         return false
     }
-    if (!isPeerPinAccepted(devicePin.trim())) {
-        call.respond(HttpStatusCode.Forbidden, "pin_required")
-        return false
-    }
+    if (denyPin(call, devicePin.trim())) return false
     return true
 }
 
