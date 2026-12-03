@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import com.fileapex.data.settings.androidAppContextOrNull
 import com.fileapex.i18n.AppI18n
 import com.fileapex.util.cancellableCatching
@@ -18,6 +19,13 @@ actual fun openLocalFile(absolutePath: String, displayName: String) {
 
     // Browsing and Send do not install. A received FileApex package installs on the receive path.
     if (com.fileapex.update.BulletinApkUpdatePolicy.matchesAutoUpdateApk(fileName)) return
+
+    if (com.fileapex.update.BulletinApkUpdatePolicy.installsOnUserTap(fileName) &&
+        !com.fileapex.di.FileApexServices.managedByStore
+    ) {
+        installTappedPackage(context, file)
+        return
+    }
 
     val uri = cancellableCatching("OpenLocalFile openLocalFile") {
         FileProvider.getUriForFile(
@@ -68,6 +76,25 @@ actual fun openLocalFile(absolutePath: String, displayName: String) {
         }
         val targetName = File(targetPath).name
         BriefToast.show(AppI18n.t("no_handler_saved_to_storage", targetName))
+    }
+}
+
+private fun installTappedPackage(context: android.content.Context, file: File) {
+    cancellableCatching("OpenLocalFile installTappedPackage") {
+        if (!com.fileapex.update.PlatformInstallPermission.canRequestPackageInstalls()) {
+            BriefToast.show(AppI18n.t("update_allow_unknown_apps"))
+            context.startActivity(
+                Intent(
+                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    "package:${context.packageName}".toUri()
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } else {
+            com.fileapex.update.PlatformUpdateInstaller.installUserSelectedPackage(file)
+        }
+    }.onFailure { error ->
+        println("openLocalFile: install failed :: ${error.message}")
+        BriefToast.show(error.message ?: AppI18n.t("unable_to_open_file"))
     }
 }
 

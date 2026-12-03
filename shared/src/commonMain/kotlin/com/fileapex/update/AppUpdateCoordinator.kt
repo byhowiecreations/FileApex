@@ -172,7 +172,7 @@ object AppUpdateCoordinator {
     fun showSheetOnResume() {
         restorePendingOffer()
         val offer = _pendingUpdate.value ?: PendingUpdateStore.load() ?: return
-        if (offerKey(offer) == lastPromptedOfferKey) return
+        if (offerKey(offer) == lastPromptedOfferKey || !BulletinApkUpdatePolicy.showsSheetOnResume(offer)) return
         lastPromptedOfferKey = offerKey(offer)
         _showUpdateSheet.value = true
     }

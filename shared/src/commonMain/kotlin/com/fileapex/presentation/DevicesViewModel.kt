@@ -1,6 +1,7 @@
 package com.fileapex.presentation
 
 import com.fileapex.data.db.isDockerNode
+import com.fileapex.data.db.realVersion
 import com.fileapex.presentation.devices.DevicesClipboardActions
 import com.fileapex.presentation.devices.DevicesConnectActions
 import com.fileapex.presentation.devices.DevicesPairingActions
@@ -129,9 +130,8 @@ class DevicesViewModel : ViewModel() {
                         repository.observeDevices(),
                         presence.reachabilityEpochMs,
                         presence.onlineDeviceIds,
-                        combine(presence.onlineSnapshotEpochMs, presence.reachedVia) { _, via -> via },
-                        com.fileapex.domain.peer.PeerAppVersions.versions
-                    ) { devices, _, _, reachedVia, dockerVersions ->
+                        combine(presence.onlineSnapshotEpochMs, presence.reachedVia) { _, via -> via }
+                    ) { devices, _, _, reachedVia ->
                         val selfDeviceId = identity.deviceId
                         devices
                             .distinctBy { it.deviceId }
@@ -145,7 +145,7 @@ class DevicesViewModel : ViewModel() {
                                     deviceName = device.deviceName,
                                     online = presence.isDeviceOnline(device),
                                     appVersion = device.clientVersion.takeIf { it.isNotEmpty() },
-                                    displayVersion = dockerVersions[device.deviceId]?.takeIf { device.isDockerNode() },
+                                    displayVersion = device.realVersion.takeIf { it.isNotEmpty() && device.isDockerNode() },
                                     appVersionCode = device.clientVersionCode,
                                     lastSeenEpochMs = device.lastSeenEpochMs,
                                     os = device.os,

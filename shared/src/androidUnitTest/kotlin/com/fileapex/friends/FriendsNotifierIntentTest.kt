@@ -123,6 +123,16 @@ class FriendsNotifierIntentTest {
         assertEquals("/tmp/BB", second.getStringExtra(EXTRA_OPEN_LOCAL_FOLDER))
     }
 
+    @Test fun installIntentStaysInsideFileApexAndKeepsIdentityPerPackage() {
+        fun launch() = Intent(Intent.ACTION_MAIN).setClassName(context.packageName, "com.fileapex.MainActivity")
+        val first = launch().withPackageInstall(File("/tmp/Aa/tool.apk"))
+        val second = launch().withPackageInstall(File("/tmp/BB/tool.apk"))
+        assertEquals(context.packageName, first.component?.packageName)
+        assertEquals("/tmp/Aa/tool.apk", first.getStringExtra(EXTRA_INSTALL_PACKAGE_PATH))
+        assertFalse(first.filterEquals(second))
+        assertFalse(first.filterEquals(launch().withFriendsFolder(File("/tmp/Aa/tool.apk"))))
+    }
+
     @Test @Config(shadows = [NotificationBitmaps::class]) fun completedFilesWithCollidingPathsKeepBothNotifications() {
         val manager = context.getSystemService(NotificationManager::class.java)
         Shadows.shadowOf(manager).setNotificationsEnabled(true)

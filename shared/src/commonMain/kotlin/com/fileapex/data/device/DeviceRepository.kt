@@ -158,6 +158,9 @@ class DeviceRepository(
 
     suspend fun clearTailnet(deviceId: String): Boolean = contact.clearTailnet(deviceId)
 
+    suspend fun recordPeerVersion(deviceId: String, versionName: String, versionCode: Int): Boolean =
+        contact.recordPeerVersion(deviceId, versionName, versionCode)
+
     suspend fun rename(deviceId: String, newName: String) = contact.rename(deviceId, newName)
 
     suspend fun updateEndpoint(deviceId: String, ip: String, port: Int) = contact.updateEndpoint(deviceId, ip, port)

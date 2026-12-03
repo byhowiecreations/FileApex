@@ -48,6 +48,7 @@ class PlainWriteGuardTest {
         "LocalApiFile.kt" to "local-api.json: a port and a per-launch token, owner-only; the extensions cannot unseal anything and it holds nothing about the user",
         "RestoreCredentials.kt" to "expect declaration only",
         "LocalIdentity.android.kt" to "writes the random device id and previous id in clear on purpose (the device name is sealed): a failed read of a sealed id would invent a new identity and break its binding to the E2EE key",
+        "PdfPreview.android.kt" to "short-lived cache copy that PdfRenderer needs as a seekable file; deleted in finally right after rendering",
         "RestoreCredentials.android.kt" to "three flags; the credential itself is held by the system credential manager"
     )
 

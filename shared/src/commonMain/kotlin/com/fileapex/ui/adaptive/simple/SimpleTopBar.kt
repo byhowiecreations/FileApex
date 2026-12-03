@@ -312,7 +312,7 @@ internal fun TopBarBulletinButton(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .defaultMinSize(minWidth = 16.dp, minHeight = 16.dp)
+                        .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
                         .clip(CircleShape)
                         .background(SimpleModernPalette.AccentMint)
                         .padding(horizontal = 4.dp),
@@ -321,7 +321,7 @@ internal fun TopBarBulletinButton(
                     Text(
                         text = if (unreadCount > 99) "99+" else unreadCount.toString(),
                         color = SimpleModernPalette.AccentOnMint,
-                        fontSize = 9.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1
                     )

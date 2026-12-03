@@ -284,6 +284,7 @@ func runLocal(ctx context.Context, node *Node, resumed bool) error {
 			node.disambiguateAutoNameFromRoster()
 			node.logRoster()
 			go node.tickChain(ctx)
+			go node.announceStartup(ctx, node.sendHello, helloResendGap)
 			resumed = false
 		}
 		node.waitWhileJoined(ctx)

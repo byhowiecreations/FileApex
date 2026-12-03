@@ -100,7 +100,8 @@ internal fun SimpleFileInspectorPanel(
                 }
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                println("SimpleFileInspectorPanel: sha256 failed - ${e::class.simpleName}")
                 shaFailed = true
             }
         }

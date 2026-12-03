@@ -16,11 +16,13 @@ import (
 	"time"
 )
 
-// Signed wake hello, receive side only. A device that joins a LAN broadcasts one packet on UDP 8888: a header
+// Signed wake hello. A device that joins a LAN broadcasts one packet on UDP 8888: a header
 // (magic, sender id, server port, nonce, time) and one entry per paired peer, each a 4 byte tag of the
 // recipient id and the first 8 bytes of an HMAC of the header under the key that pair shares. The proof shows the
 // sender holds the pair key; this node still fetches the sender's identity from the packet's source address
-// before it changes the stored address. The layout matches shared/.../network/WakeHello.kt.
+// before it changes the stored address. This node answers a hello with an ack and, when it restarts as a joined
+// member, sends one itself so the other devices probe it and learn its new version at once. The layout matches
+// shared/.../network/WakeHello.kt.
 const (
 	helloPort      = 8888
 	helloMagic     = "FAH1"
@@ -33,6 +35,8 @@ const (
 	helloMaxSkew   = 2 * time.Minute
 	helloMinGap    = 10 * time.Second
 	helloNonceKeep = 5 * time.Minute
+	// helloResendGap is longer than a receiver's per-sender gap (helloMinGap), or the second hello would be dropped.
+	helloResendGap = 12 * time.Second
 )
 
 type helloEntry struct {
@@ -271,4 +275,131 @@ func (n *Node) sendHelloAck(conn *net.UDPConn, peer deviceRecord, to net.IP) {
 	packet = append(packet, tag[:]...)
 	packet = append(packet, proof[:helloMacBytes]...)
 	_, _ = conn.WriteToUDP(packet, &net.UDPAddr{IP: to, Port: helloPort})
+}
+
+// buildHello is the signed hello for every roster peer that holds a pair key; false when there is nobody to tell.
+// The entries are capped so the packet never exceeds what receivers accept.
+func (n *Node) buildHello(now time.Time) ([]byte, bool) {
+	id := n.deviceID()
+	n.mu.Lock()
+	port := n.port
+	n.mu.Unlock()
+	var nonce [helloNonceLen]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return nil, false
+	}
+	header := []byte(helloMagic)
+	header = append(header, byte(len(id)))
+	header = append(header, id...)
+	header = append(header, byte(port>>8), byte(port))
+	header = append(header, nonce[:]...)
+	var ts [8]byte
+	binary.BigEndian.PutUint64(ts[:], uint64(now.UnixMilli()))
+	header = append(header, ts[:]...)
+	room := (helloMaxPacket - len(header) - 1) / (helloTagBytes + helloMacBytes)
+	var entries []byte
+	count := 0
+	for _, peer := range n.roster() {
+		if count >= room || count >= 255 {
+			break
+		}
+		if strings.TrimSpace(peer.PublicKey) == "" {
+			continue
+		}
+		proof, err := n.helloProof(peer, header)
+		if err != nil {
+			continue
+		}
+		tag := helloTag(peer.DeviceID)
+		entries = append(entries, tag[:]...)
+		entries = append(entries, proof[:helloMacBytes]...)
+		count++
+	}
+	if count == 0 {
+		return nil, false
+	}
+	packet := append(header, byte(count))
+	return append(packet, entries...), true
+}
+
+type lanAddr struct {
+	IP   net.IP
+	Mask net.IPMask
+}
+
+func localLanAddrs() []lanAddr {
+	var out []lanAddr
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	for _, addr := range addrs {
+		if network, ok := addr.(*net.IPNet); ok {
+			out = append(out, lanAddr{IP: network.IP, Mask: network.Mask})
+		}
+	}
+	return out
+}
+
+// helloTargets are the directed broadcast addresses to send a hello to: the interface that carries the advertised
+// address, or every private IPv4 interface when none does. Loopback, link-local and public addresses are never used.
+func helloTargets(advertise net.IP, addrs []lanAddr) []net.IP {
+	var all, matching []net.IP
+	for _, addr := range addrs {
+		ip := addr.IP.To4()
+		if ip == nil || !isPrivateLAN(ip.String()) {
+			continue
+		}
+		mask := addr.Mask
+		if len(mask) == net.IPv6len {
+			mask = mask[12:]
+		}
+		if len(mask) != net.IPv4len {
+			continue
+		}
+		broadcast := make(net.IP, net.IPv4len)
+		for i := range broadcast {
+			broadcast[i] = ip[i] | ^mask[i]
+		}
+		all = append(all, broadcast)
+		if advertise != nil && ip.Equal(advertise) {
+			matching = append(matching, broadcast)
+		}
+	}
+	if len(matching) > 0 {
+		return matching
+	}
+	return all
+}
+
+// sendHello broadcasts the signed hello from the listening socket, so receivers see it from UDP 8888 like an ack.
+func (n *Node) sendHello() {
+	n.mu.Lock()
+	conn := n.helloConn
+	advertise := net.ParseIP(n.advertiseIPLocked())
+	n.mu.Unlock()
+	if conn == nil {
+		return
+	}
+	packet, ok := n.buildHello(time.Now())
+	if !ok {
+		return
+	}
+	for _, to := range helloTargets(advertise, localLanAddrs()) {
+		_, _ = conn.WriteToUDP(packet, &net.UDPAddr{IP: to, Port: helloPort})
+	}
+	log.Printf("Told the paired devices on the LAN this node is up (UDP %d).", helloPort)
+}
+
+// announceStartup sends the hello now and once more after gap, so a receiver whose per-sender gap swallowed the first still hears one.
+func (n *Node) announceStartup(ctx context.Context, send func(), gap time.Duration) {
+	send()
+	timer := time.NewTimer(gap)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return
+	case <-timer.C:
+	}
+	send()
 }

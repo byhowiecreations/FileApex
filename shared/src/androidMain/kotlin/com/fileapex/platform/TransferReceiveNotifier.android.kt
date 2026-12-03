@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.fileapex.di.FileApexServices
+import com.fileapex.friends.withPackageInstall
 import com.fileapex.i18n.AppI18n
 import com.fileapex.util.cancellableCatching
 
@@ -18,7 +19,16 @@ fun initAndroidTransferReceiveNotifier(context: Context) {
     AndroidNotificationChannels.ensureTransferReceiveChannel(notifierContext)
 }
 
-actual fun notifyFilesReceived(fileNames: List<String>) {
+internal fun packageToInstallFromNotification(
+    fileNames: List<String>,
+    localPaths: List<String>,
+    managedByStore: Boolean
+): String? {
+    if (managedByStore || fileNames.size != 1 || localPaths.size != 1) return null
+    return localPaths.single().takeIf { com.fileapex.update.BulletinApkUpdatePolicy.installsOnUserTap(fileNames.single()) }
+}
+
+actual fun notifyFilesReceived(fileNames: List<String>, localPaths: List<String>) {
     if (fileNames.isEmpty()) return
     if (!FileApexServices.settings.fileTransferNotificationsEnabled.value) {
         println("TransferReceiveNotifier: skipped - notifications disabled in Settings")
@@ -38,10 +48,15 @@ actual fun notifyFilesReceived(fileNames: List<String>) {
     val title = AppI18n.plural("n_files_received", fileNames.size, fileNames.size.toString())
     val body = fileNames.joinToString(separator = ", ")
     val notificationId = NOTIFICATION_ID_BASE + (fileNames.hashCode() and 0xFFFF)
+    val installPath = packageToInstallFromNotification(fileNames, localPaths, FileApexServices.managedByStore)
+    val tapIntent = installPath?.let {
+        notifierContext.packageManager.getLaunchIntentForPackage(notifierContext.packageName)
+            ?.withPackageInstall(java.io.File(it))
+    } ?: Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     val openDownloads = PendingIntent.getActivity(
         notifierContext,
         notificationId,
-        Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        tapIntent,
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 

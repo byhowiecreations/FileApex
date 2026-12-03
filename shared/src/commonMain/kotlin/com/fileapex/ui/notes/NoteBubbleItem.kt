@@ -1,19 +1,12 @@
 package com.fileapex.ui.notes
 
 import androidx.compose.foundation.clickable
-import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,18 +15,15 @@ import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,8 +33,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fileapex.data.note.NoteChecklistItem
@@ -52,16 +40,11 @@ import com.fileapex.data.note.NoteRecord
 import com.fileapex.data.settings.BulletinBoardStyle
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.usesDesktopFileSelection
-import com.fileapex.ui.BrandCoolBlue
 import com.fileapex.ui.BulletinBubbleContainer
-import com.fileapex.ui.ExplorerEntryIcons
-import com.fileapex.ui.IosModernApexBlue
 import com.fileapex.ui.NoteLinkText
 import com.fileapex.ui.notesAttachmentIsImage
 import com.fileapex.ui.theme.fileApexAccent
 import com.fileapex.util.TimeUtils
-import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -89,54 +72,22 @@ internal fun NoteBubbleItem(
     onHashtagClick: ((String) -> Unit)? = null
 ) {
     val isMine = item.isMine
-    val alignment = if (isMine) Alignment.End else Alignment.Start
-    val effectiveTextColor = when (style) {
-        BulletinBoardStyle.STICKY_NOTE, BulletinBoardStyle.TORN_LEDGER -> Color(0xFF1E2022)
-        BulletinBoardStyle.IOS_MODERN -> if (isMine) Color.White else textColor
-        BulletinBoardStyle.AERO_GLASS -> Color.White
-        else -> textColor
-    }
-    val effectiveSubTextColor = when (style) {
-        BulletinBoardStyle.STICKY_NOTE, BulletinBoardStyle.TORN_LEDGER -> Color(0xFF555960)
-        BulletinBoardStyle.IOS_MODERN -> if (isMine) Color.White.copy(alpha = 0.85f) else subTextColor
-        BulletinBoardStyle.AERO_GLASS -> Color.White.copy(alpha = 0.75f)
-        else -> subTextColor
-    }
-    val effectiveHeaderColor = when (style) {
-        BulletinBoardStyle.DEFAULT -> if (isCustomGlass) Color(0xFF00E676) else fileApexAccent()
-        BulletinBoardStyle.STICKY_NOTE -> Color(0xFFB71C1C)
-        BulletinBoardStyle.TORN_LEDGER -> Color(0xFF1E5BB0)
-        BulletinBoardStyle.IOS_MODERN -> if (isMine) Color.White else IosModernApexBlue
-        BulletinBoardStyle.MATERIAL_YOU -> BrandCoolBlue
-        BulletinBoardStyle.AERO_GLASS -> Color(0xFF4ADE80)
-    }
+    val colors = NoteBubbleColors.resolve(style, isMine, isCustomGlass, textColor, subTextColor, fileApexAccent())
     val stamp = TimeUtils.noteListStamp(item.epochMs)
-    val attachmentName = item.attachmentFileName?.ifBlank { null }
-    val hasAttachment = !attachmentName.isNullOrBlank()
-    val caption = item.content.trim().takeIf { text ->
-        text.isNotEmpty() && text != attachmentName && !text.startsWith("[Synced note from Drive:")
-    }
-
-    val copyableText = caption ?: attachmentName ?: item.content.trim()
-    val hasCopyable = copyableText.isNotBlank()
+    val text = NoteBubbleText.of(item)
     val density = LocalDensity.current
-    val bubbleScope = rememberCoroutineScope()
-    val actionCount = (if (hasCopyable) 1 else 0) + 2
-    val actionWidthPx = with(density) { (52.dp * actionCount).toPx() }
-    val offsetAnim = remember { Animatable(0f) }
-    val showActions = revealed || offsetAnim.value < -1f
+    val actionWidthPx = with(density) { NoteSwipeRevealPolicy.actionWidth(text.hasCopyable).toPx() }
+    val swipe = rememberNoteSwipeReveal(revealed, actionWidthPx)
+    val showActions = revealed || swipe.buttonsVisible
     var menuOpen by remember { mutableStateOf(false) }
     val snackbar = LocalNotesSnackbar.current
     val desktop = usesDesktopFileSelection()
-
-    LaunchedEffect(revealed, actionWidthPx) {
-        offsetAnim.animateTo(if (revealed) -actionWidthPx else 0f)
-    }
+    val copyableText = text.copyable.takeIf { text.hasCopyable }
 
     Box(modifier = Modifier.fillMaxWidth()) {
         if (showActions) {
             NoteRevealActions(
-                copyableText = copyableText.takeIf { hasCopyable },
+                copyableText = copyableText,
                 locked = item.attachmentPinned,
                 isCustomGlass = isCustomGlass,
                 onCloseAnyReveal = onCloseAnyReveal,
@@ -145,18 +96,18 @@ internal fun NoteBubbleItem(
                 modifier = Modifier.align(Alignment.CenterEnd)
             )
         }
-        val copyableImagePath = item.attachmentLocalPath.takeIf { desktop && notesAttachmentIsImage(attachmentName) && !it.isNullOrBlank() }
+        val copyableImagePath = item.attachmentLocalPath.takeIf { desktop && notesAttachmentIsImage(text.attachmentName) && !it.isNullOrBlank() }
         NoteContextMenu(
             expanded = menuOpen,
-            actions = NoteMenuActions.forNote(hasCopyable, item.attachmentPinned, copyableImagePath != null),
+            actions = NoteMenuActions.forNote(text.hasCopyable, item.attachmentPinned, copyableImagePath != null),
             onDismiss = { menuOpen = false },
-            onAction = { runNoteMenuAction(it, copyableText, copyableImagePath, snackbar, onLockClick, onDeleteClick) }
+            onAction = { runNoteMenuAction(it, text.copyable, copyableImagePath, snackbar, onLockClick, onDeleteClick) }
         )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer { alpha = if (assembling) 0f else 1f },
-            horizontalAlignment = alignment
+            horizontalAlignment = if (isMine) Alignment.End else Alignment.Start
         ) {
             val isPinnedPinStyle = item.attachmentPinned &&
                 (style == BulletinBoardStyle.STICKY_NOTE || style == BulletinBoardStyle.TORN_LEDGER)
@@ -164,29 +115,9 @@ internal fun NoteBubbleItem(
                 modifier = Modifier
                     .widthIn(min = 90.dp, max = 380.dp)
                     .wrapContentWidth()
-                    .offset { IntOffset(offsetAnim.value.roundToInt(), 0) }
+                    .noteSwipeOffset(swipe)
                     .onRightClick(enabled = desktop && gesturesEnabled) { menuOpen = true }
-                    .then(
-                        if (gesturesEnabled) {
-                            Modifier
-                                .draggable(
-                                    state = rememberDraggableState { delta ->
-                                        val next = (offsetAnim.value + delta).coerceIn(-actionWidthPx, 0f)
-                                        bubbleScope.launch { offsetAnim.snapTo(next) }
-                                    },
-                                    orientation = Orientation.Horizontal,
-                                    onDragStopped = {
-                                        val open = offsetAnim.value < -actionWidthPx / 2f
-                                        onRevealedChange(open)
-                                        bubbleScope.launch {
-                                            offsetAnim.animateTo(if (open) -actionWidthPx else 0f)
-                                        }
-                                    }
-                                )
-                        } else {
-                            Modifier
-                        }
-                    )
+                    .then(if (gesturesEnabled) Modifier.noteSwipeDrag(swipe, onRevealedChange) else Modifier)
             ) {
                 BulletinBubbleContainer(
                     style = style,
@@ -201,122 +132,54 @@ internal fun NoteBubbleItem(
                 ) {
                     Column(
                         modifier = Modifier
-                            .bubbleTaps(gesturesEnabled, revealed, onRevealedChange, onCloseAnyReveal, copyableText.takeIf { hasCopyable }, snackbar)
+                            .bubbleTaps(gesturesEnabled, revealed, onRevealedChange, onCloseAnyReveal, copyableText, snackbar)
                             .padding(
                                 horizontal = if (style == BulletinBoardStyle.TORN_LEDGER) 14.dp else 12.dp,
                                 vertical = if (style == BulletinBoardStyle.TORN_LEDGER) 14.dp else 12.dp
                             )
                     ) {
-                    if (!item.driveFileId.isNullOrBlank()) {
-                        Surface(shape = RoundedCornerShape(4.dp), color = Color(0x3300E5FF)) {
-                            Text(
-                                text = stringRes("drive_sync"),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFF00E5FF),
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                        if (!item.driveFileId.isNullOrBlank()) {
+                            Surface(shape = RoundedCornerShape(4.dp), color = Color(0x3300E5FF)) {
+                                Text(
+                                    text = stringRes("drive_sync"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFF00E5FF),
+                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                        NoteBubbleSelectableBody(
+                            desktop = desktop,
+                            hasDriveBadge = !item.driveFileId.isNullOrBlank(),
+                            caption = text.caption,
+                            isChecklist = item.contentType == com.fileapex.data.bulletin.BulletinContentType.CHECKLIST,
+                            checklistItems = item.checklist,
+                            checklistActions = checklist,
+                            effectiveTextColor = colors.text,
+                            effectiveHeaderColor = colors.header,
+                            gesturesEnabled = gesturesEnabled,
+                            onHashtagClick = onHashtagClick
+                        )
+                        text.attachmentName?.let { name ->
+                            NoteBubbleAttachment(
+                                attachmentName = name,
+                                thumbnail = thumbnail,
+                                isCustomGlass = isCustomGlass,
+                                gesturesEnabled = gesturesEnabled,
+                                textColor = colors.text,
+                                subTextColor = colors.subText,
+                                onCloseAnyReveal = onCloseAnyReveal,
+                                onOpenAttachment = onOpenAttachment
                             )
                         }
                     }
-                    NoteBubbleSelectableBody(
-                        desktop = desktop,
-                        hasDriveBadge = !item.driveFileId.isNullOrBlank(),
-                        caption = caption,
-                        isChecklist = item.contentType == com.fileapex.data.bulletin.BulletinContentType.CHECKLIST,
-                        checklistItems = item.checklist,
-                        checklistActions = checklist,
-                        effectiveTextColor = effectiveTextColor,
-                        effectiveHeaderColor = effectiveHeaderColor,
-                        gesturesEnabled = gesturesEnabled,
-                        onHashtagClick = onHashtagClick
-                    )
-                    if (attachmentName != null) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        if (thumbnail != null) {
-                            Surface(
-                                onClick = {
-                                    if (gesturesEnabled) {
-                                        onCloseAnyReveal()
-                                        onOpenAttachment()
-                                    }
-                                },
-                                enabled = gesturesEnabled,
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isCustomGlass) {
-                                    Color.White.copy(alpha = 0.08f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                }
-                            ) {
-                                NoteAttachmentThumbnail(thumbnail, attachmentName, effectiveTextColor)
-                            }
-                        } else {
-                            Surface(
-                                onClick = {
-                                    if (gesturesEnabled) {
-                                        onCloseAnyReveal()
-                                        onOpenAttachment()
-                                    }
-                                },
-                                enabled = gesturesEnabled,
-                                shape = RoundedCornerShape(6.dp),
-                                color = if (isCustomGlass) {
-                                    Color.White.copy(alpha = 0.08f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                                }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = ExplorerEntryIcons.iconForFile(attachmentName, ""),
-                                        contentDescription = stringRes("open_attachment"),
-                                        tint = effectiveSubTextColor,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text(
-                                        text = attachmentName,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = effectiveTextColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
-            }
-            val footerText = footerLabel ?: "${stamp.timeLabel} (${if (isMine) stringRes("this_device") else item.sourceDeviceName})"
-            if (footerText.isNotEmpty() || isDownloadingAttachment) {
-                Row(
-                    modifier = Modifier.padding(top = 4.dp, start = 4.dp, end = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (footerText.isNotEmpty()) {
-                        Text(
-                            text = footerText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = subTextColor
-                        )
-                    }
-                    if (isDownloadingAttachment) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(10.dp),
-                            strokeWidth = 1.5.dp,
-                            color = if (isCustomGlass) Color(0xFF00E676) else fileApexAccent()
-                        )
-                        Text(
-                            text = stringRes("downloading"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = subTextColor
-                        )
-                    }
-                }
-            }
+                NoteBubbleFooter(
+                    footerText = footerLabel ?: "${stamp.timeLabel} (${if (isMine) stringRes("this_device") else item.sourceDeviceName})",
+                    isDownloadingAttachment = isDownloadingAttachment,
+                    subTextColor = subTextColor,
+                    isCustomGlass = isCustomGlass
+                )
             }
         }
     }

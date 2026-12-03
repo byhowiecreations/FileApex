@@ -132,7 +132,8 @@ object PeerNodeStateMapper {
             removedAt = state.removedAt ?: if (state.isRemoved) version else null,
             tailnetHostname = existing?.tailnetHostname.orEmpty(),
             tailnetIpv4 = existing?.tailnetIpv4.orEmpty(),
-            hardwareHash = state.hardwareHash.trim().ifBlank { existing?.hardwareHash.orEmpty() }
+            hardwareHash = state.hardwareHash.trim().ifBlank { existing?.hardwareHash.orEmpty() },
+            appVersion = state.appVersion.trim().ifBlank { existing?.appVersion.orEmpty() }
         )
     }
 

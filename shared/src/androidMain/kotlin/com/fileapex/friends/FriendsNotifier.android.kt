@@ -27,6 +27,7 @@ fun initAndroidFriendsNotifier(context: Context) {
 }
 
 const val EXTRA_OPEN_LOCAL_FOLDER = "com.fileapex.extra.OPEN_LOCAL_FOLDER"
+const val EXTRA_INSTALL_PACKAGE_PATH = "com.fileapex.extra.INSTALL_PACKAGE_PATH"
 internal const val FRIENDS_ACTION_ACCEPT = "com.fileapex.friends.ACCEPT"
 internal const val FRIENDS_ACTION_DECLINE = "com.fileapex.friends.DECLINE"
 internal const val FRIENDS_ACTION_ACCEPT_ALWAYS = "com.fileapex.friends.ACCEPT_ALWAYS"
@@ -50,6 +51,12 @@ internal fun Intent.withFriendsFolder(file: File): Intent = apply {
     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
     data = android.net.Uri.Builder().scheme("fileapex-action").authority("friends").appendPath("received").appendPath(file.absolutePath).build()
     putExtra(EXTRA_OPEN_LOCAL_FOLDER, file.parentFile?.absolutePath.orEmpty())
+}
+
+internal fun Intent.withPackageInstall(file: File): Intent = apply {
+    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    data = android.net.Uri.Builder().scheme("fileapex-action").authority("friends").appendPath("install").appendPath(file.absolutePath).build()
+    putExtra(EXTRA_INSTALL_PACKAGE_PATH, file.absolutePath)
 }
 
 private fun transferNotificationId(transferId: String) = 4500 + (transferId.hashCode() and 0xFFF)
@@ -150,7 +157,11 @@ actual object FriendsNotifier {
         val id = 4200 + (file.path.hashCode() and 0xFFFF)
         val target = File(file.path)
         val viewUri = cancellableCatching("FriendsNotifier.android: FileProvider.getUriForFile") { FileProvider.getUriForFile(context, FileApexFileProvider.authority(context), target) }.getOrNull()
-        val view = viewUri?.let {
+        val installsInApp = com.fileapex.update.BulletinApkUpdatePolicy.installsOnUserTap(file.fileName) &&
+            !com.fileapex.di.FileApexServices.managedByStore
+        val view = if (installsInApp) {
+            context.packageManager.getLaunchIntentForPackage(context.packageName)?.withPackageInstall(target)
+        } else viewUri?.let {
             Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(it, resolveMimeType(file.fileName))
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)

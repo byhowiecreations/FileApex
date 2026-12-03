@@ -529,11 +529,23 @@ fun stripJarSignatures(jar: File) {
     check(jar.delete() && temp.renameTo(jar)) { "could not replace ${jar.name}" }
 }
 
+/** A bad ProGuard stack map rewrite makes the app fail at launch with a VerifyError, so the build fails here instead. */
+fun verifyProcessedJars(dir: File, verifier: File) {
+    val java = File(System.getProperty("java.home"), "bin/java").path
+    val process = ProcessBuilder(java, "-Xverify:all", verifier.path, dir.path)
+        .redirectErrorStream(true)
+        .start()
+    val report = process.inputStream.bufferedReader().readText()
+    check(process.waitFor() == 0) { "ProGuard output failed bytecode verification:\n$report" }
+    logger.lifecycle(report.trim())
+}
+
 tasks.matching { it.name == "proguardReleaseJars" }.configureEach {
     doLast {
         outputs.files.files.filter { it.isDirectory }
             .flatMap { dir -> dir.walkTopDown().filter { it.isFile && it.extension == "jar" }.toList() }
             .forEach { stripJarSignatures(it) }
+        outputs.files.files.filter { it.isDirectory }.forEach { verifyProcessedJars(it, rootProject.file("scripts/VerifyJarClasses.java")) }
     }
 }
 

@@ -91,7 +91,9 @@ internal class DevicesDetailsActions(
             )
             cancellableCatching("DevicesDetailsActions requestDeviceDetails") {
                 withContext(Dispatchers.IO) {
-                    DeviceDetailsCache.remember(device.deviceId, fetchDeviceDetailsSnapshot(device, summaryOnly, groups), groups)
+                    val snapshot = fetchDeviceDetailsSnapshot(device, summaryOnly, groups)
+                    repository.recordPeerVersion(device.deviceId, snapshot.app.versionName, snapshot.app.versionCode)
+                    DeviceDetailsCache.remember(device.deviceId, snapshot, groups)
                 }
             }.also { _ ->
                 hint?.cancel()

@@ -179,4 +179,29 @@ class BulletinApkUpdatePolicyTest {
             tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun tappingAnyOtherPackageHandsItToTheSystemInstaller() {
+        assertTrue(BulletinApkUpdatePolicy.installsOnUserTap("app-release.apk"))
+        assertTrue(BulletinApkUpdatePolicy.installsOnUserTap("Signal.APK"))
+        assertTrue(BulletinApkUpdatePolicy.installsOnUserTap("/storage/emulated/0/Download/some tool (1).apk"))
+        assertFalse(BulletinApkUpdatePolicy.installsOnUserTap("notes.txt"))
+        assertFalse(BulletinApkUpdatePolicy.installsOnUserTap("archive.apk.zip"))
+        assertFalse(BulletinApkUpdatePolicy.installsOnUserTap("app.apk.part"))
+        assertFalse(BulletinApkUpdatePolicy.installsOnUserTap(""))
+        assertFalse(BulletinApkUpdatePolicy.installsOnUserTap(null))
+    }
+
+    @Test
+    fun fileApexReleasePackagesKeepTheirOwnUpdatePath() {
+        assertFalse(BulletinApkUpdatePolicy.installsOnUserTap("FileApex-v0.21.15.apk"))
+    }
+
+    @Test
+    fun aPackageFromAPeerNeverShowsTheDownloadSheetWhenPermissionIsGranted() {
+        assertFalse(BulletinApkUpdatePolicy.showsSheetOnResume(offerIsLocalFile = true, canInstallPackages = true))
+        assertTrue(BulletinApkUpdatePolicy.showsSheetOnResume(offerIsLocalFile = true, canInstallPackages = false))
+        assertTrue(BulletinApkUpdatePolicy.showsSheetOnResume(offerIsLocalFile = false, canInstallPackages = true))
+        assertTrue(BulletinApkUpdatePolicy.showsSheetOnResume(offerIsLocalFile = false, canInstallPackages = false))
+    }
 }

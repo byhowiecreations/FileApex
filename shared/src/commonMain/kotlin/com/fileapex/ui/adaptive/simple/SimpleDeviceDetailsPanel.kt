@@ -84,10 +84,7 @@ internal fun SimpleDeviceDetailsPanel(
 
     val details = state.deviceDetails?.takeIf { it.deviceId == device.deviceId }
     val snapshot = details?.snapshot
-    val versionDisplay = (device.displayVersion ?: device.appVersion)
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() && !it.equals("docker", ignoreCase = true) }
-        ?.let { "v$it" }
+    val versionDisplay = device.shownVersion?.let { "v$it" }
     val canSendClip = SimpleDeviceDetailsPolicy.canSendClip(device)
     val canRing = SimpleDeviceDetailsPolicy.canRing(device)
     val transportLabel = when (reachedVia[device.deviceId]) {

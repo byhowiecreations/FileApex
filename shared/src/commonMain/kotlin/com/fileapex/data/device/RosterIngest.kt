@@ -135,7 +135,7 @@ internal class RosterIngest(
             val rosterId = rosterDeviceId?.trim().orEmpty()
             val existing = (deviceDao.getDevice(trimmedId) ?: if (rosterId.isNotEmpty()) deviceDao.getDevice(rosterId) else null)
                 ?.takeUnless { it.isRemoved } ?: return false
-            val observedAt = if (observedDirectly) TimeUtils.now().also { com.fileapex.domain.peer.PeerAppVersions.record(state) } else 0L
+            val observedAt = if (observedDirectly) TimeUtils.now() else 0L
             val incoming = PeerNodeStateMapper.toEntity(state, existing)
             val keepEndpoint = !observedDirectly && RosterMerge.hasUsableEndpoint(existing) &&
                 incoming.lastKnownIp != existing.lastKnownIp &&

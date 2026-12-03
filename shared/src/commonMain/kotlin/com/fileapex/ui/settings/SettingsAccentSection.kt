@@ -32,7 +32,8 @@ import com.fileapex.data.settings.AppTheme
 import com.fileapex.di.FileApexServices
 import com.fileapex.i18n.stringRes
 import com.fileapex.ui.adaptive.FileApexPaneSectionHeader
-import com.fileapex.ui.theme.AccentChoice
+import com.fileapex.data.settings.AccentChoice
+import com.fileapex.ui.theme.colors
 
 @Composable
 private fun name(choice: AccentChoice): String = when (choice) {

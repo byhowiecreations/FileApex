@@ -35,7 +35,11 @@ class SealedFileDeviceIconStore(private val directory: File) : DeviceIconStore {
         synchronized(cache) { cache[deviceId] }?.let { return it }
         val text = SealedText.readFile(file(deviceId), purpose(deviceId))
         if (text.isBlank()) return null
-        val bytes = runCatching { Base64.getDecoder().decode(text) }.getOrNull() ?: return null
+        val bytes = try {
+            Base64.getDecoder().decode(text)
+        } catch (_: IllegalArgumentException) {
+            return null
+        }
         val bitmap = decodeImageBytes(bytes, MAX_EDGE) ?: return null
         synchronized(cache) { cache[deviceId] = bitmap }
         return bitmap

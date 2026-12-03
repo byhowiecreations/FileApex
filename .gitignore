@@ -33,7 +33,7 @@ out/
 .cxx/
 *.log
 *.hprof
-BUGS/*
+bugs/*
 
 # Kotlin
 .kotlin/

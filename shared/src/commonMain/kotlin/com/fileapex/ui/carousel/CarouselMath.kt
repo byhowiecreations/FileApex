@@ -50,6 +50,9 @@ object CarouselMath {
         var before = 0f
         return extraPx.map { extra -> (-half + before + extra / 2f).also { before += extra } }
     }
+
+    /** Unread count shown on the Bulletin icon, capped so the badge stays small. */
+    fun dockBadgeText(unreadCount: Int): String = if (unreadCount > 99) "99+" else unreadCount.toString()
 }
 
 /**

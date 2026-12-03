@@ -298,7 +298,7 @@ fun App(
         appTheme = appTheme,
         themeIconStyle = themeIconStyle,
         kineticStyle = kineticStyle,
-        accent = pickedAccent ?: com.fileapex.ui.theme.AccentChoice.defaultFor(appTheme)
+        accent = pickedAccent ?: com.fileapex.data.settings.AccentChoice.defaultFor(appTheme)
     ) { androidx.compose.runtime.CompositionLocalProvider(com.fileapex.ui.LocalDeviceIcons provides FileApexServices.deviceIcons) { com.fileapex.ui.theme.ProvideTextScale { com.fileapex.ui.motion.ProvideReducedMotion {
         com.fileapex.friends.ui.FriendsHost()
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {

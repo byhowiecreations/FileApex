@@ -16,6 +16,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.fileapex.data.settings.AccentChoice
 import com.fileapex.data.settings.AppTheme
 import com.fileapex.data.settings.DesktopUiStyle
 import com.fileapex.data.settings.KineticStyle

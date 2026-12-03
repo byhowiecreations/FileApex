@@ -162,7 +162,7 @@ private fun DevicePopoverRow(
     val summary = remember(row, snapshot) {
         buildPopoverSubtitle(row, snapshot)
     }
-    val versionText = (row.displayVersion ?: row.appVersion)?.trim()?.takeIf { it.isNotEmpty() && !it.equals("docker", ignoreCase = true) }
+    val versionText = row.shownVersion
     Surface(
         modifier = Modifier
             .fillMaxWidth()

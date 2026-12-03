@@ -625,7 +625,7 @@ private fun announceReceivedFile(
             )
         }
     } else {
-        notifyFilesReceived(listOf(receivedName))
+        notifyFilesReceived(listOf(receivedName), listOf(finalPath))
     }
 }
 

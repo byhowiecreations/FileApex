@@ -2,6 +2,7 @@ package com.fileapex.data.device
 
 import com.fileapex.data.db.getAllDevicesIncludingTombstones
 import com.fileapex.data.db.DeviceDao
+import com.fileapex.data.db.isDockerNode
 import com.fileapex.i18n.AppI18n
 import com.fileapex.util.TimeUtils
 import kotlinx.coroutines.sync.Mutex
@@ -159,6 +160,26 @@ internal class PeerContactRecords(
         val existing = deviceDao.getDevice(trimmedId) ?: return false
         if (existing.tailnetHostname.isEmpty() && existing.tailnetIpv4.isEmpty()) return false
         deviceDao.updateTailnet(trimmedId, "", "")
+        true
+    }
+
+    /**
+     * Takes the version a peer reported about itself (a Device Details snapshot) as the row's version. A Docker node keeps
+     * "docker" as its client version, so its real version goes in `appVersion`. False when nothing changed or the device is not on the roster.
+     */
+    suspend fun recordPeerVersion(deviceId: String, versionName: String, versionCode: Int): Boolean = mutex.withLock {
+        val id = deviceId.trim()
+        val version = versionName.trim()
+        if (id.isEmpty() || version.isEmpty()) return false
+        val existing = deviceDao.getDevice(id)?.takeUnless { it.isRemoved } ?: return false
+        if (existing.isDockerNode()) {
+            if (existing.appVersion == version) return false
+            deviceDao.upsertProfile(existing.copy(appVersion = version))
+        } else {
+            val code = versionCode.takeIf { it > 0 } ?: existing.clientVersionCode
+            if (existing.clientVersion == version && existing.clientVersionCode == code) return false
+            deviceDao.upsertProfile(existing.copy(clientVersion = version, clientVersionCode = code))
+        }
         true
     }
 

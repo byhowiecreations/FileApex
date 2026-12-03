@@ -67,9 +67,18 @@ data class PeerNodeState(
     fun publishesPresence(): Boolean = publishesPresence(clientVersion)
 }
 
+/**
+ * The one definition of a Docker node. The daemon reports this client version, and older apps depend on it, so it stays on
+ * the wire; its real app version travels in `appVersion` and is stored on the roster row.
+ */
+object DockerNode {
+    const val CLIENT_VERSION = "docker"
+
+    fun isClientVersion(clientVersion: String?): Boolean = clientVersion.orEmpty().trim().equals(CLIENT_VERSION, ignoreCase = true)
+}
+
 /** Docker does not publish presence of its own. */
-fun publishesPresence(clientVersion: String): Boolean =
-    !clientVersion.trim().equals("docker", ignoreCase = true)
+fun publishesPresence(clientVersion: String): Boolean = !DockerNode.isClientVersion(clientVersion)
 
 /**
  * A roster never supplies presence for anyone: each device learns `lastSeen` only from its own

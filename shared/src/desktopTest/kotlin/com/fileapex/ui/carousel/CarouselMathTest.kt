@@ -51,4 +51,11 @@ class CarouselMathTest {
         assertTrue(near > far)
         assertEquals(1f, far, 0.001f)
     }
+
+    @Test
+    fun dockUnreadBadgeShowsTheCountUpTo99ThenPlus() {
+        assertEquals("1", CarouselMath.dockBadgeText(1))
+        assertEquals("99", CarouselMath.dockBadgeText(99))
+        assertEquals("99+", CarouselMath.dockBadgeText(100))
+    }
 }

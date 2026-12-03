@@ -18,7 +18,7 @@ object PairedDevicesView {
         "CASE WHEN m.state IS NULL OR m.state = 'ACTIVE' THEN 0 ELSE 1 END AS isRemoved, " +
         "NULL AS removedAt, " +
         "p.tailnetHostname AS tailnetHostname, p.tailnetIpv4 AS tailnetIpv4, COALESCE(l.tlsPin, '') AS tlsPin, " +
-        "COALESCE(l.tlsPinAlt, '') AS tlsPinAlt, COALESCE(l.tlsPort, 0) AS tlsPort, p.hardwareHash AS hardwareHash " +
+        "COALESCE(l.tlsPinAlt, '') AS tlsPinAlt, COALESCE(l.tlsPort, 0) AS tlsPort, p.hardwareHash AS hardwareHash, p.appVersion AS appVersion " +
         "FROM member_profiles AS p LEFT JOIN members AS m ON m.deviceId = p.deviceId LEFT JOIN member_local AS l ON l.deviceId = p.deviceId"
 }
 
@@ -39,5 +39,5 @@ internal fun PairedDeviceEntity.toProfile() = MemberProfileEntity(
     os = os, deviceMake = deviceMake, deviceModel = deviceModel, supportedProtocolsJson = supportedProtocolsJson, lastSeenEpochMs = lastSeenEpochMs,
     cardPosX = cardPosX, cardPosY = cardPosY, cardSortOrder = cardSortOrder, cardMenuOrder = cardMenuOrder, tilePosX = tilePosX, tilePosY = tilePosY,
     tileSortOrder = tileSortOrder, tileMenuOrder = tileMenuOrder, tailnetHostname = tailnetHostname,
-    tailnetIpv4 = tailnetIpv4, hardwareHash = hardwareHash
+    tailnetIpv4 = tailnetIpv4, hardwareHash = hardwareHash, appVersion = appVersion
 )

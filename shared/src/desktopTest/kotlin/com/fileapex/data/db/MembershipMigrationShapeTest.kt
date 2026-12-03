@@ -42,6 +42,7 @@ class MembershipMigrationShapeTest {
         MIGRATION_25_26.migrate(migratedConnection)
         MIGRATION_26_27.migrate(migratedConnection)
         MIGRATION_27_28.migrate(migratedConnection)
+        MIGRATION_28_29.migrate(migratedConnection)
         val freshConnection = BundledSQLiteDriver().open(fresh.absolutePath)
         for (table in tables) {
             assertEquals("columns of $table", shape(freshConnection, table), shape(migratedConnection, table))

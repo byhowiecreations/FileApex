@@ -278,7 +278,7 @@ private fun DrawerNavRow(
                     Text(
                         text = if (badgeCount > 99) "99+" else badgeCount.toString(),
                         color = SimpleModernPalette.AccentOnMint,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }

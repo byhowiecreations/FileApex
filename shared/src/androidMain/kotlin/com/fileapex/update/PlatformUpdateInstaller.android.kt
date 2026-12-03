@@ -54,26 +54,38 @@ actual object PlatformUpdateInstaller {
             error(AppI18n.t("update_allow_unknown_apps"))
         }
 
+        PendingUpdateStore.setLastAttemptedInstallTimestamp(com.fileapex.util.TimeUtils.now())
+        println(
+            "PlatformUpdateInstaller: launching system installer for $remoteVersion " +
+                "(${apkFile.name}, ${apkFile.length()} bytes)"
+        )
+        launchSystemInstaller(apkFile)
+    }
+
+    /** A package the user tapped in the explorer or a notification: the system installer shows its own confirmation. */
+    fun installUserSelectedPackage(apkFile: File) {
+        check(apkFile.isFile) { AppI18n.t("update_file_missing") }
+        validatePackageStructure(apkFile)
+        if (!PlatformInstallPermission.canRequestPackageInstalls()) {
+            error(AppI18n.t("update_allow_unknown_apps"))
+        }
+        launchSystemInstaller(apkFile)
+    }
+
+    private fun launchSystemInstaller(apkFile: File) {
+        val context = requireContext()
         val uri = FileProvider.getUriForFile(
             context,
             FileApexFileProvider.authority(context),
             apkFile
         )
-
         val viewIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
         }
-
         grantUriToResolvers(viewIntent, uri)
-
-        PendingUpdateStore.setLastAttemptedInstallTimestamp(com.fileapex.util.TimeUtils.now())
-        println(
-            "PlatformUpdateInstaller: launching system installer for $remoteVersion " +
-                "(${apkFile.name}, ${apkFile.length()} bytes)"
-        )
         context.startActivity(viewIntent)
     }
 
@@ -97,7 +109,7 @@ actual object PlatformUpdateInstaller {
         }
     }
 
-    private fun validateApkFile(apkFile: File) {
+    private fun validatePackageStructure(apkFile: File) {
         check(apkFile.length() > 1_024L) {
             AppI18n.t("update_too_small")
         }
@@ -112,6 +124,15 @@ actual object PlatformUpdateInstaller {
                 AppI18n.t("update_html_download")
             }
         }
+        val context = androidAppContextOrNull() ?: return
+        val archiveInfo = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, archiveFlags())
+        check(archiveInfo != null) {
+            AppI18n.t("update_invalid_package")
+        }
+    }
+
+    private fun validateApkFile(apkFile: File) {
+        validatePackageStructure(apkFile)
         val context = androidAppContextOrNull()
         if (context != null) {
             val pm = context.packageManager

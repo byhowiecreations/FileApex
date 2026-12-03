@@ -1,6 +1,5 @@
 package com.fileapex.data.settings
 
-import com.fileapex.ui.theme.AccentChoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

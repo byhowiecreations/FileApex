@@ -2,6 +2,7 @@ package com.fileapex.presentation
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import com.fileapex.domain.peer.DockerNode
 import com.fileapex.domain.presence.RouteKind
 import com.fileapex.i18n.AppI18n
 import com.fileapex.i18n.LocalAppLocale
@@ -45,6 +46,12 @@ data class DeviceListRow(
     val title: String get() = deviceName
 
     val isFriend: Boolean get() = friendGroup != null
+
+    val isDocker: Boolean get() = DockerNode.isClientVersion(appVersion)
+
+    /** The version a line of text shows: the real one, never the Docker marker; null when none is known. */
+    val shownVersion: String?
+        get() = (displayVersion ?: appVersion)?.trim()?.takeIf { it.isNotEmpty() && !DockerNode.isClientVersion(it) }
 
     /** Green on the LAN (or a route not yet known), yellow over Tailscale or Iroh, red when not reachable. */
     val routeLight: RouteLight

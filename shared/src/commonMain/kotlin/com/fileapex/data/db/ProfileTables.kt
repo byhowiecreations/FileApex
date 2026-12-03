@@ -1,5 +1,6 @@
 package com.fileapex.data.db
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Entity
 import androidx.room3.PrimaryKey
 
@@ -35,7 +36,8 @@ data class MemberProfileEntity(
     val tileMenuOrder: String,
     val tailnetHostname: String,
     val tailnetIpv4: String,
-    val hardwareHash: String
+    val hardwareHash: String,
+    @ColumnInfo(defaultValue = "''") val appVersion: String = ""
 ) {
     companion object {
         /** A member the chain admitted that nothing else has described yet: listed under a placeholder name until its profile arrives. */

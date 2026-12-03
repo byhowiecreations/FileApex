@@ -367,6 +367,10 @@ class MainActivity : ComponentActivity() {
             com.fileapex.presentation.LocalExplorerNavigation.showFolder(folder)
             intent.removeExtra(com.fileapex.friends.EXTRA_OPEN_LOCAL_FOLDER)
         }
+        intent?.getStringExtra(com.fileapex.friends.EXTRA_INSTALL_PACKAGE_PATH)?.trim()?.takeIf { it.isNotEmpty() }?.let { path ->
+            intent.removeExtra(com.fileapex.friends.EXTRA_INSTALL_PACKAGE_PATH)
+            com.fileapex.platform.openLocalFile(path, java.io.File(path).name)
+        }
         val openNoteId = intent?.getStringExtra(com.fileapex.platform.EXTRA_OPEN_NOTE_ID)
             ?.trim()
             .orEmpty()

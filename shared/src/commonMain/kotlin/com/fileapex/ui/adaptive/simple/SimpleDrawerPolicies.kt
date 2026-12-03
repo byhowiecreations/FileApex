@@ -45,8 +45,7 @@ internal object SimpleDrawerDeviceActionsPolicy {
 }
 
 internal object SimpleDeviceDetailsPolicy {
-    fun isDocker(row: DeviceListRow): Boolean =
-        row.appVersion?.trim().equals("docker", ignoreCase = true)
+    fun isDocker(row: DeviceListRow): Boolean = row.isDocker
 
     fun typeLabelKey(row: DeviceListRow): String = when {
         isDocker(row) -> "device_type_docker"

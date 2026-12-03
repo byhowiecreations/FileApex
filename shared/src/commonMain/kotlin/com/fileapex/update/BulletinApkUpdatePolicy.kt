@@ -18,6 +18,19 @@ object BulletinApkUpdatePolicy {
     fun installsWhenOpening(fileName: String?, receivedFromPeer: Boolean): Boolean =
         receivedFromPeer && matchesAutoUpdateApk(fileName)
 
+    /** Any other package installs only when the user taps it; FileApex release packages keep the update path. */
+    fun installsOnUserTap(fileName: String?): Boolean {
+        val name = fileName?.trim().orEmpty()
+        return name.endsWith(".apk", ignoreCase = true) && !matchesAutoUpdateApk(name)
+    }
+
+    /** A package that came from a peer is already local, so the sheet only appears when the install permission is missing. */
+    fun showsSheetOnResume(offerIsLocalFile: Boolean, canInstallPackages: Boolean): Boolean =
+        !offerIsLocalFile || !canInstallPackages
+
+    fun showsSheetOnResume(offer: PendingUpdateOffer): Boolean =
+        showsSheetOnResume(offer.assetDownloadUrl.isBlank(), PlatformInstallPermission.canRequestPackageInstalls())
+
     fun extractVersionFromApkName(fileName: String?): String? {
         if (fileName.isNullOrBlank()) return null
         val trimmed = fileName.trim()

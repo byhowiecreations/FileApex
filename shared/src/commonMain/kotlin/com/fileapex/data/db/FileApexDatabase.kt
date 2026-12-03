@@ -89,7 +89,9 @@ data class PairedDeviceEntity(
     /** Peer's TLS listener port; 0 when unknown. */
     val tlsPort: Int = 0,
     /** Salted hash of the peer's OS machine id (see HardwareId); a hint that two ids are one device. Empty when unknown. */
-    val hardwareHash: String = ""
+    val hardwareHash: String = "",
+    /** The real app version of a Docker node, whose [clientVersion] stays "docker" for older apps. Empty for every other device. */
+    val appVersion: String = ""
 )
 
 interface DeviceDao {
@@ -291,7 +293,7 @@ suspend fun DeviceDao.getAllDevicesIncludingTombstones(): List<PairedDeviceEntit
         ChainRecordEntity::class,
         MemberProfileEntity::class
     ],
-    version = 28,
+    version = 29,
     views = [PairedDeviceEntity::class, RemovedDeviceEntity::class, MemberEffectiveEntity::class]
 )
 @ConstructedBy(FileApexDatabaseConstructor::class)

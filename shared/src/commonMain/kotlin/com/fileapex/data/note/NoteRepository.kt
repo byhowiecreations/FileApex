@@ -307,7 +307,7 @@ class NoteRepository {
             val version = com.fileapex.update.BulletinApkUpdatePolicy.extractVersionFromApkName(fileName) ?: "v0.0.0"
             com.fileapex.update.BulletinApkUpdateCoordinator.triggerDirectApkInstall(localPath, version, fileName)
         } else if (NoteNotifyPolicy.shouldNotifyAttachmentReady(latest.isMine, alreadyHadLocalFile, fileName)) {
-            cancellableCatching("NoteRepository setAttachmentLocalPath") { com.fileapex.platform.notifyFilesReceived(listOf(fileName)) }
+            cancellableCatching("NoteRepository setAttachmentLocalPath") { com.fileapex.platform.notifyFilesReceived(listOf(fileName), listOf(localPath)) }
         }
     }
 

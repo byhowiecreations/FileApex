@@ -143,85 +143,24 @@ fun CarouselDock(
             verticalAlignment = Alignment.Bottom
         ) {
             items.forEachIndexed { i, item ->
-                val shift = shifts[i]
-                val title = item.title()
-                Box(
-                    modifier = Modifier
-                        .size(ITEM_SIZE)
-                        .zIndex(scales[i])
-                        .onGloballyPositioned { centers[i] = it.positionInParent().x + it.size.width / 2f }
-                        .graphicsLayer { translationX = shift },
-                    contentAlignment = Alignment.BottomCenter
+                DockItemSlot(
+                    item = item,
+                    selected = item == selected,
+                    scale = scales[i],
+                    shift = shifts[i],
+                    unreadCount = unreadCount,
+                    tooltipVisible = hovered == i && !menuOpen,
+                    onCenter = { centers[i] = it },
+                    onClick = {
+                        when (item) {
+                            DockItem.Home -> onHome()
+                            DockItem.LocalFiles -> onLocalFiles()
+                            DockItem.Bulletin -> onBulletin()
+                            DockItem.Add -> menuOpen = true
+                            DockItem.Settings -> onSettings()
+                        }
+                    }
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(ITEM_SIZE)
-                            .graphicsLayer {
-                                scaleX = scales[i]
-                                scaleY = scales[i]
-                                transformOrigin = TransformOrigin(0.5f, 1f)
-                            }
-                            .thawKey(RoundedCornerShape(13.dp))
-                            .semantics { contentDescription = title }
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null
-                            ) {
-                                when (item) {
-                                    DockItem.Home -> onHome()
-                                    DockItem.LocalFiles -> onLocalFiles()
-                                    DockItem.Bulletin -> onBulletin()
-                                    DockItem.Add -> menuOpen = true
-                                    DockItem.Settings -> onSettings()
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = item.icon(),
-                            contentDescription = null,
-                            tint = if (item == selected) CarouselPalette.accent else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    if (item == selected) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.BottomCenter)
-                                .offset(y = 8.dp)
-                                .size(width = 22.dp, height = 2.dp)
-                                .background(CarouselPalette.accent, CircleShape)
-                        )
-                    }
-                    if (item == DockItem.Bulletin && unreadCount > 0) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = 6.dp, y = (-6).dp)
-                                .background(CarouselPalette.accent, CircleShape)
-                                .padding(horizontal = 5.dp)
-                        ) {
-                            Text(
-                                text = if (unreadCount > 99) "99+" else unreadCount.toString(),
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = CarouselPalette.onAccent
-                            )
-                        }
-                    }
-                    if (hovered == i && !menuOpen) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .wrapContentWidth(unbounded = true)
-                                .offset(y = (-(ITEM_SIZE.value * (scales[i] - 1f)) - 40).dp)
-                                .background(CarouselPalette.cardRaised, RoundedCornerShape(8.dp))
-                                .border(BorderStroke(1.dp, CarouselPalette.borderStrong), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                        ) {
-                            Text(text = title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-                        }
-                    }
                     if (item == DockItem.Add) {
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text(stringRes("generate_qr")) }, onClick = { menuOpen = false; onGenerateQr() })
@@ -233,5 +172,93 @@ fun CarouselDock(
             }
         }
       }
+    }
+}
+
+/** One dock icon: scaled and shifted by the hover maths, with its selected marker, unread badge and title tooltip. */
+@Composable
+private fun DockItemSlot(
+    item: DockItem,
+    selected: Boolean,
+    scale: Float,
+    shift: Float,
+    unreadCount: Int,
+    tooltipVisible: Boolean,
+    onCenter: (Float) -> Unit,
+    onClick: () -> Unit,
+    extra: @Composable () -> Unit
+) {
+    val title = item.title()
+    Box(
+        modifier = Modifier
+            .size(ITEM_SIZE)
+            .zIndex(scale)
+            .onGloballyPositioned { onCenter(it.positionInParent().x + it.size.width / 2f) }
+            .graphicsLayer { translationX = shift },
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Box(
+            modifier = Modifier
+                .size(ITEM_SIZE)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0.5f, 1f)
+                }
+                .thawKey(RoundedCornerShape(13.dp))
+                .semantics { contentDescription = title }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onClick
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = item.icon(),
+                contentDescription = null,
+                tint = if (selected) CarouselPalette.accent else MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset(y = 8.dp)
+                    .size(width = 22.dp, height = 2.dp)
+                    .background(CarouselPalette.accent, CircleShape)
+            )
+        }
+        if (item == DockItem.Bulletin && unreadCount > 0) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset(x = 6.dp, y = (-6).dp)
+                    .background(CarouselPalette.accent, CircleShape)
+                    .padding(horizontal = 5.dp)
+            ) {
+                Text(
+                    text = CarouselMath.dockBadgeText(unreadCount),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = CarouselPalette.onAccent
+                )
+            }
+        }
+        if (tooltipVisible) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .wrapContentWidth(unbounded = true)
+                    .offset(y = (-(ITEM_SIZE.value * (scale - 1f)) - 40).dp)
+                    .background(CarouselPalette.cardRaised, RoundedCornerShape(8.dp))
+                    .border(BorderStroke(1.dp, CarouselPalette.borderStrong), RoundedCornerShape(8.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(text = title, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+            }
+        }
+        extra()
     }
 }

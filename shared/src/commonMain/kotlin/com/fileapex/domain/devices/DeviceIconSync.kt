@@ -34,7 +34,11 @@ object DeviceIconSyncPolicy {
         if (lastAcceptedFromSenderMs != null && nowMs - lastAcceptedFromSenderMs < MIN_INTERVAL_MS) return Verdict.Rejected("rate_limited")
         if (request.png.isEmpty()) return Verdict.Clear
         if (request.png.length > MAX_PNG_BYTES * 4 / 3 + 8) return Verdict.Rejected("too_large")
-        val bytes = runCatching { Base64.getDecoder().decode(request.png) }.getOrNull() ?: return Verdict.Rejected("bad_image")
+        val bytes = try {
+            Base64.getDecoder().decode(request.png)
+        } catch (_: IllegalArgumentException) {
+            return Verdict.Rejected("bad_image")
+        }
         if (bytes.size > MAX_PNG_BYTES) return Verdict.Rejected("too_large")
         return Verdict.Set(bytes)
     }

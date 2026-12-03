@@ -126,8 +126,22 @@ val MIGRATION_27_28 = object : Migration(27, 28) {
         run("DROP TABLE `members`")
         run("ALTER TABLE `members_new` RENAME TO `members`")
         run("CREATE INDEX IF NOT EXISTS `index_members_state` ON `members` (`state`)")
-        run("CREATE VIEW `${PairedDevicesView.NAME}` AS ${PairedDevicesView.SQL}")
+        run("CREATE VIEW `${PairedDevicesView.NAME}` AS $PAIRED_DEVICES_VIEW_SQL_V28")
         run("CREATE VIEW `${RemovedDevicesView.NAME}` AS ${RemovedDevicesView.SQL}")
         run("CREATE VIEW `${MemberEffectiveView.NAME}` AS ${MemberEffectiveView.SQL}")
     }
 }
+
+/** The paired devices view as schema 28 defined it. A migration never reads the current definition: a later schema extends it before its own step runs. */
+private const val PAIRED_DEVICES_VIEW_SQL_V28 = "SELECT p.deviceId AS deviceId, p.deviceName AS deviceName, p.lastKnownIp AS lastKnownIp, p.port AS port, " +
+    "p.publicKeyHash AS publicKeyHash, p.publicKey AS publicKey, p.e2eeEnabled AS e2eeEnabled, p.rootPath AS rootPath, " +
+    "p.clientVersion AS clientVersion, p.clientVersionCode AS clientVersionCode, p.platform AS platform, p.os AS os, " +
+    "p.deviceMake AS deviceMake, p.deviceModel AS deviceModel, p.supportedProtocolsJson AS supportedProtocolsJson, " +
+    "p.lastSeenEpochMs AS lastSeenEpochMs, p.cardPosX AS cardPosX, p.cardPosY AS cardPosY, p.cardSortOrder AS cardSortOrder, " +
+    "p.cardMenuOrder AS cardMenuOrder, p.tilePosX AS tilePosX, p.tilePosY AS tilePosY, p.tileSortOrder AS tileSortOrder, " +
+    "p.tileMenuOrder AS tileMenuOrder, 0 AS clusterVersion, " +
+    "CASE WHEN m.state IS NULL OR m.state = 'ACTIVE' THEN 0 ELSE 1 END AS isRemoved, " +
+    "NULL AS removedAt, " +
+    "p.tailnetHostname AS tailnetHostname, p.tailnetIpv4 AS tailnetIpv4, COALESCE(l.tlsPin, '') AS tlsPin, " +
+    "COALESCE(l.tlsPinAlt, '') AS tlsPinAlt, COALESCE(l.tlsPort, 0) AS tlsPort, p.hardwareHash AS hardwareHash " +
+    "FROM member_profiles AS p LEFT JOIN members AS m ON m.deviceId = p.deviceId LEFT JOIN member_local AS l ON l.deviceId = p.deviceId"
