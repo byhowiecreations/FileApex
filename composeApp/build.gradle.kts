@@ -5,6 +5,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.PosixFilePermission
+import java.nio.file.attribute.PosixFilePermissions
 import java.time.Year
 import java.time.ZoneOffset
 import java.util.zip.ZipEntry
@@ -1926,7 +1928,12 @@ tasks.register("packageLinuxAppImage") {
             exec "${'$'}HERE/usr/lib/fileapex/bin/${launcher.name}" "${'$'}@"
             """.trimIndent() + "\n"
         )
-        run.setExecutable(true)
+        Files.setPosixFilePermissions(run.toPath(), PosixFilePermissions.fromString("rwxr-xr-x"))
+        listOf(run, payload.resolve("bin/${launcher.name}")).forEach { entry ->
+            check(PosixFilePermission.OTHERS_EXECUTE in Files.getPosixFilePermissions(entry.toPath())) {
+                "${entry.name} is not executable by other users, so the AppImage fails for any uid but the builder's"
+            }
+        }
 
         val out = work.resolve("FileApex-v$fileapexVersionName-${linuxRpmArch()}.AppImage")
         val process = ProcessBuilder("appimagetool", appDir.absolutePath, out.absolutePath)
