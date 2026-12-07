@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -208,6 +210,13 @@ internal fun SettingsRootPage(
     val versionTapInteraction = remember { MutableInteractionSource() }
     var showFeedbackDialog by remember { mutableStateOf(false) }
     val onExitApp = LocalSettingsExitAction.current
+    val updateSpot by rememberUpdateBadgeSpot()
+    DisposableEffect(Unit) {
+        UpdateBadgeState.setSettingsOpen(true)
+        onDispose { UpdateBadgeState.setSettingsOpen(false) }
+    }
+    val systemAppExpanded = SettingsMenuSection.SystemApp.id !in state.collapsedSections
+    LaunchedEffect(systemAppExpanded) { UpdateBadgeState.setSystemAppExpanded(systemAppExpanded) }
 
     val inputs = SettingsRootInputs(
         state = state,
@@ -246,6 +255,7 @@ internal fun SettingsRootPage(
                     backupSync = com.fileapex.platform.backupSupported(),
                     autoLaunchOnDesktop = com.fileapex.platform.BootLaunchPreference.usesDesktopAutostart(),
                     fullDiskAccess = com.fileapex.platform.fullDiskAccessSupported(),
+                    dockIcon = com.fileapex.platform.dockIconSupported(),
                     showAdvancedSettings = state.showAdvancedSettings,
                     inUseAdvancedIds = rememberAdvancedSettingsInUse(state),
                     navPosition = com.fileapex.data.settings.DesktopNavPositionPolicy.supportsTheme(LocalAppTheme.current)
@@ -283,6 +293,7 @@ internal fun SettingsRootPage(
                         backupSync = searchOptions.backupSync,
                         autoLaunchOnDesktop = searchOptions.autoLaunchOnDesktop,
                         fullDiskAccess = searchOptions.fullDiskAccess,
+                        dockIcon = searchOptions.dockIcon,
                         showAdvanced = searchOptions.showAdvancedSettings,
                         inUseAdvancedIds = searchOptions.inUseAdvancedIds,
                         navPosition = searchOptions.navPosition
@@ -293,7 +304,8 @@ internal fun SettingsRootPage(
                         SettingsCategoryGroup(
                             title = stringRes(section.titleKey()),
                             expanded = section.id !in state.collapsedSections,
-                            onToggle = { onToggleSection(section) }
+                            onToggle = { onToggleSection(section) },
+                            showUpdateDot = section == SettingsMenuSection.SystemApp && updateSpot == UpdateBadgeSpot.SystemAppGroup
                         ) {
                             rows.forEach { entry ->
                                 inputs.MenuRow(entry, tailscale) { showFeedbackDialog = true }
@@ -368,7 +380,8 @@ private fun CollapsibleCategoryHeader(
     title: String,
     expanded: Boolean,
     onToggle: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showUpdateDot: Boolean = false
 ) {
     val isFluxGlass = LocalAppTheme.current.traits.fluxSurfaces
     val rotationAngle by animateFloatAsState(
@@ -385,15 +398,21 @@ private fun CollapsibleCategoryHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall.copy(
-                fontSize = 13.sp,
-                letterSpacing = 0.8.sp
-            ),
-            fontWeight = FontWeight.Bold,
-            color = if (isFluxGlass) Color.White else MaterialTheme.colorScheme.primary
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 13.sp,
+                    letterSpacing = 0.8.sp
+                ),
+                fontWeight = FontWeight.Bold,
+                color = if (isFluxGlass) Color.White else MaterialTheme.colorScheme.primary
+            )
+            if (showUpdateDot) {
+                Spacer(modifier = Modifier.width(8.dp))
+                UpdateAvailableDot()
+            }
+        }
         Icon(
             imageVector = Icons.Default.KeyboardArrowDown,
             contentDescription = if (expanded) {
@@ -412,13 +431,15 @@ private fun SettingsCategoryGroup(
     title: String,
     expanded: Boolean,
     onToggle: () -> Unit,
+    showUpdateDot: Boolean = false,
     content: @Composable () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         CollapsibleCategoryHeader(
             title = title,
             expanded = expanded,
-            onToggle = onToggle
+            onToggle = onToggle,
+            showUpdateDot = showUpdateDot
         )
         AnimatedVisibility(
             visible = expanded,

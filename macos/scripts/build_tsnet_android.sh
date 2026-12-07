@@ -13,7 +13,7 @@ if [[ ! -x "$GO" ]]; then
 fi
 
 export PATH="$(dirname "$GO"):$GOBIN:$PATH"
-export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.1}"
+export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.4}"
 export GOCACHE="${GOCACHE:-$HOME/Library/FileApex-build/gocache}"
 export GOMODCACHE="${GOMODCACHE:-$HOME/Library/FileApex-build/gomodcache}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
@@ -23,8 +23,8 @@ export CGO_ENABLED=1
 
 mkdir -p "$GOBIN" "$(dirname "$OUT")"
 cd "$ROOT/native/tsnet"
-GOTOOLCHAIN=go1.27.1 "$GO" install golang.org/x/mobile/cmd/gomobile@latest
-GOTOOLCHAIN=go1.27.1 "$GO" install golang.org/x/mobile/cmd/gobind@latest
+GOTOOLCHAIN=go1.27.4 "$GO" install golang.org/x/mobile/cmd/gomobile@latest
+GOTOOLCHAIN=go1.27.4 "$GO" install golang.org/x/mobile/cmd/gobind@latest
 "$GOBIN/gomobile" init
 LDFLAGS="$("$ROOT/native/tsnet/prepare_tsnet.py" "$GO")"
 # prepare_tsnet.py patched a copy of Tailscale under build/tsnet-patched. gomobile accepts no

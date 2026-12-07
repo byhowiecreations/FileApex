@@ -30,6 +30,7 @@ jline = "3.30.11"
 jmdns = "3.6.5"
 bouncycastle = "1.87"
 iroh = "1.2.0"
+conscrypt = "2.10.0"
 junit = "4.13.2"
 robolectric = "4.14.1"
 androidx-test-core = "1.6.1"
@@ -104,6 +105,7 @@ bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.re
 bouncycastle-pkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
 iroh = { module = "computer.iroh:iroh", version.ref = "iroh" }
 iroh-android = { module = "computer.iroh:iroh-android", version.ref = "iroh" }
+conscrypt-android = { module = "org.conscrypt:conscrypt-android", version.ref = "conscrypt" } # fdroid:remove
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }

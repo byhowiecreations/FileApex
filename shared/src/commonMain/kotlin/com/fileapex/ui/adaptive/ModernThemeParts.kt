@@ -132,7 +132,8 @@ internal fun CleanModernBottomBar(
                 onClick = onSettings,
                 icon = if (selected == HomeTab.Settings) Icons.Filled.Settings else Icons.Outlined.Settings,
                 label = stringRes("settings"),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                updateDot = com.fileapex.ui.settingsIconShowsUpdateDot()
             )
         }
     }
@@ -144,7 +145,8 @@ private fun CleanModernBottomTab(
     onClick: () -> Unit,
     icon: ImageVector,
     label: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    updateDot: Boolean = false
 ) {
     val bg = if (selected) fileApexAccentContainer() else Color.Transparent
     val tint = if (selected) fileApexAccentDark() else CleanModernPalette.ChromeMuted
@@ -157,12 +159,15 @@ private fun CleanModernBottomTab(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = label,
-            tint = tint,
-            modifier = Modifier.size(20.dp)
-        )
+        Box {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(20.dp)
+            )
+            if (updateDot) com.fileapex.ui.UpdateAvailableDot(Modifier.align(Alignment.TopEnd))
+        }
         Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = label,

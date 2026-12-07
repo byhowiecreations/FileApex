@@ -246,6 +246,7 @@ kotlin {
                 if (!fileapexNoIroh && !fileapexIroh16k) implementation(libs.iroh.android) // fdroid:remove
                 // The iroh-android POM asks for jna 5.15.0, whose libjnidispatch.so crashes 16 KB devices (RELRO end).
                 if (!fileapexNoIroh) implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar") // fdroid:remove
+                implementation(libs.conscrypt.android) // fdroid:remove
                 implementation(project.dependencies.platform(libs.firebase.bom)) // fdroid:remove
                 implementation(libs.firebase.auth) // fdroid:remove
                 implementation(libs.firebase.firestore) // fdroid:remove
@@ -460,7 +461,13 @@ tasks.matching { it.name.startsWith("ksp") && it.name.contains("Desktop", ignore
 val themeGoldenDir = layout.projectDirectory.dir("src/desktopTest/resources/theme-goldens")
 val recordThemeGoldens = providers.gradleProperty("recordThemeGoldens").getOrElse("false")
 
+val hybridTlsTestClass = "com.fileapex.security.tls.HybridTlsHandshakeTest"
+apply(from = rootProject.file("gradle/runtime-jdk.gradle.kts"))
+val runtimeJdkHome = rootProject.extra["fileapex.runtime.jdk.home"] as String
+val runtimeJdkExpected = rootProject.extra["fileapex.runtime.jdk.expected"] as String
+
 tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
+    filter.excludeTestsMatching(hybridTlsTestClass)
     // Test classes run in up to four JVMs at once; each JVM has its own singletons, so they do not share state.
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
     // No Dock icon, no window and no focus change on the Mac while tests run.
@@ -471,6 +478,19 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     systemProperty("fileapex.themeDiffDir", layout.buildDirectory.dir("theme-golden-diffs").get().asFile.absolutePath)
     inputs.property("recordThemeGoldens", recordThemeGoldens)
     inputs.files(fileTree(themeGoldenDir)).withPropertyName("themeGoldens")
+}
+
+// The hybrid X25519MLKEM768 handshake needs the JDK the app bundles, so this one class runs on the runtime JDK launcher.
+val desktopTestTask = tasks.named<Test>("desktopTest")
+tasks.register<Test>("desktopHybridTlsTest") {
+    group = "verification"
+    description = "Runs the hybrid TLS handshake test on the runtime JDK from toolchain.properties."
+    testClassesDirs = files(desktopTestTask.map { it.testClassesDirs })
+    classpath = files(desktopTestTask.map { it.classpath })
+    doFirst { check(runtimeJdkHome.isNotEmpty()) { "Runtime JDK not found: install it at $runtimeJdkExpected or set FILEAPEX_RUNTIME_JDK" } }
+    if (runtimeJdkHome.isNotEmpty()) executable = "$runtimeJdkHome/bin/java"
+    filter.includeTestsMatching(hybridTlsTestClass)
+    systemProperty("java.awt.headless", "true")
 }
 
 /**

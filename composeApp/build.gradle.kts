@@ -98,6 +98,25 @@ val fileapexExtensionVersion = extra["fileapex.extension.version"] as String
 val fileapexFdroid = extra["fileapex.fdroid"] as Boolean
 val toolchainJdk: String = Regex("(?m)^jdk=(\\S+)$")
     .find(rootProject.file("toolchain.properties").readText())!!.groupValues[1]
+apply(from = rootProject.file("gradle/runtime-jdk.gradle.kts"))
+val runtimeJdkHome = rootProject.extra["fileapex.runtime.jdk.home"] as String
+val runtimeJdkExpected = rootProject.extra["fileapex.runtime.jdk.expected"] as String
+val runtimeJdkVersion = rootProject.extra["fileapex.runtime.jdk.version"] as String
+
+// The bundled runtime is the JDK that has the hybrid TLS group, so packaging without it must stop instead of shipping 21.
+gradle.taskGraph.whenReady {
+    val packaging = allTasks.any { it.project == project && it.name in setOf("createRuntimeImage", "createDistributable", "createReleaseDistributable") }
+    if (packaging && runtimeJdkHome.isEmpty()) {
+        throw GradleException("Runtime JDK $runtimeJdkVersion not found: install it at $runtimeJdkExpected or set FILEAPEX_RUNTIME_JDK")
+    }
+}
+
+// JDK 27 ships no jmods, which ProGuard 7.7 needs for the JDK classes, so it runs on the build JDK; jlink and jpackage use the runtime JDK.
+afterEvaluate {
+    tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractProguardTask>().configureEach {
+        javaHome.set(System.getProperty("java.home"))
+    }
+}
 
 // The F-Droid build carries no Firebase, so the Google Services plugin stays off for it.
 if (!fileapexFdroid) {
@@ -606,24 +625,10 @@ compose.desktop {
             includeAllModules = false
             modules(*fileapexJlinkModules.toTypedArray())
 
-            // Pin the bundled JRE to the correct architecture for each Mac build type.
-            // The Intel packageIntelDmg task sets JAVA_HOME to jdk-21-x64 before invoking Gradle,
-            // so the env-var branch covers the x86_64 case. The arm64 branch prevents the Compose
-            // plugin from auto-discovering jdk-21-x64 alphabetically and bundling an x86_64 JRE
-            // into the Silicon .app / DMG.
-            val envJavaHome = System.getenv("JAVA_HOME")
-            val arm64Jdk = File(System.getProperty("user.home"), ".jdks/jdk-$toolchainJdk/Contents/Home")
-            val x64Jdk  = File(System.getProperty("user.home"), ".jdks/jdk-21-x64/Contents/Home")
-            val pinnedJdk = when {
-                // Intel build: JAVA_HOME already points at the x64 JDK.
-                !envJavaHome.isNullOrBlank() && envJavaHome.contains("x64") && x64Jdk.isDirectory -> x64Jdk
-                // Silicon build: always use the arm64 JDK when it exists.
-                arm64Jdk.isDirectory -> arm64Jdk
-                // Fallback: let Gradle decide (non-Mac hosts, CI, etc.).
-                else -> null
-            }
-            if (pinnedJdk != null) {
-                javaHome = pinnedJdk.absolutePath
+            // The bundled runtime comes from the runtime JDK in toolchain.properties (gradle/runtime-jdk.gradle.kts picks the
+            // arm64 or x64 copy on a Mac from JAVA_HOME, which the Intel build points at its x64 JDK), while the build stays on jdk.
+            if (runtimeJdkHome.isNotEmpty()) {
+                javaHome = runtimeJdkHome
             }
 
             macOS {
@@ -845,7 +850,7 @@ tasks.matching { it.name == "createRuntimeImage" }.configureEach {
         // Wrong arch, rebuild using the correct JDK's jlink directly.
         logger.lifecycle("Runtime image is $producedArch but need $needsArch - rebuilding with correct jlink")
         val correctJdkHome = when (needsArch) {
-            "arm64"  -> File(System.getProperty("user.home"), ".jdks/jdk-$toolchainJdk/Contents/Home")
+            "arm64"  -> File(System.getProperty("user.home"), ".jdks/jdk-$runtimeJdkVersion/Contents/Home")
             "x86_64" -> File(System.getProperty("user.home"), ".jdks/jdk-21-x64/Contents/Home")
             else -> null
         }
@@ -855,18 +860,19 @@ tasks.matching { it.name == "createRuntimeImage" }.configureEach {
         val jlink   = File(correctJdkHome, "bin/jlink")
         val jmodsDir = File(correctJdkHome, "jmods")
         check(jlink.canExecute())  { "jlink not executable at ${jlink.absolutePath}" }
-        check(jmodsDir.isDirectory) { "jmods not found at ${jmodsDir.absolutePath}" }
 
         stagingRuntime.deleteRecursively()
+        // JDK 24 and later ship without jmods; jlink then links from the JDK's own run-time image.
+        val modulePath = if (jmodsDir.isDirectory) listOf("--module-path", jmodsDir.absolutePath) else emptyList()
         val jlinkResult = ProcessBuilder(
-            jlink.absolutePath,
-            "--module-path", jmodsDir.absolutePath,
-            "--add-modules", fileapexJlinkModules.joinToString(","),
-            "--include-locales=en,es,zh",
-            "--no-header-files", "--no-man-pages",
-            "--compress=1", "--strip-debug",
-            "--generate-cds-archive",
-            "--output", stagingRuntime.absolutePath
+            listOf(jlink.absolutePath) + modulePath + listOf(
+                "--add-modules", fileapexJlinkModules.joinToString(","),
+                "--include-locales=en,es,zh",
+                "--no-header-files", "--no-man-pages",
+                "--compress=1", "--strip-debug",
+                "--generate-cds-archive",
+                "--output", stagingRuntime.absolutePath
+            )
         ).inheritIO().start().waitFor()
         check(jlinkResult == 0) { "jlink failed with exit code $jlinkResult" }
         pruneJlinkRuntime(stagingRuntime)
@@ -1919,6 +1925,7 @@ tasks.register("packageLinuxAppImage") {
                 .replace("APPLICATION_ICON", "fileapex")
                 .replace("DEPLOY_BUNDLE_CATEGORY", "Utility;FileTools;Network;")
                 .replace("DESKTOP_MIMES\n", "")
+                .trimEnd() + "\nX-AppImage-Version=$fileapexVersionName\n"
         )
         val run = appDir.resolve("AppRun")
         run.writeText(
@@ -1935,16 +1942,42 @@ tasks.register("packageLinuxAppImage") {
             }
         }
 
-        val out = work.resolve("FileApex-v$fileapexVersionName-${linuxRpmArch()}.AppImage")
-        val process = ProcessBuilder("appimagetool", appDir.absolutePath, out.absolutePath)
+        val arch = linuxRpmArch()
+        val out = work.resolve("FileApex-v$fileapexVersionName-$arch.AppImage")
+        val zsync = work.resolve("${out.name}.zsync")
+        val updateInfo = "gh-releases-zsync|byhowiecreations|FileApex|latest|FileApex-v*-$arch.AppImage.zsync"
+        val process = ProcessBuilder(
+            "appimagetool",
+            "-u", updateInfo,
+            appDir.absolutePath,
+            out.name
+        )
             .directory(work)
             .redirectErrorStream(true)
-            .also { it.environment()["ARCH"] = linuxRpmArch() }
+            .also {
+                it.environment()["ARCH"] = arch
+                it.environment()["VERSION"] = fileapexVersionName
+            }
             .start()
         process.inputStream.bufferedReader().forEachLine { logger.lifecycle(it) }
         val code = process.waitFor()
         check(code == 0 && out.isFile) { "appimagetool exited $code" }
-        logger.lifecycle("Built ${out.absolutePath} (${out.length()} bytes)")
+        check(zsync.isFile && zsync.length() > 0L) {
+            "appimagetool did not produce ${zsync.name}; install zsync (zsyncmake on PATH)"
+        }
+        val zsyncHeader = zsync.inputStream().bufferedReader(Charsets.ISO_8859_1).use { reader ->
+            buildList {
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (line.isEmpty()) break
+                    add(line)
+                }
+            }
+        }
+        check(zsyncHeader.any { it == "URL: ${out.name}" }) {
+            "Expected relative URL: ${out.name} in ${zsync.name}, header was: $zsyncHeader"
+        }
+        logger.lifecycle("Built ${out.absolutePath} (${out.length()} bytes) and ${zsync.name} (${zsync.length()} bytes)")
     }
 }
 
@@ -2001,7 +2034,7 @@ fun registerLinuxPackage(name: String, type: String) {
             dest.mkdirs()
             dest.listFiles().orEmpty().filter { it.extension == type }.forEach { it.delete() }
             val command = listOf(
-                File(System.getProperty("java.home"), "bin/jpackage").absolutePath,
+                File(runtimeJdkHome, "bin/jpackage").absolutePath,
                 "--type", type,
                 "--app-image", appImage.absolutePath,
                 "--resource-dir", resources.absolutePath,
@@ -2013,10 +2046,8 @@ fun registerLinuxPackage(name: String, type: String) {
                 "--linux-package-name", "fileapex",
                 "--linux-shortcut",
                 "--linux-app-category", "Utility",
-                "--linux-menu-group", "Utility",
-                "--linux-deb-maintainer", "ByHowieCreations",
-                "--linux-rpm-license-type", "Proprietary"
-            )
+                "--linux-menu-group", "Utility"
+            ) + if (type == "rpm") listOf("--linux-rpm-license-type", "Proprietary") else listOf("--linux-deb-maintainer", "ByHowieCreations")
             val process = ProcessBuilder(command).directory(layout.buildDirectory.get().asFile).redirectErrorStream(true).start()
             val output = process.inputStream.bufferedReader().readText()
             check(process.waitFor() == 0) { "jpackage for the $type failed: $output" }
@@ -2053,6 +2084,9 @@ tasks.register("shipLinuxPackages") {
         val appImage = layout.buildDirectory.dir("linux-appimage").get().asFile
             .resolve("FileApex-v$fileapexVersionName-${linuxRpmArch()}.AppImage")
         moveToCurrent(dest, appImage, appImage.name, logger)
+        val zsync = layout.buildDirectory.dir("linux-appimage").get().asFile
+            .resolve("FileApex-v$fileapexVersionName-${linuxRpmArch()}.AppImage.zsync")
+        moveToCurrent(dest, zsync, zsync.name, logger)
     }
 }
 

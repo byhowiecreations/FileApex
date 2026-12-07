@@ -40,8 +40,18 @@ object BulletinDelta {
     /** Offline peers that can pull get nothing queued; older builds cannot pull, so their outbox stays. */
     fun queueForPeer(supportsDelta: Boolean, isOnline: Boolean): Boolean = isOnline || !supportsDelta
 
-    /** The peer's bulletin version (its latest change, on its clock) is ahead of how far we have pulled from it. */
-    fun shouldPull(peerVersion: Long, cursor: Long): Boolean = peerVersion > cursor
+    enum class PullAction { Skip, Pull, Adopt }
+
+    /**
+     * What a peer's advertised version means for this device. A device that has never pulled anyone is the newcomer: its
+     * first pull is a backfill. One that already holds the board has been told everything the new peer got through the
+     * live pushes, so the peer's older history is not news: it starts from the peer's current version instead.
+     */
+    fun pullAction(peerVersion: Long, cursor: Long, backfilled: Boolean): PullAction = when {
+        peerVersion <= cursor -> PullAction.Skip
+        cursor == 0L && backfilled -> PullAction.Adopt
+        else -> PullAction.Pull
+    }
 
     /** The cursor is ahead of anything the peer has (its database was reset): start over with a full snapshot. */
     fun isSnapshot(since: Long, latestChange: Long, nowMs: Long): Boolean =

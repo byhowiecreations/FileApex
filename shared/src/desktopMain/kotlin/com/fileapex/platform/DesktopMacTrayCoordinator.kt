@@ -92,6 +92,7 @@ object DesktopMacTrayCoordinator {
             installed = true
             scheduleMainWindowBinding(window)
             startDeviceSync()
+            DesktopDockTileSync.start(window)
             refreshDeviceSnapshotFromTray()
             DesktopLifecycleLog.log("DesktopMacTrayCoordinator: native tray installed ${ms()}ms")
             println("DesktopMacTrayCoordinator: native tray installed")

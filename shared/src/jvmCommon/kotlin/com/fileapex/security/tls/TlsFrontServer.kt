@@ -12,7 +12,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.KeyManagerFactory
-import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
@@ -150,7 +149,7 @@ class TlsFrontServer(
         }
         val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
             .apply { init(keyStore, KEY_PASSWORD) }.keyManagers
-        val context = SSLContext.getInstance("TLS")
+        val context = TlsContexts.newContext()
         context.init(keyManagers, arrayOf<TrustManager>(PinningClientTrustManager(directory, allowUnpinned)), null)
         val address = InetAddress.getByName(bindHost)
         val factory = context.serverSocketFactory

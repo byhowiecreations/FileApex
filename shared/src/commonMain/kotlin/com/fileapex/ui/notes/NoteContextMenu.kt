@@ -65,11 +65,11 @@ object NoteMenuActions {
 fun Modifier.onRightClick(enabled: Boolean, onRightClick: () -> Unit): Modifier =
     if (!enabled) this else pointerInput(onRightClick) {
         awaitEachGesture {
-            var event = awaitPointerEvent(PointerEventPass.Main)
-            while (event.changes.none { it.changedToDown() }) event = awaitPointerEvent(PointerEventPass.Main)
+            var event = awaitPointerEvent(PointerEventPass.Initial)
+            while (event.changes.none { it.changedToDown() }) event = awaitPointerEvent(PointerEventPass.Initial)
             if (!event.buttons.isSecondaryPressed) return@awaitEachGesture
             event.changes.forEach { it.consume() }
-            waitForUpOrCancellation()?.let {
+            waitForUpOrCancellation(PointerEventPass.Initial)?.let {
                 it.consume()
                 onRightClick()
             }

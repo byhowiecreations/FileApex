@@ -12,7 +12,7 @@ object ExplorerActionCopy {
     val SEND_TO_INTRO_BODY get() = AppI18n.t("send_to_intro_body")
 
     val SEND_TO_PICKER_TITLE get() = AppI18n.t("send_to_picker_title")
-    val SEND_TO_PICKER_CONFIRM get() = AppI18n.t("send_to_picker_confirm")
+    fun sendToPickerConfirm(selectedCount: Int): String = AppI18n.plural("send_to_picker_confirm", selectedCount)
     val SEND_TO_IN_PROGRESS get() = AppI18n.t("send_to_in_progress")
 
     val ERROR_SELECT_FILES get() = AppI18n.t("error_select_files")

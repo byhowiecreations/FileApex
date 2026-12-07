@@ -84,6 +84,8 @@ data class SettingsUiState(
     val autoLaunchOnReboot: Boolean = true,
     val desktopLayoutMode: DesktopLayoutMode = DesktopLayoutMode.Compact,
     val desktopUiStyle: DesktopUiStyle = DesktopUiStyle.Standard,
+    val dockIconEnabled: Boolean = false,
+    val dockIconStyle: com.fileapex.platform.DockProgressStyle = com.fileapex.platform.DockProgressStyle.Bar,
     val googleAccountError: String? = null,
     val deviceDetailsDisplayPreferences: DeviceDetailsDisplayPreferences =
         DeviceDetailsDisplayPreferences.defaults(),
@@ -154,6 +156,8 @@ class SettingsViewModel : ViewModel() {
             autoLaunchOnReboot = if (BootLaunchPreference.usesDesktopAutostart()) settings.desktopAutostart.value else settings.autoLaunchOnReboot.value,
             desktopLayoutMode = settings.desktopLayoutMode.value,
             desktopUiStyle = settings.desktopUiStyle.value,
+            dockIconEnabled = settings.dockIconEnabled.value,
+            dockIconStyle = settings.dockIconStyle.value,
             deviceDetailsDisplayPreferences = settings.deviceDetailsDisplayPreferences.value,
             deviceDetailsAllowOverCellular = settings.deviceDetailsAllowOverCellular.value,
             cellularEnabled = settings.cellularEnabled.value,
@@ -279,6 +283,16 @@ class SettingsViewModel : ViewModel() {
     fun setDesktopUiStyle(style: DesktopUiStyle) {
         settings.setDesktopUiStyle(style)
         _uiState.update { it.copy(desktopUiStyle = style) }
+    }
+
+    fun setDockIconEnabled(enabled: Boolean) {
+        settings.setDockIconEnabled(enabled)
+        _uiState.update { it.copy(dockIconEnabled = enabled) }
+    }
+
+    fun setDockIconStyle(style: com.fileapex.platform.DockProgressStyle) {
+        settings.setDockIconStyle(style)
+        _uiState.update { it.copy(dockIconStyle = style) }
     }
 
     fun setFileTransferNotifications(enabled: Boolean) {

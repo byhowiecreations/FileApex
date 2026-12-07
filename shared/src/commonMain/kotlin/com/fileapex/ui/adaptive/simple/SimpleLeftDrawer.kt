@@ -113,6 +113,7 @@ internal fun SimpleLeftDrawerContent(
                 icon = Icons.Outlined.Settings,
                 label = stringRes("settings"),
                 selected = destination == SimpleDestination.Settings,
+                updateDot = com.fileapex.ui.settingsIconShowsUpdateDot(),
                 onClick = { onSelectDestination(SimpleDestination.Settings) }
             )
         }
@@ -223,6 +224,7 @@ private fun DrawerNavRow(
     selected: Boolean,
     trailingText: String? = null,
     badgeCount: Int = 0,
+    updateDot: Boolean = false,
     onClick: () -> Unit
 ) {
     val bg = if (selected) SimpleModernPalette.PillTint else Color.Transparent
@@ -266,6 +268,7 @@ private fun DrawerNavRow(
                     color = SimpleModernPalette.TextSecondary
                 )
             }
+            if (updateDot) com.fileapex.ui.UpdateAvailableDot()
             if (badgeCount > 0) {
                 Box(
                     modifier = Modifier

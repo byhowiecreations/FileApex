@@ -230,6 +230,9 @@ private fun DockItemSlot(
                     .background(CarouselPalette.accent, CircleShape)
             )
         }
+        if (item == DockItem.Settings && com.fileapex.ui.settingsIconShowsUpdateDot()) {
+            com.fileapex.ui.UpdateAvailableDot(Modifier.align(Alignment.TopEnd).offset(x = 2.dp, y = (-2).dp))
+        }
         if (item == DockItem.Bulletin && unreadCount > 0) {
             Box(
                 modifier = Modifier

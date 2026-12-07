@@ -77,6 +77,8 @@ internal interface FileApexTrayNative : Library {
     fun fileapex_tray_set_copy(json: String)
     fun fileapex_tray_show_main_window()
     fun fileapex_tray_show_toast(message: String)
+    fun fileapex_tray_request_dock_badge_permission()
+    fun fileapex_tray_set_dock_state(style: Int, progress: Double, badgeCount: Int)
     fun fileapex_tray_begin_background_activity()
     fun fileapex_tray_end_background_activity()
     fun fileapex_pick_open_file(

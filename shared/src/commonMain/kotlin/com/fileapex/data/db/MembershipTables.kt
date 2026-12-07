@@ -186,6 +186,10 @@ interface MembershipDao : MemberStore {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putMeta(meta: MembershipMetaEntity)
 
+    /** When this device first paired with anyone, 0 when unknown (a migrated member has no pairing time). */
+    @Query("SELECT COALESCE(MIN(pairedAtEpochMs), 0) FROM member_local WHERE pairedAtEpochMs > 0")
+    suspend fun joinedAt(): Long
+
     @Query("SELECT * FROM member_local WHERE deviceId = :deviceId LIMIT 1")
     suspend fun localRow(deviceId: String): MemberLocalEntity?
 

@@ -17,6 +17,9 @@ interface MessageDao {
     @Query("SELECT COUNT(*) FROM messages WHERE isDeleted = 0")
     suspend fun countActive(): Int
 
+    @Query("SELECT COALESCE(MAX(timestamp), 0) FROM messages WHERE isDeleted = 0")
+    suspend fun newestTimestamp(): Long
+
     @Query("SELECT * FROM messages WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): MessageEntity?
 

@@ -1,6 +1,7 @@
 package com.fileapex.network
 
 import com.fileapex.security.tls.PeerTlsConnector
+import com.fileapex.security.tls.TlsContexts
 import com.fileapex.security.tls.TlsFrontServer
 import com.fileapex.security.tls.TlsPin
 import com.fileapex.util.NetworkUtils
@@ -11,7 +12,6 @@ import java.net.Socket
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.concurrent.atomic.AtomicReference
-import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
@@ -48,7 +48,7 @@ internal object TlsExchange {
     fun connect(host: String, tlsPort: Int, timeoutMs: Long, expectedHostPin: String, bindIps: List<String>): Pair<SSLSocket, String> {
         val (keyManagers, _) = PeerTlsConnector.clientIdentity()
         val observed = AtomicReference<String>()
-        val context = SSLContext.getInstance("TLS").apply {
+        val context = TlsContexts.newContext().apply {
             init(keyManagers, arrayOf<TrustManager>(HostKeyTrust(expectedHostPin, observed)), null)
         }
         var failure: IOException? = null

@@ -77,6 +77,7 @@ internal fun SettingsRootInputs.MenuRow(
     onReportIssue: () -> Unit
 ) {
     val openRowPage: () -> Unit = { settingsPageFor(entry.id)?.let(onOpenPage) }
+    val updateSpot by rememberUpdateBadgeSpot()
     val row = when (entry.id) {
         SettingsMenuIds.DEVICE_NAME -> ResolvedMenuRow(
             title = stringRes("device_name"),
@@ -192,6 +193,11 @@ internal fun SettingsRootInputs.MenuRow(
             subtitle = localizedDesktopUiStyle(state.desktopUiStyle),
             onClick = openRowPage
         )
+        SettingsMenuIds.DOCK_ICON -> ResolvedMenuRow(
+            title = stringRes("dock_icon"),
+            subtitle = stringRes(if (state.dockIconEnabled) "on" else "off"),
+            onClick = openRowPage
+        )
         SettingsMenuIds.PIN_REQUIRED -> ResolvedMenuRow(
             title = stringRes("pin_required"),
             subtitle = AppI18n.t(
@@ -234,7 +240,8 @@ internal fun SettingsRootInputs.MenuRow(
         subtitle = formatSearchSubtitle(row.subtitle, searchMatchHint, isAdvancedMatch),
         onClick = row.onClick,
         isDestructive = row.isDestructive,
-        leadingIcon = row.leadingIcon
+        leadingIcon = row.leadingIcon,
+        showUpdateDot = entry.id == SettingsMenuIds.CHECK_FOR_UPDATES && updateSpot == UpdateBadgeSpot.CheckForUpdatesRow
     )
 }
 

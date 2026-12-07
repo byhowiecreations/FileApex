@@ -117,7 +117,7 @@ object PeerTlsConnector {
             .apply { init(keyStore, KEY_PASSWORD) }.keyManagers
         // One context per pin set keeps TLS session resumption working across requests.
         return contexts.getOrPut(route.pins to identity.pin) {
-            SSLContext.getInstance("TLS").apply {
+            TlsContexts.newContext().apply {
                 init(keyManagers, arrayOf<TrustManager>(PinnedServerTrustManager(route.pins)), null)
             }
         }

@@ -554,7 +554,7 @@ fun FileApexNavigationRail(
                 if (isPortrait) Spacer(modifier = Modifier.weight(1f)) else Spacer(modifier = Modifier.height(8.dp))
                 RailItem(selected = selected == HomeTab.Devices, onClick = onDevices, icon = Icons.Filled.Devices, label = devicesLabel)
                 RailItem(selected = selected == HomeTab.Files, onClick = onFiles, icon = Icons.Filled.Folder, label = com.fileapex.i18n.AppI18n.t("local_files"))
-                RailItem(selected = selected == HomeTab.Settings, onClick = onSettings, icon = Icons.Filled.Settings, label = com.fileapex.i18n.AppI18n.t("settings"))
+                RailItem(selected = selected == HomeTab.Settings, onClick = onSettings, icon = Icons.Filled.Settings, label = com.fileapex.i18n.AppI18n.t("settings"), updateDot = com.fileapex.ui.settingsIconShowsUpdateDot())
                 if (isPortrait) Spacer(modifier = Modifier.weight(1f))
             }
             if (cleanModern && !onRightEdge) Box(Modifier.width(1.dp).fillMaxHeight().background(CleanModernPalette.ChromeBorder))
@@ -569,7 +569,8 @@ internal fun RailItem(
     icon: ImageVector,
     label: String,
     caption: String? = null,
-    labelMaxWidth: Dp? = null
+    labelMaxWidth: Dp? = null,
+    updateDot: Boolean = false
 ) {
     val jadedSelected = selected &&
         LocalAppTheme.current.traits.orbitalHome &&
@@ -610,6 +611,7 @@ internal fun RailItem(
                         }
                     )
                 }
+                if (updateDot) com.fileapex.ui.UpdateAvailableDot(Modifier.align(Alignment.TopEnd))
             }
         },
         label = {

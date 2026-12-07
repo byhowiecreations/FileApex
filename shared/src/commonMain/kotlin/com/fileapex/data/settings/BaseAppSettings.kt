@@ -1,5 +1,6 @@
 package com.fileapex.data.settings
 
+import com.fileapex.platform.DockProgressStyle
 import com.fileapex.domain.clipboard.ClipboardShareMode
 import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.domain.diagnostics.DeviceDetailsDisplayPreferences
@@ -42,6 +43,7 @@ class BaseAppSettings(
         store.getString(KEY_CLIPBOARD_PRIVATE_KEY, "")
     )
     private val notifications = NotificationSettingsStore(store)
+    private val dockIcon = DockIconSettingsStore(store)
     private val bulletinRemoteFilePurgePreferenceFlow =
         MutableStateFlow(
             BulletinRemoteFilePurgePreference.fromStorage(
@@ -254,6 +256,10 @@ class BaseAppSettings(
     override val clipboardAutoSendEnabled: StateFlow<Boolean> = clipboard.autoSendEnabled
     override val clipboardImagesEnabled: StateFlow<Boolean> = clipboard.imagesEnabled
     override val appLanguageTag: StateFlow<String> = appLanguageTagFlow.asStateFlow()
+    override val dockIconEnabled: StateFlow<Boolean> = dockIcon.enabled
+    override val dockIconStyle: StateFlow<DockProgressStyle> = dockIcon.style
+    override fun setDockIconEnabled(enabled: Boolean) = dockIcon.setEnabled(enabled)
+    override fun setDockIconStyle(style: DockProgressStyle) = dockIcon.setStyle(style)
     override val fileTransferNotificationsEnabled: StateFlow<Boolean> = notifications.fileTransferEnabled
     override val driveRelayNotificationsEnabled: StateFlow<Boolean> = notifications.driveRelayEnabled
     override val notesNotificationsEnabled: StateFlow<Boolean> = notifications.notesEnabled
@@ -374,6 +380,7 @@ class BaseAppSettings(
     private val bulletin = BulletinSettings(store)
     override fun bulletinDeltaCursor(deviceId: String): Long = bulletin.deltaCursor(deviceId)
     override fun setBulletinDeltaCursor(deviceId: String, cursor: Long) = bulletin.setDeltaCursor(deviceId, cursor)
+    override fun hasBackfilledBulletin(): Boolean = bulletin.hasBackfilled()
     override fun clearBulletinDeltaCursors() = bulletin.clearDeltaCursors()
     override val bulletinSeenAtEpochMs: StateFlow<Long> = bulletin.seenAtEpochMs
     override fun setBulletinSeenAtEpochMs(epochMs: Long) = bulletin.setSeenAt(epochMs)
@@ -881,6 +888,7 @@ class BaseAppSettings(
         appLanguageTagFlow.value = ""
         clipboardPrivateKeyBase64Stored.value = ""
         notifications.forgetInMemory()
+        dockIcon.forgetInMemory()
         bulletinRemoteFilePurgePreferenceFlow.value = BulletinRemoteFilePurgePreference.UNCONFIGURED
         liveTransferCapsuleFlow.value = false
         liveTransferShowQueueFlow.value = false
@@ -1026,6 +1034,8 @@ class BaseAppSettings(
         const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
         const val KEY_SERVICE_WATCHDOG = "enable_service_watchdog"
         const val KEY_AUTO_LAUNCH_ON_REBOOT = "auto_launch_on_reboot"
+        const val KEY_DOCK_ICON_ENABLED = "dock_icon_enabled"
+        const val KEY_DOCK_ICON_STYLE = "dock_icon_style"
         const val KEY_DESKTOP_AUTOSTART = "desktop_autostart"
         const val KEY_DEVICE_ORDER = "device_order_ids"
         const val KEY_DEVICE_ORDER_UPDATED_AT = "device_order_updated_at_epoch_ms"

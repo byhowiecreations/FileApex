@@ -16,6 +16,7 @@ object SettingsMenuIds {
     const val DEVICE_NAME = "device_name"
     const val LANGUAGE = "language"
     const val CHECK_FOR_UPDATES = "check_for_updates"
+    const val DOCK_ICON = "dock_icon"
     const val REPORT_ISSUE = "report_issue"
     const val BACKGROUND_PERSISTENCE = "background_persistence"
     const val AUTO_LAUNCH = "auto_launch"
@@ -60,6 +61,8 @@ fun settingsMenuEntries(
     autoLaunchOnDesktop: Boolean = false,
     /** The Mac asks for Full Disk Access in System Settings; no other platform has it. */
     fullDiskAccess: Boolean = false,
+    /** The Mac Dock icon can show transfer progress and a badge; no other platform has it. */
+    dockIcon: Boolean = false,
     /** When false, advanced rows are left out unless they are in use (see [inUseAdvancedIds]). */
     showAdvanced: Boolean = true,
     inUseAdvancedIds: Set<String> = emptySet(),
@@ -74,6 +77,7 @@ fun settingsMenuEntries(
     add(SettingsMenuSection.Appearance, SettingsMenuIds.THEMES)
     if (desktopFileSelection && navPosition) add(SettingsMenuSection.Appearance, SettingsMenuIds.DESKTOP_LAYOUT)
     if (windowsFluent) add(SettingsMenuSection.Appearance, SettingsMenuIds.WINDOWS_DESIGN)
+    if (dockIcon) add(SettingsMenuSection.Appearance, SettingsMenuIds.DOCK_ICON)
 
     if (backupSync) add(SettingsMenuSection.SyncNotifications, SettingsMenuIds.BACKUP_SYNC)
     add(SettingsMenuSection.SyncNotifications, SettingsMenuIds.CLIPBOARD)

@@ -10,12 +10,18 @@ if errorlevel 1 (
   echo go not found, Windows tsnet DLL was not built.
   exit /b 1
 )
-set "GOTOOLCHAIN=go1.27.1"
+set "GOTOOLCHAIN=go1.27.4"
 set "CGO_ENABLED=1"
 set "GOOS=windows"
 set "GOARCH=amd64"
 pushd "%ROOT%\native\tsnet"
 if errorlevel 1 exit /b 1
+REM prepare_tsnet.py patches a copy of the downloaded Tailscale source, so the modules must be present first.
+go mod download
+if errorlevel 1 (
+  popd
+  exit /b 1
+)
 python prepare_tsnet.py go > "%TEMP%\fileapex-tsnet-ldflags.txt"
 if errorlevel 1 (
   type "%TEMP%\fileapex-tsnet-ldflags.txt"

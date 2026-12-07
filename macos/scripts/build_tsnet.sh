@@ -24,7 +24,7 @@ fi
 export PATH="$(dirname "$GO"):$PATH"
 export GOFLAGS="${GOFLAGS:-}"
 export GOSUMDB="${GOSUMDB:-sum.golang.org}"
-export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.1}"
+export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.4}"
 export GOCACHE="${GOCACHE:-$HOME/Library/FileApex-build/gocache}"
 export GOMODCACHE="${GOMODCACHE:-$HOME/Library/FileApex-build/gomodcache}"
 

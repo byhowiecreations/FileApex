@@ -561,7 +561,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="download">Download</string>
     <string name="select_files">Select files</string>
     <string name="n_selected">%1$s selected</string>
-    <string name="files_land_in">Files land in %1$s on each selected device. Leave This device unchecked to skip local storage.</string>
+    <string name="files_land_in">Selecting This device sends a copy (duplicate) of the files here. Other devices receive them in %1$s.</string>
     <string name="send_to">Send To</string>
     <string name="copy_action">Copy</string>
     <string name="clear_pending_copy">Clear pending copy</string>
@@ -570,7 +570,10 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="selection_mode_helper">Copy = save for Paste later · Send To = send files to paired devices now</string>
     <string name="send_to_intro_body">Send To delivers the selected file(s) to one or more paired devices immediately. Copy only stores a clipboard entry for Paste on this device.</string>
     <string name="send_to_picker_title">Send To devices</string>
-    <string name="send_to_picker_confirm">Send To selected devices</string>
+    <plurals name="send_to_picker_confirm">
+        <item quantity="one">Send To selected device</item>
+        <item quantity="other">Send To selected devices</item>
+    </plurals>
     <string name="send_to_in_progress">Sending to devices…</string>
     <string name="error_select_files">Select at least one file to send</string>
     <string name="error_send_failed">Send To failed for all destinations</string>
@@ -1876,5 +1879,18 @@ Tap Central Hub (+) to Pair</string>
     <string name="sha256_label">SHA-256</string>
     <string name="split_view_subtitle">Click any item to inspect metadata, SHA-256, or send to a peer</string>
     <string name="paired_friends">Friends</string>
+    <string name="dock_icon">Dock Icon</string>
+    <string name="dock_icon_show">Show status on the Dock icon</string>
+    <string name="dock_icon_desc">While FileApex is in the background, the Dock icon shows what needs your attention. Only the items you have turned on appear.</string>
+    <string name="dock_icon_shows">Currently shown</string>
+    <string name="dock_icon_none">Nothing is turned on to show. Turn on file transfer notifications, Bulletin Board notifications, Critical Notifications or update checks first.</string>
+    <string name="dock_icon_src_transfer">File transfer progress, removed when the file completes</string>
+    <string name="dock_icon_src_bulletin">A badge while Bulletin Board posts are unread, cleared when you read them</string>
+    <string name="dock_icon_src_critical">A badge for a Critical Notification, cleared when you bring FileApex to the front</string>
+    <string name="dock_icon_src_update">A badge when an update is available, cleared when you bring FileApex to the front</string>
+    <string name="dock_icon_style">Transfer progress style</string>
+    <string name="dock_icon_style_desc">How file transfer progress is drawn on the icon.</string>
+    <string name="dock_icon_style_bar">Bar</string>
+    <string name="dock_icon_style_ring">Ring</string>
 </resources>
 

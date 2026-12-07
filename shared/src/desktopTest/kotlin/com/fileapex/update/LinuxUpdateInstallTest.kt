@@ -51,6 +51,20 @@ class LinuxUpdateInstallTest {
     }
 
     @Test
+    fun zsyncSidecarIsNeverPickedAsTheAppImage() {
+        val withZsyncFirst = listOf(
+            asset("FileApex-v0.17.1-x86_64.AppImage.zsync"),
+            asset("FileApex-v0.17.1-x86_64.AppImage"),
+        )
+        assertEquals(
+            "FileApex-v0.17.1-x86_64.AppImage",
+            linuxAssetFor(withZsyncFirst, LinuxInstallKind.AppImage, "amd64")?.name
+        )
+        val zsyncOnly = listOf(asset("FileApex-v0.17.1-x86_64.AppImage.zsync"))
+        assertNull(linuxAssetFor(zsyncOnly, LinuxInstallKind.AppImage, "amd64"))
+    }
+
+    @Test
     fun newAppImageReplacesTheOldOneUnderItsOwnName() {
         val dir = Files.createTempDirectory("fileapex-update-test").toFile()
         try {

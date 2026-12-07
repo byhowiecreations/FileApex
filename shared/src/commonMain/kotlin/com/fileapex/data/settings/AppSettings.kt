@@ -13,6 +13,9 @@ interface AppSettings {
     /** How far this device has pulled the bulletin from [deviceId], on that peer's clock; 0 when never. */
     fun bulletinDeltaCursor(deviceId: String): Long
 
+    /** True once this device has pulled the board from any peer: its first fill is done and it is no longer the newcomer. */
+    fun hasBackfilledBulletin(): Boolean
+
     /** When this device last looked at the Bulletin Board; 0 until the first start. Local only, never sent to other devices. */
     val bulletinSeenAtEpochMs: StateFlow<Long>
     fun setBulletinSeenAtEpochMs(epochMs: Long)
@@ -63,6 +66,12 @@ interface AppSettings {
     /** AlarmManager may restart the Android share-server FGS after OEM kills. */
     val enableServiceWatchdog: StateFlow<Boolean>
     val autoLaunchOnReboot: StateFlow<Boolean>
+
+    /** Mac Dock icon status (transfer progress and a badge). Off until the person turns it on. */
+    val dockIconEnabled: StateFlow<Boolean>
+    val dockIconStyle: StateFlow<com.fileapex.platform.DockProgressStyle>
+    fun setDockIconEnabled(enabled: Boolean)
+    fun setDockIconStyle(style: com.fileapex.platform.DockProgressStyle)
 
     /** Windows and Linux: start FileApex (minimized) when the user signs in. Off until the user turns it on. */
     val desktopAutostart: StateFlow<Boolean>

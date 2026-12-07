@@ -43,7 +43,18 @@ data class BulletinMessagePayload(
     val contentType: Int,
     val timestamp: Long,
     val isPinned: Boolean = false
-)
+) {
+    fun toEntity(storedContent: String) = MessageEntity(
+        id = id,
+        originDeviceId = originDeviceId,
+        senderName = senderName,
+        content = storedContent,
+        contentType = contentType,
+        timestamp = timestamp,
+        isDeleted = false,
+        isPinned = isPinned
+    )
+}
 
 @Serializable
 data class BulletinFlagPayload(

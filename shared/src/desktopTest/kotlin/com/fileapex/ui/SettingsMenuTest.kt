@@ -311,4 +311,17 @@ class SettingsMenuTest {
         val shared = pages.groupBy({ it.second }, { it.first }).filter { it.value.size > 1 }
         assertEquals(mapOf(SettingsPage.GoogleAccount to setOf(SettingsMenuIds.GOOGLE_ACCOUNT, SettingsMenuIds.DRIVE_RELAY)), shared.mapValues { it.value.toSet() })
     }
+
+    @Test
+    fun theDockIconRowIsInAppearanceOnlyWhereTheMacDockExists() {
+        fun ids(dockIcon: Boolean) = settingsMenuEntries(
+            playStoreBuild = false,
+            desktopFileSelection = true,
+            deviceNamePage = false,
+            windowsFluent = false,
+            dockIcon = dockIcon
+        ).filter { it.section == SettingsMenuSection.Appearance }.map { it.id }
+        assertTrue(SettingsMenuIds.DOCK_ICON in ids(true))
+        assertFalse(SettingsMenuIds.DOCK_ICON in ids(false))
+    }
 }

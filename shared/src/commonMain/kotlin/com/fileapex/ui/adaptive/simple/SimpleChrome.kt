@@ -206,7 +206,8 @@ internal fun SimpleRail(
                         onClick = { onSelect(SimpleDestination.Settings) },
                         icon = Icons.Outlined.Settings,
                         label = settingsLabel,
-                        labelMaxWidth = labelWidth
+                        labelMaxWidth = labelWidth,
+                        updateDot = com.fileapex.ui.settingsIconShowsUpdateDot()
                     )
                 }
             ),
@@ -286,7 +287,8 @@ internal fun SimpleCompactBottom(
                 selected = destination == SimpleDestination.Settings,
                 onClick = { onSelect(SimpleDestination.Settings) },
                 icon = Icons.Outlined.Settings,
-                label = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Settings))
+                label = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Settings)),
+                updateDot = com.fileapex.ui.settingsIconShowsUpdateDot()
             )
             Spacer(modifier = Modifier.width(SimpleBottomBarLayoutPolicy.edgeSpacerDp.dp))
         }
@@ -299,13 +301,19 @@ private fun androidx.compose.foundation.layout.RowScope.SimpleBarItem(
     onClick: () -> Unit,
     icon: ImageVector,
     label: String,
-    caption: String? = null
+    caption: String? = null,
+    updateDot: Boolean = false
 ) {
     NavigationBarItem(
         selected = selected,
         onClick = onClick,
         alwaysShowLabel = true,
-        icon = { Icon(imageVector = icon, contentDescription = label, modifier = Modifier.size(20.dp)) },
+        icon = {
+            androidx.compose.foundation.layout.Box {
+                Icon(imageVector = icon, contentDescription = label, modifier = Modifier.size(20.dp))
+                if (updateDot) com.fileapex.ui.UpdateAvailableDot(Modifier.align(Alignment.TopEnd))
+            }
+        },
         label = {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,

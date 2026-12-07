@@ -117,7 +117,13 @@ internal fun NoteBubbleItem(
                     .wrapContentWidth()
                     .noteSwipeOffset(swipe)
                     .onRightClick(enabled = desktop && gesturesEnabled) { menuOpen = true }
-                    .then(if (gesturesEnabled) Modifier.noteSwipeDrag(swipe, onRevealedChange) else Modifier)
+                    .then(
+                        when {
+                            !gesturesEnabled -> Modifier
+                            desktop -> Modifier.noteSwipeDragOverText(swipe, onRevealedChange)
+                            else -> Modifier.noteSwipeDrag(swipe, onRevealedChange)
+                        }
+                    )
             ) {
                 BulletinBubbleContainer(
                     style = style,

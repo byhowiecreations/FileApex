@@ -26,6 +26,7 @@ SWIFT_SOURCES=(
   "$TRAY/TrayMenuView.swift"
   "$TRAY/DropBoxWindowManager.swift"
   "$TRAY/NativeToast.swift"
+  "$TRAY/MacDockTile.swift"
   "$TRAY/FriendsNotifications.swift"
   "$TRAY/TrayDeviceBridge.swift"
   "$TRAY/LocalNetworkProbe.swift"

@@ -247,7 +247,10 @@ echo "scp $*" >> '${log.absolutePath}'
 dest="${'$'}{@: -1}"
 case "${'$'}*" in
   *.exe*) printf x > "${'$'}dest/FileApex-v1.0.exe" ;;
-  *FileApex-v1.0-\**) for n in amd64.deb x86_64.rpm x86_64.AppImage; do printf x > "${'$'}dest/FileApex-v1.0-${'$'}n"; done ;;
+  *FileApex-v1.0-\**)
+    for n in amd64.deb x86_64.rpm x86_64.AppImage; do printf x > "${'$'}dest/FileApex-v1.0-${'$'}n"; done
+    [ -n "${'$'}FAKE_SCP_SKIP_ZSYNC" ] || printf x > "${'$'}dest/FileApex-v1.0-x86_64.AppImage.zsync"
+    ;;
   *current/FileApex-v1.0*) src="${'$'}{@: -2:1}"; printf x > "${'$'}dest/${'$'}(basename "${'$'}{src#*:}")" ;;
 esac
 exit 0
@@ -288,6 +291,39 @@ exit 0
         assertTrue(calls, calls.contains("bash build_full_linux.sh 'work' '$head' 'mirror' '~/src/FileApex' '~/sdk/go' '~/sdk/jdk'"))
         assertTrue(calls, calls.contains("dev@linbox:src/FileApex/current/FileApex-v1.0-*"))
         assertTrue(File(b.project, "current/FileApex-v1.0-amd64.deb").isFile)
+    }
+
+    @Test fun theLinuxBuildVerifiesTheAppImageZsyncFileAndFailsIfMissing() {
+        val b = box(); repoWithHead(b); val bin = fakeBin(b)
+        b.config.parentFile.mkdirs()
+        b.config.writeText("LIN_MODE=ssh\nLIN_HOST=dev@linbox\nLIN_DIR=~/src/FileApex\nREMOTE=mirror\n")
+        val ok = call(b, "run_remote_linux 1.0 work", mapOf("PATH" to "${bin.absolutePath}:${System.getenv("PATH")}"))
+        assertEquals(ok.out, 0, ok.code)
+        assertTrue(File(b.project, "current/FileApex-v1.0-x86_64.AppImage.zsync").isFile)
+
+        File(b.project, "current").deleteRecursively()
+        val missing = call(
+            b,
+            "run_remote_linux 1.0 work",
+            mapOf("PATH" to "${bin.absolutePath}:${System.getenv("PATH")}", "FAKE_SCP_SKIP_ZSYNC" to "1")
+        )
+        assertTrue("missing .AppImage.zsync must fail run_remote_linux:\n${missing.out}", missing.code != 0)
+    }
+
+    @Test fun linuxDoctorChecksZsyncmakeLocallyAndOverSsh() {
+        val b = box()
+        val localOut = call(b, "doctor", mapOf("FILEAPEX_UNAME" to "Linux")).out
+        assertTrue(localOut, localOut.contains("zsyncmake"))
+
+        val bin = fakeBin(b)
+        b.config.parentFile.mkdirs()
+        b.config.writeText("LIN_MODE=ssh\nLIN_HOST=dev@linbox\nLIN_DIR=FileApex\n")
+        val sshOut = call(
+            b,
+            "doctor",
+            mapOf("FILEAPEX_UNAME" to "Linux", "PATH" to "${bin.absolutePath}:${System.getenv("PATH")}")
+        ).out
+        assertTrue(sshOut, sshOut.contains("Linux zsyncmake"))
     }
 
     @Test fun anUnsafeHostIsRefusedBeforeAnythingIsSent() {

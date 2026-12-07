@@ -11,9 +11,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.Stable
 import kotlinx.coroutines.CoroutineScope
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -73,3 +80,35 @@ internal fun Modifier.noteSwipeDrag(state: NoteSwipeRevealState, onRevealedChang
         orientation = Orientation.Horizontal,
         onDragStopped = { state.release(onRevealedChange) }
     )
+
+/**
+ * Desktop: the text of a post is selectable and wins drags in the normal pass, so a swipe that starts over the text never
+ * reached [noteSwipeDrag]. This one looks first: a mostly horizontal drag from anywhere on the post swipes it; a vertical
+ * one, or one that never gets past the slop, is left alone for text selection and scrolling.
+ */
+internal fun Modifier.noteSwipeDragOverText(state: NoteSwipeRevealState, onRevealedChange: (Boolean) -> Unit): Modifier =
+    pointerInput(state) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var travel = Offset.Zero
+            var swiping = false
+            while (true) {
+                val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                val delta = change.positionChange()
+                if (!swiping) {
+                    travel += delta
+                    if (abs(travel.y) > viewConfiguration.touchSlop && abs(travel.y) >= abs(travel.x)) return@awaitEachGesture
+                    if (abs(travel.x) > viewConfiguration.touchSlop) {
+                        swiping = true
+                        state.dragBy(travel.x)
+                        change.consume()
+                    }
+                } else {
+                    state.dragBy(delta.x)
+                    change.consume()
+                }
+            }
+            if (swiping) state.release(onRevealedChange)
+        }
+    }

@@ -141,7 +141,8 @@ fun FileApexBottomBar(
                         icon = Icons.Filled.Settings,
                         label = stringRes("settings"),
                         jaded = jadedNav,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        updateDot = com.fileapex.ui.settingsIconShowsUpdateDot()
                     )
                 }
             }
@@ -212,7 +213,8 @@ fun FileApexBottomBar(
                     NavIcon(
                         selected = selected == HomeTab.Settings,
                         imageVector = Icons.Filled.Settings,
-                        contentDescription = stringRes("settings")
+                        contentDescription = stringRes("settings"),
+                        updateDot = com.fileapex.ui.settingsIconShowsUpdateDot()
                     )
                 },
                 label = {
@@ -240,7 +242,8 @@ private fun CustomGlassNavItem(
     icon: ImageVector,
     label: String,
     jaded: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    updateDot: Boolean = false
 ) {
     val isFlux = LocalAppTheme.current.traits.fluxSurfaces
     val activeBg = if (isFlux) FluxGlassPalette.navSelectedPill else Color(0xFF00E676).copy(alpha = 0.22f)
@@ -257,12 +260,15 @@ private fun CustomGlassNavItem(
     ) {
         if (jaded && selected) {
             JadedRaisedTile(tileSize = 22.dp) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = Color(0xFF8DB8F5),
-                    modifier = Modifier.size(13.dp)
-                )
+                Box {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = label,
+                        tint = Color(0xFF8DB8F5),
+                        modifier = Modifier.size(13.dp)
+                    )
+                    if (updateDot) com.fileapex.ui.UpdateAvailableDot(Modifier.align(Alignment.TopEnd))
+                }
             }
         } else {
             Box(
@@ -289,6 +295,7 @@ private fun CustomGlassNavItem(
                     },
                     modifier = Modifier.size(if (jaded) 16.dp else 22.dp)
                 )
+                if (updateDot) com.fileapex.ui.UpdateAvailableDot(Modifier.align(Alignment.TopEnd))
             }
         }
         Spacer(modifier = Modifier.height(if (jaded) 2.dp else 3.dp))
@@ -323,7 +330,8 @@ private fun CustomGlassNavItem(
 private fun NavIcon(
     selected: Boolean,
     imageVector: ImageVector,
-    contentDescription: String
+    contentDescription: String,
+    updateDot: Boolean = false
 ) {
     val isGlass = isFileApexCustomGlassTheme()
     val pillShape = if (isGlass) RoundedCornerShape(14.dp) else if (isFileApexCleanCurved()) RoundedCornerShape(15.dp) else RoundedCornerShape(12.dp)
@@ -345,5 +353,6 @@ private fun NavIcon(
             },
             modifier = Modifier.size(24.dp)
         )
+        if (updateDot) com.fileapex.ui.UpdateAvailableDot(Modifier.align(Alignment.TopEnd))
     }
 }

@@ -6,8 +6,8 @@
 # Ubuntu's libjpeg-turbo8 (not on Debian 13, Fedora or openSUSE). This script downloads Temurin 21
 # into .build-jdk/ (no sudo) and builds with it.
 #
-# Override with FILEAPEX_JDK=/path/to/jdk to use your own self-contained JDK 21.
-# Needs: curl, tar, Go (see linux/scripts/build_tsnet.sh), appimagetool on PATH.
+# Override with FILEAPEX_JDK=/path/to/jdk to use your own self-contained JDK 21, FILEAPEX_RUNTIME_JDK for the packaged runtime.
+# Needs: curl, tar, Go (see linux/scripts/build_tsnet.sh), appimagetool and zsyncmake on PATH.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,6 +38,17 @@ if [[ ! -x "$JDK/bin/java" ]]; then
   curl -fsSL "https://api.adoptium.net/v3/binary/latest/21/ga/linux/$ADOPTIUM_ARCH/jdk/hotspot/normal/eclipse" \
     | tar xz -C "$JDK" --strip-components=1
 fi
+
+# The packaged runtime is the JDK named by runtimejdk in toolchain.properties (it has the hybrid TLS group); the build stays on JDK 21.
+RUNTIME_VERSION="$(sed -n 's/^runtimejdk=//p' toolchain.properties | head -n 1 | tr -d ' \r')"
+RUNTIME_JDK="${FILEAPEX_RUNTIME_JDK:-$ROOT/.build-jdk/runtime-jdk-$RUNTIME_VERSION}"
+if [[ ! -x "$RUNTIME_JDK/bin/java" ]]; then
+  echo "Downloading Temurin $RUNTIME_VERSION ($ADOPTIUM_ARCH) to $RUNTIME_JDK ..."
+  mkdir -p "$RUNTIME_JDK"
+  curl -fsSL "https://api.adoptium.net/v3/binary/version/jdk-${RUNTIME_VERSION/+/%2B}/linux/$ADOPTIUM_ARCH/jdk/hotspot/normal/eclipse" \
+    | tar xz -C "$RUNTIME_JDK" --strip-components=1
+fi
+export FILEAPEX_RUNTIME_JDK="$RUNTIME_JDK"
 
 export JAVA_HOME="$JDK"
 

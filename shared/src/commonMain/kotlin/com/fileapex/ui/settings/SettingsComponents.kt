@@ -348,7 +348,8 @@ internal fun SettingsNavItem(
     subtitle: String,
     onClick: () -> Unit,
     isDestructive: Boolean = false,
-    leadingIcon: ImageVector? = null
+    leadingIcon: ImageVector? = null,
+    showUpdateDot: Boolean = false
 ) {
     val headlineColor = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
     val trailingTint = if (isDestructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
@@ -381,11 +382,17 @@ internal fun SettingsNavItem(
         headlineContent = { Text(title, color = headlineColor, softWrap = true) },
         supportingContent = { Text(subtitle, softWrap = true) },
         trailingContent = {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = trailingTint
-            )
+            androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                if (showUpdateDot) {
+                    com.fileapex.ui.UpdateAvailableDot()
+                    androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = trailingTint
+                )
+            }
         }
     )
 }

@@ -248,6 +248,8 @@ type exportedPeer struct {
 	DNSName  string `json:"dnsName"`
 	IPv4     string `json:"ipv4"`
 	Online   bool   `json:"online"`
+	// Protocol is the WireGuard session protocol with this peer; wg-v1-ts-pqh-v1 is the hybrid ML-KEM-768 handshake.
+	Protocol string `json:"protocol"`
 }
 
 // Peers is the current tailnet peer list from LocalClient.Status.
@@ -293,6 +295,7 @@ func peersFromStatus(status *ipnstate.Status) []exportedPeer {
 			DNSName:  peer.DNSName,
 			IPv4:     firstAddrIPv4(peer.TailscaleIPs),
 			Online:   peer.Online,
+			Protocol: peer.Protocol,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {

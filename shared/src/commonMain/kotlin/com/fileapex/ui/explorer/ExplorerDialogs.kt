@@ -1,9 +1,7 @@
 package com.fileapex.ui.explorer
 
-import com.fileapex.ui.transfer.TransferRowDensity
-import com.fileapex.ui.transfer.LiveTransferRow
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +25,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -34,12 +34,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.fileapex.i18n.stringRes
-import com.fileapex.platform.DownloadsPaths
 import com.fileapex.di.FileApexServices
+import com.fileapex.i18n.stringRes
 import com.fileapex.iroh.IrohRuntime
+import com.fileapex.platform.DownloadsPaths
+import com.fileapex.platform.isDesktopHost
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.presentation.ExplorerActionCopy
+import com.fileapex.presentation.MultiCopyPickerLayout
+import com.fileapex.ui.transfer.LiveTransferRow
+import com.fileapex.ui.transfer.TransferRowDensity
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -128,6 +132,9 @@ internal fun ExplorerScope.ExplorerMultiCopyPicker() {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val online by FileApexServices.presenceMonitor.onlineDeviceIds.collectAsState()
         val reachedVia by FileApexServices.presenceMonitor.reachedVia.collectAsState()
+        val columns = remember(state.multiCopyOptions) {
+            MultiCopyPickerLayout.columns(state.multiCopyOptions, twoColumns = isDesktopHost())
+        }
         ModalBottomSheet(
             onDismissRequest = viewModel::dismissMultiCopyPicker,
             sheetState = sheetState
@@ -155,39 +162,45 @@ internal fun ExplorerScope.ExplorerMultiCopyPicker() {
                         .heightIn(max = 360.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
-                    state.multiCopyOptions.forEach { option ->
-                        val checked = option.deviceId in state.selectedMultiCopyDeviceIds
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .toggleable(
-                                    value = checked,
-                                    role = Role.Checkbox,
-                                    onValueChange = { viewModel.toggleMultiCopyDevice(option.deviceId) }
-                                )
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Checkbox(
-                                checked = checked,
-                                onCheckedChange = null
-                            )
-                            Column(modifier = Modifier.padding(start = 8.dp)) {
-                                Text(option.deviceName, style = MaterialTheme.typography.bodyLarge)
-                                Text(
-                                    text = if (option.isLocal) {
-                                        stringRes("local_device")
-                                    } else {
-                                        DeviceListRow.pickerStatus(
-                                            online = option.deviceId in online,
-                                            reachedBy = reachedVia[option.deviceId],
-                                            irohPath = IrohRuntime.livePath(option.deviceId),
-                                            lanHost = option.host
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        columns.forEach { column ->
+                            Column(modifier = Modifier.weight(1f)) {
+                                column.forEach { option ->
+                                    val checked = option.deviceId in state.selectedMultiCopyDeviceIds
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .toggleable(
+                                                value = checked,
+                                                role = Role.Checkbox,
+                                                onValueChange = { viewModel.toggleMultiCopyDevice(option.deviceId) }
+                                            )
+                                            .padding(vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Checkbox(
+                                            checked = checked,
+                                            onCheckedChange = null
                                         )
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                        Column(modifier = Modifier.padding(start = 8.dp)) {
+                                            Text(option.deviceName, style = MaterialTheme.typography.bodyLarge)
+                                            Text(
+                                                text = if (option.isLocal) {
+                                                    stringRes("local_device")
+                                                } else {
+                                                    DeviceListRow.pickerStatus(
+                                                        online = option.deviceId in online,
+                                                        reachedBy = reachedVia[option.deviceId],
+                                                        irohPath = IrohRuntime.livePath(option.deviceId),
+                                                        lanHost = option.host
+                                                    )
+                                                },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -212,7 +225,7 @@ internal fun ExplorerScope.ExplorerMultiCopyPicker() {
                         onClick = viewModel::confirmMultiCopy,
                         enabled = state.selectedMultiCopyDeviceIds.isNotEmpty() && !state.isMultiCopying
                     ) {
-                        Text(ExplorerActionCopy.SEND_TO_PICKER_CONFIRM)
+                        Text(ExplorerActionCopy.sendToPickerConfirm(state.selectedMultiCopyDeviceIds.size))
                     }
                 }
             }

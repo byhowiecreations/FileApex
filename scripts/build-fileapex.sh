@@ -660,6 +660,17 @@ git checkout -B $Branch "$Remote/$Branch"
 if ($LASTEXITCODE -ne 0) { exit 1 }
 if ((git rev-parse HEAD) -ne $Expected) { Write-Output "This host is not on the pushed commit $Expected"; exit 1 }
 git log --oneline -1
+$rtVersion = ((Get-Content toolchain.properties | Where-Object { $_ -match '^runtimejdk=' }) -replace '^runtimejdk=', '').Trim()
+$rtHome = Join-Path $Dir ".build-jdk\runtime-jdk-$rtVersion"
+if (-not (Test-Path "$rtHome\bin\java.exe")) {
+    $rtStamp = [guid]::NewGuid().ToString('N')
+    $rtZip = Join-Path $env:TEMP "runtime-jdk-$rtStamp.zip"
+    $rtTmp = Join-Path $env:TEMP "runtime-jdk-$rtStamp"
+    Invoke-WebRequest -UseBasicParsing "https://api.adoptium.net/v3/binary/version/jdk-$($rtVersion.Replace('+', '%2B'))/windows/x64/jdk/hotspot/normal/eclipse" -OutFile $rtZip
+    Expand-Archive $rtZip $rtTmp
+    New-Item -ItemType Directory -Force (Split-Path $rtHome) | Out-Null
+    Move-Item (Get-ChildItem $rtTmp | Select-Object -First 1).FullName $rtHome
+}
 .\gradlew.bat copyWindowsBuilds --console=plain
 exit $LASTEXITCODE
 EOF
@@ -764,12 +775,14 @@ EOF
     local f local_sha remote_sha
     for f in "$CURRENT_DIR/FileApex-v$version-amd64.deb" \
              "$CURRENT_DIR/FileApex-v$version-x86_64.rpm" \
-             "$CURRENT_DIR/FileApex-v$version-x86_64.AppImage"; do
+             "$CURRENT_DIR/FileApex-v$version-x86_64.AppImage" \
+             "$CURRENT_DIR/FileApex-v$version-x86_64.AppImage.zsync"; do
+        [[ -f "$f" ]] || { echo "[Linux] Missing $(basename "$f")"; return 1; }
         local_sha="$(sha256_of "$f")"
         remote_sha="$(ssh_target "$key" "$host" "sha256sum '$dir_rel/current/$(basename "$f")'" | cut -d' ' -f1)"
         [[ "$local_sha" == "$remote_sha" ]] || { echo "[Linux] SHA-256 mismatch for $(basename "$f")"; return 1; }
     done
-    echo "[Linux] Finished and verified .deb, .rpm, and .AppImage"
+    echo "[Linux] Finished and verified .deb, .rpm, .AppImage, and .AppImage.zsync"
 }
 
 # Mac apps (MAC_*) or Android release files (ANDROID_*) built on another computer over SSH. That computer runs this same
@@ -1305,6 +1318,11 @@ doctor_mac() {
         "download Temurin 21 (aarch64, $jdk_name) from adoptium.net into ~/.jdks/$jdk_name"
     doctor_check "JDK 21 (Intel)" "$([[ -x "$intel" ]] && echo 1 || echo 0)" "$intel" \
         "download Temurin 21 (x64, same version) from adoptium.net into ~/.jdks/jdk-21-x64"
+    local runtime_version runtime_major
+    runtime_version="$(sed -n 's/^runtimejdk=//p' "$PROJECT_DIR/toolchain.properties" 2>/dev/null | head -n 1 | tr -d '[:space:]')"
+    runtime_major="${runtime_version%%.*}"
+    doctor_check "Runtime JDK (Silicon)" "$([[ -x "$HOME/.jdks/jdk-$runtime_version/Contents/Home/bin/java" ]] && echo 1 || echo 0)" "$HOME/.jdks/jdk-$runtime_version" \
+        "download Temurin $runtime_major (aarch64, jdk-$runtime_version) from adoptium.net into ~/.jdks/jdk-$runtime_version; the app bundles it for the hybrid TLS key exchange"
     doctor_check "Android SDK" "$([[ -d "$sdk/platforms/android-36" ]] && echo 1 || echo 0)" "$sdk platform 36" \
         "install Android Studio, open SDK Manager, install Platform 36 and Build-Tools 35"
     doctor_check "Go" "$([[ -x "$go" ]] && echo 1 || echo 0)" "$go" \
@@ -1346,6 +1364,8 @@ doctor_linux() {
         "install rustup from rustup.rs only if you rebuild Iroh"
     doctor_check "appimagetool" "$(flag command -v appimagetool)" "on PATH" \
         "download appimagetool from the AppImageKit releases and put it on PATH"
+    doctor_check "zsyncmake" "$(flag command -v zsyncmake)" "on PATH" \
+        "install zsync (apt install zsync) so appimagetool generates the .AppImage.zsync file"
     doctor_check "rpm tools" "$(flag command -v rpmbuild)" "rpmbuild" "install the rpm package (apt install rpm)"
     doctor_check "dpkg tools" "$(flag command -v dpkg-deb)" "dpkg-deb" "install dpkg and fakeroot (apt install dpkg-dev fakeroot)"
     doctor_check "Android SDK (optional)" "$([[ -d "$sdk/platforms" ]] && echo 1 || echo 0)" "$sdk" \
@@ -1418,6 +1438,7 @@ doctor_remote_target() { # WIN|LIN
             doctor_check "$label Go" "$(remote_flag "$key" "$host" "command -v go >/dev/null 2>&1 && echo True || echo False")" "go on PATH" "install Go there or set LIN_GO"
         fi
         doctor_check "$label appimagetool" "$(remote_flag "$key" "$host" "command -v appimagetool >/dev/null 2>&1 && echo True || echo False")" "on PATH" "put appimagetool on PATH there"
+        doctor_check "$label zsyncmake" "$(remote_flag "$key" "$host" "command -v zsyncmake >/dev/null 2>&1 && echo True || echo False")" "on PATH" "install zsync (apt install zsync) there"
     fi
 }
 

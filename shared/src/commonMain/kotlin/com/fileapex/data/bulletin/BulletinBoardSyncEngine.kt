@@ -115,7 +115,11 @@ class BulletinBoardSyncEngine(
     fun onPeerBulletinVersion(peer: PairedDeviceEntity, peerVersion: Long) {
         if (!BulletinDelta.supportedBy(peer.clientVersion, peer.clientVersionCode)) return
         val cursor = FileApexServices.settings.bulletinDeltaCursor(peer.deviceId)
-        if (!BulletinDelta.shouldPull(peerVersion, cursor)) return
+        when (BulletinDelta.pullAction(peerVersion, cursor, FileApexServices.settings.hasBackfilledBulletin())) {
+            BulletinDelta.PullAction.Skip -> return
+            BulletinDelta.PullAction.Adopt -> { FileApexServices.settings.setBulletinDeltaCursor(peer.deviceId, peerVersion); return }
+            BulletinDelta.PullAction.Pull -> Unit
+        }
         val now = TimeUtils.now()
         val last = lastPullAttemptMs[peer.deviceId] ?: 0L
         if (now - last < PULL_RETRY_MS) return
@@ -222,7 +226,9 @@ class BulletinBoardSyncEngine(
         if (!peer.supportsBulletinSync()) return
         val outboxEntries = BulletinPairingResend.entries(
             peer = peer,
-            messageIds = messageDao.getActiveOnce().map { it.id },
+            messageIds = messageDao.getActiveOnce()
+                .filter { BulletinIngestPolicy.sendsOnPairing(it.timestamp, it.isPinned, TimeUtils.now()) }
+                .map { it.id },
             tombstoneIds = tombstoneDao.getRecentOnce(TimeUtils.now() - 7 * 24 * 60 * 60 * 1000L).map { it.id },
             flagIds = flagDao.getAll().map { it.flagId },
             checklistItemIds = checklistDao.getAll().map { it.itemId },
@@ -270,19 +276,8 @@ class BulletinBoardSyncEngine(
                 BulletinPayloadType.MESSAGE -> {
                     val payload = json.decodeFromString<BulletinMessagePayload>(item.body)
                     if (tombstoneDao.countById(payload.id) > 0) continue
-                    incomingMessages += MessageEntity(
-                        id = payload.id,
-                        originDeviceId = payload.originDeviceId,
-                        senderName = payload.senderName,
-                        content = repository.stripRemoteLocalPath(
-                            payload.content,
-                            payload.contentType
-                        ),
-                        contentType = payload.contentType,
-                        timestamp = payload.timestamp,
-                        isDeleted = false,
-                        isPinned = payload.isPinned
-                    )
+                    if (!BulletinIngestPolicy.storesPeerPost(payload.timestamp, payload.isPinned, TimeUtils.now())) { accepted += item.payloadId; continue }
+                    incomingMessages += payload.toEntity(repository.stripRemoteLocalPath(payload.content, payload.contentType))
                     accepted += item.payloadId
                 }
                 BulletinPayloadType.TOMBSTONE -> {
@@ -317,7 +312,8 @@ class BulletinBoardSyncEngine(
                 }
             }
         }
-        val boardWasEmpty = messageDao.countActive() == 0
+        val joinedAt = database.membershipDao().joinedAt()
+        val newestOnBoard = messageDao.newestTimestamp()
         val newlyArrived = incomingMessages.filter { messageDao.getById(it.id) == null }
         transactionDao.ingestSyncBatch(
             messages = incomingMessages,
@@ -338,7 +334,8 @@ class BulletinBoardSyncEngine(
             FileApexServices.noteRepository.onPeerBulletinBatchIngested(
                 newlyArrived,
                 incomingTombstones,
-                boardWasEmpty
+                joinedAt,
+                newestOnBoard
             )
         }
         if (kindRetractedMessageIds.isNotEmpty()) {

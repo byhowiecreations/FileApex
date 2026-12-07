@@ -25,6 +25,7 @@ data class SettingsSearchOptions(
     val shareLink: Boolean = false,
     val autoLaunchOnDesktop: Boolean = false,
     val fullDiskAccess: Boolean = false,
+    val dockIcon: Boolean = false,
     val showAdvancedSettings: Boolean = true,
     val inUseAdvancedIds: Set<String> = emptySet(),
     val navPosition: Boolean = true
@@ -247,6 +248,14 @@ object SettingsSearchEngine {
                 SubFeatureIndex("windows_design", "Mica and Acrylic backdrop", listOf("mica", "acrylic", "fluent", "blur", "backdrop"))
             )
         ),
+        SettingsMenuIds.DOCK_ICON to SearchEntrySpec(
+            titleKey = "dock_icon",
+            fallbackTitle = "Dock Icon",
+            docKeywords = listOf("dock", "icon", "badge", "progress", "bar", "ring", "mac", "transfer", "unread", "status"),
+            subFeatures = listOf(
+                SubFeatureIndex("dock_icon_style", "Bar or ring transfer progress", listOf("bar", "ring", "progress", "style"))
+            )
+        ),
         SettingsMenuIds.PIN_REQUIRED to SearchEntrySpec(
             titleKey = "pin_required",
             fallbackTitle = "PIN Lock",
@@ -319,6 +328,7 @@ object SettingsSearchEngine {
             shareLink = options.shareLink,
             autoLaunchOnDesktop = options.autoLaunchOnDesktop,
             fullDiskAccess = options.fullDiskAccess,
+            dockIcon = options.dockIcon,
             showAdvanced = true,
             inUseAdvancedIds = options.inUseAdvancedIds,
             navPosition = options.navPosition

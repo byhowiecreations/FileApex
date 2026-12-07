@@ -552,13 +552,16 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="download">Descargar</string>
     <string name="select_files">Seleccionar archivos</string>
     <string name="n_selected">%1$s seleccionados</string>
-    <string name="files_land_in">Los archivos llegan a %1$s en cada dispositivo seleccionado. Deja Este dispositivo sin marcar para no guardarlos aquí.</string>
+    <string name="files_land_in">Al marcar Este dispositivo se guarda aquí una copia (duplicado) de los archivos. Los demás dispositivos los reciben en %1$s.</string>
     <string name="send_to">Enviar a</string>
     <string name="copy_action">Copiar</string>
     <string name="selection_mode_helper">Copiar = guardar para Pegar después · Enviar a = enviar ahora a dispositivos emparejados</string>
     <string name="send_to_intro_body">Enviar a entrega los archivos seleccionados a uno o más dispositivos emparejados de inmediato. Copiar solo guarda una entrada del portapapeles para Pegar en este dispositivo.</string>
     <string name="send_to_picker_title">Enviar a dispositivos</string>
-    <string name="send_to_picker_confirm">Enviar a los seleccionados</string>
+    <plurals name="send_to_picker_confirm">
+        <item quantity="one">Enviar al dispositivo seleccionado</item>
+        <item quantity="other">Enviar a los dispositivos seleccionados</item>
+    </plurals>
     <string name="send_to_in_progress">Enviando a dispositivos…</string>
     <string name="error_select_files">Selecciona al menos un archivo para enviar</string>
     <string name="error_send_failed">Enviar a falló en todos los destinos</string>
@@ -1876,5 +1879,18 @@ Toca el hub central (+) para emparejar</string>
     <string name="sha256_label">SHA-256</string>
     <string name="split_view_subtitle">Toca cualquier elemento para ver metadatos, SHA-256 o enviarlo</string>
     <string name="paired_friends">Amigos</string>
+    <string name="dock_icon">Icono del Dock</string>
+    <string name="dock_icon_show">Mostrar el estado en el icono del Dock</string>
+    <string name="dock_icon_desc">Mientras FileApex está en segundo plano, el icono del Dock muestra lo que necesita tu atención. Solo aparece lo que has activado.</string>
+    <string name="dock_icon_shows">Se muestra ahora</string>
+    <string name="dock_icon_none">No hay nada activado para mostrar. Activa antes las notificaciones de transferencia de archivos, las del tablón, las notificaciones críticas o la búsqueda de actualizaciones.</string>
+    <string name="dock_icon_src_transfer">Progreso de la transferencia de archivos, que desaparece al completarse</string>
+    <string name="dock_icon_src_bulletin">Una insignia mientras haya publicaciones del tablón sin leer, que se quita al leerlas</string>
+    <string name="dock_icon_src_critical">Una insignia para una notificación crítica, que se quita al traer FileApex al frente</string>
+    <string name="dock_icon_src_update">Una insignia cuando hay una actualización disponible, que se quita al traer FileApex al frente</string>
+    <string name="dock_icon_style">Estilo del progreso de transferencia</string>
+    <string name="dock_icon_style_desc">Cómo se dibuja en el icono el progreso de la transferencia.</string>
+    <string name="dock_icon_style_bar">Barra</string>
+    <string name="dock_icon_style_ring">Anillo</string>
 </resources>
 

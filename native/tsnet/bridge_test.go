@@ -324,3 +324,21 @@ func osRead(dir string) ([]string, error) {
 	}
 	return names, nil
 }
+
+func TestPeersExportTheSessionProtocol(t *testing.T) {
+	status := &ipnstate.Status{Peer: map[key.NodePublic]*ipnstate.PeerStatus{
+		key.NewNode().Public(): {HostName: "pq", Protocol: ipnstate.ProtocolWireGuardV1TSPQHybridV1},
+		key.NewNode().Public(): {HostName: "classic", Protocol: ipnstate.ProtocolWireGuardV1},
+		key.NewNode().Public(): {HostName: "idle"},
+	}}
+	got := map[string]string{}
+	for _, peer := range peersFromStatus(status) {
+		got[peer.HostName] = peer.Protocol
+	}
+	want := map[string]string{"pq": "wg-v1-ts-pqh-v1", "classic": "wg-v1", "idle": ""}
+	for host, protocol := range want {
+		if got[host] != protocol {
+			t.Fatalf("%s protocol = %q, want %q", host, got[host], protocol)
+		}
+	}
+}

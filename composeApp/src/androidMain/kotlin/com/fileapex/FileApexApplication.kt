@@ -20,6 +20,7 @@ class FileApexApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        com.fileapex.platform.AndroidTlsProvider.install()
         com.fileapex.cloud.FirebaseGate.initIfLinkedAtLaunch(this)
         com.fileapex.di.FileApexServices.isPlayStoreBuild = BuildConfig.IS_PLAY_STORE
         com.fileapex.di.FileApexServices.isFdroidBuild = BuildConfig.IS_FDROID

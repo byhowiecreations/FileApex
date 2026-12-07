@@ -23,8 +23,8 @@ fi
 
 export PATH="$(dirname "$GO"):$PATH"
 export GOSUMDB="${GOSUMDB:-sum.golang.org}"
-# go.mod needs 1.27.1; any newer local Go satisfies it without downloading a toolchain.
-export GOTOOLCHAIN="${GOTOOLCHAIN:-local}"
+# go.mod needs 1.27.4: a local Go that is as new is used as it is, an older one downloads that toolchain.
+export GOTOOLCHAIN="${GOTOOLCHAIN:-go1.27.4+auto}"
 export GOCACHE="${GOCACHE:-$HOME/.cache/fileapex-build/gocache}"
 export GOMODCACHE="${GOMODCACHE:-$HOME/.cache/fileapex-build/gomodcache}"
 

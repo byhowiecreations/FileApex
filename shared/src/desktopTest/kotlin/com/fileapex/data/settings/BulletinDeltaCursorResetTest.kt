@@ -35,4 +35,21 @@ class BulletinDeltaCursorResetTest {
         assertEquals(0L, settings.bulletinDeltaCursor("fold"))
         assertEquals(9_000L, settings.bulletinSeenAtEpochMs.value)
     }
+
+    @Test
+    fun aDeviceCountsAsBackfilledOnceAnyPeerWasPulledAndNotAfterTheReset() {
+        val settings = BaseAppSettings(MapStore())
+        assertEquals(false, settings.hasBackfilledBulletin())
+        settings.setBulletinDeltaCursor("mac", 5_000L)
+        assertEquals(true, settings.hasBackfilledBulletin())
+        settings.clearBulletinDeltaCursors()
+        assertEquals(false, settings.hasBackfilledBulletin())
+    }
+
+    @Test
+    fun aPeerWhoseBoardWasEmptyLeavesTheDeviceNotBackfilled() {
+        val settings = BaseAppSettings(MapStore())
+        settings.setBulletinDeltaCursor("mac", 0L)
+        assertEquals(false, settings.hasBackfilledBulletin())
+    }
 }

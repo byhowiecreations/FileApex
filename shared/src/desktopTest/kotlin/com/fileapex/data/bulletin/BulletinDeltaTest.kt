@@ -74,10 +74,10 @@ class BulletinDeltaTest {
 
     @Test
     fun weAskForADeltaOnlyWhenThePeerIsAheadOfOurCursor() {
-        assertTrue(BulletinDelta.shouldPull(peerVersion = 500L, cursor = 400L))
-        assertTrue(BulletinDelta.shouldPull(peerVersion = 500L, cursor = 0L))
-        assertFalse(BulletinDelta.shouldPull(peerVersion = 500L, cursor = 500L))
-        assertFalse(BulletinDelta.shouldPull(peerVersion = 0L, cursor = 0L))
+        assertEquals(BulletinDelta.PullAction.Pull, BulletinDelta.pullAction(peerVersion = 500L, cursor = 400L, backfilled = false))
+        assertEquals(BulletinDelta.PullAction.Pull, BulletinDelta.pullAction(peerVersion = 500L, cursor = 0L, backfilled = false))
+        assertEquals(BulletinDelta.PullAction.Skip, BulletinDelta.pullAction(peerVersion = 500L, cursor = 500L, backfilled = false))
+        assertEquals(BulletinDelta.PullAction.Skip, BulletinDelta.pullAction(peerVersion = 0L, cursor = 0L, backfilled = false))
     }
 
     @Test
@@ -87,5 +87,32 @@ class BulletinDeltaTest {
         assertTrue(BulletinDelta.isSnapshot(since = now - 40 * day, latestChange = now, nowMs = now))
         assertTrue(BulletinDelta.isSnapshot(since = now + 5, latestChange = now, nowMs = now))
         assertFalse(BulletinDelta.isSnapshot(since = now - day, latestChange = now, nowMs = now))
+    }
+
+    @Test
+    fun aPeerThatIsNotAheadIsNeverPulled() {
+        assertEquals(BulletinDelta.PullAction.Skip, BulletinDelta.pullAction(peerVersion = 50, cursor = 50, backfilled = true))
+        assertEquals(BulletinDelta.PullAction.Skip, BulletinDelta.pullAction(peerVersion = 40, cursor = 50, backfilled = false))
+    }
+
+    @Test
+    fun aPeerAheadOfAKnownCursorIsPulledForTheDifference() {
+        assertEquals(BulletinDelta.PullAction.Pull, BulletinDelta.pullAction(peerVersion = 60, cursor = 50, backfilled = true))
+    }
+
+    @Test
+    fun aDeviceThatHasNeverPulledAnyoneBackfillsFromTheFirstPeerItMeets() {
+        assertEquals(BulletinDelta.PullAction.Pull, BulletinDelta.pullAction(peerVersion = 60, cursor = 0, backfilled = false))
+    }
+
+    @Test
+    fun aDeviceThatAlreadyHoldsTheBoardAdoptsANewPeersVersionInsteadOfPullingItsHistory() {
+        assertEquals(BulletinDelta.PullAction.Adopt, BulletinDelta.pullAction(peerVersion = 60, cursor = 0, backfilled = true))
+    }
+
+    @Test
+    fun aPeerWithNothingToOfferIsSkippedWhateverTheState() {
+        assertEquals(BulletinDelta.PullAction.Skip, BulletinDelta.pullAction(peerVersion = 0, cursor = 0, backfilled = false))
+        assertEquals(BulletinDelta.PullAction.Skip, BulletinDelta.pullAction(peerVersion = 0, cursor = 0, backfilled = true))
     }
 }
