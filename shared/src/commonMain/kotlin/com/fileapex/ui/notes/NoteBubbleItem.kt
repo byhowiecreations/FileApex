@@ -1,5 +1,7 @@
 package com.fileapex.ui.notes
 
+import com.fileapex.ui.explorer.ContextMenuAnchor
+import com.fileapex.ui.explorer.trackContextMenuAnchor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Box
@@ -80,11 +82,12 @@ internal fun NoteBubbleItem(
     val swipe = rememberNoteSwipeReveal(revealed, actionWidthPx)
     val showActions = revealed || swipe.buttonsVisible
     var menuOpen by remember { mutableStateOf(false) }
+    val menuAnchor = remember { ContextMenuAnchor() }
     val snackbar = LocalNotesSnackbar.current
     val desktop = usesDesktopFileSelection()
     val copyableText = text.copyable.takeIf { text.hasCopyable }
 
-    Box(modifier = Modifier.fillMaxWidth()) {
+    Box(modifier = Modifier.fillMaxWidth().trackContextMenuAnchor(menuAnchor)) {
         if (showActions) {
             NoteRevealActions(
                 copyableText = copyableText,
@@ -101,6 +104,7 @@ internal fun NoteBubbleItem(
             expanded = menuOpen,
             actions = NoteMenuActions.forNote(text.hasCopyable, item.attachmentPinned, copyableImagePath != null),
             onDismiss = { menuOpen = false },
+            anchor = menuAnchor,
             onAction = { runNoteMenuAction(it, text.copyable, copyableImagePath, snackbar, onLockClick, onDeleteClick) }
         )
         Column(

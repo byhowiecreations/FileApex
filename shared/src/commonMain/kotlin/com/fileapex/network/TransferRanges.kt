@@ -17,7 +17,9 @@ data class TransferCapabilities(
     val rangedStream: Boolean = false,
     val segmentedUpload: Boolean = false,
     /** Accepts `backup=1` uploads: replace an older copy in place and skip the "file received" alert. */
-    val backupSync: Boolean = false
+    val backupSync: Boolean = false,
+    /** Serves `GET /files/digest`: the SHA-256 of a file, so a puller can verify what it stored. */
+    val digest: Boolean = false
 )
 
 @Serializable
@@ -100,7 +102,7 @@ object TransferRanges {
  * were still in the page cache.
  */
 object RangeLedger {
-    private const val SUFFIX = ".fileapex-ranges"
+    private const val SUFFIX = SocketFileStreamer.RANGES_SUFFIX
     private const val TOTAL_PREFIX = "total="
     private val lock = Any()
 

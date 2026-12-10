@@ -17,7 +17,11 @@ data class BulletinFileMetadata(
 data class BulletinSyncItem(
     val payloadType: Int,
     val payloadId: String,
-    val body: String
+    val body: String,
+    /** The author, its signing key and its signature over the item; empty from builds that do not sign. */
+    val signer: String = "",
+    val signerKey: String = "",
+    val signature: String = ""
 )
 
 @Serializable

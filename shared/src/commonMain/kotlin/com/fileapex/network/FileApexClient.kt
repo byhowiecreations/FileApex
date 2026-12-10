@@ -37,6 +37,7 @@ class FileApexClient(
     val transferCapabilities: TransferCapabilityCache = TransferCapabilityCache(this)
     val downloads: PeerDownloadClient = PeerDownloadClient(this, transferCapabilities)
     val uploads: PeerUploadClient = PeerUploadClient(this, transferCapabilities, downloads)
+    val relays: PeerRelayClient = PeerRelayClient(transferCapabilities, downloads, uploads)
     val bulletin = PeerBulletinClient(this)
     val alerts = PeerAlertClient(this)
     val cluster = PeerClusterClient(this)

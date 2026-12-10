@@ -8,7 +8,7 @@ docker run --rm --platform linux/arm64 \
   -v "$PWD:/src:ro" -v droprelay-target:/target -v droprelay-cargo:/usr/local/cargo/registry -v "$PWD/out:/out" \
   -e CARGO_TARGET_DIR=/target -w /src rust:1.99-alpine sh -c '
     set -e
-    apk add --no-cache musl-dev >/dev/null
+    apk add --no-cache musl-dev cmake make clang >/dev/null
     cargo test --release --locked
     cargo build --release --locked
     cp /target/release/droprelay /out/droprelay-linux-arm64'

@@ -33,6 +33,7 @@ async fn connect(url: &RelayUrl, token: Option<&str>) -> Result<(), ConnectError
 
 #[tokio::test]
 async fn a_plain_http_config_starts_a_relay_that_enforces_the_rule() {
+    droprelay::install_tls_provider();
     let server_config = droprelay::server::build(Config::parse(PLAIN_CONFIG).unwrap()).await.unwrap();
     let relay = server_config.relay.as_ref().expect("relay section");
     let limit = relay.limits.client_rx.expect("speed limit reached the server");
@@ -51,6 +52,7 @@ async fn a_plain_http_config_starts_a_relay_that_enforces_the_rule() {
 
 #[tokio::test]
 async fn an_unreadable_manual_certificate_stops_the_start() {
+    droprelay::install_tls_provider();
     let text = format!(
         "{PLAIN_CONFIG}\n[tls]\ncert_mode = \"Manual\"\ncert_dir = \"/nonexistent-dir-for-test\"\n"
     );

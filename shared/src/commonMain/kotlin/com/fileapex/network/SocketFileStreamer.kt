@@ -24,6 +24,7 @@ object SocketFileStreamer {
     // Kept apart from PART_SUFFIX: legacy resume treats part length as the offset, which is
     // wrong for a file written out of order.
     const val SEGMENT_PART_SUFFIX = ".fileapex-segpart"
+    const val RANGES_SUFFIX = ".fileapex-ranges"
 
     fun partPathFor(finalPath: String, transactionId: String = ""): String {
         val key = transferKey(transactionId)
@@ -44,7 +45,8 @@ object SocketFileStreamer {
     fun isTransferScratchFile(name: String): Boolean =
         name.endsWith(PART_SUFFIX) ||
             name.endsWith(SEGMENT_PART_SUFFIX) ||
-            name.contains("$SEGMENT_PART_SUFFIX.")
+            name.contains("$SEGMENT_PART_SUFFIX.") ||
+            name.endsWith(RANGES_SUFFIX)
 
     fun fileLength(path: String): Long {
         val file = File(path)

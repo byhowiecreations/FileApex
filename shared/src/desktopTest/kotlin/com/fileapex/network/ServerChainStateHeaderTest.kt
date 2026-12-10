@@ -22,6 +22,7 @@ class ServerChainStateHeaderTest {
     fun start() {
         peer = PinnedPeerFixture { port, bridgePort ->
             FileApexServer(
+                isDeviceRevoked = { _, _ -> false },
                 port = port,
                 bridgePort = bridgePort,
                 identityProvider = { LocalIdentity(deviceId = "self-test", deviceName = "Test", rootPath = System.getProperty("java.io.tmpdir"), sharePort = port) },

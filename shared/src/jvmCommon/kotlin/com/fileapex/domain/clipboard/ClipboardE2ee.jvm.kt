@@ -8,6 +8,8 @@ import java.util.Base64
 actual object ClipboardE2ee {
     actual fun publicKeyBase64(): String = ClipboardIdentityStore.ensureKeyPair().publicKeyBase64()
 
+    actual fun rotateKey(deviceId: String): String = ClipboardIdentityStore.rotate(deviceId)
+
     actual fun encrypt(
         plaintext: ByteArray,
         localDeviceId: String,
@@ -70,6 +72,16 @@ actual object ClipboardE2ee {
 internal object ClipboardIdentityStore {
     @Volatile
     private var cached: Pair<String, ClipboardCrypto.KeyPairMaterial>? = null
+
+    @Synchronized
+    fun rotate(deviceId: String): String {
+        ensureKeyPair()
+        SecretAvailability.requireAvailable(BaseAppSettings.KEY_CLIPBOARD_PRIVATE_KEY)
+        return E2eeKeyRotator(
+            writePrivate = { FileApexServices.settings.setClipboardPrivateKeyBase64(it) },
+            keepIdentity = { id, key -> com.fileapex.data.identity.keepIdentityAcrossRotation(id, key) }
+        ).rotate(deviceId).also { cached = null }
+    }
 
     fun ensureKeyPair(): ClipboardCrypto.KeyPairMaterial {
         val stored = FileApexServices.settings.clipboardPrivateKeyBase64().trim()

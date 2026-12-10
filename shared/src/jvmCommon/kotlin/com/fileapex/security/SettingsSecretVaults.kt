@@ -34,7 +34,7 @@ internal object SecretAes {
  * file and casual reading, but not from another process of the same user: it is the fallback where the platform has no
  * secret store.
  */
-class FileKeyVault(private val directory: File) : TlsSecretVault {
+class FileKeyVault(private val directory: File, private val keyFileName: String = KEY_FILE) : TlsSecretVault {
     override val scheme = SCHEME
     @Volatile private var cached: ByteArray? = null
 
@@ -44,14 +44,14 @@ class FileKeyVault(private val directory: File) : TlsSecretVault {
     @Synchronized
     private fun key(): ByteArray {
         cached?.let { return it }
-        val file = File(directory, KEY_FILE)
+        val file = File(directory, keyFileName)
         val existing = if (file.isFile) file.readBytes() else null
         if (existing != null && existing.size == KEY_BYTES) return existing.also { cached = it }
         check(existing == null) { "wrapping key file has an unexpected size" }
         directory.mkdirs()
         cancellableCatching("SettingsSecretVaults: Files.setPosixFilePermissions") { Files.setPosixFilePermissions(directory.toPath(), PosixFilePermissions.fromString("rwx------")) }
         val fresh = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
-        val temp = File(directory, "$KEY_FILE.tmp")
+        val temp = File(directory, "$keyFileName.tmp")
         temp.writeBytes(fresh)
         cancellableCatching("SettingsSecretVaults: Files.setPosixFilePermissions") { Files.setPosixFilePermissions(temp.toPath(), PosixFilePermissions.fromString("rw-------")) }
         Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)

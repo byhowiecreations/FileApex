@@ -368,7 +368,7 @@ class FileTransferService(
                 transactionTimestampEpochMs = TimeUtils.now()
             )
         } else {
-            client.uploads.relayRemoteFile(
+            client.relays.relayRemoteFile(
                 sourceHost = payload.sourceHost,
                 sourcePort = payload.sourcePort,
                 sourcePath = sourcePath,

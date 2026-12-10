@@ -147,9 +147,10 @@ func TestTailscaleConfigSurvivesRosterSave(t *testing.T) {
 	}
 }
 
-func postUpload(t *testing.T, port int, target, from, body string, offset, total int64) int {
+func postUpload(t *testing.T, port int, target, from, body string, offset, total int64, whole string) int {
 	t.Helper()
 	q := url.Values{}
+	q.Set("sha256", sha256Hex([]byte(whole)))
 	q.Set("targetPath", target)
 	q.Set("from", from)
 	if offset > 0 {
@@ -275,10 +276,14 @@ func TestUploadWithAWrongWholeFileHashIsRefusedAndLeavesNothing(t *testing.T) {
 	}
 }
 
-func TestUploadWithoutAHashBehavesAsBefore(t *testing.T) {
+func TestAnOlderSenderWithoutAHashIsRefusedAndLeavesNothing(t *testing.T) {
 	node := nodeWithHost(t)
-	if status, _ := uploadWithHash(t, node, "plain.txt", "abc", ""); status != http.StatusCreated {
-		t.Fatalf("status %d", status)
+	status, body := uploadWithHash(t, node, "plain.txt", "abc", "")
+	if status != http.StatusBadRequest || body != "sha256_required" {
+		t.Fatalf("status %d body %q", status, body)
+	}
+	if _, err := os.Stat(filepath.Join(node.inboxDir(), "plain.txt")); err == nil {
+		t.Fatal("an unhashed upload was stored")
 	}
 }
 

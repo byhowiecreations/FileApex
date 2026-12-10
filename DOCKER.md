@@ -38,9 +38,10 @@ FileApex daemon supports helpful command-line flags to manage your configuration
 | :--- | :--- | :--- |
 | `--reset` | Leave the cluster | Tells the other devices the node is leaving (a signed leave record), then clears the cluster, the saved keys of the other devices and the Tailscale setup. The device id stays, so a later pairing is the same node. |
 | `--setup` | Interactive Menu | A restart of an already joined node resumes on its own; use this flag to reopen the menu. Launches the full interactive configuration menu with 4 choices: <br>1. Join local cluster (Auto-detect or manual code entry)<br>2. Connect to Tailscale via browser sign-in<br>3. Enter Tailscale pre-auth key<br>4. Reset configuration and setup new |
-| `--tailscale` | Direct Tailscale Setup | Bypasses the main menu and goes directly to Tailscale connection methods (URL browser sign-in or pre-auth key). |
+| `--join` | Join a cluster | Listens for another device's pairing broadcast and joins that device's local cluster. |
+| `--tailscale` (or `--ts`) | Direct Tailscale Setup | Bypasses the main menu and goes directly to Tailscale connection methods (URL browser sign-in or pre-auth key). The node has to have joined the local cluster first, and it needs a terminal. |
 
-Over the tailnet the node answers only through its TLS port, with the same pinned certificates as on the LAN, so every paired device must run FileApex 0.19.4 or later to reach it that way.
+Over the tailnet the node answers only through its TLS port, with the same pinned certificates as on the LAN, so every paired device must run FileApex v0.22.1 or later to reach it that way.
 
 ### Example Usage with Flags
 ```bash
@@ -117,6 +118,7 @@ To clean up, pull the latest image updates, and redeploy:
 docker rm -f fileapex-daemon
 docker rmi fileapex/fileapex-daemon:latest
 docker pull fileapex/fileapex-daemon:latest
+```
 
 ---
 
@@ -125,6 +127,8 @@ docker pull fileapex/fileapex-daemon:latest
 The daemon listens for pinned mutual TLS on the file port + 1 (8081 by default; set `FILEAPEX_TLS_PORT` to change it).
 Publish it when you do not use host or macvlan networking: `-p 8080:8080 -p 8081:8081`.
 
+- Between paired devices the daemon uses TLS 1.3 only, and only post-quantum hybrid key exchange (SecP384r1MLKEM1024 first, then X25519MLKEM768). A device on a build before 0.22.1 cannot connect to it, and the node cannot connect to such a device. Update every device and the node to 0.22.1 or later.
+- Uploads must carry the whole-file SHA-256. A sender that omits it gets `400 sha256_required`.
 - Its key and certificate live in the data volume (`tls_key.pem`, `tls_cert.pem`), with the pairing key
   (`pair_key`) and the pins it has accepted (`tls_peers.json`). Keep the volume to keep the identity.
 - The log prints a key fingerprint at start (`TLS listening ... key fingerprint abcd-1234-...`).
@@ -135,6 +139,16 @@ Publish it when you do not use host or macvlan networking: `-p 8080:8080 -p 8081
 - If a paired device later shows a different key, the daemon keeps the one it has and logs the change.
   Re-pair that device after checking it is really yours.
 - `--reset` also clears the accepted pins and makes the daemon a new TLS key and a new signing key.
+
+## Running as a non-root user
+
+The daemon no longer keeps root. The container still starts as root so it can look after an existing data folder, then the daemon gives root up before it reads any state:
+
+- A data folder that belongs to root (an older volume, or `/mnt/user/appdata/fileapex` on Unraid) is handed to the `fileapex` account (uid 10001), then used as that account.
+- A data folder that already belongs to a user keeps that owner and the daemon runs as that user.
+- In both cases, every file inside that root owns (from an earlier version that ran as root) is handed to the account the daemon runs as. Files another user owns are left alone. The first start after updating can take a while on a large backup folder; the log says how many entries were handed over.
+- A backup folder mounted from outside the data folder is handed over only when root owns it, and only the folder itself, not what is inside it. If it is owned by someone else, make it writable for the data folder's owner.
+- To keep the old behavior, set `FILEAPEX_RUN_AS_ROOT=1`.
 
 ## Membership
 

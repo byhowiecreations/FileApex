@@ -51,6 +51,7 @@ class ServerDeviceIconRouteTest {
         }
         peer = PinnedPeerFixture { port, bridgePort ->
             FileApexServer(
+                isDeviceRevoked = { _, _ -> false },
                 port = port,
                 bridgePort = bridgePort,
                 identityProvider = { LocalIdentity(deviceId = "fx-server", deviceName = "Server", rootPath = dir.absolutePath, sharePort = port) },

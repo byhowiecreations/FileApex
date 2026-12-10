@@ -685,19 +685,10 @@ exit 0
         assertTrue(setup.out, setup.out.contains("RAN_MACHINES_SHOW"))
     }
 
-    @Test fun generateChecksumsCreatesSha256SumsFileForShippedArtifacts() {
-        val b = box()
-        File(b.project, "current").mkdirs()
-        File(b.project, "current/FileApex-v1.0.apk").writeText("apk-contents")
-        File(b.project, "current/FileApex-v1.0.exe").writeText("exe-contents")
-        val r = call(b, "generate_checksums")
-        assertEquals(r.out, 0, r.code)
-        val sumFile = File(b.project, "current/FileApex-v1.0-sha256sums.txt")
-        assertTrue("checksum file must be created", sumFile.isFile)
-        val text = sumFile.readText()
-        assertTrue("contains apk checksum", text.contains("FileApex-v1.0.apk"))
-        assertTrue("contains exe checksum", text.contains("FileApex-v1.0.exe"))
-        assertFalse("checksum file itself must not be included", text.contains("sha256sums.txt"))
+    @Test fun theBuildScriptWritesNoChecksumFileBecauseGitHubDoesIt() {
+        val script = File("../scripts/build-fileapex.sh").readText()
+        assertFalse(script.contains("sha256sums"))
+        assertFalse(script.contains("generate_checksums"))
+        assertFalse(script.contains("shasum -a 256 >"))
     }
 }
-

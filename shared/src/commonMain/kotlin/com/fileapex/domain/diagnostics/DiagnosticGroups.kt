@@ -5,7 +5,7 @@ enum class DiagnosticGroup { Identity, Processor, Display, Battery, Storage, Net
 
 val DeviceDetailsFieldId.group: DiagnosticGroup?
     get() = when (this) {
-        DeviceDetailsFieldId.Platform, DeviceDetailsFieldId.Collected, DeviceDetailsFieldId.AppVersion -> null
+        DeviceDetailsFieldId.Platform, DeviceDetailsFieldId.Collected, DeviceDetailsFieldId.AppVersion, DeviceDetailsFieldId.KeyExchange -> null
         DeviceDetailsFieldId.Make, DeviceDetailsFieldId.Model, DeviceDetailsFieldId.Kernel,
         DeviceDetailsFieldId.OsBuild -> DiagnosticGroup.Identity
         DeviceDetailsFieldId.Processor, DeviceDetailsFieldId.CpuArchitecture, DeviceDetailsFieldId.CpuHardware,

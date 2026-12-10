@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TransferResumeProtocolTest {
+    private fun sha256Of(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     @Test
     fun parseByteOffsetPrefersQueryThenRange() {
@@ -55,7 +56,7 @@ class TransferResumeProtocolTest {
             assertTrue(part.exists())
 
             part.writeBytes(ByteArray(4000) { 8 })
-            val done = TransferResumeProtocol.inspectIncoming(preferred, expectedSize = 4000L)
+            val done = TransferResumeProtocol.inspectIncoming(preferred, expectedSize = 4000L, expectedSha256 = sha256Of(ByteArray(4000) { 8 }))
             assertEquals(4000L, done.offset)
             assertTrue(done.complete)
             assertFalse(part.exists())
@@ -97,7 +98,9 @@ class TransferResumeProtocolTest {
             File(preferred).writeBytes(ByteArray(900) { 1 })
             File(SocketFileStreamer.partPathFor(preferred)).writeBytes(ByteArray(4000) { 8 })
 
-            val done = TransferResumeProtocol.inspectIncoming(preferred, expectedSize = 4000L, backup = true)
+            val done = TransferResumeProtocol.inspectIncoming(
+                preferred, expectedSize = 4000L, backup = true, expectedSha256 = sha256Of(ByteArray(4000) { 8 })
+            )
             assertTrue(done.complete)
             assertEquals(4000L, File(preferred).length())
             assertTrue(File(preferred).readBytes().all { it == 8.toByte() })
@@ -240,7 +243,6 @@ class SocketFileStreamerTest {
     fun bufferSizeIs256kb() {
         assertEquals(256 * 1024, SocketFileStreamer.BUFFER_BYTES)
         assertEquals(SocketFileStreamer.BUFFER_BYTES, FileApexClient.CHUNK_SIZE)
-        assertEquals(128, TransferResumeProtocol.MIN_VERSION_CODE)
         assertEquals(4, TransferResumeProtocol.MAX_ATTEMPTS)
     }
 }

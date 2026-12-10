@@ -48,4 +48,15 @@ class DesktopNativesGuardTest {
         assertTrue(slimScript.contains("The JLine jars have no native for this machine"))
         assertTrue(slimScript.contains("The Skia runtime jar has no library for this machine"))
     }
+
+    @Test
+    fun desktopIrohComesFromTheAwsLcCopyAndWindowsAndLinuxRefuseToPackageWithoutIt() {
+        val settings = File(root, "settings.gradle.kts").readText()
+        val sharedBuild = File(root, "shared/build.gradle.kts").readText()
+        assertTrue("settings must offer the local 1.2.0-pq jar", settings.contains("computer/iroh/iroh/1.2.0-pq/iroh-1.2.0-pq.jar"))
+        assertTrue("settings must publish fileapex.irohdesktop", settings.contains("fileapex.irohdesktop"))
+        assertTrue("desktop code must use the aws-lc-rs jar", sharedBuild.contains("computer.iroh:iroh:1.2.0-pq"))
+        assertTrue("the slim jar must start from the same jar", slimScript.contains("computer.iroh:iroh:1.2.0-pq"))
+        assertTrue("Windows and Linux must stop when the aws-lc-rs jar is missing", slimScript.contains("The Iroh jar with aws-lc-rs is missing"))
+    }
 }

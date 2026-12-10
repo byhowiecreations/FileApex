@@ -343,6 +343,7 @@ private fun IrohRelayCard(shape: androidx.compose.ui.graphics.Shape) {
     val settings = FileApexServices.settings
     val relayOn by settings.irohRelayEnabled.collectAsState()
     val savedUrl by settings.irohRelayUrl.collectAsState()
+    val tokenReview by settings.irohRelayTokenReviewDue.collectAsState()
     val onFallback = IrohRuntime.state.collectAsState().value.relayFallback
     // A change that arrives from another device of the cluster must show here, not only a save made on this screen.
     var wantsOn by remember(relayOn) { mutableStateOf(relayOn) }
@@ -378,6 +379,10 @@ private fun IrohRelayCard(shape: androidx.compose.ui.graphics.Shape) {
                         if (!on) settings.saveIrohRelay(false, url, token)
                     }
                 )
+            }
+            if (wantsOn && tokenReview) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(stringRes("iroh_relay_token_review"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             if (wantsOn) {
                 Spacer(modifier = Modifier.height(8.dp))

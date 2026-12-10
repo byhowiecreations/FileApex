@@ -60,6 +60,9 @@ class PeerRouteResolver(
         failedUntil[key(peer, kind)] = now() + FAILED_ROUTE_TTL_MS
     }
 
+    /** True while a route kind is being skipped for [peer] after a failed request. */
+    fun hasFailed(peer: PairedDeviceEntity, kind: RouteKind): Boolean = skipped(peer, kind)
+
     private fun skipped(peer: PairedDeviceEntity, kind: RouteKind): Boolean {
         val until = failedUntil[key(peer, kind)] ?: return false
         if (now() < until) return true

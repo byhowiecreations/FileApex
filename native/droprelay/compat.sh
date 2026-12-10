@@ -8,7 +8,7 @@ docker run --rm --platform linux/arm64 \
   -v "$PWD:/src:ro" -v "$PWD/compat:/src/compat" -v droprelay-target:/target -v droprelay-cargo:/usr/local/cargo/registry \
   -e CARGO_TARGET_DIR=/target -w /src rust:1.99-alpine sh -c '
     set -e
-    apk add --no-cache musl-dev >/dev/null
+    apk add --no-cache musl-dev cmake make clang >/dev/null
     cargo build --release --locked
     cat > /tmp/relay.toml <<CONF
 http_bind_addr = "127.0.0.1:3340"

@@ -68,4 +68,43 @@ class IrohRelaySettingStoreTest {
         assertEquals(IrohRelaySetting(false, "", "", 0L).enabled, settings.irohRelaySetting().enabled)
         assertEquals(0L, settings.irohRelaySetting().changedAtMs)
     }
+
+    // A removed device still knows the relay token the user typed. Nothing can replace it for the user, so the app asks.
+
+    @Test
+    fun aRemovalWithTheRelayOnAsksForANewToken() {
+        settings.saveIrohRelay(true, "https://relay.example.com", "tok")
+        assertFalse(settings.irohRelayTokenReviewDue.value)
+        settings.markIrohRelayTokenReview()
+        assertTrue(settings.irohRelayTokenReviewDue.value)
+    }
+
+    @Test
+    fun aRemovalAsksNothingWhenThereIsNoRelayOrNoToken() {
+        settings.markIrohRelayTokenReview()
+        assertFalse(settings.irohRelayTokenReviewDue.value)
+        settings.saveIrohRelay(true, "https://relay.example.com", "")
+        settings.markIrohRelayTokenReview()
+        assertFalse(settings.irohRelayTokenReviewDue.value)
+    }
+
+    @Test
+    fun aNewTokenSavedByHandOrTakenFromTheClusterClearsTheRequest() {
+        settings.saveIrohRelay(true, "https://relay.example.com", "tok")
+        settings.markIrohRelayTokenReview()
+        settings.saveIrohRelay(true, "https://relay.example.com", "tok")
+        assertTrue("the same token keeps the request", settings.irohRelayTokenReviewDue.value)
+        settings.saveIrohRelay(true, "https://relay.example.com", "new")
+        assertFalse(settings.irohRelayTokenReviewDue.value)
+        settings.markIrohRelayTokenReview()
+        settings.applyClusterIrohRelay(IrohRelaySetting(true, "https://relay.example.com", "newer", 7_000L))
+        assertFalse(settings.irohRelayTokenReviewDue.value)
+    }
+
+    @Test
+    fun theRequestSurvivesARestart() {
+        settings.saveIrohRelay(true, "https://relay.example.com", "tok")
+        settings.markIrohRelayTokenReview()
+        assertTrue(BaseAppSettings(store).irohRelayTokenReviewDue.value)
+    }
 }

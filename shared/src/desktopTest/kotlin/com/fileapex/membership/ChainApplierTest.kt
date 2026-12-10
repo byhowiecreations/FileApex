@@ -43,6 +43,9 @@ class ChainApplierTest {
         val rotations = mutableListOf<Long>()
         override suspend fun clusterKeySeq(): Long? = keySeq
         override suspend fun rotateClusterKey(chainSeq: Long) { rotations += chainSeq; keySeq = chainSeq }
+        val firstSeen = mutableMapOf<Long, Long>()
+        override suspend fun removalFirstSeen(seq: Long): Long? = firstSeen[seq]
+        override suspend fun noteRemovalSeen(seq: Long, atMs: Long) { firstSeen.putIfAbsent(seq, atMs) }
     }
 
     private suspend fun chain(): MembershipChainLog {
@@ -296,5 +299,76 @@ class ChainApplierTest {
         assertEquals(emptyList<Long>(), newer.rotations)
         assertEquals(emptyList<Long>(), none.rotations)
     }
-}
 
+    // A removal's author may be gone for good (wiped, lost). Then the other members rotate after a wait, one at a time.
+
+    private val watch = Dev("watch")
+
+    private suspend fun fourDevicesAuthorRemovesPhone(): MembershipChainLog = threeDevices().also {
+        it.append(mac.signer, RecordKind.ADMIT, watch.id, watch.key, watch.pin, "paired")
+        it.append(mac.signer, RecordKind.REMOVE, phone.id, phone.key, phone.pin, MembershipReason.USER_REMOVED)
+    }
+
+    private val wait = ChainApplier.FALLBACK_WAIT_MS
+
+    @Test
+    fun theFirstOtherMemberRotatesOnlyAfterTheWaitWhenTheAuthorNeverDoes() = runBlocking {
+        val log = fourDevicesAuthorRemovesPhone()
+        val effects = Effects()
+        var clock = 1_000L
+        val applier = ChainApplier(tablet.id, effects, now = { clock })
+        applier.apply(log.view())
+        clock += wait - 1
+        applier.apply(log.view())
+        assertEquals(emptyList<Long>(), effects.rotations)
+        clock += 1
+        applier.apply(log.view())
+        assertEquals(listOf(log.view().state.seq), effects.rotations)
+    }
+
+    @Test
+    fun theNextMemberWaitsOneMoreRoundSoTwoDevicesDoNotRaceInTheNormalCase() = runBlocking {
+        val log = fourDevicesAuthorRemovesPhone()
+        val effects = Effects()
+        var clock = 0L
+        val applier = ChainApplier(watch.id, effects, now = { clock })
+        applier.apply(log.view())
+        clock += wait
+        applier.apply(log.view())
+        assertEquals(emptyList<Long>(), effects.rotations)
+        clock += wait
+        applier.apply(log.view())
+        assertEquals(listOf(log.view().state.seq), effects.rotations)
+    }
+
+    @Test
+    fun theAuthorStillRotatesAtOnceAndNobodyElseDoesWhenItDid() = runBlocking {
+        val log = fourDevicesAuthorRemovesPhone()
+        val author = Effects()
+        ChainApplier(mac.id, author, now = { 0L }).apply(log.view())
+        assertEquals(listOf(log.view().state.seq), author.rotations)
+        val other = Effects().apply { keySeq = log.view().state.seq }
+        ChainApplier(tablet.id, other, now = { 10 * wait }).apply(log.view())
+        assertEquals(emptyList<Long>(), other.rotations)
+    }
+
+    @Test
+    fun theWaitSurvivesARestartBecauseTheFirstSightingIsStoredNotHeldInMemory() = runBlocking {
+        val log = fourDevicesAuthorRemovesPhone()
+        val effects = Effects()
+        ChainApplier(tablet.id, effects, now = { 5_000L }).apply(log.view())
+        ChainApplier(tablet.id, effects, now = { 5_000L + wait }).apply(log.view())
+        assertEquals(listOf(log.view().state.seq), effects.rotations)
+    }
+
+    @Test
+    fun aRemovedMemberNeverRotatesAndNoKeyMeansNoRotation() = runBlocking {
+        val log = fourDevicesAuthorRemovesPhone()
+        val removed = Effects()
+        ChainApplier(phone.id, removed, now = { 10 * wait }).apply(log.view())
+        val none = Effects().apply { keySeq = null }
+        ChainApplier(tablet.id, none, now = { 10 * wait }).apply(log.view())
+        assertEquals(emptyList<Long>(), removed.rotations)
+        assertEquals(emptyList<Long>(), none.rotations)
+    }
+}

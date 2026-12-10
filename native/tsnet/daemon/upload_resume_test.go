@@ -12,13 +12,22 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 )
 
 func resumeOffset(t *testing.T, base, target, tx string, backup bool, expected int64) map[string]any {
 	t.Helper()
+	return resumeOffsetWithHash(t, base, target, tx, backup, expected, "")
+}
+
+func resumeOffsetWithHash(t *testing.T, base, target, tx string, backup bool, expected int64, sha string) map[string]any {
+	t.Helper()
 	q := url.Values{}
+	if sha != "" {
+		q.Set("sha256", sha)
+	}
 	q.Set("targetPath", target)
 	q.Set("from", "host-1")
 	q.Set("expectedSize", strconv.FormatInt(expected, 10))
@@ -147,5 +156,121 @@ func TestPartPathForTxStaysBesideTheTarget(t *testing.T) {
 	}
 	if partPathForTx(target, "tx-a") == partPathForTx(target, "tx-b") {
 		t.Fatalf("different transactions share a part path")
+	}
+}
+
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func TestResumeDropsAFullLengthPartWhoseBytesAreWrong(t *testing.T) {
+	node := nodeWithHost(t)
+	server := httptest.NewServer(node.routes())
+	defer server.Close()
+	target := filepath.Join(node.inboxDir(), "x.bin")
+	part := partPathForTx(target, "tx-1")
+	if err := os.WriteFile(part, bytes.Repeat([]byte{9}, 4000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := resumeOffsetWithHash(t, server.URL, target, "tx-1", false, 4000, sha256Hex(bytes.Repeat([]byte{8}, 4000)))
+
+	if got["offset"] != float64(0) || got["complete"] != false {
+		t.Fatalf("resume = %+v", got)
+	}
+	if _, err := os.Stat(target); err == nil {
+		t.Fatal("a part with the wrong bytes became the final file")
+	}
+	if _, err := os.Stat(part); err == nil {
+		t.Fatal("the bad part was kept")
+	}
+}
+
+func TestResumeFinalizesAFullLengthPartWhoseHashMatches(t *testing.T) {
+	node := nodeWithHost(t)
+	server := httptest.NewServer(node.routes())
+	defer server.Close()
+	target := filepath.Join(node.inboxDir(), "x.bin")
+	data := bytes.Repeat([]byte{8}, 4000)
+	if err := os.WriteFile(partPathForTx(target, "tx-1"), data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := resumeOffsetWithHash(t, server.URL, target, "tx-1", false, 4000, sha256Hex(data))
+
+	if got["offset"] != float64(4000) || got["complete"] != true {
+		t.Fatalf("resume = %+v", got)
+	}
+	if stored, err := os.ReadFile(target); err != nil || !bytes.Equal(stored, data) {
+		t.Fatalf("final file missing or wrong (%v)", err)
+	}
+}
+
+func TestResumeWithoutAHashNeverFinalizes(t *testing.T) {
+	node := nodeWithHost(t)
+	server := httptest.NewServer(node.routes())
+	defer server.Close()
+	target := filepath.Join(node.inboxDir(), "x.bin")
+	if err := os.WriteFile(partPathForTx(target, "tx-1"), bytes.Repeat([]byte{8}, 4000), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := resumeOffset(t, server.URL, target, "tx-1", false, 4000)
+
+	if got["offset"] != float64(0) || got["complete"] != false {
+		t.Fatalf("resume = %+v", got)
+	}
+	if _, err := os.Stat(target); err == nil {
+		t.Fatal("a part without a hash became the final file")
+	}
+}
+
+func TestListingHidesTransferScratchFiles(t *testing.T) {
+	node := nodeWithHost(t)
+	server := httptest.NewServer(node.routes())
+	defer server.Close()
+	for _, name := range []string{"real.txt", "real.txt.fileapex-part", "big.bin.tx.fileapex-segpart", "big.bin.fileapex-segpart.fileapex-ranges", "other.fileapex-ranges"} {
+		if err := os.WriteFile(filepath.Join(node.inboxDir(), name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resp, err := http.Get(server.URL + "/api/v1/files/list?from=host-1&path=" + url.QueryEscape(node.inboxDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if !bytes.Contains(raw, []byte("real.txt\"")) || bytes.Contains(raw, []byte("fileapex-part")) || bytes.Contains(raw, []byte("fileapex-segpart")) || bytes.Contains(raw, []byte("fileapex-ranges")) {
+		t.Fatalf("listing = %s", raw)
+	}
+}
+
+func TestDigestRouteReportsTheFileHash(t *testing.T) {
+	node := nodeWithHost(t)
+	server := httptest.NewServer(node.routes())
+	defer server.Close()
+	data := bytes.Repeat([]byte{5}, 10_000)
+	target := filepath.Join(node.inboxDir(), "d.bin")
+	if err := os.WriteFile(target, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.Get(server.URL + "/api/v1/files/digest?from=host-1&path=" + url.QueryEscape(target))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK || strings.TrimSpace(string(raw)) != sha256Hex(data) {
+		t.Fatalf("status %d body %q", resp.StatusCode, raw)
+	}
+	caps, err := http.Get(server.URL + "/api/v1/files/capabilities?from=host-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer caps.Body.Close()
+	body, _ := io.ReadAll(caps.Body)
+	if !bytes.Contains(body, []byte(`"digest":true`)) {
+		t.Fatalf("capabilities = %s", body)
 	}
 }

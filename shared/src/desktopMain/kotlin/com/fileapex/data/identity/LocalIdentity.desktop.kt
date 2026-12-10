@@ -17,7 +17,8 @@ actual fun loadLocalIdentity(): LocalIdentity {
             props.setProperty("deviceId", id)
             persistProps(props)
         },
-        remember = { previous -> props.setProperty("previousDeviceId", previous) }
+        remember = { previous -> props.setProperty("previousDeviceId", previous) },
+        keptAcrossRotation = { props.getProperty("keptIdentity") }
     )
     val storedName = props.getProperty("deviceName")?.trim().orEmpty()
     return LocalIdentity(
@@ -32,6 +33,12 @@ actual fun loadLocalIdentity(): LocalIdentity {
 actual fun clearPreviousDeviceId() {
     val props = loadProps()
     if (props.remove("previousDeviceId") != null) persistProps(props)
+}
+
+actual fun keepIdentityAcrossRotation(deviceId: String, publicKeyBase64: String) {
+    val props = loadProps()
+    props.setProperty("keptIdentity", com.fileapex.security.KeptIdentity.encode(deviceId, publicKeyBase64))
+    persistProps(props)
 }
 
 actual fun updateLocalDeviceName(newName: String) {

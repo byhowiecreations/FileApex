@@ -23,6 +23,7 @@ object TlsFrontFactory {
             cancellableCatching("reading the signing key for the TLS front") { storeProvider()?.signingKeys?.signer(FileApexServices.localIdentity.deviceId) }.getOrNull()
         }
         com.fileapex.membership.ChainSigning.renew = { storeProvider()?.signingKeys?.replaceForRejoin() }
+        com.fileapex.membership.ChainSigning.keys = { storeProvider()?.signingKeys }
         TlsIdentityRenewal.renew = {
             val store = storeProvider() ?: error("no TLS identity store")
             store.replaceForRejoin()
@@ -31,17 +32,31 @@ object TlsFrontFactory {
             com.fileapex.network.ServerLifecycleManager.ensureRunning()
             TlsIdentityRenewal.afterRenewal.forEach { it() }
         }
+        TlsIdentityRenewal.rotate = {
+            val store = storeProvider() ?: error("no TLS identity store")
+            store.regenerate()
+            com.fileapex.network.ServerLifecycleManager.stop()
+            com.fileapex.network.ServerLifecycleManager.ensureRunning()
+            TlsIdentityRenewal.afterRenewal.forEach { it() }
+        }
         TlsFrontProvider.factory = { bindHost -> create(storeProvider(), bindHost) }
+    }
+
+    internal fun openIdentity(store: TlsIdentityStore?): TlsIdentity? {
+        // No store yet means the platform context is still starting, not that the identity is broken.
+        if (store == null) return null
+        return try {
+            store.getOrCreate().also { LocalTlsInfo.unavailable.value = false }
+        } catch (e: TlsIdentityUnavailableException) {
+            println("TlsFront: identity unavailable, TLS off - ${e.message}")
+            LocalTlsInfo.unavailable.value = true
+            null
+        }
     }
 
     private fun create(store: TlsIdentityStore?, bindHost: String): TlsFront? {
         store ?: return null
-        val identity = try {
-            store.getOrCreate()
-        } catch (e: TlsIdentityUnavailableException) {
-            println("TlsFront: identity unavailable, TLS off - ${e.message}")
-            return null
-        }
+        val identity = openIdentity(store) ?: return null
         LocalTlsInfo.pin = identity.pin
         LocalTlsInfo.rotation = store.currentRotationProof(identity)?.let(TlsRotation::encode).orEmpty()
         val repository = FileApexServices.deviceRepository

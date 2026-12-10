@@ -9,9 +9,9 @@ object ClipboardSenderCheck {
      * Throws `clipboard_sender_unknown` or `clipboard_sender_unverified`; returns the recorded key.
      */
     fun verify(device: PairedDeviceEntity?, cloudKey: String, claimedKey: String): String {
-        if (device == null || device.isRemoved) error("clipboard_sender_unknown")
+        if (device == null || device.isRemoved) throw ClipboardRejectedException(ClipboardRejection.SenderUnknown)
         val recorded = device.publicKey.trim().ifEmpty { cloudKey.trim() }
-        if (recorded.isEmpty() || recorded != claimedKey.trim()) error("clipboard_sender_unverified")
+        if (recorded.isEmpty() || recorded != claimedKey.trim()) throw ClipboardRejectedException(ClipboardRejection.SenderUnverified)
         return recorded
     }
 }

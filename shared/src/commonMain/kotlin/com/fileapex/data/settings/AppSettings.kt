@@ -162,6 +162,9 @@ interface AppSettings {
     val irohRelayEnabled: StateFlow<Boolean>
     val irohRelayUrl: StateFlow<String>
 
+    /** A device was removed while the relay token was in use: the user is asked to change it. */
+    val irohRelayTokenReviewDue: StateFlow<Boolean>
+
     /** Shows the Iroh log and per-device technical details on the Iroh page. */
     val irohAdvancedDebug: StateFlow<Boolean>
 
@@ -231,6 +234,8 @@ interface AppSettings {
 
     /** Stores a relay choice that arrived from a paired device, keeping the sender's change time. */
     fun applyClusterIrohRelay(setting: IrohRelaySetting)
+
+    fun markIrohRelayTokenReview()
 
     /** Base64 of the 32-byte Iroh secret key, or empty before the first start. */
     fun irohSecretKeyBase64(): String

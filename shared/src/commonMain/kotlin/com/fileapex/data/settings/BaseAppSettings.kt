@@ -300,6 +300,7 @@ class BaseAppSettings(
     override val irohEnabled: StateFlow<Boolean> = irohEnabledFlow.asStateFlow()
     override val irohRelayEnabled: StateFlow<Boolean> = irohRelay.enabled
     override val irohRelayUrl: StateFlow<String> = irohRelay.url
+    override val irohRelayTokenReviewDue: StateFlow<Boolean> = irohRelay.tokenReviewDue
     override val irohAdvancedDebug: StateFlow<Boolean> = irohAdvancedDebugFlow.asStateFlow()
     override val irohRestWhenIdle: StateFlow<Boolean> = irohRestWhenIdleFlow.asStateFlow()
     override val tailscaleAuthKey: StateFlow<String> = tailscaleAuthKeyFlow.asStateFlow()
@@ -527,6 +528,8 @@ class BaseAppSettings(
     override fun irohRelaySetting(): IrohRelaySetting = irohRelay.current()
 
     override fun applyClusterIrohRelay(setting: IrohRelaySetting) = irohRelay.apply(setting)
+
+    override fun markIrohRelayTokenReview() = irohRelay.markTokenReview()
 
     override fun irohSecretKeyBase64(): String = store.getString(KEY_IROH_SECRET_KEY, "")
 

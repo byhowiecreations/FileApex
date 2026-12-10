@@ -363,29 +363,6 @@ verify_shipped_app() {
     fi
 }
 
-# Generate a SHA-256 checksums file for all artifacts present in current/
-generate_checksums() {
-    local v
-    v="$(get_version)"
-    [[ -n "$v" ]] || return 0
-
-    local sum_file="$CURRENT_DIR/FileApex-v$v-sha256sums.txt"
-    rm -f "$sum_file"
-
-    if compgen -G "$CURRENT_DIR/*" >/dev/null 2>&1; then
-        step "Generating SHA-256 checksums..."
-        (
-            cd "$CURRENT_DIR" || exit 1
-            find . -maxdepth 1 -type f ! -name "*-sha256sums.txt" ! -name ".*" -print0 | sort -z | xargs -0 shasum -a 256 > "FileApex-v$v-sha256sums.txt"
-        )
-        if [[ -s "$sum_file" ]]; then
-            ok "generated current/FileApex-v$v-sha256sums.txt"
-        else
-            rm -f "$sum_file"
-        fi
-    fi
-}
-
 cleanup_build_dir() {
     echo ""
     step "Cleaning up…"
@@ -402,7 +379,6 @@ cleanup_build_dir() {
         rm -rf "$BUILD_DIR" && ok "deleted composeApp/build (freed ${size// /})"
     fi
     verify_shipped_app
-    generate_checksums
 }
 
 show_current() {
@@ -1323,6 +1299,8 @@ doctor_mac() {
     runtime_major="${runtime_version%%.*}"
     doctor_check "Runtime JDK (Silicon)" "$([[ -x "$HOME/.jdks/jdk-$runtime_version/Contents/Home/bin/java" ]] && echo 1 || echo 0)" "$HOME/.jdks/jdk-$runtime_version" \
         "download Temurin $runtime_major (aarch64, jdk-$runtime_version) from adoptium.net into ~/.jdks/jdk-$runtime_version; the app bundles it for the hybrid TLS key exchange"
+    doctor_check "Runtime JDK (Intel)" "$([[ -x "$HOME/.jdks/jdk-$runtime_version-x64/Contents/Home/bin/java" ]] && echo 1 || echo 0)" "$HOME/.jdks/jdk-$runtime_version-x64" \
+        "download Amazon Corretto $runtime_major (macOS x64 tar.gz) from corretto.aws and unpack it so Contents/Home sits in ~/.jdks/jdk-$runtime_version-x64; Temurin and Oracle build no macOS x64 JDK $runtime_major"
     doctor_check "Android SDK" "$([[ -d "$sdk/platforms/android-36" ]] && echo 1 || echo 0)" "$sdk platform 36" \
         "install Android Studio, open SDK Manager, install Platform 36 and Build-Tools 35"
     doctor_check "Go" "$([[ -x "$go" ]] && echo 1 || echo 0)" "$go" \

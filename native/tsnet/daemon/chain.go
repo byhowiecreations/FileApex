@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -26,6 +28,10 @@ const (
 	kindRemove  recordKind = "REMOVE"
 	kindLeave   recordKind = "LEAVE"
 	kindTLSPin  recordKind = "TLS_PIN"
+
+	kindKeyCommit recordKind = "KEY_COMMIT"
+	kindKeyRotate recordKind = "KEY_ROTATE"
+	kindE2eeKey   recordKind = "E2EE_KEY"
 )
 
 const (
@@ -33,6 +39,9 @@ const (
 	reasonUserRemoved = "user_removed"
 	reasonLeft        = "left_cluster"
 	reasonTLSPin      = "tls_pin"
+	reasonKeyCommit   = "key_commit"
+	reasonKeyRotate   = "key_rotate"
+	reasonE2eeKey     = "e2ee_key"
 	legacyKeyPrefix   = "legacy:"
 )
 
@@ -47,12 +56,17 @@ type chainRecord struct {
 	TLSPin     string     `json:"tlsPin"`
 	Reason     string     `json:"reason"`
 	Signature  string     `json:"signature"`
+
+	NextKeyHash string `json:"nextKeyHash,omitempty"`
 }
 
 type chainMember struct {
 	Key    string `json:"key"`
 	TLSPin string `json:"tlsPin"`
 	Active bool   `json:"active"`
+
+	NextKeyHash string `json:"nextKeyHash,omitempty"`
+	E2eeKey     string `json:"e2eeKey,omitempty"`
 }
 
 type chainState struct {
@@ -72,7 +86,16 @@ type chainLog struct {
 	selfID  func() string
 }
 
-const chainDomain = "fileapex-membership-chain-v1"
+const (
+	chainDomain   = "fileapex-membership-chain-v1"
+	chainDomainV2 = "fileapex-membership-chain-v2"
+)
+
+var ed25519SPKIPrefix = []byte{0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00}
+
+func (r chainRecord) carriesKeyCommitment() bool {
+	return r.Kind == kindKeyCommit || r.Kind == kindKeyRotate || r.Kind == kindE2eeKey
+}
 
 var chainPinPattern = regexp.MustCompile("^[0-9a-f]{64}$")
 
@@ -85,10 +108,17 @@ func (r chainRecord) canonicalBytes() []byte {
 		out.Write(size[:])
 		out.WriteString(text)
 	}
-	put(chainDomain)
+	if r.carriesKeyCommitment() {
+		put(chainDomainV2)
+	} else {
+		put(chainDomain)
+	}
 	put(strconv.FormatInt(r.Seq, 10))
 	for _, field := range []string{r.ParentHash, string(r.Kind), r.Actor, r.ActorKey, r.Subject, r.SubjectKey, r.TLSPin, r.Reason} {
 		put(field)
+	}
+	if r.carriesKeyCommitment() {
+		put(r.NextKeyHash)
 	}
 	return out.Bytes()
 }
@@ -111,10 +141,42 @@ func decodeSPKI(b64 string) (*ecdsa.PublicKey, error) {
 		return nil, err
 	}
 	pub, ok := parsed.(*ecdsa.PublicKey)
-	if !ok {
-		return nil, errors.New("not an EC key")
+	if !ok || pub.Curve != elliptic.P256() {
+		return nil, errors.New("not a P-256 key")
 	}
 	return pub, nil
+}
+
+// decodeEd25519 is the raw key of an Ed25519 SPKI, or nil when the key is anything else.
+func decodeEd25519(b64 string) ed25519.PublicKey {
+	der, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil || len(der) != len(ed25519SPKIPrefix)+ed25519.PublicKeySize || !bytes.HasPrefix(der, ed25519SPKIPrefix) {
+		return nil
+	}
+	return ed25519.PublicKey(der[len(ed25519SPKIPrefix):])
+}
+
+func e2eeKeyWellFormed(b64 string) bool {
+	raw, err := base64.StdEncoding.DecodeString(b64)
+	return err == nil && len(raw) == 32
+}
+
+func keyUsable(b64 string) bool {
+	if decodeEd25519(b64) != nil {
+		return true
+	}
+	_, err := decodeSPKI(b64)
+	return err == nil
+}
+
+// keyPin is the commitment to a key: SHA-256 of its SPKI as lowercase hex.
+func keyPin(b64 string) string {
+	der, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(der)
+	return hex.EncodeToString(sum[:])
 }
 
 func spkiBase64(pub *ecdsa.PublicKey) string {
@@ -180,11 +242,14 @@ func resetVerifyCache() {
 
 func signatureHolds(r chainRecord) bool {
 	signatureCount.Add(1)
-	pub, err := decodeSPKI(r.ActorKey)
+	sig, err := base64.StdEncoding.DecodeString(r.Signature)
 	if err != nil {
 		return false
 	}
-	sig, err := base64.StdEncoding.DecodeString(r.Signature)
+	if edKey := decodeEd25519(r.ActorKey); edKey != nil {
+		return ed25519.Verify(edKey, r.canonicalBytes(), sig)
+	}
+	pub, err := decodeSPKI(r.ActorKey)
 	if err != nil {
 		return false
 	}
@@ -236,6 +301,9 @@ func applyRecord(state chainState, r chainRecord) (chainState, error) {
 			return state, errors.New("bad pin")
 		}
 		return chainState{Seq: 1, Head: r.hash(), Members: map[string]chainMember{r.Subject: {Key: r.SubjectKey, TLSPin: r.TLSPin, Active: true}}}, nil
+	}
+	if r.NextKeyHash != "" && r.Kind != kindKeyCommit && r.Kind != kindKeyRotate {
+		return state, errors.New("only a key record names a next key")
 	}
 	actor, ok := state.Members[r.Actor]
 	if !ok || !actor.Active || actor.Key != r.ActorKey {
@@ -289,6 +357,41 @@ func applyRecord(state chainState, r chainRecord) (chainState, error) {
 			return state, errors.New("a member announces only its own pin")
 		}
 		actor.TLSPin = r.TLSPin
+		next[r.Subject] = actor
+	case kindKeyCommit:
+		if r.Subject != r.Actor || r.SubjectKey != "" || r.TLSPin != "" || r.Reason != reasonKeyCommit || !chainPinPattern.MatchString(r.NextKeyHash) {
+			return state, errors.New("a member commits only for itself")
+		}
+		if actor.NextKeyHash != "" {
+			return state, errors.New("the next key is already committed")
+		}
+		actor.NextKeyHash = r.NextKeyHash
+		next[r.Subject] = actor
+	case kindKeyRotate:
+		if r.Subject != r.Actor || r.TLSPin != "" || r.Reason != reasonKeyRotate {
+			return state, errors.New("a member rotates only itself")
+		}
+		if !keyUsable(r.SubjectKey) || r.SubjectKey == actor.Key {
+			return state, errors.New("not a new key")
+		}
+		revealed := keyPin(r.SubjectKey)
+		if actor.NextKeyHash != "" && revealed != actor.NextKeyHash {
+			return state, errors.New("not the committed key")
+		}
+		if !chainPinPattern.MatchString(r.NextKeyHash) || r.NextKeyHash == revealed {
+			return state, errors.New("a rotation commits a different next key")
+		}
+		actor.Key = r.SubjectKey
+		actor.NextKeyHash = r.NextKeyHash
+		next[r.Subject] = actor
+	case kindE2eeKey:
+		if r.Subject != r.Actor || r.TLSPin != "" || r.Reason != reasonE2eeKey {
+			return state, errors.New("a member publishes only its own E2EE key")
+		}
+		if !e2eeKeyWellFormed(r.SubjectKey) || r.SubjectKey == actor.E2eeKey {
+			return state, errors.New("not a new E2EE key")
+		}
+		actor.E2eeKey = r.SubjectKey
 		next[r.Subject] = actor
 	default:
 		return state, errors.New("unknown record")

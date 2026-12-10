@@ -753,6 +753,7 @@ Tap Central Hub (+) to Pair</string>
     <string name="file_transfer_off_wifi_drive_not_ready">%1$s is off local Wi‑Fi. Enable Google Drive Relay and Cellular under Google Account to send now.</string>
     <string name="local_wifi_required">Connect to Wi‑Fi or Ethernet to reach paired devices on your local network.</string>
     <string name="unable_to_reach_device">Unable to reach device</string>
+    <string name="peer_update_required">%1$s needs to be updated to keep connecting. Install the latest FileApex on it.</string>
     <string name="oem_motorola_battery_steps">Settings → Apps → FileApex → App battery usage → Always allow</string>
     <string name="oem_motorola_autostart">If radios do not respond after an update, also check Settings → Battery → Manage background apps and set FileApex to Always allow.</string>
     <string name="oem_samsung_battery_steps">Settings → Apps → FileApex → Battery → Unrestricted</string>
@@ -1436,6 +1437,7 @@ Tap Central Hub (+) to Pair</string>
     <string name="iroh_relay_url_hint">URL only, like https://relay.example.com. An IP address does not work.</string>
     <string name="iroh_relay_token_label">Access token (optional)</string>
     <string name="iroh_relay_save">Save and use</string>
+    <string name="iroh_relay_token_review">A device was removed from this cluster and it still knows the relay token. Change the token on your relay and save the new one here.</string>
     <string name="iroh_relay_err_empty">Enter the relay URL.</string>
     <string name="iroh_relay_err_not_https">The URL must start with https://</string>
     <string name="iroh_relay_err_ip">Use the relay\'s host name, not an IP address.</string>
@@ -1470,6 +1472,10 @@ Tap Central Hub (+) to Pair</string>
     <string name="desktop_autostart_title">Start FileApex when I sign in</string>
     <string name="desktop_autostart_desc">When on, FileApex starts minimized when you sign in to this computer, so your other devices can reach it. Off leaves it closed until you open it.</string>
     <string name="field_AppVersion">App version</string>
+    <string name="field_KeyExchange">Key exchange</string>
+    <string name="key_exchange_pq_1024">Post-quantum only (ML-KEM-1024 hybrid)</string>
+    <string name="key_exchange_pq_768">Post-quantum only (ML-KEM-768 hybrid)</string>
+    <string name="key_exchange_update">Not enforced, update to %1$s</string>
     <string name="app_source_github">GitHub</string>
     <string name="app_source_fdroid">F-Droid</string>
     <string name="app_source_play">Play Store</string>
@@ -1892,5 +1898,6 @@ Tap Central Hub (+) to Pair</string>
     <string name="dock_icon_style_desc">How file transfer progress is drawn on the icon.</string>
     <string name="dock_icon_style_bar">Bar</string>
     <string name="dock_icon_style_ring">Ring</string>
+    <string name="tls_unavailable_banner">This device cannot open its security key, so your paired devices will refuse it. Restart FileApex. If this stays, remove this device from the cluster and add it again.</string>
 </resources>
 

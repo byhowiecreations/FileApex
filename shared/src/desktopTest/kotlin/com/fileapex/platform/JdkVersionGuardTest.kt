@@ -47,6 +47,20 @@ class JdkVersionGuardTest {
         assertTrue(text("gradle/runtime-jdk.gradle.kts").contains("toolchain.properties"))
     }
 
+    @Test fun theIntelMacBundlesAnX64CopyOfTheRuntimeJdkNotItsBuildJdk() {
+        val resolver = text("gradle/runtime-jdk.gradle.kts")
+        assertFalse("the Intel runtime must not be the JAVA_HOME build JDK", resolver.contains("add(File(System.getenv(\"JAVA_HOME\")!!))"))
+        assertTrue("the Intel runtime lives in ~/.jdks/jdk-<runtimejdk>-x64", resolver.contains("jdk-\$version\${if (intelBuild) \"-x64\" else \"\"}/Contents/Home"))
+        assertFalse("the Intel app is no longer classical only", resolver.contains("classical key exchange only"))
+        assertTrue(
+            "the jlink rebuild for x86_64 must use the runtime JDK, not the build JDK",
+            text("composeApp/build.gradle.kts").contains("\"x86_64\" -> File(System.getProperty(\"user.home\"), \".jdks/jdk-\$runtimeJdkVersion-x64/Contents/Home\")")
+        )
+        val script = text("scripts/build-fileapex.sh")
+        assertTrue("the doctor must check the Intel runtime JDK", script.contains("Runtime JDK (Intel)"))
+        assertTrue(script.contains("jdk-\$runtime_version-x64"))
+    }
+
     @Test fun theGoToolchainDefaultsAgreeWithGoMod() {
         val goMod = Regex("""(?m)^go (\S+)$""").find(text("native/tsnet/go.mod"))!!.groupValues[1]
         listOf("macos/scripts/build_tsnet.sh", "windows/scripts/build_tsnet.bat").forEach {

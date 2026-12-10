@@ -70,12 +70,16 @@ val fileapexFdroid = gradle.startParameter.projectProperties["fileapex.fdroid"] 
 // used, as in the F-Droid build).
 val fileapexIrohMaven = File(System.getProperty("user.home"), ".fileapex/maven")
 val fileapexIroh16k = File(fileapexIrohMaven, "computer/iroh/iroh-android/1.2.0-16k/iroh-android-1.2.0-16k.aar").isFile
+// Desktop Iroh with aws-lc-rs natives (hybrid X25519MLKEM768): scripts/build_iroh_desktop.sh jar builds computer.iroh:iroh 1.2.0-pq
+// into the same folder. Without it Windows and Linux desktop packages refuse to build; the Mac keeps the published jar for now.
+val fileapexIrohDesktop = File(fileapexIrohMaven, "computer/iroh/iroh/1.2.0-pq/iroh-1.2.0-pq.jar").isFile
 val fileapexNoIroh = gradle.startParameter.projectProperties["fileapex.noiroh"] == "true" ||
     (!fileapexIroh16k && gradle.startParameter.taskNames.any { it.contains("bundle", ignoreCase = true) })
 
 gradle.beforeProject {
     extensions.extraProperties.set("fileapex.noiroh", fileapexNoIroh)
     extensions.extraProperties.set("fileapex.iroh16k", fileapexIroh16k)
+    extensions.extraProperties.set("fileapex.irohdesktop", fileapexIrohDesktop)
     extensions.extraProperties.set("fileapex.fdroid", fileapexFdroid)
     extensions.extraProperties.set("fileapex.version.name", fileapexVersionName)
     extensions.extraProperties.set("fileapex.version.code", fileapexVersionCode)
@@ -105,10 +109,13 @@ dependencyResolutionManagement {
                 includeGroupAndSubgroups("com.google")
             }
         }
-        if (fileapexIroh16k) {
+        if (fileapexIroh16k || fileapexIrohDesktop) {
             maven {
                 url = fileapexIrohMaven.toURI()
-                content { includeVersion("computer.iroh", "iroh-android", "1.2.0-16k") }
+                content {
+                    includeVersion("computer.iroh", "iroh-android", "1.2.0-16k")
+                    includeVersion("computer.iroh", "iroh", "1.2.0-pq")
+                }
             }
         }
         mavenCentral()

@@ -91,6 +91,7 @@ func (n *Node) routes() http.Handler {
 	mux.HandleFunc("/api/v1/files/capabilities", n.handleCapabilities)
 	mux.HandleFunc("/api/v1/files/list", n.handleList)
 	mux.HandleFunc("/api/v1/files/stream", n.handleStream)
+	mux.HandleFunc("/api/v1/files/digest", n.handleDigest)
 	mux.HandleFunc("/api/v1/files/resume", n.handleResume)
 	mux.HandleFunc("/api/v1/files/upload", n.handleUpload)
 	mux.HandleFunc("/api/v1/files/mkdir", n.handleMkdir)
@@ -160,6 +161,7 @@ func (n *Node) handleCapabilities(w http.ResponseWriter, r *http.Request) {
 		"rangedStream":    false,
 		"segmentedUpload": false,
 		"backupSync":      true,
+		"digest":          true,
 	})
 }
 
@@ -305,6 +307,37 @@ func (n *Node) handleStream(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.CopyN(w, file, length)
 }
 
+func (n *Node) handleDigest(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	if !n.pass(w, r, "peer") {
+		return
+	}
+	raw := strings.TrimSpace(r.URL.Query().Get("path"))
+	if raw == "" {
+		http.Error(w, "Missing path", http.StatusBadRequest)
+		return
+	}
+	resolved, err := n.resolvePath(raw, false)
+	if err != nil {
+		http.Error(w, "Path outside shared root", http.StatusForbidden)
+		return
+	}
+	info, err := os.Stat(resolved)
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	sum, err := fileSHA256(resolved)
+	if err != nil {
+		http.Error(w, "digest_failed", http.StatusInternalServerError)
+		return
+	}
+	writeText(w, http.StatusOK, sum)
+}
+
 func (n *Node) handleResume(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
 		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
@@ -342,11 +375,23 @@ func (n *Node) handleResume(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"offset": int64(0), "complete": false})
 		return
 	}
-	complete := expected > 0 && onDisk == expected
-	if complete {
-		_ = os.Rename(part, finalPath)
+	if expected > 0 && onDisk == expected {
+		// A part of the right length is only a file once its bytes match the sender's hash.
+		want := strings.TrimSpace(r.URL.Query().Get("sha256"))
+		actual, hashErr := fileSHA256(part)
+		if want == "" || hashErr != nil || !strings.EqualFold(actual, want) {
+			_ = os.Remove(part)
+			writeJSON(w, http.StatusOK, map[string]any{"offset": int64(0), "complete": false})
+			return
+		}
+		if err := os.Rename(part, finalPath); err != nil {
+			http.Error(w, "resume_failed", http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"offset": onDisk, "complete": true})
+		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"offset": onDisk, "complete": complete})
+	writeJSON(w, http.StatusOK, map[string]any{"offset": onDisk, "complete": false})
 }
 
 func (n *Node) handleUpload(w http.ResponseWriter, r *http.Request) {
@@ -368,7 +413,11 @@ func (n *Node) handleUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Path outside shared root", http.StatusForbidden)
 		return
 	}
-	if !hasRoomFor(filepath.Dir(resolved), r.ContentLength) {
+	if strings.TrimSpace(r.URL.Query().Get("sha256")) == "" {
+		http.Error(w, "sha256_required", http.StatusBadRequest)
+		return
+	}
+	if !hasRoomFor(filepath.Dir(resolved), incomingBytes(r)) {
 		http.Error(w, "insufficient_storage", http.StatusInsufficientStorage)
 		return
 	}
@@ -376,7 +425,7 @@ func (n *Node) handleUpload(w http.ResponseWriter, r *http.Request) {
 	totalSize := queryInt64(r, "totalSize")
 	if entry, ok := n.findCompleted(tx, sender, totalSize); ok {
 		_, _ = io.Copy(io.Discard, r.Body)
-		log.Printf("Upload already stored tx=%s path=%s", tx, entry.FinalPath)
+		log.Printf("Upload already stored tx=%s file=%s", tx, filepath.Base(entry.FinalPath))
 		writeText(w, http.StatusCreated, "ok")
 		return
 	}
@@ -458,19 +507,18 @@ func (n *Node) handleUpload(w http.ResponseWriter, r *http.Request) {
 		if total <= 0 {
 			reason = "upload_empty"
 		}
-		log.Printf("Upload paused path=%s offset=%d received=%d reason=%s", part, offset, received, reason)
+		log.Printf("Upload paused file=%s offset=%d received=%d reason=%s", filepath.Base(part), offset, received, reason)
 		http.Error(w, reason, http.StatusBadRequest)
 		return
 	}
-	if expected := strings.TrimSpace(r.URL.Query().Get("sha256")); expected != "" {
-		actual, hashErr := fileSHA256(part)
-		if hashErr != nil || !strings.EqualFold(actual, expected) {
-			log.Printf("Upload checksum mismatch expected=%s got=%s path=%s", expected, actual, part)
-			// A part that fails its hash is useless to resume: drop it so the retry starts clean.
-			_ = os.Remove(part)
-			http.Error(w, "checksum_mismatch", http.StatusBadRequest)
-			return
-		}
+	expectedSum := strings.TrimSpace(r.URL.Query().Get("sha256"))
+	actualSum, hashErr := fileSHA256(part)
+	if expectedSum != "" && (hashErr != nil || !strings.EqualFold(actualSum, expectedSum)) {
+		log.Printf("Upload checksum mismatch expected=%s got=%s", expectedSum, actualSum)
+		// A part that fails its hash is useless to resume: drop it so the retry starts clean.
+		_ = os.Remove(part)
+		http.Error(w, "checksum_mismatch", http.StatusBadRequest)
+		return
 	}
 	n.uploadMu.Lock()
 	dest := finalPath
@@ -480,7 +528,11 @@ func (n *Node) handleUpload(w http.ResponseWriter, r *http.Request) {
 	renameErr := os.Rename(part, dest)
 	n.uploadMu.Unlock()
 	if renameErr != nil {
-		log.Printf("Could not finish upload %s: %v", dest, renameErr)
+		cause := renameErr
+		if linkErr, ok := renameErr.(*os.LinkError); ok {
+			cause = linkErr.Err
+		}
+		log.Printf("Could not finish upload %s: %v", filepath.Base(dest), cause)
 		http.Error(w, "upload_failed", http.StatusInternalServerError)
 		return
 	}
@@ -492,7 +544,7 @@ func (n *Node) handleUpload(w http.ResponseWriter, r *http.Request) {
 			Size:          total,
 		})
 	}
-	log.Printf("Received %s (%d bytes) from %s", dest, total, n.peerLabel(sender))
+	log.Printf("Received %s (%d bytes) from %s", filepath.Base(dest), total, n.peerLabel(sender))
 	writeText(w, http.StatusCreated, "ok")
 }
 
@@ -573,10 +625,20 @@ func (n *Node) pass(w http.ResponseWriter, r *http.Request, kind string) bool {
 		http.Error(w, "peer_not_paired", http.StatusForbidden)
 		return false
 	}
+	if kind == "peer" && n.peerNeedsUpdate(id) {
+		http.Error(w, "peer_update_required", http.StatusUpgradeRequired)
+		return false
+	}
 	if id != "" {
 		n.noteContact(id, r.RemoteAddr)
 	}
 	return true
+}
+
+func (n *Node) peerNeedsUpdate(id string) bool {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return requiresUpdate(n.peers[id].ClientVersion)
 }
 
 func (n *Node) peerLabel(id string) string {
@@ -725,7 +787,7 @@ func mimeFor(name string, dir bool) string {
 }
 
 func isScratch(name string) bool {
-	return strings.HasSuffix(name, partSuffix) || strings.Contains(name, ".fileapex-segpart")
+	return strings.HasSuffix(name, partSuffix) || strings.Contains(name, ".fileapex-segpart") || strings.HasSuffix(name, ".fileapex-ranges")
 }
 
 // partPathForTx names the part file for one transfer. The id comes from a peer, so it is

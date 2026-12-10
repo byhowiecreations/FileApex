@@ -1,8 +1,8 @@
 # FileApex compared with Blip, LocalSend, Pushbullet, KDE Connect, LinkMyMac, DashBeam, Bridgey, AirDroid, Join, and Rabbit Link
 
-Researched **2026-11-06** from each project's own site, repository, store listings, or help pages, with FileApex at **v0.20.5**. These products change quickly, so check the vendor's page before relying on a price or a limit.
+The other products were researched on **2026-11-06** from each project's own site, repository, store listings, or help pages. The FileApex column was checked on **2026-12-10** against **v0.22.1**. These products change quickly, so check the vendor's page before relying on a price or a limit.
 
-**Legend:** ✅ yes · ❌ no · — not documented by the vendor, so not marked either way. A note after an icon gives the limit, such as "browser only".
+**Legend:** ✅ yes · ❌ no · — not documented by the vendor, so not marked either way. In the post-quantum row, — means the vendor has published no post-quantum key exchange as of 2026-12-10. A note after an icon gives the limit, such as "browser only".
 
 ---
 
@@ -22,7 +22,7 @@ Researched **2026-11-06** from each project's own site, repository, store listin
 | **Reaches devices off the local network** | ✅ opt-in: Tailscale, Iroh, or Google | ✅ | ❌ | ✅ through Pushbullet | ❌ needs your own VPN | ❌ Wi-Fi or USB | ✅ | ❌ | ✅ remote-data quota | ✅ Google push and Drive | ❌ Wi-Fi or Bluetooth |
 | **Send files** | ✅ | ✅ | ✅ | ✅ size-capped | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ Drive, or direct on the LAN | ✅ |
 | **Phone notifications on the computer** | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ |
-| **Clipboard sync** | ✅ opt-in | ❌ | ❌ | ✅ Pro | ✅ text | ✅ text, images, URLs | ❌ | ✅ text and HTML | ✅ | ✅ | ✅ text |
+| **Clipboard sync** | ✅ opt-in, text, links and images | ❌ | ❌ | ✅ Pro | ✅ text | ✅ text, images, URLs | ❌ | ✅ text and HTML | ✅ | ✅ | ✅ text |
 | **Browse the other device's files** | ✅ | ❌ | ❌ | ❌ | ✅ SFTP | ✅ | ❌ | ❌ planned | ✅ | ✅ | ✅ photos and videos only |
 | **Someone can receive with no app install** | ✅ one-time browser link | ❌ | ✅ browser link, same network | ❌ | ❌ | ❌ | ✅ web app | ❌ | ❌ web client needs an account | ❌ | ❌ |
 | **Resume a broken transfer** | ✅ | ✅ | ❌ | ❌ | — | — | ✅ | ❌ | — | — | — |
@@ -52,7 +52,7 @@ Researched **2026-11-06** from each project's own site, repository, store listin
 | **Source public** | ✅ | ❌ | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ | ❌ | ✅ desktop app only | ❌ |
 | **License** | MIT | proprietary | Apache-2.0 | proprietary | GPL | proprietary | AGPL-3.0 | MIT | proprietary | proprietary; desktop repo has no license file | proprietary |
 | **Price** | Free | Free personal; Business $25/user/month ($300/year) or $30 monthly; 15-day trial | Free | Free tier; Pro $4.99/month or $39.99/year | Free | $14.99 once | Free | Free | Free tier; Premium $3.99/month or $29.99/year | $4.99 once after a 30-day trial; Windows Store app sold separately | $49 lifetime per Mac; 5-day trial |
-| **Current release** | v0.20.5 (6 Nov 2026) | 1.2.8 (30 Oct 2026) | v1.18.2 (21 Aug 2026) | Android app updated 27 Aug 2025 | 26.08.3 desktop (5 Nov 2026); Android 1.37.0 | 1.62 (Oct 2026) | v0.7.2 (14 Oct 2026) | v0.5.0 (7 Sep 2026); v0.6.0-rc.2 prerelease | no version on the product pages | Android 3.0.15 (3 Dec 2025); Chrome 1.9.4 (25 Sep 2026); Desktop 1.1.3 | 2.2.0 (31 Oct 2026) |
+| **Current release** | v0.22.1 | 1.2.8 (30 Oct 2026) | v1.18.2 (21 Aug 2026) | Android app updated 27 Aug 2025 | 26.08.3 desktop (5 Nov 2026); Android 1.37.0 | 1.62 (Oct 2026) | v0.7.2 (14 Oct 2026) | v0.5.0 (7 Sep 2026); v0.6.0-rc.2 prerelease | no version on the product pages | Android 3.0.15 (3 Dec 2025); Chrome 1.9.4 (25 Sep 2026); Desktop 1.1.3 | 2.2.0 (31 Oct 2026) |
 | **First public** | Jul 2026 | Nov 2023 (iOS Jan 2024) | Dec 2022 | 2013 | 2013 | about Dec 2025 | about Oct 2025 | Aug 2026 | long-running commercial product | Nov 2015 beta; Mar 2016 on Play | Mar 2025 Mac beta |
 | **Where to get it** | GitHub, Google Play | blip.net, app stores | stores, package managers, GitHub, web.localsend.org | pushbullet.com, Google Play, Firefox add-on | Play, F-Droid, app stores, distro packages | App Store, Google Play | GitHub, Google Play, dashbeam.net, Scoop | GitHub, bridgey.ai | airdroid.com, app stores | Google Play, Chrome Web Store, Microsoft Store, GitHub (desktop) | rabbit-link.app, Gumroad, Google Play |
 
@@ -128,7 +128,7 @@ Researched **2026-11-06** from each project's own site, repository, store listin
 | Monthly transfer cap | none | none on the free plan | none | storage 2 GB free, 100 GB Pro | none | none | none | none | remote 200 MB/month free; unlimited Premium | none published | none, local only |
 | Resume after a drop | ✅ byte offset, SHA-256 | ✅ | ❌ retry starts over | ❌ | — | — | ✅ kept chunks, BLAKE3 | ❌ retry starts at byte zero | — | — | — |
 | Pause | ✅ queue | ✅ | ❌ | ❌ | — | — | ✅ cancel keeps the partial store | ✅ cancel | — | — | — |
-| Integrity check | ✅ SHA-256 | — | ✅ SHA-256, on by default | — | — | ✅ since 1.57 | ✅ BLAKE3 per chunk | ✅ | — | — | — |
+| Integrity check | ✅ SHA-256, required on every upload, resume and download | — | ✅ SHA-256, on by default | — | — | ✅ since 1.57 | ✅ BLAKE3 per chunk | ✅ | — | — | — |
 | Receiver gets bytes while the sender is still sending | ✅ direct LAN, Tailscale, and Iroh | ✅ | ✅ after accept, direct upload | ❌ upload, then download | ❌ | — | ❌ content-addressed chunks | ✅ streaming | local is direct; remote uses their service | ❌ uploads to Drive first | — |
 | Browse the other device | ✅ paired devices | ❌ | ❌ | ❌ | ✅ SFTP, Dolphin | ✅ photos, downloads, folders | ❌ preview before download | ❌ v0.8 | ✅ photos, video, music, apps | ✅ Android storage | ✅ photos and videos only |
 | Share menu / drag and drop | ✅ Finder, Windows Share and Send To, Android Direct Share, desktop drag and drop | ✅ right-click, share sheet | ✅ | ✅ | ✅ | ✅ Android share, Cast | ✅ | ✅ Android share, Mac drag and drop | ✅ | ✅ Android share, Chrome right-click | ✅ Android share, drag photos out |
@@ -162,10 +162,14 @@ Researched **2026-11-06** from each project's own site, repository, store listin
 | USB | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Bluetooth | ❌ | ❌ | ❌ | ❌ | ✅ after OS pairing | ❌ reconnect assist only | ❌ | ❌ after v1.0 | ❌ | ❌ | ✅ Android 15+ |
 | Guest link, no install on the receiver | ✅ one-time link at getfileapex.com/drop | ❌ invite by email | ✅ browser link, same network | ❌ | ❌ | ❌ | ✅ link or QR opens the web app | ❌ | ❌ web client needs login | ❌ web app needs login | ❌ |
-| Encryption as documented | mTLS with pinned keys; TLS 1.3 over QUIC (Iroh); E2EE clipboard, notifications, and share links | mTLS over TLS 1.3; relay can't read files | HTTPS, per-device certificate | optional AES-256-GCM for notifications, clipboard, SMS; not files | TLS between paired devices | direct on the LAN or USB | TLS 1.3 over QUIC | AES-GCM, pinned signing keys | HTTPS for the remote path | HTTPS; optional password-based AES; Drive files rely on Google | "encrypted", protocol not named |
+| Encryption as documented | mTLS 1.3 with pinned keys; TLS 1.3 over QUIC (Iroh); E2EE clipboard, notifications, and share links | mTLS over TLS 1.3; relay can't read files | HTTPS, per-device certificate | optional AES-256-GCM for notifications, clipboard, SMS; not files | TLS between paired devices | direct on the LAN or USB | TLS 1.3 over QUIC | AES-GCM, pinned signing keys | HTTPS for the remote path | HTTPS; optional password-based AES; Drive files rely on Google | "encrypted", protocol not named |
+| Post-quantum key exchange | ✅ hybrid ML-KEM on LAN, tailnet and relay connections; desktop and Docker offer ML-KEM-1024 first, classical-only peers refused | — | — | — | — | — | — | — | — | — | — |
+| Keys rotate on a schedule | ✅ every 90 days, device id kept | — | — | — | — | — | — | — | — | — | — |
+| A removed device is cut off at once | ✅ open connections closed, signed removal record | — | — | — | — | — | — | — | — | — | — |
 
 **Notes**
 
+- **FileApex** key exchange is hybrid, not pure ML-KEM, and FileApex does not claim CNSA 2.0 compliance. Desktop and Docker offer SecP384r1MLKEM1024 first, then X25519MLKEM768, and refuse classical-only peers. Android and the Iroh relay use X25519MLKEM768, and Android's server cannot restrict groups, so a peer older than 0.22.1 is refused by version. AES-256-GCM is pinned where a desktop is an end; Android-to-Android and Docker connections may use AES-128-GCM. Tailscale 1.106 and later adds its own hybrid ML-KEM-768 handshake to the WireGuard tunnel, and FileApex's mutual TLS runs inside it.
 - **FileApex** direct transfers stay between paired devices on LAN, Tailscale (`tsnet`), or Iroh. The Google account is optional. It's used for presence, wake, and an optional Drive relay for Bulletin Board files. Cellular clipboard sharing sends ciphertext through Firebase.
 - **FileApex Share as link** (new in v0.20.5) is opt-in, one file, one download, from any browser at getfileapex.com/drop. The sender's app must stay open. The link expires after 15 minutes to 24 hours. The file is end-to-end encrypted through an Iroh relay that stores nothing, and the key sits after `#`, so it never reaches the website.
 - **Blip** requires a verified email. Commercial use is on the honor system.
@@ -187,7 +191,7 @@ Researched **2026-11-06** from each project's own site, repository, store listin
 | Phone notifications on the computer | ✅ choose the apps | ❌ | ❌ | ✅ free; actions on Pro | ✅ | ✅ | ❌ | ✅ per-app filter | ✅ | ✅ choose the apps | ✅ native Mac alerts; choose the apps |
 | Reply from the computer | ✅ when there's a reply action | ❌ | ❌ | ✅ Pro | ✅ some apps | ✅ where Android allows | ❌ | ✅ inline | ✅ SMS | ✅ | ✅ |
 | Dismiss on the phone from the computer | ✅ | ❌ | ❌ | ✅ | ✅ | — | ❌ | ✅ | ✅ | ✅ dismiss everywhere | ✅ |
-| Clipboard | ✅ either direction, opt-in | ❌ | ❌ | ✅ Pro | ✅ text | ✅ text, images, URLs | ❌ | ✅ text and HTML | ✅ | ✅ manual or automatic | ✅ text; one-time codes |
+| Clipboard | ✅ either direction, opt-in; text, links and images | ❌ | ❌ | ✅ Pro | ✅ text | ✅ text, images, URLs | ❌ | ✅ text and HTML | ✅ | ✅ manual or automatic | ✅ text; one-time codes |
 | Open a link on the other device | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ in the v0.6 prerelease only | ✅ | ✅ | ✅ beta, Android 15+ |
 | Bulletin to every paired device | ✅ text or file | ❌ | ❌ | ✅ a push to all devices | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ push to a device group | ❌ |
 | SMS on the computer | ❌ notifications with reply only | ❌ | ❌ | ✅ Android; 100/month free | ✅ Android, both ways | ✅ SMS, MMS, RCS | ❌ | ❌ notification reply only | ✅ view and reply | ✅ SMS, MMS, group texts | ❌ notifications with reply only |
@@ -232,7 +236,7 @@ Researched **2026-11-06** from each project's own site, repository, store listin
 - Friends and Groups for file-only sharing
 - a one-time browser link for people without FileApex
 
-Direct transfers resume from a byte offset and carry a SHA-256. Off the LAN, paired devices meet over Tailscale or by Iroh device key, with an optional self-hosted relay. A CLI, a terminal dashboard, a Docker node, and a Firefox extension are included.
+Direct transfers resume from a byte offset, carry a SHA-256 and use a hybrid post-quantum key exchange. Off the LAN, paired devices meet over Tailscale or by Iroh device key, with an optional self-hosted relay. A CLI, a terminal dashboard, a Docker node, and a Firefox extension are included.
 
 **Where a neighbor leads.**
 
@@ -265,7 +269,7 @@ Direct transfers resume from a byte offset and carry a SHA-256. Off the LAN, pai
 
 Checked 2026-11-06 unless a page names an earlier date.
 
-- **FileApex:** [GitHub releases](https://github.com/byhowiecreations/FileApex/releases) (v0.20.5), [README](https://github.com/byhowiecreations/FileApex/blob/main/README.md), [PRIVACY](https://github.com/byhowiecreations/FileApex/blob/main/PRIVACY.md), [Google Play](https://play.google.com/store/apps/details?id=com.fileapex), [getfileapex.com/drop](https://getfileapex.com/drop/)
+- **FileApex:** [GitHub releases](https://github.com/byhowiecreations/FileApex/releases) (v0.22.1), [README](https://github.com/byhowiecreations/FileApex/blob/main/README.md), [PRIVACY](https://github.com/byhowiecreations/FileApex/blob/main/PRIVACY.md), [Google Play](https://play.google.com/store/apps/details?id=com.fileapex), [getfileapex.com/drop](https://getfileapex.com/drop/)
 - **Blip:** [blip.net](https://www.blip.net/), [pricing](https://www.blip.net/pricing), [download](https://blip.net/download), [security](https://www.blip.net/security), [App Store](https://apps.apple.com/us/app/blip-send-files-fast/id6463305181), [Google Play](https://play.google.com/store/apps/details?id=net.blip.android)
 - **LocalSend:** [localsend.org](https://localsend.org/), [changelog](https://localsend.org/changelog), [releases](https://github.com/localsend/localsend/releases), [README](https://github.com/localsend/localsend/blob/main/README.md), [protocol](https://github.com/localsend/protocol), [web app](https://github.com/localsend/web)
 - **Pushbullet:** [file size help](https://help.pushbullet.com/articles/is-there-a-file-size-limit), [API docs](https://docs.pushbullet.com/), [Google Play](https://play.google.com/store/apps/details?id=com.pushbullet.android). The Pro price is from an indexed copy of pushbullet.com/pro, because the live page didn't render.

@@ -59,6 +59,7 @@ class TlsIdentityStore(
     fun regenerate(): TlsIdentity {
         val previous = cached ?: cancellableCatching("TlsIdentityStore: vaultFile.exists") { if (vaultFile.exists()) load() else null }.getOrNull()
         val identity = TlsIdentityFactory.generate(clock())
+        check(isUsable(identity)) { "generated TLS identity failed its self-check" }
         save(identity)
         // Peers that pinned the old key accept the new one when it is signed by the old key; kept for 90 days.
         previous?.let { old ->

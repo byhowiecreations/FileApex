@@ -11,6 +11,7 @@ use rustls::pki_types::CertificateDer;
 
 #[tokio::test]
 async fn the_relay_enforces_the_rule_over_https_with_a_certificate_from_files() {
+    droprelay::install_tls_provider();
     let cert = rcgen::generate_simple_self_signed(vec!["localhost".to_string()]).unwrap();
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("default.crt"), cert.cert.pem()).unwrap();

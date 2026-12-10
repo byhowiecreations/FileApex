@@ -1,13 +1,10 @@
 package com.fileapex.ui.explorer
 
-import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -83,11 +80,10 @@ internal fun ItemContextMenu(
     }
     val favorites by FileApexServices.settings.explorerFavorites.collectAsState()
     val local = item != null && !isRemoteTarget && mutations != null
-    val menuOffset = anchor?.menuOffsetPx()?.let { with(LocalDensity.current) { DpOffset(it.x.toDp(), it.y.toDp()) } } ?: DpOffset.Zero
-    DropdownMenu(
+    PointerMenu(
         expanded = expanded,
+        anchor = anchor,
         onDismissRequest = onDismissRequest,
-        offset = menuOffset,
         shape = menuShape
     ) {
         if (item != null) {

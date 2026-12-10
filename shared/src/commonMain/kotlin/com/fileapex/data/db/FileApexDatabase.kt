@@ -11,6 +11,8 @@ import androidx.room3.Transaction
 import androidx.room3.RoomDatabase
 import androidx.room3.RoomDatabaseConstructor
 import com.fileapex.data.bulletin.BulletinBoardTransactionDao
+import com.fileapex.data.bulletin.BulletinSignatureDao
+import com.fileapex.data.bulletin.BulletinSignatureEntity
 import com.fileapex.data.bulletin.ChecklistItemDao
 import com.fileapex.data.bulletin.ChecklistItemEntity
 import com.fileapex.data.bulletin.MessageDao
@@ -283,6 +285,7 @@ suspend fun DeviceDao.getAllDevicesIncludingTombstones(): List<PairedDeviceEntit
         ProcessedPacketEntity::class,
         MessageFlagEntity::class,
         ChecklistItemEntity::class,
+        BulletinSignatureEntity::class,
         FriendLinkEntity::class,
         FriendInviteEntity::class,
         FriendIncomingEntity::class,
@@ -293,7 +296,7 @@ suspend fun DeviceDao.getAllDevicesIncludingTombstones(): List<PairedDeviceEntit
         ChainRecordEntity::class,
         MemberProfileEntity::class
     ],
-    version = 29,
+    version = 31,
     views = [PairedDeviceEntity::class, RemovedDeviceEntity::class, MemberEffectiveEntity::class]
 )
 @ConstructedBy(FileApexDatabaseConstructor::class)
@@ -310,6 +313,7 @@ abstract class FileApexDatabase : RoomDatabase() {
     abstract fun transactionDao(): BulletinBoardTransactionDao
     abstract fun messageFlagDao(): MessageFlagDao
     abstract fun checklistItemDao(): ChecklistItemDao
+    abstract fun bulletinSignatureDao(): BulletinSignatureDao
     abstract fun friendsDao(): FriendsDao
 }
 

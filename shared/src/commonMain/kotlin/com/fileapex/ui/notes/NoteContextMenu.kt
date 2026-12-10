@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +36,8 @@ import androidx.compose.ui.input.pointer.changedToDown
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import com.fileapex.i18n.stringRes
+import com.fileapex.ui.explorer.ContextMenuAnchor
+import com.fileapex.ui.explorer.PointerMenu
 
 /** The Bulletin Board's own message line: shown inside the app, not as a system toast. */
 class NotesSnackbar(val host: SnackbarHostState, private val scope: CoroutineScope) {
@@ -81,9 +82,10 @@ internal fun NoteContextMenu(
     expanded: Boolean,
     actions: List<NoteMenuAction>,
     onDismiss: () -> Unit,
+    anchor: ContextMenuAnchor,
     onAction: (NoteMenuAction) -> Unit
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+    PointerMenu(expanded = expanded, anchor = anchor, onDismissRequest = onDismiss) {
         for (action in actions) {
             val (label, icon) = when (action) {
                 NoteMenuAction.Copy -> "copy_to_clipboard" to Icons.Filled.ContentCopy

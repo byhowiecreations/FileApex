@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FileApex settings</title>
+  <link rel="stylesheet" href="panel.css" />
+</head>
+<body class="options">
+  <h1>FileApex</h1>
+  <p class="lead">Choose what the toolbar button does when you click it. You can change this any time from the gear in the popup or the extension's preferences.</p>
+  <fieldset>
+    <label class="choice"><input type="radio" name="mode" value="bulletin" />
+      <span>Post to Bulletin Board<small>One click posts the page to your Bulletin Board.</small></span></label>
+    <label class="choice"><input type="radio" name="mode" value="device" />
+      <span>Send to one device<small>One click sends the page to the device chosen below.</small></span></label>
+    <label class="choice"><input type="radio" name="mode" value="ask" />
+      <span>Ask each time<small>Shows the device list with Send to device and Bulletin Board buttons.</small></span></label>
+  </fieldset>
+  <label for="device">Device for one click sending</label>
+  <select id="device" disabled></select>
+  <button id="save" class="primary" type="button">Save</button>
+  <div id="status" role="status" aria-live="polite"></div>
+  <script src="logic.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

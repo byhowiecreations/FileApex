@@ -851,7 +851,7 @@ tasks.matching { it.name == "createRuntimeImage" }.configureEach {
         logger.lifecycle("Runtime image is $producedArch but need $needsArch - rebuilding with correct jlink")
         val correctJdkHome = when (needsArch) {
             "arm64"  -> File(System.getProperty("user.home"), ".jdks/jdk-$runtimeJdkVersion/Contents/Home")
-            "x86_64" -> File(System.getProperty("user.home"), ".jdks/jdk-21-x64/Contents/Home")
+            "x86_64" -> File(System.getProperty("user.home"), ".jdks/jdk-$runtimeJdkVersion-x64/Contents/Home")
             else -> null
         }
         checkNotNull(correctJdkHome) { "Cannot determine correct JDK home for arch $needsArch" }
@@ -1283,7 +1283,13 @@ private fun moveToCurrent(
 
 private val firefoxExtensionFiles = listOf(
     "manifest.json",
+    "logic.js",
     "background.js",
+    "popup.html",
+    "popup.js",
+    "options.html",
+    "options.js",
+    "panel.css",
     "icons/icon-16.png",
     "icons/icon-32.png",
     "icons/icon-48.png",
@@ -1307,6 +1313,10 @@ private fun Project.stageFirefoxExtension(stageDir: File) {
             val popup = (manifest["action"] as? Map<*, *>)?.get("default_popup") as? String
             if (!popup.isNullOrBlank()) {
                 check(popup in stagedSet) { "manifest default_popup '$popup' is missing from firefoxExtensionFiles" }
+            }
+            val options = (manifest["options_ui"] as? Map<*, *>)?.get("page") as? String
+            if (!options.isNullOrBlank()) {
+                check(options in stagedSet) { "manifest options page '$options' is missing from firefoxExtensionFiles" }
             }
             val scripts = ((manifest["background"] as? Map<*, *>)?.get("scripts") as? List<*>)
                 ?.filterIsInstance<String>().orEmpty()
@@ -2025,11 +2035,14 @@ fun registerLinuxPackage(name: String, type: String) {
             val resources = layout.buildDirectory.dir("linux-launcher-resources").get().asFile
             resources.deleteRecursively()
             resources.mkdirs()
-            linuxLauncher.copyTo(resources.resolve("FileApex.desktop"))
-            // Without this jpackage replaces the app image's icon with its own 32x32 default when it packages.
-            project.file("icons/FileApex-1024.png").copyTo(resources.resolve("FileApex.png"))
             val appImage = layout.buildDirectory.dir("compose/binaries/main-release/app/FileApex").get().asFile
             check(appImage.isDirectory) { "The app image is missing: $appImage" }
+            // jpackage 27 overwrites lib/FileApex.png with its 32x32 Duke icon and ignores --icon and the resource directory,
+            // so the launcher names a copy of the icon that lives with the app files, which it copies untouched.
+            project.file("icons/FileApex-1024.png").copyTo(appImage.resolve("lib/app/FileApex.png"), overwrite = true)
+            resources.resolve("FileApex.desktop").writeText(
+                linuxLauncher.readText().replace("APPLICATION_ICON", "/opt/fileapex/lib/app/FileApex.png")
+            )
             val dest = layout.buildDirectory.dir("compose/binaries/main-release/$type").get().asFile
             dest.mkdirs()
             dest.listFiles().orEmpty().filter { it.extension == type }.forEach { it.delete() }

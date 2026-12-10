@@ -197,6 +197,7 @@ internal fun ColumnScope.SimpleHomeAdaptiveLayout(
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     val contentFade = if (SimpleShellFadePolicy.fadeOuterContent(destination)) Modifier.fadeBottomEdge() else Modifier
                     Box(modifier = Modifier.fillMaxSize().then(contentFade)) { content() }
+                    com.fileapex.ui.TlsUnavailableBanner(Modifier.align(Alignment.TopCenter))
                     LiveTransferBanner(
                         modifier = Modifier.align(Alignment.BottomCenter),
                         onOpenTransferQueue = onOpenTransferQueue
@@ -305,6 +306,7 @@ private fun SimpleSidePanelsContent(
             Box(modifier = Modifier.weight(1f).fillMaxHeight().then(centerClickDismissMod)) {
                 val contentFade = if (SimpleShellFadePolicy.fadeOuterContent(destination)) Modifier.fadeBottomEdge() else Modifier
                 Box(modifier = Modifier.fillMaxSize().then(contentFade)) { content() }
+                com.fileapex.ui.TlsUnavailableBanner(Modifier.align(Alignment.TopCenter))
                 LiveTransferBanner(
                     modifier = Modifier.align(Alignment.BottomCenter),
                     onOpenTransferQueue = onOpenTransferQueue

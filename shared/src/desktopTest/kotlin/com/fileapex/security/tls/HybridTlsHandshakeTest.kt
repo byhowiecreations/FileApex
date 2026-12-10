@@ -32,8 +32,8 @@ import javax.net.ssl.SSLSocket
 import javax.net.ssl.X509TrustManager
 
 /**
- * Runs on a JDK 27 launcher (desktopHybridTlsTest): SunJSSE offers and prefers X25519MLKEM768 from JDK 27 on, and the
- * handshake falls back to X25519 for a peer that offers only that. The groups are read from the real ClientHello and
+ * Runs on a JDK 27 launcher (desktopHybridTlsTest): the production sockets offer SecP384r1MLKEM1024 first, then X25519MLKEM768 and no classical group, so
+ * the handshake settles on the smaller hybrid for a peer that lacks the stronger group and a classical-only peer is refused. The groups are read from the real ClientHello and
  * ServerHello bytes between the production connector and the production front server.
  */
 class HybridTlsHandshakeTest {
@@ -145,6 +145,74 @@ class HybridTlsHandshakeTest {
         return -1
     }
 
+    private fun offeredSuites(clientHello: ByteArray): List<Int> {
+        var p = 4 + 2 + 32
+        p += 1 + (clientHello[p].toInt() and 255)
+        val length = u16(clientHello, p)
+        return (p + 2 until p + 2 + length step 2).map { u16(clientHello, it) }
+    }
+
+    private fun selectedSuite(serverHello: ByteArray): Int {
+        var p = 4 + 2 + 32
+        p += 1 + (serverHello[p].toInt() and 255)
+        return u16(serverHello, p)
+    }
+
+    private fun routeThrough(proxy: ServerSocket) = PeerTlsRoutes.update(
+        listOf(
+            PairedDeviceEntity(
+                deviceId = "dev-server", deviceName = "Server", lastKnownIp = "127.0.0.1", port = httpPort,
+                publicKeyHash = "", rootPath = "/", tlsPin = serverIdentity.pin, tlsPort = proxy.localPort
+            )
+        )
+    )
+
+    private fun legacyPeerHandshake(proxy: ServerSocket, groups: Array<String>?) {
+        val (keyManagers, _) = PeerTlsConnector.clientIdentityForTest()
+        val trustAll = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        val context = SSLContext.getInstance("TLS").apply { init(keyManagers, arrayOf(trustAll), null) }
+        (context.socketFactory.createSocket("127.0.0.1", proxy.localPort) as SSLSocket).use {
+            it.soTimeout = 5000
+            it.sslParameters = SSLParameters().apply {
+                protocols = arrayOf("TLSv1.3")
+                if (groups != null) namedGroups = groups
+            }
+            it.startHandshake()
+            assertEquals("TLSv1.3", it.session.protocol)
+        }
+    }
+
+    @Test
+    fun coreConnectionOffersOnlyTheAes256SuiteAndTheStrongestHybridFirst() {
+        val capture = Capture()
+        val proxy = capturingProxy(capture)
+        routeThrough(proxy)
+        PeerTlsConnector.connect(Socket(), "127.0.0.1", httpPort, 5000).use { }
+        val hello = capture.clientHello.get(5, TimeUnit.SECONDS)
+        assertEquals(listOf(TLS_AES_256_GCM_SHA384), offeredSuites(hello).filter { it in TLS13_SUITES })
+        assertEquals(listOf(SECP384R1_MLKEM1024, X25519_MLKEM768), offeredGroups(hello).filter { it in KEY_EXCHANGE_GROUPS })
+        assertTrue("no classical group is offered", offeredGroups(hello).none { it in CLASSICAL_GROUPS })
+        val serverHello = capture.serverHello.get(5, TimeUnit.SECONDS)
+        assertEquals(SECP384R1_MLKEM1024, selectedGroup(serverHello))
+        assertEquals(TLS_AES_256_GCM_SHA384, selectedSuite(serverHello))
+    }
+
+    @Test
+    fun serverStillNegotiatesTheSmallerHybridWithAPeerThatLacksTheStrongerGroup() {
+        val capture = Capture()
+        legacyPeerHandshake(capturingProxy(capture), arrayOf("X25519MLKEM768", "x25519"))
+        assertEquals(X25519_MLKEM768, selectedGroup(capture.serverHello.get(5, TimeUnit.SECONDS)))
+    }
+
+    @Test
+    fun serverRefusesAPeerThatOffersClassicalGroupsOnly() {
+        assertRefused { legacyPeerHandshake(capturingProxy(Capture()), arrayOf("x25519", "secp256r1")) }
+    }
+
     private fun u16(b: ByteArray, at: Int) = ((b[at].toInt() and 255) shl 8) or (b[at + 1].toInt() and 255)
 
     @Test
@@ -161,31 +229,20 @@ class HybridTlsHandshakeTest {
         )
         PeerTlsConnector.connect(Socket(), "127.0.0.1", httpPort, 5000).use { }
         val groups = offeredGroups(capture.clientHello.get(5, TimeUnit.SECONDS))
-        assertEquals("hybrid is the first group offered", X25519_MLKEM768, groups.first())
-        assertTrue("classical X25519 stays offered as the fallback", X25519 in groups)
-        assertEquals(X25519_MLKEM768, selectedGroup(capture.serverHello.get(5, TimeUnit.SECONDS)))
+        assertEquals("the strongest hybrid is the first group offered", SECP384R1_MLKEM1024, groups.first())
+        assertTrue("the smaller hybrid stays offered for peers without the stronger one", X25519_MLKEM768 in groups)
+        assertTrue("classical X25519 is not offered", X25519 !in groups)
+        assertEquals(SECP384R1_MLKEM1024, selectedGroup(capture.serverHello.get(5, TimeUnit.SECONDS)))
     }
 
     @Test
-    fun peerThatOffersOnlyX25519StillHandshakesAndTheServerFallsBack() {
-        val capture = Capture()
-        val proxy = capturingProxy(capture)
-        val (keyManagers, _) = PeerTlsConnector.clientIdentityForTest()
-        val trustAll = object : X509TrustManager {
-            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) = Unit
-            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
-        }
-        val context = SSLContext.getInstance("TLS").apply { init(keyManagers, arrayOf(trustAll), null) }
-        val socket = context.socketFactory.createSocket("127.0.0.1", proxy.localPort) as SSLSocket
-        socket.use {
-            it.soTimeout = 5000
-            it.sslParameters = SSLParameters().apply { namedGroups = arrayOf("x25519"); protocols = arrayOf("TLSv1.3") }
-            it.startHandshake()
-            assertEquals("TLSv1.3", it.session.protocol)
-        }
-        assertEquals(listOf(X25519), offeredGroups(capture.clientHello.get(5, TimeUnit.SECONDS)))
-        assertEquals(X25519, selectedGroup(capture.serverHello.get(5, TimeUnit.SECONDS)))
+    fun peerThatOffersOnlyX25519IsRefused() {
+        assertRefused { legacyPeerHandshake(capturingProxy(Capture()), arrayOf("x25519")) }
+    }
+
+    private fun assertRefused(handshake: () -> Unit) {
+        val refused = try { handshake(); false } catch (_: java.io.IOException) { true }
+        assertTrue("a classical-only handshake must be refused", refused)
     }
 
     private companion object {
@@ -193,5 +250,10 @@ class HybridTlsHandshakeTest {
         const val EXT_KEY_SHARE = 51
         const val X25519 = 0x001d
         const val X25519_MLKEM768 = 0x11ec
+        const val SECP384R1_MLKEM1024 = 0x11ed
+        const val TLS_AES_256_GCM_SHA384 = 0x1302
+        val TLS13_SUITES = setOf(0x1301, 0x1302, 0x1303)
+        val KEY_EXCHANGE_GROUPS = setOf(X25519, X25519_MLKEM768, SECP384R1_MLKEM1024)
+        val CLASSICAL_GROUPS = setOf(0x001d, 0x0017, 0x0018, 0x0019)
     }
 }

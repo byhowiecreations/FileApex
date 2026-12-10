@@ -301,3 +301,12 @@ abstract class BulletinBoardTransactionDao {
         importPackets(packets)
     }
 }
+
+@Dao
+interface BulletinSignatureDao {
+    @Query("SELECT * FROM bulletin_signatures WHERE payloadType = :payloadType AND payloadId = :payloadId LIMIT 1")
+    suspend fun get(payloadType: Int, payloadId: String): BulletinSignatureEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(row: BulletinSignatureEntity)
+}

@@ -1,5 +1,6 @@
 package com.fileapex.data.db
 
+import androidx.room3.ColumnInfo
 import androidx.room3.Dao
 import androidx.room3.Entity
 import androidx.room3.Index
@@ -24,7 +25,8 @@ data class ChainRecordEntity(
     val subjectKey: String,
     val tlsPin: String,
     val reason: String,
-    val signature: String
+    val signature: String,
+    @ColumnInfo(defaultValue = "''") val nextKeyHash: String = ""
 )
 
 @Dao
@@ -54,7 +56,7 @@ class RoomChainStore(private val dao: ChainDao) : ChainStore {
 }
 
 private fun ChainRecord.toEntity() =
-    ChainRecordEntity(hash(), seq, parentHash, kind.name, actor, actorKey, subject, subjectKey, tlsPin, reason, signature)
+    ChainRecordEntity(hash(), seq, parentHash, kind.name, actor, actorKey, subject, subjectKey, tlsPin, reason, signature, nextKeyHash)
 
 internal fun ChainRecordEntity.toRecord() =
-    ChainRecord(seq, parentHash, RecordKind.valueOf(kind), actor, actorKey, subject, subjectKey, tlsPin, reason, signature)
+    ChainRecord(seq, parentHash, RecordKind.valueOf(kind), actor, actorKey, subject, subjectKey, tlsPin, reason, signature, nextKeyHash)

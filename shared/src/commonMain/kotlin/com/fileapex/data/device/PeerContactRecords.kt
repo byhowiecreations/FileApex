@@ -137,18 +137,27 @@ internal class PeerContactRecords(
             pins.record(trimmedId, pin, port, alt, rejoin, userConfirmed)
         }
 
-    /** Only a key the id is derived from is accepted, and a stored key is never replaced. */
-    suspend fun recordBoundPublicKey(deviceId: String, publicKey: String): Boolean =
+    /**
+     * A key-derived id takes only the key it is derived from. A legacy id is not derived from its key, so its key is taken
+     * only when it arrived over a pinned TLS channel to a peer whose pin is already stored. A stored key is never replaced.
+     */
+    suspend fun recordPinnedPublicKey(deviceId: String, publicKey: String, viaPinnedTls: Boolean): Boolean =
         mutex.withLock {
             val trimmedId = deviceId.trim()
             val key = publicKey.trim()
-            if (trimmedId.isEmpty() || !com.fileapex.security.IdentityBinding.matches(trimmedId, key)) return false
+            if (trimmedId.isEmpty() || !com.fileapex.security.IdentityBinding.isWellFormedKey(key)) return false
             val existing = deviceDao.getDevice(trimmedId) ?: return false
             if (existing.isRemoved || existing.publicKey.isNotBlank()) return false
+            val derived = com.fileapex.security.IdentityBinding.isDerived(trimmedId)
+            if (derived) {
+                if (!com.fileapex.security.IdentityBinding.matches(trimmedId, key)) return false
+            } else if (!viaPinnedTls || pins.entries().none { it.deviceId == trimmedId && !it.revoked }) {
+                return false
+            }
             deviceDao.upsertDevice(
                 existing.copy(
                     publicKey = key,
-                    publicKeyHash = existing.publicKeyHash.ifBlank { com.fileapex.security.IdentityBinding.keyHash(key) }
+                    publicKeyHash = if (derived) existing.publicKeyHash.ifBlank { com.fileapex.security.IdentityBinding.keyHash(key) } else existing.publicKeyHash
                 )
             )
             true

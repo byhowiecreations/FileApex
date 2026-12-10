@@ -237,27 +237,27 @@ func TestAPairedPeerUploadsAStrangerAndAnEscapeDoNot(t *testing.T) {
 	defer trusted.Close()
 	tport, _ := strconv.Atoi(strings.TrimPrefix(trusted.URL, "http://127.0.0.1:"))
 	target := filepath.Join(node.inboxDir(), "backup.txt")
-	if got := postUpload(t, tport, target, "stranger", "nope", 0, 0); got != http.StatusForbidden {
+	if got := postUpload(t, tport, target, "stranger", "nope", 0, 0, "nope"); got != http.StatusForbidden {
 		t.Fatalf("stranger status = %d", got)
 	}
-	if got := postUpload(t, tport, filepath.Join(node.inboxDir(), "..", "cluster.json"), "host-1", "x", 0, 0); got != http.StatusForbidden {
+	if got := postUpload(t, tport, filepath.Join(node.inboxDir(), "..", "cluster.json"), "host-1", "x", 0, 0, "x"); got != http.StatusForbidden {
 		t.Fatalf("escape status = %d", got)
 	}
-	if got := postUpload(t, tport, target, "host-1", "hello", 0, 0); got != http.StatusCreated {
+	if got := postUpload(t, tport, target, "host-1", "hello", 0, 0, "hello"); got != http.StatusCreated {
 		t.Fatalf("upload status = %d", got)
 	}
 	if body, err := os.ReadFile(target); err != nil || string(body) != "hello" {
 		t.Fatalf("file = %q %v", body, err)
 	}
 	partTarget := filepath.Join(node.inboxDir(), "partial.bin")
-	if got := postUpload(t, tport, partTarget, "peer-2", "ab", 0, 4); got != http.StatusBadRequest {
+	if got := postUpload(t, tport, partTarget, "peer-2", "ab", 0, 4, "abcd"); got != http.StatusBadRequest {
 		t.Fatalf("partial status = %d", got)
 	}
 	resume := getJSON(t, "http://127.0.0.1:"+strconv.Itoa(tport)+"/api/v1/files/resume?from=peer-2&expectedSize=4&targetPath="+url.QueryEscape(partTarget))
 	if resume["offset"] != float64(2) || resume["complete"] != false {
 		t.Fatalf("resume = %+v", resume)
 	}
-	if got := postUpload(t, tport, partTarget, "peer-2", "cd", 2, 4); got != http.StatusCreated {
+	if got := postUpload(t, tport, partTarget, "peer-2", "cd", 2, 4, "abcd"); got != http.StatusCreated {
 		t.Fatalf("resume upload status = %d", got)
 	}
 	if body, err := os.ReadFile(partTarget); err != nil || string(body) != "abcd" {

@@ -39,6 +39,7 @@ class IrohBridge(
     private val listeners = mutableMapOf<String, Listener>()
     private val listenersLock = Mutex()
     private val activeInbound = AtomicInteger()
+    private val openStreams = java.util.concurrent.ConcurrentHashMap<String, MutableSet<() -> Unit>>()
     private var acceptJob: Job? = null
 
     @Synchronized fun start() {
@@ -71,6 +72,28 @@ class IrohBridge(
         link.close()
     }
 
+    /**
+     * The device behind [peerId] was removed: its loopback port closes, every stream already open with it is dropped
+     * both ways, and nothing new is carried to or from it (see [isPeerAllowed]).
+     */
+    suspend fun revoke(peerId: String) {
+        val listener = listenersLock.withLock { listeners.remove(peerId) }
+        if (listener != null) {
+            IrohBridgePorts.remove(listener.socket.localPort)
+            try {
+                listener.socket.close()
+            } catch (_: IOException) {
+            }
+            listener.job.cancel()
+        }
+        openStreams.remove(peerId)?.toList()?.forEach { it() }
+    }
+
+    private fun trackOpen(peerId: String, drop: () -> Unit): () -> Unit {
+        openStreams.computeIfAbsent(peerId) { java.util.concurrent.ConcurrentHashMap.newKeySet() }.add(drop)
+        return { openStreams[peerId]?.remove(drop) }
+    }
+
     private fun openListener(peerId: String): Listener {
         val socket = ServerSocket(0, BACKLOG, LOOPBACK_V4)
         IrohBridgePorts.add(socket.localPort)
@@ -88,6 +111,11 @@ class IrohBridge(
     }
 
     private suspend fun carryOutbound(client: Socket, peerId: String) {
+        if (!isPeerAllowed(peerId)) {
+            IrohLog.add("bridge refused a request to ${IrohLog.short(peerId)}: no longer paired")
+            client.closeQuietly()
+            return
+        }
         val stream = try {
             link.open(peerId)
         } catch (e: CancellationException) {
@@ -107,7 +135,17 @@ class IrohBridge(
             client.closeQuietly()
             return
         }
-        pump(client, stream, requestsFromSocket = true, peerId = peerId)
+        val untrack = trackOpen(peerId) { client.closeQuietly(); stream.abort() }
+        try {
+            if (!isPeerAllowed(peerId)) {
+                client.closeQuietly()
+                stream.abort()
+                return
+            }
+            pump(client, stream, requestsFromSocket = true, peerId = peerId)
+        } finally {
+            untrack()
+        }
     }
 
     private suspend fun handleInbound(inbound: IrohInbound) {
@@ -142,7 +180,17 @@ class IrohBridge(
                     registeredPort = server.localPort
                     TlsBridgeRegistry.register(registeredPort, peer)
                 }
-                pump(server, inbound.stream, requestsFromSocket = false, peerId = inbound.peerId)
+                val untrack = trackOpen(inbound.peerId) { server.closeQuietly(); inbound.stream.abort() }
+                try {
+                    if (!isPeerAllowed(inbound.peerId)) {
+                        server.closeQuietly()
+                        inbound.stream.abort()
+                        return@launch
+                    }
+                    pump(server, inbound.stream, requestsFromSocket = false, peerId = inbound.peerId)
+                } finally {
+                    untrack()
+                }
             } finally {
                 if (registeredPort > 0) TlsBridgeRegistry.unregister(registeredPort)
                 activeInbound.decrementAndGet()

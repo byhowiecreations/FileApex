@@ -32,6 +32,7 @@ class ServerUploadProgressTest {
         root = File(System.getProperty("java.io.tmpdir"), "fileapex-upload-progress-" + System.nanoTime()).also { it.mkdirs() }
         peer = PinnedPeerFixture { port, bridgePort ->
             FileApexServer(
+                isDeviceRevoked = { _, _ -> false },
                 port = port,
                 bridgePort = bridgePort,
                 identityProvider = { LocalIdentity(deviceId = "self-test", deviceName = "Test", rootPath = root.absolutePath, sharePort = port) },
@@ -58,7 +59,7 @@ class ServerUploadProgressTest {
         }
         try {
             val target = URLEncoder.encode(File(root, "payload.bin").absolutePath, "UTF-8")
-            val connection = peer.connection("/api/v1/files/upload?targetPath=$target&from=self-test&totalSize=${payload.size}")
+            val connection = peer.connection("/api/v1/files/upload?targetPath=$target&from=self-test&totalSize=${payload.size}&sha256=${java.security.MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }}")
             connection.requestMethod = "POST"
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/octet-stream")
@@ -143,7 +144,7 @@ class ServerUploadProgressTest {
     @Test
     fun `aborted upload clears guard without leaving a stuck stream`() {
         val target = URLEncoder.encode(File(root, "aborted.bin").absolutePath, "UTF-8")
-        val conn = peer.connection("/api/v1/files/upload?targetPath=$target&from=self-test&totalSize=100000")
+        val conn = peer.connection("/api/v1/files/upload?targetPath=$target&from=self-test&totalSize=100000&sha256=${"0".repeat(64)}")
         conn.requestMethod = "POST"
         conn.doOutput = true
         conn.setChunkedStreamingMode(1024)

@@ -1,11 +1,14 @@
 package com.fileapex.network.routes
 
+import com.fileapex.data.db.isDockerNode
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.clipboard.ClipboardSendRequest
 import com.fileapex.domain.clipboard.ClipboardSendResponse
 import com.fileapex.i18n.AppI18n
 import com.fileapex.network.FileApexServer
 import com.fileapex.util.cancellableCatching
+import com.fileapex.domain.clipboard.ClipboardRejectedException
+import com.fileapex.domain.clipboard.ClipboardRejection
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
@@ -147,25 +150,13 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
                 contentType = ContentType.Application.Json
             )
         }.onFailure { error ->
-            val message = error.message.orEmpty()
-            when {
-                error is RequestBodyTooLargeException ->
-                    call.respond(HttpStatusCode.PayloadTooLarge, "clipboard_too_large")
-                message.contains("clipboard_disabled") ->
-                    call.respondText("clipboard_disabled", status = HttpStatusCode.Forbidden)
-                message.contains("clipboard_sender_unknown") ||
-                    message.contains("clipboard_sender_unverified") ->
-                    call.respond(HttpStatusCode.Forbidden, "clipboard_sender_unverified")
-                message.contains("clipboard_expired") ->
-                    call.respond(HttpStatusCode.BadRequest, "clipboard_expired")
-                message.contains("clipboard_ciphertext_required") ||
-                    message.contains("empty_text") ->
-                    call.respond(HttpStatusCode.BadRequest, "clipboard_ciphertext_required")
-                else -> {
-                    server.onLog("POST /api/v1/clipboard/send failed", error)
-                    call.respond(HttpStatusCode.InternalServerError, "clipboard_failed")
-                }
+            if (error is RequestBodyTooLargeException) {
+                call.respond(HttpStatusCode.PayloadTooLarge, "clipboard_too_large")
+                return@onFailure
             }
+            val (status, body) = clipboardFailureResponse(error)
+            if (status == HttpStatusCode.InternalServerError) server.onLog("POST /api/v1/clipboard/send failed", error)
+            call.respond(status, body)
         }
     }
 
@@ -177,9 +168,12 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
     get("/api/v1/web/devices") {
         if (!WebIntakeGuard.check(call)) return@get
         cancellableCatching {
+            val online = server.onlineDeviceIds()
             val names = withContext(Dispatchers.IO) { server.onListDevices() }
                 .filter { !it.isRemoved }
-                .map { """{"deviceId":${server.json.encodeToString(it.deviceId)},"deviceName":${server.json.encodeToString(it.deviceName)}}""" }
+                .map {
+                    """{"deviceId":${server.json.encodeToString(it.deviceId)},"deviceName":${server.json.encodeToString(it.deviceName)},"docker":${it.isDockerNode()},"online":${it.deviceId in online}}"""
+                }
             call.respondText("[" + names.joinToString(",") + "]", ContentType.Application.Json)
         }.onFailure { error ->
             server.onLog("GET /api/v1/web/devices failed", error)
@@ -234,5 +228,19 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
                 HttpStatusCode.InternalServerError
             )
         }
+    }
+}
+
+/** The status and body a peer sees for a refused or failed clipboard push. */
+internal fun clipboardFailureResponse(error: Throwable): Pair<HttpStatusCode, String> {
+    val reason = (error as? ClipboardRejectedException)?.reason
+        ?: return HttpStatusCode.InternalServerError to "clipboard_failed"
+    return when (reason) {
+        ClipboardRejection.Disabled -> HttpStatusCode.Forbidden to "clipboard_disabled"
+        ClipboardRejection.SenderUnknown,
+        ClipboardRejection.SenderUnverified -> HttpStatusCode.Forbidden to "clipboard_sender_unverified"
+        ClipboardRejection.Expired -> HttpStatusCode.BadRequest to "clipboard_expired"
+        ClipboardRejection.PayloadMissing,
+        ClipboardRejection.EmptyText -> HttpStatusCode.BadRequest to "clipboard_ciphertext_required"
     }
 }

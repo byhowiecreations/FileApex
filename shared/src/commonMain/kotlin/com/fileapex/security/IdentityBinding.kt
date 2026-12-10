@@ -15,6 +15,7 @@ object IdentityBinding {
     const val DERIVED_PREFIX = "fx-"
     private const val ID_HEX_CHARS = 32
     private const val HASH_HEX_CHARS = 16
+    private const val KEY_BYTES = 32
 
     fun isDerived(deviceId: String): Boolean = deviceId.trim().startsWith(DERIVED_PREFIX)
 
@@ -32,13 +33,21 @@ object IdentityBinding {
             false
         }
 
+    /** True for a base64 key of the 32 bytes an identity key has. */
+    fun isWellFormedKey(publicKeyBase64: String): Boolean =
+        try {
+            Base64.getDecoder().decode(publicKeyBase64.trim()).size == KEY_BYTES
+        } catch (_: IllegalArgumentException) {
+            false
+        }
+
     /**
      * The `publicKeyHash` a node with [deviceId] and [publicKeyBase64] advertises: the key digest for
      * derived ids, the legacy id fingerprint otherwise.
      */
     fun hashFor(deviceId: String, publicKeyBase64: String): String =
         if (isDerived(deviceId) && publicKeyBase64.isNotBlank()) {
-            keyHash(publicKeyBase64)
+            deviceId.trim().removePrefix(DERIVED_PREFIX).take(HASH_HEX_CHARS)
         } else {
             DeviceIdentityMarkers.fingerprint(deviceId)
         }
@@ -63,11 +72,14 @@ object LocalIdentityBinding {
         fallbackId: () -> String,
         persist: (String) -> Unit,
         remember: (previousId: String) -> Unit = {},
+        keptAcrossRotation: () -> String? = { null },
         publicKey: () -> String? = { cancellableCatching("IdentityBinding: ClipboardE2ee.publicKeyBase64") { ClipboardE2ee.publicKeyBase64() }.getOrNull() }
     ): String {
         val stored = storedId?.trim().orEmpty()
         if (stored.isNotEmpty() && !IdentityBinding.isDerived(stored)) return stored
-        val derived = publicKey()?.let { cancellableCatching("IdentityBinding: IdentityBinding.deriveDeviceId") { IdentityBinding.deriveDeviceId(it) }.getOrNull() }
+        val key = publicKey()
+        if (stored.isNotEmpty() && key != null && KeptIdentity.matches(keptAcrossRotation(), stored, key)) return stored
+        val derived = key?.let { cancellableCatching("IdentityBinding: IdentityBinding.deriveDeviceId") { IdentityBinding.deriveDeviceId(it) }.getOrNull() }
         val resolved = derived ?: stored.ifEmpty { fallbackId() }
         if (resolved != stored) {
             if (stored.isNotEmpty() && derived != null) remember(stored)
@@ -75,4 +87,15 @@ object LocalIdentityBinding {
         }
         return resolved
     }
+}
+
+/**
+ * Written before this device's E2EE key is rotated: the id it keeps and the hash of the key it keeps it for. The stored
+ * id is kept only while the current key is that one, so a wiped device with a new key still gets a new id.
+ */
+object KeptIdentity {
+    fun encode(deviceId: String, publicKeyBase64: String): String = "${deviceId.trim()}|${IdentityBinding.keyHash(publicKeyBase64)}"
+
+    fun matches(marker: String?, deviceId: String, publicKeyBase64: String): Boolean =
+        marker != null && cancellableCatching("KeptIdentity.matches") { marker == encode(deviceId, publicKeyBase64) }.getOrDefault(false)
 }

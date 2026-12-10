@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 )
@@ -27,4 +28,16 @@ func hasRoomFor(dir string, incoming int64) bool {
 		incoming = 0
 	}
 	return incoming+diskReserveBytes <= free
+}
+
+// incomingBytes is what an upload will add to the disk. A chunked body has no Content-Length, so the total the sender
+// announced, minus what is already there, stands in for it.
+func incomingBytes(r *http.Request) int64 {
+	if r.ContentLength >= 0 {
+		return r.ContentLength
+	}
+	if remaining := queryInt64(r, "totalSize") - queryInt64(r, "offset"); remaining > 0 {
+		return remaining
+	}
+	return 0
 }

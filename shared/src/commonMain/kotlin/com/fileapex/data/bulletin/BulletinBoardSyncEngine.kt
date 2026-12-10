@@ -41,6 +41,7 @@ class BulletinBoardSyncEngine(
     private val outboxDao = database.outboxDao()
     private val processedPacketDao = database.processedPacketDao()
     private val transactionDao = database.transactionDao()
+    private val signing = BulletinItemSigning.forApp(database, json)
 
     @Volatile
     private var drainWatcherStarted = false
@@ -90,10 +91,10 @@ class BulletinBoardSyncEngine(
         val latest = latestChange()
         val snapshot = BulletinDelta.isSnapshot(since, latest, nowMs)
         val from = if (snapshot) 0L else since
-        val changes = messageDao.getChangedSince(from).map { BulletinDelta.Change(it.updatedAt, items.message(it)) } +
-            tombstoneDao.getChangedSince(from).map { BulletinDelta.Change(it.updatedAt, items.tombstone(it)) } +
-            flagDao.getChangedSince(from).map { BulletinDelta.Change(it.updatedAt, items.flag(it)) } +
-            checklistDao.getChangedSince(from).map { BulletinDelta.Change(it.updatedAt, items.checklistItem(it)) }
+        val changes = messageDao.getChangedSince(from).map { BulletinDelta.Change(it.updatedAt, signing.attach(items.message(it))) } +
+            tombstoneDao.getChangedSince(from).map { BulletinDelta.Change(it.updatedAt, signing.attach(items.tombstone(it))) } +
+            flagDao.getChangedSince(from).map { BulletinDelta.Change(it.updatedAt, signing.attach(items.flag(it))) } +
+            checklistDao.getChangedSince(from).map { BulletinDelta.Change(it.updatedAt, signing.attach(items.checklistItem(it))) }
         val page = BulletinDelta.page(changes, from)
         // A finished pull is complete up to the latest change seen before the rows were read.
         val cursor = if (page.more) page.cursor else maxOf(page.cursor, latest)
@@ -262,7 +263,7 @@ class BulletinBoardSyncEngine(
                 acceptedPayloadIds = emptyList()
             )
         }
-        val accepted = mutableListOf<String>()
+        val (accepted, signed) = mutableListOf<String>() to mutableListOf<BulletinSyncItem>()
         val incomingMessages = mutableListOf<MessageEntity>()
         val incomingTombstones = mutableListOf<TombstoneEntity>()
         val incomingFlags = mutableListOf<MessageFlagEntity>()
@@ -271,7 +272,8 @@ class BulletinBoardSyncEngine(
         val kindRetractedMessageIds = mutableListOf<String>()
         for (item in batch.items) {
             if (tombstoneDao.countById(item.payloadId) > 0 && item.payloadType == BulletinPayloadType.MESSAGE) continue
-            if (item.retractsForAnUntrustedDevice(json)) { accepted += item.payloadId; continue }
+            if (item.retractsForAnUntrustedDevice(json) || signing.check(item) == BulletinItemSigning.Verdict.Refuse) { accepted += item.payloadId; continue }
+            signed += item
             when (item.payloadType) {
                 BulletinPayloadType.MESSAGE -> {
                     val payload = json.decodeFromString<BulletinMessagePayload>(item.body)
@@ -325,6 +327,7 @@ class BulletinBoardSyncEngine(
             flags = incomingFlags,
             checklistItems = incomingItems
         )
+        signed.forEach { signing.rememberIfCurrent(it, database, items) }
         for (messageId in remotePurgeMessageIds.distinct()) {
             val msg = repository.getMessage(messageId)
             if (msg != null && msg.isPinned) continue
@@ -521,7 +524,7 @@ class BulletinBoardSyncEngine(
                 }
                 else -> null
             }
-        }
+        }.map { signing.attach(it) }
         return BulletinSyncBatch(
             packetId = "pkt-" + TimeUtils.now() + "-" + (1000..9999).random(),
             originDeviceId = self.deviceId,

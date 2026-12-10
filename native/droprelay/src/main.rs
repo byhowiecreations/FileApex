@@ -18,7 +18,7 @@ async fn main() {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
-    if rustls::crypto::ring::default_provider().install_default().is_err() {
+    if !droprelay::install_tls_provider() {
         eprintln!("could not install the tls provider");
         std::process::exit(1);
     }

@@ -2,6 +2,7 @@ package com.fileapex.security.tls
 
 import com.fileapex.data.settings.SecretUnavailableException
 import com.fileapex.platform.DesktopPlatformPaths
+import com.fileapex.security.FileKeyVault
 import com.sun.jna.Library
 import com.sun.jna.Memory
 import com.sun.jna.Native
@@ -135,12 +136,18 @@ object DesktopTlsIdentity {
     private val shared: TlsIdentityStore by lazy { create() }
 
     private fun create(): TlsIdentityStore {
+        val directory = File(DesktopPlatformPaths.applicationSupportDirectory(), "tls")
         val vaults = when (DesktopPlatformPaths.desktopOs) {
             DesktopPlatformPaths.DesktopOs.MacOs -> listOf(MacKeychainTlsVault())
             DesktopPlatformPaths.DesktopOs.Windows -> listOf(WindowsDpapiTlsVault())
             DesktopPlatformPaths.DesktopOs.Linux,
-            DesktopPlatformPaths.DesktopOs.Other -> emptyList()
+            DesktopPlatformPaths.DesktopOs.Other -> listOf(
+                LinuxTlsVault(
+                    FileKeyVault(File(directory, "keys"), "tls-wrap.key"),
+                    sealedFiles = listOf(File(directory, "tls_identity.v1"), File(directory, "signing_key.v1"))
+                )
+            )
         }
-        return TlsIdentityStore(File(DesktopPlatformPaths.applicationSupportDirectory(), "tls"), vaults)
+        return TlsIdentityStore(directory, vaults)
     }
 }

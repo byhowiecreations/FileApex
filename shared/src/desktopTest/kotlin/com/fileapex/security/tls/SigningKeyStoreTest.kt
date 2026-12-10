@@ -50,10 +50,13 @@ class SigningKeyStoreTest {
     }
 
     @Test
-    fun aFailingVaultFallsBackToPlainLikeTheTlsIdentity() {
-        val created = SigningKeyStore(dir(), listOf(FailingVault())).getOrCreate()
-        assertEquals(0, File(dir(), "signing_key.v1").readBytes()[0].toInt())
-        assertArrayEquals(created.public.encoded, SigningKeyStore(dir(), listOf(FailingVault())).getOrCreate().public.encoded)
+    fun aFailingVaultNeverFallsBackToPlain() {
+        try {
+            SigningKeyStore(dir(), listOf(FailingVault())).getOrCreate()
+            fail("a key must not be written in clear text")
+        } catch (_: TlsIdentityUnavailableException) {
+        }
+        assertFalse(File(dir(), "signing_key.v1").exists())
     }
 
     @Test

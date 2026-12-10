@@ -10,7 +10,7 @@ Browse, send and sync between your own devices without a cloud in the middle.**
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](#license)
 [![Status: new and moving fast](https://img.shields.io/badge/status-new_%26_moving_fast-f2a516.svg)](#download)
 
-[**Download**](#download) • [**Features**](#features) • [**Pairing**](#pairing) • [**Notifications & Bulletin Board**](#notifications--bulletin-board) • [**Networking**](#networking) • [**Privacy**](#privacy) • [**License**](#license)
+[**Download**](#download) • [**Features**](#features) • [**Pairing**](#pairing) • [**Notifications & Bulletin Board**](#notifications--bulletin-board) • [**Networking**](#networking) • [**Security**](#security) • [**Privacy**](#privacy) • [**License**](#license)
 
 Also available on: [**Google Play**](https://play.google.com/store/apps/details?id=com.fileapex)
 </div>
@@ -21,12 +21,12 @@ Also available on: [**Google Play**](https://play.google.com/store/apps/details?
 - [Android MT (Ouest-France): Comment envoyer photos et liens du téléphone au PC sans passer par une messagerie ?](https://android-mt.ouest-france.fr/tutoriel/comment-envoyer-photos-et-liens-du-telephone-au-pc-sans-passer-par-une-messagerie/232996/) (November 2026, French)
 
 <p align="center">
-  <img width="439" height="450" alt="Simple Home as shown on Mac" src="https://github.com/user-attachments/assets/4e71deaf-5f74-487b-ba03-7966780352cc" />
-  <img width="480" alt="Kinetic menu" src="https://github.com/user-attachments/assets/946d73d8-afaa-43f5-b694-134374cff2f4" />
-  <img width="480" alt="Bulletin Board" src="https://github.com/user-attachments/assets/26d7b1b5-ef22-4146-9e19-19077c08e28c" />
-  <br>
-  (See more in <a href="screenshots.md">screenshots.md</a>)
+  <img height="230" alt="Simple Home as shown on Mac" src="https://github.com/user-attachments/assets/4e71deaf-5f74-487b-ba03-7966780352cc" />
+  <img height="230" alt="Kinetic menu" src="https://github.com/user-attachments/assets/946d73d8-afaa-43f5-b694-134374cff2f4" />
+  <img height="230" alt="Bulletin Board" src="https://github.com/user-attachments/assets/26d7b1b5-ef22-4146-9e19-19077c08e28c" />
 </p>
+
+<p align="center">See more <a href="https://getfileapex.com/gallery/">screenshots on the website</a></p>
 
 Pair your phone, Mac and PC once, then move files, share the clipboard, send messages and see your phone's notifications from any of them. Files go straight between your devices over your network. Anything that touches the internet is opt-in.
 
@@ -42,7 +42,7 @@ Pair your phone, Mac and PC once, then move files, share the clipboard, send mes
 | **Linux** | `.deb`, `.rpm`, or AppImage from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
 | **Firefox Extension** | Installer from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
 
-Builds from GitHub can check for updates and install them from inside the app (opt-in). Play builds update through Google Play.
+Builds from GitHub can check for updates and install them from inside the app (opt-in), after checking the file's SHA-256. Play builds update through Google Play.
 
 ### Linux Installation
 
@@ -51,7 +51,7 @@ Download one file from the release page.
 **Ubuntu, Debian, ChromeOS Linux container (`.deb`):**
 
 ```bash
-sudo apt install ./FileApex-v0.20.5-amd64.deb
+sudo apt install ./FileApex-<version>-amd64.deb
 ```
 
 Start FileApex from the application menu.
@@ -59,14 +59,14 @@ Start FileApex from the application menu.
 **Fedora, openSUSE (`.rpm`):**
 
 ```bash
-sudo dnf install ./FileApex-v0.20.5-x86_64.rpm
+sudo dnf install ./FileApex-<version>-x86_64.rpm
 ```
 
 **Any distribution (AppImage):**
 
 ```bash
-chmod +x FileApex-v0.20.5-x86_64.AppImage
-./FileApex-v0.20.5-x86_64.AppImage
+chmod +x FileApex-<version>-x86_64.AppImage
+./FileApex-<version>-x86_64.AppImage
 ```
 
 Nothing is installed: the file is the app, and deleting it removes the app. The first launch adds a FileApex entry to the application menu and a shortcut on the desktop, both pointing at that file, so keep it where it is or launch it again from its new location.
@@ -77,7 +77,7 @@ Received files go to the Downloads folder under `FileApex`.
 
 Updating: download the new file and replace the old one (AppImage) or install the new package over it. Quit FileApex first; an AppImage that is already running keeps running the old version.
 
-Linux rpm/deb builds do not update themselves.
+The AppImage also carries update information, so AppImageUpdate and AppImage catalogs can update it from the GitHub release. Linux rpm/deb builds do not update themselves.
 
 Chromebook: the Linux container sits behind its own network, so other devices cannot reach it yet. Use FileApex on a Chromebook only after the container port forwarding and address override are added.
 
@@ -85,25 +85,28 @@ Chromebook: the Linux container sits behind its own network, so other devices ca
 
 ## Features
 
-* **Local-first explorer:** Browse and move files between paired devices on the same network.
+* **Local-first explorer:** Browse and move files between paired devices on the same network. Remote image thumbnails and previews, favorites and split view are built in.
 * **Multi-target sending:** Push files and folders to several online devices at once.
+* **Resumable transfers:** A dropped connection resumes from the byte where it stopped, and every file is checked with a SHA-256 before it counts as done.
 * **Receive folder:** Incoming files land in `Download/FileApex` on Android and `~/Downloads/FileApex` on desktop.
 * **System sharing:** macOS Finder and Share extension, Windows Share and Send To, Android Direct Share targets for paired devices, and desktop drag-and-drop (plus a menu-bar / system-tray Drop Box). The menu-bar and tray menu lists your devices by type, sends your clipboard to one, opens its files, checks batteries when you tap, and posts to the Bulletin Board.
-* **Clipboard sharing (opt-in):** Send your clipboard or a link to any paired device, in any direction. Links open in the default browser.
+* **Clipboard sharing (opt-in):** Send your clipboard or a link to any paired device, in any direction. Links open in the default browser, and copied images sync too.
 * **Friends and Groups:** Invite contacts for file-only sending over Iroh without pairing them into your personal device cluster.
 * **Share as a link (opt-in):** Turn one file into a link that works once, so someone without FileApex can download it in a browser. It goes from your device through a relay that stores nothing, end-to-end encrypted, and asks for your OK first.
-* **Device details:** Battery, charging state, processor, storage, RAM and network for every paired device.
+* **Device details:** Battery, charging state, processor, storage, RAM and network for every paired device, and which key exchange each one supports.
+* **Backup & Sync:** Automatically copy chosen folders, such as Camera and Screenshots on a phone, to one of your devices. Unchanged files are never sent again.
+* **Android widgets:** Home-screen widgets for quick actions, a device card with a battery check, a drop target for sending files and your Bulletin Board.
 * **Locate phone:** Make a paired phone ring from your computer.
 * **Themes and layouts:** Pick the layout that suits you, including Simple, built for one phone and one computer.
 * **Background persistence (Android):** Keeps the share server reachable, with battery guidance, a watchdog and optional restart after reboot.
 * **Command line:** A CLI and terminal dashboard on desktop for scripting and headless use.
-* **Browser extension:** Send the active browser tab to your Bulletin Board.
+* **Browser extension:** Send the active browser tab to your Bulletin Board or to one device, from a popup that lists your devices.
 
 ---
 
 ## Pairing
 
-No typing IP addresses. Generate a QR code on one device, then on the other use **Join** to scan it, enter the 6-digit code, or automatically detect code broadcast. An optional PIN lock gates pairing and browsing.
+No typing IP addresses. Generate a QR code on one device, then on the other use **Join** to scan it, enter the 6-digit code, or automatically detect code broadcast. An optional PIN lock gates pairing and browsing, and can block a device for five minutes after five wrong PINs.
 
 ---
 
@@ -122,10 +125,24 @@ No typing IP addresses. Generate a QR code on one device, then on the other use 
 |  |  |
 | --- | --- |
 | **Same network** | Discovery and transfer over Wi-Fi or Ethernet, after paired. |
-| **Tailscale** | Reach paired devices across networks through your tailnet, using [Tailscale](https://tailscale.com)'s embedded `tsnet`. |
+| **Tailscale** | Reach paired devices across networks through your tailnet, using [Tailscale](https://tailscale.com)'s embedded `tsnet`. Tailscale 1.106 and later adds a hybrid ML-KEM-768 handshake to its own tunnel, and FileApex's mutual TLS runs inside it. |
 | **Iroh** | Reach paired devices over the internet by device key, with no IP address needed (public or self-hosted relay), using [Iroh](https://www.iroh.computer) from [n0 computer](https://n0.computer). |
 | **Docker** | Run the FileApex daemon as an always-on node. See [DOCKER.md](DOCKER.md). |
 | **Google account (opt-in)** | Cloud presence and wake signals, plus optional Drive relay for Bulletin Board files. Files stay on your devices otherwise. |
+
+---
+
+## Security
+
+* **Post-quantum key exchange.** Connections between your devices use mutual TLS 1.3 with pinned device keys and a hybrid post-quantum key exchange: ML-KEM combined with a classical curve, so traffic recorded today cannot be opened by a future quantum computer. Desktop and Docker nodes offer SecP384r1MLKEM1024 first, then X25519MLKEM768, and refuse a peer that offers only classical groups. Android offers X25519MLKEM768. The Iroh relay and one-time links use the same hybrid exchange.
+* **AES-256 where a desktop is an end.** A desktop end pins TLS_AES_256_GCM_SHA384. Android-to-Android and Docker connections may use AES-128-GCM, because those stacks do not let FileApex restrict the suite. The key exchange is the post-quantum risk, and it is hybrid on every connection.
+* **Peers must be on 0.22.1 or later.** A peer on an older build is shown as "update required" and is refused file and API routes, because older builds cannot be held to the post-quantum exchange and the file checks.
+* **Every file is checked.** Uploads, resumes and downloads carry a SHA-256 that must match before a file is finished. Incoming data stays in a scratch file until then, and a move or copy never deletes the source before the destination is verified.
+* **Removed devices lose access at once.** Removing a device closes its open connections on the LAN, tailnet, Iroh and Docker nodes, replaces the cloud record key, and asks you to review the Iroh relay token. Removal is a signed record in the cluster's membership chain, not a local flag.
+* **Keys rotate.** Chain signing keys (Ed25519, with a committed next key), the mTLS key and the end-to-end key rotate every 90 days. The device keeps its id, and peers accept a new key only from a record the old key signed.
+* **Also:** Bulletin Board items are signed by the device that wrote them and checked by every receiver, private keys are sealed by the platform key store and never kept in plain text, and logs never contain file paths.
+
+To report a vulnerability privately, see [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -135,8 +152,10 @@ FileApex builds on the work of others:
 
 - **[Tailscale](https://tailscale.com)**: the open-source ([BSD-3-Clause](https://github.com/tailscale/tailscale/blob/main/LICENSE), [source](https://github.com/tailscale/tailscale)) `tsnet` library gives FileApex private, encrypted connections between your devices across networks. Thank you to the Tailscale team for making it open and embeddable.
 - **[Iroh](https://www.iroh.computer)** by [n0 computer](https://n0.computer): open source ([MIT and Apache-2.0](https://github.com/n0-computer/iroh), [Kotlin bindings](https://github.com/n0-computer/iroh-ffi)), peer-to-peer connections by key, with hole punching and relays, so paired devices can find each other over the internet. Thank you to the Iroh team and contributors.
+- **[Conscrypt](https://github.com/google/conscrypt)** by Google ([Apache-2.0](https://github.com/google/conscrypt/blob/master/LICENSE)), with BoringSSL inside: the TLS provider in the Android app, which gives it the post-quantum key exchange.
+- **[Eclipse Temurin](https://adoptium.net) and [Amazon Corretto](https://aws.amazon.com/corretto/)**: the OpenJDK builds bundled as the Java runtime in the desktop apps (Corretto on Intel Macs), under GPL-2.0 with the Classpath Exception.
 
-Their licence notices, and those of the Go libraries behind the Tailscale bridge, are reproduced in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md), which also ships inside the app. Tailscale and Iroh are trademarks of their respective owners. FileApex is not affiliated with or endorsed by them.
+Their licence notices, and those of the Go libraries behind the Tailscale bridge, are reproduced in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md), which also ships inside the app. Tailscale, Iroh and Amazon Corretto are trademarks of their respective owners. FileApex is not affiliated with or endorsed by them.
 
 ---
 

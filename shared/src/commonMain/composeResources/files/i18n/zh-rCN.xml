@@ -737,6 +737,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="file_transfer_off_wifi_drive_not_ready">%1$s 不在本地 Wi‑Fi。请在 Google 账号中启用云盘中继和移动网络后再发送。</string>
     <string name="local_wifi_required">请连接到 Wi‑Fi 或以太网，以便访问本地网络上的已配对设备。</string>
     <string name="unable_to_reach_device">无法访问设备</string>
+    <string name="peer_update_required">%1$s 需要更新才能继续连接。请在该设备上安装最新版 FileApex。</string>
     <string name="oem_motorola_battery_steps">设置 → 应用 → FileApex → 应用耗电管理 → 始终允许</string>
     <string name="oem_motorola_autostart">若更新后无线功能无响应，请再检查 设置 → 电池 → 管理后台应用，并将 FileApex 设为始终允许。</string>
     <string name="oem_samsung_battery_steps">设置 → 应用 → FileApex → 电池 → 无限制</string>
@@ -1420,6 +1421,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="iroh_relay_url_hint">仅限网址，例如 https://relay.example.com。不能使用 IP 地址。</string>
     <string name="iroh_relay_token_label">访问令牌（可选）</string>
     <string name="iroh_relay_save">保存并使用</string>
+    <string name="iroh_relay_token_review">此集群已移除一台设备，它仍知道中继令牌。请在中继上更换令牌，并在此保存新令牌。</string>
     <string name="iroh_relay_err_empty">请输入中继网址。</string>
     <string name="iroh_relay_err_not_https">网址必须以 https:// 开头</string>
     <string name="iroh_relay_err_ip">请使用中继的主机名，而不是 IP 地址。</string>
@@ -1454,6 +1456,10 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="desktop_autostart_title">登录时启动 FileApex</string>
     <string name="desktop_autostart_desc">开启后，您登录此电脑时 FileApex 会以最小化方式启动，以便您的其他设备可以连接。关闭则保持关闭，直到您手动打开。</string>
     <string name="field_AppVersion">应用版本</string>
+    <string name="field_KeyExchange">密钥交换</string>
+    <string name="key_exchange_pq_1024">仅后量子（ML-KEM-1024 混合）</string>
+    <string name="key_exchange_pq_768">仅后量子（ML-KEM-768 混合）</string>
+    <string name="key_exchange_update">未强制，请更新到 %1$s</string>
     <string name="app_source_github">GitHub</string>
     <string name="app_source_fdroid">F-Droid</string>
     <string name="app_source_play">Play 商店</string>
@@ -1876,5 +1882,6 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="dock_icon_style_desc">文件传输进度在图标上的绘制方式。</string>
     <string name="dock_icon_style_bar">进度条</string>
     <string name="dock_icon_style_ring">圆环</string>
+    <string name="tls_unavailable_banner">此设备无法打开其安全密钥，已配对的设备会拒绝它。请重新启动 FileApex。如果问题依旧，请将此设备从集群中移除后重新添加。</string>
 </resources>
 

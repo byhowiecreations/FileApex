@@ -79,4 +79,31 @@ class PeerOutboundRoutesTest {
         routes.routeChanged(peer(), null)
         assertNull(host.routes["P"])
     }
+
+    @Test
+    fun theStoredLanAddressIsNotTriedWhileTheResolverHasMarkedLanFailed() {
+        assertEquals(PeerLanReachabilityVerdict.Direct("10.0.0.2", 8080), PeerOutboundRoutes.storedLanFallback(peer(), lanFailed = false))
+        assertNull(PeerOutboundRoutes.storedLanFallback(peer(), lanFailed = true))
+        assertNull(PeerOutboundRoutes.storedLanFallback(peer(ip = "8.8.8.8"), lanFailed = false))
+        assertNull(PeerOutboundRoutes.storedLanFallback(peer(port = 0), lanFailed = false))
+    }
+
+    @Test
+    fun aFailedRouteStaysMarkedUntilItsTimeRunsOut() {
+        var now = 0L
+        val resolver = PeerRouteResolver(probes = object : PeerRouteProbes {
+            override fun networkAvailable() = true
+            override suspend fun lan(peer: PairedDeviceEntity): PeerRoute? = null
+            override fun tailnetEnabled() = false
+            override fun tailnetPeerOnline(peer: PairedDeviceEntity) = false
+            override suspend fun tailnet(peer: PairedDeviceEntity): PeerRoute? = null
+            override fun irohUsable(peer: PairedDeviceEntity) = false
+            override suspend fun iroh(peer: PairedDeviceEntity): PeerRoute? = null
+        }, now = { now })
+        assertFalse(resolver.hasFailed(peer(), RouteKind.Lan))
+        resolver.routeFailed(peer(), RouteKind.Lan)
+        assertTrue(resolver.hasFailed(peer(), RouteKind.Lan))
+        now = PeerRouteResolver.FAILED_ROUTE_TTL_MS + 1
+        assertFalse(resolver.hasFailed(peer(), RouteKind.Lan))
+    }
 }

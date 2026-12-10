@@ -26,3 +26,6 @@ expect fun updateLocalDeviceName(newName: String)
 
 /** Forgets [LocalIdentity.previousDeviceId] once the cluster has taken the new id, or when this device leaves it. */
 expect fun clearPreviousDeviceId()
+
+/** Records that [deviceId] stays this device's id while [publicKeyBase64] is its E2EE key; written before that key replaces the old one. */
+expect fun keepIdentityAcrossRotation(deviceId: String, publicKeyBase64: String)

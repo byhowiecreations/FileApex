@@ -50,11 +50,13 @@ class TlsIdentityStoreTest {
     }
 
     @Test
-    fun failingVaultFallsBackToPlain() {
-        val store = TlsIdentityStore(dir(), listOf(FailingVault()))
-        val created = store.getOrCreate()
-        assertEquals(0, File(dir(), "tls_identity.v1").readBytes()[0].toInt())
-        assertEquals(created.pin, TlsIdentityStore(dir(), listOf(FailingVault())).getOrCreate().pin)
+    fun failingVaultNeverFallsBackToPlain() {
+        try {
+            TlsIdentityStore(dir(), listOf(FailingVault())).getOrCreate()
+            fail("expected TlsIdentityUnavailableException")
+        } catch (_: TlsIdentityUnavailableException) {
+        }
+        assertFalse(File(dir(), "tls_identity.v1").exists())
     }
 
     @Test

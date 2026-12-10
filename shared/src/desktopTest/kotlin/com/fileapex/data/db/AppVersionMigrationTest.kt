@@ -33,6 +33,7 @@ class AppVersionMigrationTest {
             .first { it.getValue("viewName").jsonPrimitive.content == "paired_devices_view" }
         run(c, "DROP VIEW IF EXISTS paired_devices_view")
         run(c, "ALTER TABLE member_profiles DROP COLUMN appVersion")
+        run(c, "ALTER TABLE membership_chain DROP COLUMN nextKeyHash")
         run(c, view.getValue("createSql").jsonPrimitive.content.replace("\${VIEW_NAME}", "paired_devices_view"))
         run(c, "PRAGMA user_version = 28")
         return c

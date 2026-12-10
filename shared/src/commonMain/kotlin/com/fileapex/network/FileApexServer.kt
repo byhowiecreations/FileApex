@@ -57,7 +57,11 @@ class FileApexServer(
     internal val onPairingRespondComplete: suspend (PairedDeviceEntity) -> Unit = {},
     /** True when the device id is an active member of this node's roster. */
     internal val isRosterMember: suspend (String) -> Boolean = { false },
+    /** The app version a roster member last announced, blank when unknown. */
+    internal val peerAppVersion: suspend (String) -> String = { "" },
     internal val onListDevices: suspend () -> List<PairedDeviceEntity> = { emptyList() },
+    /** Devices this app currently sees as online; the browser extension only reads it. */
+    internal val onlineDeviceIds: () -> Set<String> = { FileApexServices.presenceMonitor.onlineDeviceIds.value },
     /** This device's chain state, shown to a peer that proved who it is; null while no chain runs. */
     internal val chainStateOf: suspend () -> com.fileapex.membership.ChainStateField? = { FileApexServices.membershipHub?.chainState?.current() },
     /** A proven peer showed its own chain state with its request. */
@@ -69,6 +73,9 @@ class FileApexServer(
     /** What the macOS Finder extensions ask of this app over 127.0.0.1; null where there are none. */
     internal val localExtension: LocalExtensionApi? = null,
     internal val deviceIconHost: DeviceIconSyncHost = DeviceIconSyncHost.Default,
+    internal val isDeviceRevoked: suspend (deviceId: String, membershipVersion: Long) -> Boolean = { id, version ->
+        FileApexServices.deviceRepository.isDeviceIdRevoked(id, version)
+    },
     internal val onLog: (String, Throwable?) -> Unit = { message, error ->
         if (error != null) {
             println("FileApexServer: $message :: ${error.message}")
@@ -165,7 +172,13 @@ class FileApexServer(
                     // (the TLS front, which the LAN and the tailnet both reach) or the Iroh bridge.
                     val remoteSource = call.request.local.remoteAddress.trim()
                     if (RouteAuthPolicy.accessFor(path) == RouteAccess.Peer) {
-                        if (authenticatedPeerId(call) == null && bridged?.revokedOnly != true) {
+                        val authenticatedId = authenticatedPeerId(call)
+                        if (authenticatedId != null && PeerVersionGate.requiresUpdate(peerAppVersion(authenticatedId))) {
+                            call.respond(HttpStatusCode.UpgradeRequired, "peer_update_required")
+                            finish()
+                            return@intercept
+                        }
+                        if (authenticatedId == null && bridged?.revokedOnly != true) {
                             val tooMany = unauthenticatedThrottle.hitAndCheck(remoteSource, com.fileapex.util.TimeUtils.now())
                             if (!tooMany && rejectionLogged.putIfAbsent(remoteSource, true) == null) {
                                 onLog(
@@ -199,12 +212,15 @@ class FileApexServer(
                             ?: 0L
                         if (from.isNotEmpty()) {
                             val isRevoked = try {
-                                FileApexServices.deviceRepository.isDeviceIdRevoked(from, membershipVersion)
+                                isDeviceRevoked(from, membershipVersion)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (error: Exception) {
+                                // Not a "revoked" answer: that tells the caller it was removed and can make it wipe itself.
                                 onLog("Revocation gate failed for $from", error)
-                                false
+                                call.respond(HttpStatusCode.ServiceUnavailable, "revocation_check_failed")
+                                finish()
+                                return@intercept
                             }
                             if (isRevoked) {
                                 answerRevoked(call, from, identityProvider().deviceId)

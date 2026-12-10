@@ -8,6 +8,10 @@ object ChainSigning {
     /** Replaces the device signing key; set by the platform that holds it. */
     @Volatile
     var renew: () -> Unit = {}
+
+    /** The device's current and next signing keys for rotation; null where the platform holds none. */
+    @Volatile
+    var keys: () -> DeviceSigningKeys? = { null }
 }
 
 /** The running membership chain of this device: what the routes, the screens and the tick talk to. */
@@ -34,6 +38,12 @@ class MembershipHub(
     val chainState: ChainStateSource? = null,
     /** Reads the state peers show and decides which of them to ask; null where every peer is asked each tick. */
     val chainWatch: ChainStateWatch? = null,
+    /** Commits and rotates this device's chain key; null where the platform holds no rotatable key. */
+    val keyRotation: KeyRotation? = null,
+    /** Replaces this device's mTLS key on schedule; null where the platform has none. */
+    val tlsRotation: com.fileapex.security.tls.TlsKeyRotation? = null,
+    /** Replaces this device's E2EE key on schedule and publishes it on the chain. */
+    val e2eeSchedule: com.fileapex.security.E2eeKeySchedule? = null,
     val applyChain: suspend () -> Unit
 ) {
     /** This device was the joiner of an in-person pairing with [hostId]: the host's cluster wins, then the normal join follows. */

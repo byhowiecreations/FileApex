@@ -2,35 +2,28 @@
 # Rebuild computer.iroh:iroh-android 1.2.0 with 16 KB aligned native libraries (Google Play needs it) and publish the
 # result as 1.2.0-16k into a local Maven folder that settings.gradle.kts picks up.
 #
-# Same iroh-ffi source as the published 1.2.0 (tag v1.2.0), plus the linker flag upstream added in #283. Only the
-# four libiroh_ffi.so files differ from the Maven Central AAR, so the Kotlin side stays as it is.
-# Needs: Rust (rustup, with cargo), cargo-ndk 3.5.4, the Android NDK (r27), curl, unzip, zip.
+# Same iroh-ffi source as the published 1.2.0 (tag v1.2.0), plus the linker flag upstream added in #283 and the TLS
+# provider switched from ring to aws-lc-rs (hybrid X25519MLKEM768 to the relay and between peers, X25519 fallback).
+# Only the four libiroh_ffi.so files differ from the Maven Central AAR, so the Kotlin side stays as it is.
+# The Rust and NDK part runs in a linux/amd64 Docker container (nothing native is built on the Mac).
+# Needs: Docker, git, curl, unzip, zip, python3 and the Mac's NDK only for llvm-readelf.
 # Output: ~/.fileapex/maven/computer/iroh/iroh-android/1.2.0-16k/
 set -euo pipefail
+HERE="$(cd "$(dirname "$0")" && pwd)"
+. "$HERE/iroh_source.sh"
 
 TAG=v1.2.0
 VERSION=1.2.0
 OUT_VERSION=1.2.0-16k
 SRC="${FILEAPEX_IROH_SRC:-$HOME/iroh-ffi-build/iroh-ffi}"
-NDK="${ANDROID_NDK_HOME:-$HOME/Library/Android/sdk/ndk/27.2.12479018}"
+NDK="${ANDROID_NDK_HOME:-$HOME/Library/Android/sdk/ndk/28.2.13676358}"
+NDK_LINUX_URL="https://dl.google.com/android/repository/android-ndk-r28c-linux.zip"
 MAVEN="${FILEAPEX_MAVEN:-$HOME/.fileapex/maven}"
 DEST="$MAVEN/computer/iroh/iroh-android/$OUT_VERSION"
 CENTRAL="https://repo1.maven.org/maven2/computer/iroh/iroh-android/$VERSION"
 READELF="$(ls -d "$NDK"/toolchains/llvm/prebuilt/*/bin/llvm-readelf | head -1)"
 
-[ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
-command -v cargo >/dev/null || { echo "Rust is not installed (rustup)"; exit 1; }
-command -v cargo-ndk >/dev/null || cargo install --version 3.5.4 cargo-ndk --locked
-rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
-
-if [ ! -d "$SRC/.git" ]; then
-  mkdir -p "$(dirname "$SRC")"
-  git clone --depth 1 --branch "$TAG" https://github.com/n0-computer/iroh-ffi.git "$SRC"
-elif [ "$(git -C "$SRC" describe --tags --exact-match 2>/dev/null)" != "$TAG" ]; then
-  git -C "$SRC" fetch --depth 1 origin tag "$TAG"
-  rm -f "$SRC/.cargo/config.toml" # written by this script below; a newer tag may track its own
-  git -C "$SRC" checkout "$TAG"
-fi
+iroh_checkout
 mkdir -p "$SRC/.cargo"
 {
   echo "# 16 KB LOAD alignment for Android 15+ (upstream iroh-ffi #283)"
@@ -39,8 +32,21 @@ mkdir -p "$SRC/.cargo"
   done
 } > "$SRC/.cargo/config.toml"
 
-(cd "$SRC" && ANDROID_NDK_HOME="$NDK" cargo ndk -o ./android-jniLibs -t arm64-v8a -t armeabi-v7a -t x86 -t x86_64 \
-  build --release --lib -p iroh-ffi)
+docker run --rm --platform linux/amd64 \
+  -v "$SRC:/src" -v "$HERE/iroh_aws_lc_patch.py:/patch.py:ro" -v iroh-android-cache:/cache -v iroh-android-target:/target \
+  -e CARGO_TARGET_DIR=/target -e CARGO_INSTALL_ROOT=/cache/cargo-ndk-root -e CARGO_HOME=/cache/cargo-home \
+  -e NDK_URL="$NDK_LINUX_URL" -w /src rust:1.99-bookworm bash -euo pipefail -c '
+    apt-get update -qq && apt-get install -y -qq cmake ninja-build clang unzip curl >/dev/null
+    export ANDROID_NDK_HOME=/cache/ndk
+    if [ ! -d "$ANDROID_NDK_HOME" ]; then
+      curl -sSfL -o /cache/ndk.zip "$NDK_URL"
+      unzip -q /cache/ndk.zip -d /cache && mv /cache/android-ndk-r28c "$ANDROID_NDK_HOME" && rm /cache/ndk.zip
+    fi
+    export PATH="/cache/cargo-ndk-root/bin:$PATH"
+    command -v cargo-ndk >/dev/null || cargo install --version 3.5.4 cargo-ndk --locked
+    rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android
+    python3 /patch.py /src aarch64-linux-android
+    cargo ndk -o /src/android-jniLibs -t arm64-v8a -t armeabi-v7a -t x86 -t x86_64 build --release --lib -p iroh-ffi'
 
 for abi in arm64-v8a armeabi-v7a x86 x86_64; do
   lib="$SRC/android-jniLibs/$abi/libiroh_ffi.so"

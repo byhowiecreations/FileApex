@@ -16,6 +16,23 @@ class IrohRelaySettingsStore(private val store: SettingsKvStore) {
     val enabled: StateFlow<Boolean> = enabledFlow.asStateFlow()
     val url: StateFlow<String> = urlFlow.asStateFlow()
 
+    private val reviewFlow = MutableStateFlow(store.getBoolean(KEY_TOKEN_REVIEW, false))
+
+    /** True after a device was removed while the relay was on with a token: the removed device still knows it. */
+    val tokenReviewDue: StateFlow<Boolean> = reviewFlow.asStateFlow()
+
+    fun markTokenReview() {
+        if (!enabled.value || token().isEmpty()) return
+        store.putBoolean(KEY_TOKEN_REVIEW, true)
+        reviewFlow.value = true
+    }
+
+    private fun clearReviewIfTokenChanged(before: String) {
+        if (token() == before) return
+        store.putBoolean(KEY_TOKEN_REVIEW, false)
+        reviewFlow.value = false
+    }
+
     fun token(): String = store.getString(BaseAppSettings.KEY_IROH_RELAY_TOKEN, "")
 
     fun current(): IrohRelaySetting = IrohRelaySetting(enabled.value, url.value, token(), store.getLong(KEY_CHANGED_AT, 0L))
@@ -24,6 +41,7 @@ class IrohRelaySettingsStore(private val store: SettingsKvStore) {
     fun reload() {
         enabledFlow.value = storedEnabled()
         urlFlow.value = store.getString(KEY_URL, "")
+        reviewFlow.value = store.getBoolean(KEY_TOKEN_REVIEW, false)
     }
 
     /**
@@ -32,6 +50,7 @@ class IrohRelaySettingsStore(private val store: SettingsKvStore) {
      */
     fun save(enabled: Boolean, url: String, token: String): Boolean {
         val before = current()
+        val tokenBefore = token()
         val checked = IrohRelayUrl.check(url)
         if (checked is IrohRelayUrlCheck.Valid) {
             store.putString(KEY_URL, checked.url)
@@ -42,11 +61,13 @@ class IrohRelaySettingsStore(private val store: SettingsKvStore) {
         store.putBoolean(KEY_ENABLED, on)
         enabledFlow.value = on
         if (current().copy(changedAtMs = before.changedAtMs) != before) store.putLong(KEY_CHANGED_AT, TimeUtils.now())
+        clearReviewIfTokenChanged(tokenBefore)
         return on
     }
 
     /** Stores a choice that arrived from a paired device, keeping the sender's change time. */
     fun apply(setting: IrohRelaySetting) {
+        val tokenBefore = token()
         // A cluster "off" carries no address, so the one saved here stays for next time.
         if (setting.url.isNotBlank()) {
             store.putString(KEY_URL, setting.url)
@@ -57,6 +78,7 @@ class IrohRelaySettingsStore(private val store: SettingsKvStore) {
         store.putBoolean(KEY_ENABLED, on)
         enabledFlow.value = on
         store.putLong(KEY_CHANGED_AT, setting.changedAtMs)
+        clearReviewIfTokenChanged(tokenBefore)
     }
 
     private fun storedEnabled(): Boolean =
@@ -66,5 +88,6 @@ class IrohRelaySettingsStore(private val store: SettingsKvStore) {
         const val KEY_ENABLED = "iroh_relay_enabled"
         const val KEY_URL = "iroh_relay_url"
         const val KEY_CHANGED_AT = "iroh_relay_changed_at"
+        const val KEY_TOKEN_REVIEW = "iroh_relay_token_review"
     }
 }

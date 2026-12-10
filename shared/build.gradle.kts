@@ -166,6 +166,7 @@ val fileapexVersionCode = extra["fileapex.version.code"] as String
 val fileapexFdroid = extra["fileapex.fdroid"] as Boolean
 val fileapexNoIroh = extra["fileapex.noiroh"] as Boolean
 val fileapexIroh16k = extra["fileapex.iroh16k"] as Boolean
+val fileapexIrohDesktop = extra["fileapex.irohdesktop"] as Boolean
 
 kotlin {
     compilerOptions {
@@ -273,7 +274,7 @@ kotlin {
             kotlin.srcDir(layout.buildDirectory.dir("generated/desktopCloud/kotlin"))
             kotlin.srcDir("src/irohMain/kotlin")
             dependencies {
-                implementation(libs.iroh)
+                if (fileapexIrohDesktop) implementation("computer.iroh:iroh:1.2.0-pq") else implementation(libs.iroh)
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.jna)

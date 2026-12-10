@@ -152,7 +152,7 @@ class MultiCopyBroadcastEngine(
                             transactionTimestampEpochMs = transactionTimestamp,
                             onProgress = onProgress
                         )
-                        is MultiCopySource.Remote -> client.uploads.relayRemoteFile(
+                        is MultiCopySource.Remote -> client.relays.relayRemoteFile(
                             sourceHost = source.host,
                             sourcePort = source.port,
                             sourcePath = source.absolutePath,
@@ -184,6 +184,7 @@ class MultiCopyBroadcastEngine(
             Channel<ByteArray>(capacity = CHANNEL_CAPACITY)
         }
         val totalBytes = source.sizeBytes
+        val sha256 = sourceSha256(source)
 
         val writers = destinations.mapIndexed { index, destination ->
             async(TransferRuntime.outbound) {
@@ -193,7 +194,8 @@ class MultiCopyBroadcastEngine(
                             writeLocalFromChannel(
                                 absolutePath = destination.absolutePath,
                                 chunks = chunkChannels[index],
-                                totalSize = totalBytes
+                                totalSize = totalBytes,
+                                sha256 = sha256
                             )
                         }
                         is MultiCopyDestination.RemoteDevice -> {
@@ -206,7 +208,8 @@ class MultiCopyBroadcastEngine(
                                 resumeOffset = 0L,
                                 totalSize = totalBytes,
                                 transactionId = destinationTransactions[destination.deviceId],
-                                transactionTimestampEpochMs = transactionTimestamp
+                                transactionTimestampEpochMs = transactionTimestamp,
+                                sha256 = sha256
                             )
                         }
                     }
@@ -319,10 +322,16 @@ class MultiCopyBroadcastEngine(
         }
     }
 
+    private suspend fun sourceSha256(source: MultiCopySource): String = when (source) {
+        is MultiCopySource.Local -> com.fileapex.platform.fileDigest(source.absolutePath, -1L).orEmpty()
+        is MultiCopySource.Remote -> client.downloads.remoteDigest(source.host, source.port, source.absolutePath).orEmpty()
+    }
+
     private suspend fun writeLocalFromChannel(
         absolutePath: String,
         chunks: Channel<ByteArray>,
-        totalSize: Long
+        totalSize: Long,
+        sha256: String
     ) {
         val resolved = UniqueFileNames.resolve(absolutePath)
         val partPath = SocketFileStreamer.partPathFor(resolved)
@@ -335,6 +344,13 @@ class MultiCopyBroadcastEngine(
         }
         if (totalSize > 0L && written != totalSize) {
             throw java.io.IOException("Incomplete copy of ${resolved.substringAfterLast('/')}: $written of $totalSize bytes")
+        }
+        if (sha256.isNotBlank()) {
+            val actual = com.fileapex.platform.fileDigest(partPath, -1L)
+            if (actual == null || !actual.equals(sha256, ignoreCase = true)) {
+                SocketFileStreamer.deleteQuietly(partPath)
+                throw java.io.IOException("Copy of ${resolved.substringAfterLast('/')} does not match the source")
+            }
         }
         SocketFileStreamer.finalizePart(partPath, resolved)
     }

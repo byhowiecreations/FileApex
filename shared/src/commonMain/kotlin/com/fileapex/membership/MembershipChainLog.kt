@@ -123,12 +123,13 @@ class MembershipChainLog(private val store: ChainStore, private val selfId: () -
         subject: String,
         subjectKey: String,
         tlsPin: String,
-        reason: String
+        reason: String,
+        nextKeyHash: String = ""
     ): ChainVerdict = writer.withLock {
         val state = view().state
         val record = ChainRecords.sign(
             signer,
-            ChainRecord(state.seq + 1, state.head, kind, signer.deviceId, signer.publicKey, subject, subjectKey, tlsPin, reason)
+            ChainRecord(state.seq + 1, state.head, kind, signer.deviceId, signer.publicKey, subject, subjectKey, tlsPin, reason, nextKeyHash = nextKeyHash)
         )
         val verdict = MembershipChain.apply(state, record)
         if (verdict is ChainVerdict.Accepted && store.put(record)) follow(listOf(record), verdict.state)
@@ -136,7 +137,7 @@ class MembershipChainLog(private val store: ChainStore, private val selfId: () -
     }
 
     /** One record to write, without its place in the chain. */
-    class Draft(val kind: RecordKind, val subject: String, val subjectKey: String, val tlsPin: String, val reason: String)
+    class Draft(val kind: RecordKind, val subject: String, val subjectKey: String, val tlsPin: String, val reason: String, val nextKeyHash: String = "")
 
     /** Writes [drafts] one after the other as one step: if any of them is refused none is stored. */
     suspend fun appendAll(signer: EventSigner, drafts: List<Draft>): ChainVerdict = writer.withLock {
@@ -145,7 +146,7 @@ class MembershipChainLog(private val store: ChainStore, private val selfId: () -
         for (d in drafts) {
             val record = ChainRecords.sign(
                 signer,
-                ChainRecord(state.seq + 1, state.head, d.kind, signer.deviceId, signer.publicKey, d.subject, d.subjectKey, d.tlsPin, d.reason)
+                ChainRecord(state.seq + 1, state.head, d.kind, signer.deviceId, signer.publicKey, d.subject, d.subjectKey, d.tlsPin, d.reason, nextKeyHash = d.nextKeyHash)
             )
             when (val verdict = MembershipChain.apply(state, record)) {
                 is ChainVerdict.Accepted -> { state = verdict.state; records += record }

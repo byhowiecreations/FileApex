@@ -12,7 +12,6 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509ExtendedTrustManager
-import com.fileapex.util.cancellableCatching
 
 class PeerPinMismatchException(val observedPin: String = "") : CertificateException("peer key does not match its pin")
 
@@ -78,6 +77,7 @@ object PeerTlsConnector {
             }
             val ssl = contextFor(route).socketFactory.createSocket(socket, host, route.tlsPort, true) as SSLSocket
             ssl.enabledProtocols = TlsFrontServer.preferredProtocols(ssl.supportedProtocols)
+            TlsContexts.strengthen(ssl)
             socket.soTimeout = connectTimeoutMs
             ssl.startHandshake()
             ssl

@@ -67,15 +67,6 @@ object IdentityChangeProof {
         else -> null
     }
 
-    private fun signatureHolds(request: IdentityChangeRequest): Boolean = try {
-        Signature.getInstance(EcEventSigner.ALGORITHM).run {
-            initVerify(MembershipKeys.decode(request.signingKey))
-            update(request.signedBytes())
-            verify(Base64.getDecoder().decode(request.signature))
-        }
-    } catch (_: java.security.GeneralSecurityException) {
-        false
-    } catch (_: IllegalArgumentException) {
-        false
-    }
+    private fun signatureHolds(request: IdentityChangeRequest): Boolean =
+        MembershipKeys.verify(request.signingKey, request.signedBytes(), request.signature)
 }

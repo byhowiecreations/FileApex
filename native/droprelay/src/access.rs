@@ -45,16 +45,16 @@ impl<R: DropRegistry> DropRelayAccess<R> {
     }
 }
 
-/// Compares two tokens without stopping at the first difference.
+/// Compares two tokens without stopping at the first difference. The loop runs over the stored token only, so the time
+/// taken never depends on how long the presented token is.
 pub fn tokens_match(presented: &str, expected: &str) -> bool {
     if presented.is_empty() || expected.is_empty() {
         return false;
     }
     let (a, b) = (presented.as_bytes(), expected.as_bytes());
     let mut difference = (a.len() ^ b.len()) as u64;
-    for i in 0..a.len().max(b.len()) {
+    for (i, right) in b.iter().enumerate() {
         let left = a.get(i).copied().unwrap_or(0);
-        let right = b.get(i).copied().unwrap_or(0);
         difference |= u64::from(left ^ right);
     }
     difference == 0

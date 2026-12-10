@@ -42,7 +42,6 @@ import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 
 private const val MAX_LIST_PAGE = 5_000
-
 internal fun Route.registerFileRoutes(server: FileApexServer) {
     get("/api/v1/files/list") {
         cancellableCatching {
@@ -74,10 +73,11 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
             // becomes a single multi-MB response. Clients without `limit` (older builds) get everything.
             val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, MAX_LIST_PAGE)
             val offset = call.request.queryParameters["offset"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+            val files = listing.files.filterNot { SocketFileStreamer.isTransferScratchFile(it.name) }
             val dirCount = listing.directories.size
-            val total = dirCount + listing.files.size
+            val total = dirCount + files.size
             val items = if (limit == null) {
-                listing.directories + listing.files
+                listing.directories + files
             } else {
                 val end = minOf(total.toLong(), offset.toLong() + limit).toInt()
                 if (offset >= total) {
@@ -85,7 +85,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                 } else {
                     buildList(end - offset) {
                         for (i in offset until end) {
-                            add(if (i < dirCount) listing.directories[i] else listing.files[i - dirCount])
+                            add(if (i < dirCount) listing.directories[i] else files[i - dirCount])
                         }
                     }
                 }
@@ -188,7 +188,8 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                 expectedSize = expectedSize,
                 transactionId = txId,
                 senderDeviceId = senderId,
-                backup = call.request.queryParameters["backup"] == "1"
+                backup = call.request.queryParameters["backup"] == "1",
+                expectedSha256 = call.request.queryParameters[TransferResumeProtocol.SHA256_QUERY]?.trim().orEmpty()
             )
             call.respondText(
                 text = server.json.encodeToString(ResumeOffsetResponse.serializer(), snapshot),
@@ -210,6 +211,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                 call.respond(HttpStatusCode.Forbidden, "Path outside shared root")
                 return@cancellableCatching
             }
+            if (call.refusedWithoutSha256()) return@cancellableCatching
             val txId = call.request.queryParameters[TransferResumeProtocol.TRANSACTION_ID_QUERY].orEmpty()
             val txTimestamp = call.request.queryParameters[TransferResumeProtocol.TIMESTAMP_QUERY]?.toLongOrNull()
                 ?: com.fileapex.util.TimeUtils.now()
@@ -217,7 +219,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                 ?: call.request.queryParameters[TransferResumeProtocol.SENDER_DEVICE_ID_QUERY]
                 ?: ""
             if (txId.isNotBlank() && TransferTransactionJournal.findCompleted(txId, senderId, 0L) != null) {
-                server.onLog("TransferLog: upload skipped (already completed) txId=$txId sender=$senderId path=$preferredPathStr", null)
+                server.onLog("TransferLog: upload skipped (already completed) txId=$txId sender=$senderId file=${logName(preferredPathStr)}", null)
                 call.respondText("ok", ContentType.Text.Plain, HttpStatusCode.Created)
                 return@cancellableCatching
             }
@@ -261,7 +263,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
             val existingPart = SocketFileStreamer.fileLength(partPath)
             if (offset > existingPart) {
                 server.onLog(
-                    "upload resume gap path=$partPath offset=$offset existing=$existingPart",
+                    "upload resume gap file=${logName(partPath)} offset=$offset existing=$existingPart",
                     null
                 )
                 call.respond(HttpStatusCode.BadRequest, "resume_offset_invalid")
@@ -291,7 +293,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
             if (!complete) {
                 val reason = if (totalReceived <= 0L) "upload_empty" else "upload_incomplete"
                 server.onLog(
-                    "upload paused path=$partPath offset=$offset session=$received" +
+                    "upload paused file=${logName(partPath)} offset=$offset session=$received" +
                         (totalSize?.let { " total=$it" } ?: "") +
                         " reason=$reason",
                     null
@@ -303,15 +305,13 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                 return@cancellableCatching
             }
             val expectedSha256 = call.request.queryParameters[TransferResumeProtocol.SHA256_QUERY]?.trim().orEmpty()
-            if (expectedSha256.isNotBlank()) {
-                val actualSha256 = com.fileapex.platform.fileDigest(partPath, -1L)
-                if (actualSha256 == null || !actualSha256.equals(expectedSha256, ignoreCase = true)) {
-                    server.onLog("upload checksum mismatch expected=$expectedSha256 got=$actualSha256 path=$partPath", null)
-                    // A part that fails its hash is useless to resume: drop it so the retry starts clean.
-                    SocketFileStreamer.deleteQuietly(partPath)
-                    call.respond(HttpStatusCode.BadRequest, "checksum_mismatch")
-                    return@cancellableCatching
-                }
+            val actualSha256 = if (expectedSha256.isEmpty()) null else com.fileapex.platform.fileDigest(partPath, -1L)
+            if (expectedSha256.isNotEmpty() && (actualSha256 == null || !actualSha256.equals(expectedSha256, ignoreCase = true))) {
+                server.onLog("upload checksum mismatch expected=$expectedSha256 got=$actualSha256", null)
+                // A part that fails its hash is useless to resume: drop it so the retry starts clean.
+                SocketFileStreamer.deleteQuietly(partPath)
+                call.respond(HttpStatusCode.BadRequest, "checksum_mismatch")
+                return@cancellableCatching
             }
             val finalPath = SocketFileStreamer.finalizePart(partPath, targetPathStr, overwrite = backup)
             if (txId.isNotBlank()) {
@@ -325,7 +325,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                 )
             }
             server.onLog(
-                "TransferLog: [txId=$txId] sender=$senderId path=$finalPath bytes=$totalReceived timestamp=$txTimestamp" +
+                "TransferLog: [txId=$txId] sender=$senderId file=${logName(finalPath)} bytes=$totalReceived timestamp=$txTimestamp" +
                     (if (offset > 0L) " resumedFrom=$offset" else ""),
                 null
             )
@@ -338,12 +338,13 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
     }
 
     registerFileDeleteRoute(server)
+    registerFileDigestRoute(server)
 
     get("/api/v1/files/capabilities") {
         call.respondText(
             text = server.json.encodeToString(
                 TransferCapabilities.serializer(),
-                TransferCapabilities(rangedStream = true, segmentedUpload = true, backupSync = true)
+                TransferCapabilities(rangedStream = true, segmentedUpload = true, backupSync = true, digest = true)
             ),
             contentType = ContentType.Application.Json
         )
@@ -429,7 +430,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
             val received: Long = receivedOrCancelled
             if (received != length) {
                 server.onLog(
-                    "segment paused path=${target.partPath} offset=$offset got=$received want=$length",
+                    "segment paused file=${logName(target.partPath)} offset=$offset got=$received want=$length",
                     null
                 )
                 call.respond(HttpStatusCode.BadRequest, "segment_incomplete")
@@ -444,6 +445,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
 
     post("/api/v1/files/upload-complete") {
         cancellableCatching {
+            if (call.refusedWithoutSha256()) return@cancellableCatching
             val target = resolveSegmentTarget(server, call) ?: return@cancellableCatching
             val txTimestamp = call.request.queryParameters[TransferResumeProtocol.TIMESTAMP_QUERY]?.toLongOrNull()
                 ?: com.fileapex.util.TimeUtils.now()
@@ -461,15 +463,13 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                         return@withContext null
                     }
                     val expectedSha256 = call.request.queryParameters[TransferResumeProtocol.SHA256_QUERY]?.trim().orEmpty()
-                    if (expectedSha256.isNotBlank()) {
-                        val actualSha256 = com.fileapex.platform.fileDigest(target.partPath, -1L)
-                        if (actualSha256 == null || !actualSha256.equals(expectedSha256, ignoreCase = true)) {
-                            server.onLog("upload-complete checksum mismatch path=${target.partPath} expected=$expectedSha256 got=$actualSha256", null)
-                            checksumFailed = true
-                            SocketFileStreamer.deleteQuietly(target.partPath)
-                            RangeLedger.delete(target.partPath)
-                            return@withContext null
-                        }
+                    val actualSha256 = if (expectedSha256.isEmpty()) null else com.fileapex.platform.fileDigest(target.partPath, -1L)
+                    if (expectedSha256.isNotEmpty() && (actualSha256 == null || !actualSha256.equals(expectedSha256, ignoreCase = true))) {
+                        server.onLog("upload-complete checksum mismatch expected=$expectedSha256 got=$actualSha256", null)
+                        checksumFailed = true
+                        SocketFileStreamer.deleteQuietly(target.partPath)
+                        RangeLedger.delete(target.partPath)
+                        return@withContext null
                     }
                     val finalized = SocketFileStreamer.finalizePart(target.partPath, target.resolvedPath)
                     RangeLedger.delete(target.partPath)
@@ -499,7 +499,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                 }
                 else -> {
                     server.onLog(
-                        "TransferLog: [txId=${target.txId}] sender=${target.senderId} path=$finalPath " +
+                        "TransferLog: [txId=${target.txId}] sender=${target.senderId} file=${logName(finalPath)} " +
                             "bytes=${target.totalSize} timestamp=$txTimestamp segmented=true",
                         null
                     )

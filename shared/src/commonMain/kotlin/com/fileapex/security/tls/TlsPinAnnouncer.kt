@@ -138,7 +138,7 @@ class TlsPinAnnouncer(
         }
     }
 
-    /** Without a peer's key none of its introductions can be opened; stored only when the id is derived from it. */
+    /** Without a peer's key none of its introductions can be opened; stored when the id is derived from it, or, for a legacy id, when it came over its pinned TLS channel. */
     private suspend fun fillMissingKeys(onlyDeviceId: String? = null): Boolean {
         val online = onlineDeviceIds()
         var needed = false
@@ -158,7 +158,7 @@ class TlsPinAnnouncer(
                         .onFailure { println("TlsPinAnnouncer: key fetch from ${NetworkUtils.lastOctetLabel(device.lastKnownIp)} failed (${it::class.simpleName})") }
                         .getOrNull()
                     val stored = state != null && state.deviceId.trim() == device.deviceId &&
-                        repository.recordBoundPublicKey(device.deviceId, state.publicKey)
+                        repository.recordPinnedPublicKey(device.deviceId, state.publicKey, PeerTlsRoutes.isPinned(device.lastKnownIp, device.port))
                     nextAttempt["key:${device.deviceId}"] = now() + if (stored) DONE_MS else RETRY_MS
                 }
             }.awaitAll()
@@ -261,7 +261,7 @@ class TlsPinAnnouncer(
         val state = cancellableCatching("TlsPinAnnouncer: client.fetchPeerNodeState") { client.fetchPeerNodeState(device.lastKnownIp, device.port) }.getOrNull()
             ?: return RETRY_MS
         if (state.deviceId.trim() == device.deviceId &&
-            repository.recordBoundPublicKey(device.deviceId, state.publicKey)
+            repository.recordPinnedPublicKey(device.deviceId, state.publicKey, PeerTlsRoutes.isPinned(device.lastKnownIp, device.port))
         ) {
             return BOUND_KEY_RETRY_MS
         }

@@ -48,7 +48,8 @@ fun resolveJar(notation: String) = configurations.detachedConfiguration(dependen
 val composeVersion = "1.7.3"
 val iconsJar = resolveJar("org.jetbrains.compose.material:material-icons-extended-desktop:$composeVersion")
 val coreIconsJar = resolveJar("org.jetbrains.compose.material:material-icons-core-desktop:$composeVersion")
-val irohJar = resolveJar(catalog.findLibrary("iroh").get().get().toString())
+val irohDesktopPq = extra["fileapex.irohdesktop"] as Boolean
+val irohJar = resolveJar(if (irohDesktopPq) "computer.iroh:iroh:1.2.0-pq" else catalog.findLibrary("iroh").get().get().toString())
 
 val slimIcons = tasks.register<Jar>("slimMaterialIconsJar") {
     dependsOn(scanUsedIcons)
@@ -78,6 +79,12 @@ val irohNatives = when {
 val slimIroh = tasks.register<Jar>("slimIrohJar") {
     archiveFileName.set("iroh-${catalog.findVersion("iroh").get()}-${hostOs.take(3)}.jar")
     destinationDirectory.set(slimDir)
+    doFirst {
+        val onMac = "mac" in hostOs || "darwin" in hostOs
+        check(irohDesktopPq || onMac) {
+            "The Iroh jar with aws-lc-rs is missing: run scripts/build_iroh_desktop.sh jar here, or copy ~/.fileapex/maven/computer/iroh/iroh/1.2.0-pq from the Mac."
+        }
+    }
     from(provider { irohJar.files.map { zipTree(it) } })
     val nativePrefixes = listOf("darwin-", "win32-", "linux-")
     exclude { element ->

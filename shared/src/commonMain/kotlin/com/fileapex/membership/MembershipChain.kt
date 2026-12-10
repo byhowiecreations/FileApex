@@ -7,12 +7,13 @@ import java.security.Signature
 import java.util.Base64
 
 @kotlinx.serialization.Serializable
-enum class RecordKind { GENESIS, ADMIT, REMOVE, LEAVE, TLS_PIN }
+enum class RecordKind { GENESIS, ADMIT, REMOVE, LEAVE, TLS_PIN, KEY_COMMIT, KEY_ROTATE, E2EE_KEY }
 
 /**
  * One signed record of the membership chain. [seq] is exactly the parent's plus one and [parentHash] is the parent's
  * [hash] (empty for the genesis), so a record fits one place in one history: it cannot be replayed, skipped or moved.
- * [tlsPin] is the subject's TLS pin where the kind carries one.
+ * [tlsPin] is the subject's TLS pin where the kind carries one. [nextKeyHash] is the SHA-256 of the key the author
+ * commits to rotate to next (kinds [RecordKind.KEY_COMMIT] and [RecordKind.KEY_ROTATE] only; the older kinds keep their v1 bytes).
  */
 @kotlinx.serialization.Serializable
 data class ChainRecord(
@@ -25,7 +26,8 @@ data class ChainRecord(
     val subjectKey: String,
     val tlsPin: String,
     val reason: String,
-    val signature: String = ""
+    val signature: String = "",
+    val nextKeyHash: String = ""
 ) {
     /** Every field is length-prefixed, so no two different records have the same bytes. */
     fun canonicalBytes(): ByteArray = ByteArrayOutputStream().also { out ->
@@ -34,10 +36,13 @@ data class ChainRecord(
             out.write(ByteBuffer.allocate(4).putInt(bytes.size).array())
             out.write(bytes)
         }
-        put(DOMAIN)
+        put(if (carriesKeyCommitment) DOMAIN_V2 else DOMAIN)
         put(seq.toString())
         listOf(parentHash, kind.name, actor, actorKey, subject, subjectKey, tlsPin, reason).forEach(::put)
+        if (carriesKeyCommitment) put(nextKeyHash)
     }.toByteArray()
+
+    private val carriesKeyCommitment: Boolean get() = kind == RecordKind.KEY_COMMIT || kind == RecordKind.KEY_ROTATE || kind == RecordKind.E2EE_KEY
 
     /** SHA-256 over the signed bytes and the signature, as lowercase hex: the id of this record and the parent hash of the next. */
     fun hash(): String = MessageDigest.getInstance("SHA-256").run {
@@ -48,6 +53,7 @@ data class ChainRecord(
 
     private companion object {
         const val DOMAIN = "fileapex-membership-chain-v1"
+        const val DOMAIN_V2 = "fileapex-membership-chain-v2"
     }
 }
 
@@ -78,17 +84,9 @@ object ChainRecords {
         return good
     }
 
-    private fun signatureHolds(record: ChainRecord): Boolean = try {
+    private fun signatureHolds(record: ChainRecord): Boolean {
         signatureChecks.incrementAndGet()
-        Signature.getInstance(EcEventSigner.ALGORITHM).run {
-            initVerify(MembershipKeys.decode(record.actorKey))
-            update(record.canonicalBytes())
-            verify(Base64.getDecoder().decode(record.signature))
-        }
-    } catch (_: java.security.GeneralSecurityException) {
-        false
-    } catch (_: IllegalArgumentException) {
-        false
+        return MembershipKeys.verify(record.actorKey, record.canonicalBytes(), record.signature)
     }
 
     /** How many signatures were actually checked in this process; the rest were answered from memory. */
@@ -104,7 +102,7 @@ object ChainRecords {
     }
 }
 
-data class ChainMember(val key: String, val tlsPin: String, val active: Boolean) {
+data class ChainMember(val key: String, val tlsPin: String, val active: Boolean, val nextKeyHash: String = "", val e2eeKey: String = "") {
     /** Admitted by another member for a device that never ran the chain: no key of its own, so nothing it "says" on the chain is signed by it. */
     val isLegacyAdmit: Boolean get() = key.isBlank() || key.startsWith(LEGACY_KEY_PREFIX)
 
@@ -139,6 +137,7 @@ object MembershipChain {
         val actor = state.member(record.actor)
         if (actor == null || !actor.active || actor.key != record.actorKey) return no("the actor is not an active member with this key")
         val members = state.members
+        if (record.nextKeyHash.isNotEmpty() && record.kind != RecordKind.KEY_COMMIT && record.kind != RecordKind.KEY_ROTATE) return no("only a key record names a next key")
         val next = when (record.kind) {
             RecordKind.ADMIT -> {
                 val known = members[record.subject]
@@ -167,6 +166,25 @@ object MembershipChain {
             RecordKind.TLS_PIN -> {
                 if (record.subject != record.actor || !PIN.matches(record.tlsPin)) return no("a member announces only its own pin")
                 members + (record.subject to actor.copy(tlsPin = record.tlsPin))
+            }
+            RecordKind.KEY_COMMIT -> {
+                if (record.subject != record.actor || record.subjectKey.isNotEmpty() || record.tlsPin.isNotEmpty()) return no("a member commits only for itself")
+                if (record.reason != MembershipReason.KEY_COMMIT || !PIN.matches(record.nextKeyHash)) return no("a commitment is a key hash")
+                if (actor.nextKeyHash.isNotEmpty()) return no("the next key is already committed")
+                members + (record.subject to actor.copy(nextKeyHash = record.nextKeyHash))
+            }
+            RecordKind.KEY_ROTATE -> {
+                if (record.subject != record.actor || record.tlsPin.isNotEmpty() || record.reason != MembershipReason.KEY_ROTATE) return no("a member rotates only itself")
+                if (MembershipKeys.algorithmOf(record.subjectKey) == null || record.subjectKey == actor.key) return no("not a new key")
+                val revealed = MembershipKeys.pin(record.subjectKey)
+                if (actor.nextKeyHash.isNotEmpty() && revealed != actor.nextKeyHash) return no("not the committed key")
+                if (!PIN.matches(record.nextKeyHash) || record.nextKeyHash == revealed) return no("a rotation commits a different next key")
+                members + (record.subject to actor.copy(key = record.subjectKey, nextKeyHash = record.nextKeyHash))
+            }
+            RecordKind.E2EE_KEY -> {
+                if (record.subject != record.actor || record.tlsPin.isNotEmpty() || record.reason != MembershipReason.E2EE_KEY) return no("a member publishes only its own E2EE key")
+                if (!E2eeKeys.wellFormed(record.subjectKey) || record.subjectKey == actor.e2eeKey) return no("not a new E2EE key")
+                members + (record.subject to actor.copy(e2eeKey = record.subjectKey))
             }
             RecordKind.GENESIS -> return no("genesis")
         }

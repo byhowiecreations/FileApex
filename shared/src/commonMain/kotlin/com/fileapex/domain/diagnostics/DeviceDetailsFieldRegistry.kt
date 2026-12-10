@@ -14,6 +14,7 @@ enum class DeviceDetailsFieldId(val label: String) {
     Make("Make"),
     Model("Model"),
     AppVersion("App version"),
+    KeyExchange("Key exchange"),
     Kernel("Kernel"),
     OsBuild("OS build"),
     Processor("Processor"),

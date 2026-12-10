@@ -1,0 +1,9 @@
+{
+  "name": "fileapex-browser-extension",
+  "private": true,
+  "version": "1.0.7",
+  "description": "FileApex cross-browser extension dependencies",
+  "dependencies": {
+    "webextension-polyfill": "^0.12.0"
+  }
+}

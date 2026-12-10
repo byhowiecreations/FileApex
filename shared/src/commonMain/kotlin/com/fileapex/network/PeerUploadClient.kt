@@ -11,7 +11,6 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -23,7 +22,7 @@ import kotlinx.io.files.SystemFileSystem
 import com.fileapex.util.logFailureOnce
 
 /**
- * Pushes files to paired peers (resumable and segmented uploads) and relays a file from one peer to another.
+ * Pushes files to paired peers: resumable single streams and parallel segments. Relaying a file between two peers is [PeerRelayClient].
  */
 class PeerUploadClient internal constructor(private val http: FileApexClient, private val capabilities: TransferCapabilityCache, private val downloads: PeerDownloadClient) {
     suspend fun queryUploadResumeOffset(
@@ -31,7 +30,8 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
         port: Int,
         remoteTargetPath: String,
         expectedSizeBytes: Long = 0L,
-        transactionId: String = "", backup: Boolean = false
+        transactionId: String = "", backup: Boolean = false,
+        sha256: String = ""
     ): Long {
         return cancellableCatching("asking the receiver which bytes it already has") {
             PeerLanHttpPolicy.ensureRoute(host)
@@ -50,6 +50,7 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
                             }
                             if (transactionId.isNotBlank()) put(TransferResumeProtocol.TRANSACTION_ID_QUERY, transactionId)
                             if (backup) put("backup", "1")
+                            if (sha256.isNotBlank()) put(TransferResumeProtocol.SHA256_QUERY, sha256)
                         }
                     )
                 ),
@@ -115,7 +116,7 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
             if (attempt > 0) {
                 delay(TransferResumeProtocol.RETRY_DELAY_MS * attempt)
             }
-            val offset = (if (attempt == 0 && knownResumeOffset != null) knownResumeOffset else queryUploadResumeOffset(host, port, remoteTargetPath, totalSize, txId, backup))
+            val offset = (if (attempt == 0 && knownResumeOffset != null) knownResumeOffset else queryUploadResumeOffset(host, port, remoteTargetPath, totalSize, txId, backup, fileSha256))
                 .coerceAtMost(totalSize)
             if (offset >= totalSize && totalSize > 0L) {
                 onProgress?.invoke(totalSize, totalSize)
@@ -168,184 +169,11 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
     }
 
     /**
-     * Streams a file from one peer straight into another without touching local disk.
-     * Large files go as parallel ranges when both peers support it.
-     */
-    suspend fun relayRemoteFile(
-        sourceHost: String,
-        sourcePort: Int,
-        sourcePath: String,
-        sizeBytes: Long,
-        host: String,
-        port: Int,
-        remoteTargetPath: String,
-        transactionId: String,
-        transactionTimestampEpochMs: Long,
-        onProgress: ((sentBytes: Long, totalBytes: Long) -> Unit)? = null
-    ) {
-        val segments = TransferRuntime.segmentsFor(sizeBytes)
-        if (segments > 1 &&
-            capabilities.of(host, port).segmentedUpload &&
-            capabilities.of(sourceHost, sourcePort).rangedStream
-        ) {
-            uploadSegmented(
-                host = host,
-                port = port,
-                remoteTargetPath = remoteTargetPath,
-                totalSize = sizeBytes,
-                segments = segments,
-                transactionId = transactionId,
-                transactionTimestamp = transactionTimestampEpochMs,
-                onProgress = onProgress
-            ) { start, end, pathWithQuery, onSent ->
-                relayRange(sourceHost, sourcePort, sourcePath, host, port, pathWithQuery, start, end, onSent)
-            }
-            return
-        }
-        relaySingleStream(
-            sourceHost = sourceHost,
-            sourcePort = sourcePort,
-            sourcePath = sourcePath,
-            sizeBytes = sizeBytes,
-            host = host,
-            port = port,
-            remoteTargetPath = remoteTargetPath,
-            transactionId = transactionId,
-            transactionTimestampEpochMs = transactionTimestampEpochMs,
-            onProgress = onProgress
-        )
-    }
-
-    private suspend fun relayRange(
-        sourceHost: String,
-        sourcePort: Int,
-        sourcePath: String,
-        host: String,
-        port: Int,
-        pathWithQuery: String,
-        start: Long,
-        end: Long,
-        onSent: (Long) -> Unit
-    ): PeerBoundHttpResponse? = coroutineScope {
-        val length = end - start
-        val chunks = Channel<ByteArray>(capacity = RELAY_CHANNEL_CAPACITY)
-        val producer = launch(TransferRuntime.outbound) {
-            var produced = 0L
-            try {
-                downloads.streamRemoteFile(sourceHost, sourcePort, sourcePath, offset = start, length = length) { buffer, read ->
-                    if (produced + read > length) {
-                        throw SourceSizeChangedException("Source sent more than the requested range: $sourcePath")
-                    }
-                    chunks.send(buffer.copyOf(read))
-                    produced += read.toLong()
-                    onSent(produced)
-                }
-                chunks.close()
-            } catch (error: Throwable) {
-                chunks.close(error)
-                throw error
-            }
-        }
-        val response = try {
-            peerHttpUploadFromChannel(
-                host = host,
-                port = port,
-                pathWithQuery = pathWithQuery,
-                contentType = "application/octet-stream",
-                chunks = chunks,
-                connectTimeoutMs = PEER_CONNECT_TIMEOUT_MS,
-                uploadIdleTimeoutMs = TRANSFER_IDLE_TIMEOUT_MS,
-                contentLength = length
-            )
-        } catch (error: Throwable) {
-            producer.cancel()
-            throw error
-        }
-        if (response == null) {
-            // Upload never connected, so nothing drains the channel; the producer would park forever.
-            producer.cancel()
-        } else {
-            producer.join()
-        }
-        response
-    }
-
-    private suspend fun relaySingleStream(
-        sourceHost: String,
-        sourcePort: Int,
-        sourcePath: String,
-        sizeBytes: Long,
-        host: String,
-        port: Int,
-        remoteTargetPath: String,
-        transactionId: String,
-        transactionTimestampEpochMs: Long,
-        onProgress: ((sentBytes: Long, totalBytes: Long) -> Unit)?
-    ) {
-        var lastError: Throwable? = null
-        for (attempt in 0 until TransferResumeProtocol.MAX_ATTEMPTS) {
-            if (attempt > 0) {
-                delay(TransferResumeProtocol.RETRY_DELAY_MS * attempt)
-            }
-            val offset = if (sizeBytes > 0L) {
-                queryUploadResumeOffset(host, port, remoteTargetPath, sizeBytes, transactionId).coerceAtMost(sizeBytes)
-            } else {
-                0L
-            }
-            if (sizeBytes > 0L && offset >= sizeBytes) {
-                onProgress?.invoke(sizeBytes, sizeBytes)
-                return
-            }
-            val failure = transferCatching {
-                TransferRuntime.streamBudget(host).withPermit {
-                    coroutineScope {
-                        val chunks = Channel<ByteArray>(capacity = RELAY_CHANNEL_CAPACITY)
-                        val producer = launch(TransferRuntime.outbound) {
-                            var sent = offset
-                            try {
-                                downloads.streamRemoteFile(sourceHost, sourcePort, sourcePath, offset = offset) { buffer, read ->
-                                    chunks.send(buffer.copyOf(read))
-                                    sent += read.toLong()
-                                    if (sizeBytes > 0L) onProgress?.invoke(sent, sizeBytes)
-                                }
-                                chunks.close()
-                            } catch (error: Throwable) {
-                                chunks.close(error)
-                                throw error
-                            }
-                        }
-                        try {
-                            uploadFromChunkChannel(
-                                host = host,
-                                port = port,
-                                remoteTargetPath = remoteTargetPath,
-                                chunks = chunks,
-                                contentLength = (sizeBytes - offset).takeIf { sizeBytes > 0L },
-                                resumeOffset = offset,
-                                totalSize = sizeBytes.takeIf { it > 0L },
-                                transactionId = transactionId,
-                                transactionTimestampEpochMs = transactionTimestampEpochMs
-                            )
-                        } catch (error: Throwable) {
-                            producer.cancel()
-                            throw error
-                        }
-                        producer.join()
-                    }
-                }
-            }.exceptionOrNull() ?: return
-            if (failure is PeerUnreachableException || failure is TransferCancelledException) throw failure
-            lastError = failure
-        }
-        throw lastError ?: error(AppI18n.t("upload_failed"))
-    }
-
-    /**
      * Sends [totalSize] bytes as parallel ranges, then asks the receiver to finalize.
      * [sendRange] streams `[start, end)` to the given path and reports bytes sent within it.
      * Coordinator coroutines hold no stream permit; each range takes one while it moves bytes.
      */
-    private suspend fun uploadSegmented(
+    internal suspend fun uploadSegmented(
         host: String,
         port: Int,
         remoteTargetPath: String,
@@ -566,6 +394,24 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
         }
     )
 
+    /** One request body streamed from [chunks], for the relay; the caller owns the path and its query. */
+    internal suspend fun sendChunks(
+        host: String,
+        port: Int,
+        pathWithQuery: String,
+        chunks: ReceiveChannel<ByteArray>,
+        contentLength: Long
+    ): PeerBoundHttpResponse? = peerHttpUploadFromChannel(
+        host = host,
+        port = port,
+        pathWithQuery = pathWithQuery,
+        contentType = "application/octet-stream",
+        chunks = chunks,
+        connectTimeoutMs = PEER_CONNECT_TIMEOUT_MS,
+        uploadIdleTimeoutMs = TRANSFER_IDLE_TIMEOUT_MS,
+        contentLength = contentLength
+    )
+
     suspend fun uploadFromChunkChannel(
         host: String,
         port: Int,
@@ -575,7 +421,8 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
         resumeOffset: Long = 0L,
         totalSize: Long? = null,
         transactionId: String? = null,
-        transactionTimestampEpochMs: Long? = null
+        transactionTimestampEpochMs: Long? = null,
+        sha256: String = ""
     ) {
         PeerLanHttpPolicy.ensureRoute(host)
         val txId = transactionId.orEmpty()
@@ -592,7 +439,8 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
                     offset = resumeOffset,
                     totalSize = totalSize ?: contentLength,
                     transactionId = txId,
-                    transactionTimestamp = txTimestamp
+                    transactionTimestamp = txTimestamp,
+                    sha256 = sha256
                 )
             ),
             contentType = "application/octet-stream",
@@ -611,7 +459,6 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
     }
 
     private companion object {
-private const val RELAY_CHANNEL_CAPACITY = 2
 private const val SEGMENT_COMPLETE_ROUNDS = 2
 private const val CONFIRM_POLL_INTERVAL_MS = 1_000L
 private const val CONFIRM_POLL_TIMEOUT_MS = 5_000L

@@ -47,7 +47,11 @@ class LinuxLauncherTemplateTest {
 
     @Test fun theLauncherIconIsTheAppIconNotJpackagesDefault() {
         val task = build.substringAfter("fun registerLinuxPackage").substringBefore("registerLinuxPackage(\"packageLinuxDeb\"")
-        assertTrue("jpackage must be given the app icon as FileApex.png in the resource directory", task.contains("icons/FileApex-1024.png") && task.contains("resolve(\"FileApex.png\")"))
+        assertTrue("the app icon must travel inside the app image, which jpackage 27 copies untouched", task.contains("icons/FileApex-1024.png") && task.contains("lib/app/FileApex.png"))
+        assertTrue(
+            "the launcher must name that file, because jpackage 27 overwrites lib/FileApex.png with its Duke icon",
+            task.contains("replace(\"APPLICATION_ICON\", \"/opt/fileapex/lib/app/FileApex.png\")")
+        )
         assertTrue(File("../composeApp/icons/FileApex-1024.png").isFile)
     }
 }

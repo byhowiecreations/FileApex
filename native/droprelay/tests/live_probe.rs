@@ -25,6 +25,7 @@ fn denied<T>(result: &Result<T, ConnectError>) -> bool {
 
 #[tokio::test]
 async fn the_live_relay_lets_the_token_in_and_refuses_strangers() {
+    droprelay::install_tls_provider();
     let Ok(url) = std::env::var("DROPRELAY_URL") else {
         eprintln!("DROPRELAY_URL not set: skipped");
         return;
@@ -44,6 +45,7 @@ async fn the_live_relay_lets_the_token_in_and_refuses_strangers() {
 
 #[tokio::test]
 async fn a_guest_registered_with_the_worker_gets_in_without_a_token() {
+    droprelay::install_tls_provider();
     let (Ok(url), Ok(register)) = (std::env::var("DROPRELAY_URL"), std::env::var("DROPRELAY_REGISTER_URL")) else {
         eprintln!("DROPRELAY_URL or DROPRELAY_REGISTER_URL not set: skipped");
         return;

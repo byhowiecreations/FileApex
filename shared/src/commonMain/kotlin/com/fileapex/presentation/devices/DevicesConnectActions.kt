@@ -117,7 +117,7 @@ internal class DevicesConnectActions(
                 presence.probeNow(repository.getDevice(device.deviceId) ?: peer)
             }
             ?: return DeviceConnectOutcome.Unreachable(
-                detail = PeerReachabilityMessages.peerOffline()
+                detail = PeerReachabilityMessages.peerOffline(peer.deviceName, peer.appVersion.ifBlank { peer.clientVersion })
             )
         var endpoint = initialEndpoint
         var refreshed = repository.getDevice(device.deviceId) ?: peer
@@ -149,7 +149,7 @@ internal class DevicesConnectActions(
             refreshed = repository.getDevice(device.deviceId) ?: peer
             endpoint = presence.probeNow(refreshed)
                 ?: return DeviceConnectOutcome.Unreachable(
-                    detail = PeerReachabilityMessages.peerOffline()
+                    detail = PeerReachabilityMessages.peerOffline(refreshed.deviceName, refreshed.appVersion.ifBlank { refreshed.clientVersion })
                 )
             remote = cancellableCatching("DevicesConnectActions performDeviceConnectHandshake 4") {
                 FileApexServices.client.fetchPeerNodeState(

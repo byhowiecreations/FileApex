@@ -30,6 +30,7 @@ class ClientChainStateTest {
         val port = TestPorts.next()
         val bridgePort = TestPorts.next()
         server = FileApexServer(
+            isDeviceRevoked = { _, _ -> false },
             port = port,
             bridgePort = bridgePort,
             identityProvider = { LocalIdentity(deviceId = "self-test", deviceName = "Peer", rootPath = System.getProperty("java.io.tmpdir"), sharePort = port) },

@@ -15,6 +15,9 @@ import com.fileapex.membership.ChainEffects
 import com.fileapex.membership.ChainBootstrap
 import com.fileapex.membership.ChainReplicator
 import com.fileapex.membership.ChainSigning
+import com.fileapex.membership.ChainVerdict
+import com.fileapex.membership.MembershipReason
+import com.fileapex.membership.RecordKind
 import com.fileapex.membership.ChainStateSource
 import com.fileapex.membership.ChainStateWatch
 import com.fileapex.membership.ChainTick
@@ -84,6 +87,46 @@ internal object MembershipWiring {
             marks = RoomPairingMarks(database.membershipDao()),
             watch = chainWatch
         ) { applier.apply(chainLog.view()) }
+        val keyRecordsReadable: suspend () -> Boolean = {
+            val devices = repository.listDevices().associateBy { it.deviceId }
+            com.fileapex.membership.KeyRecordGate.open(signer.deviceId, chainLog.view().state.activeIds().toSet()) { id ->
+                devices[id]?.let { it.appVersion.ifBlank { it.clientVersion } }.orEmpty()
+            }
+        }
+        val tlsRotation = com.fileapex.security.tls.TlsKeyRotation(
+            isMember = { chainLog.view().state.member(signer.deviceId)?.active == true },
+            gateOpen = keyRecordsReadable,
+            lastRotationAt = { database.membershipDao().meta(TLS_ROTATED_KEY)?.toLongOrNull() },
+            noteRotation = { database.membershipDao().putMeta(MembershipMetaEntity(TLS_ROTATED_KEY, it.toString())) },
+            rotate = { com.fileapex.security.tls.TlsIdentityRenewal.rotate() },
+            now = TimeUtils::now
+        )
+        val e2eeSchedule = com.fileapex.security.E2eeKeySchedule(
+            isMember = { chainLog.view().state.member(signer.deviceId)?.active == true },
+            gateOpen = keyRecordsReadable,
+            lastRotationAt = { database.membershipDao().meta(E2EE_ROTATED_KEY)?.toLongOrNull() },
+            noteRotation = { database.membershipDao().putMeta(MembershipMetaEntity(E2EE_ROTATED_KEY, it.toString())) },
+            localKey = { com.fileapex.domain.clipboard.ClipboardE2ee.publicKeyBase64() },
+            isOriginalKey = { com.fileapex.security.IdentityBinding.matches(signer.deviceId, it) },
+            publishedKey = { chainLog.view().state.member(signer.deviceId)?.e2eeKey?.takeIf { it.isNotEmpty() } },
+            rotate = { com.fileapex.domain.clipboard.ClipboardE2ee.rotateKey(signer.deviceId) },
+            publish = { key ->
+                val accepted = chainLog.append(signer, RecordKind.E2EE_KEY, signer.deviceId, key, "", MembershipReason.E2EE_KEY) is ChainVerdict.Accepted
+                if (accepted) chainReplicator.announce(chainLog.view().state.activeIds().filter { it != signer.deviceId })
+                accepted
+            },
+            now = TimeUtils::now
+        )
+        val keyRotation = ChainSigning.keys()?.let { keys ->
+            com.fileapex.membership.KeyRotation(
+                selfId = signer.deviceId, log = chainLog, keys = keys,
+                gateOpen = keyRecordsReadable,
+                lastRotationAt = { database.membershipDao().meta(KEY_ROTATED_KEY)?.toLongOrNull() },
+                noteRotation = { database.membershipDao().putMeta(MembershipMetaEntity(KEY_ROTATED_KEY, it.toString())) },
+                announce = { chainReplicator.announce(chainLog.view().state.activeIds().filter { it != signer.deviceId }) },
+                now = TimeUtils::now
+            )
+        }
         return MembershipHub(
             chainLog, chainReplicator, chainTick, chainRoster,
             replaceCluster = { keep ->
@@ -126,15 +169,20 @@ internal object MembershipWiring {
                 val pruned = chainLog.pruneOtherRoots()
                 if (pruned > 0) println("MembershipWiring: $pruned records of another root were removed")
                 database.membershipDao().refreshMembers()
-            }
+            },
+            keyRotation = keyRotation,
+            tlsRotation = tlsRotation,
+            e2eeSchedule = e2eeSchedule
         )
     }
 
     /** A device the chain removed: its session ends, presence is recounted and the cloud link learns of it. */
     private fun tearDownRemoved(deviceId: String) {
         com.fileapex.session.DeviceSessionManager.clearSession(deviceId)
+        FileApexServices.settings.markIrohRelayTokenReview()
         teardownScope.launch {
             cancellableCatching {
+                com.fileapex.iroh.IrohRuntime.forgetPeer(deviceId)
                 FileApexServices.presenceMonitor.refreshOnlineSnapshot()
                 com.fileapex.cloud.GoogleLinkCoordinator.publishRemovedPeer(deviceId)
             }.onFailure { println("MembershipWiring: teardown of a removed device failed - ${it::class.simpleName}") }
@@ -178,6 +226,9 @@ internal object MembershipWiring {
                 cancellableCatching {
                     running.applyChain()
                     running.chainTick.tick(running.chainRoster(), onlineIds.value, com.fileapex.security.tls.LocalTlsInfo.pin)
+                    running.keyRotation?.tick()
+                    running.tlsRotation?.tick()
+                    running.e2eeSchedule?.tick()
                     val self = com.fileapex.data.identity.loadLocalIdentity()
                     val settled = com.fileapex.security.IdentityChangeNotice.settled(
                         running.chainLog.view().state.member(self.deviceId)?.active == true,
@@ -214,6 +265,9 @@ internal object MembershipWiring {
     private const val IDENTITY_CHANGE_POLL_MS = 2_000L
     private const val IDENTITY_CHANGE_RETRY_MS = 10L * 60_000L
     private const val TICK_MS = 60_000L
+    private const val KEY_ROTATED_KEY = "chain_key_rotated_at"
+    private const val TLS_ROTATED_KEY = "tls_key_rotated_at"
+    private const val E2EE_ROTATED_KEY = "e2ee_key_rotated_at"
     private const val POKE_GAP_MS = 10_000L
     private const val SUMMARY_EVERY_TICKS = 60
 }
@@ -244,6 +298,10 @@ internal class RoomChainEffects(
     override suspend fun ensureProfile(deviceId: String) =
         dao.putProfileIfAbsent(com.fileapex.data.db.MemberProfileEntity.stub(deviceId, com.fileapex.data.device.DeviceDisplayNames.FALLBACK))
 
+    override suspend fun adoptE2eeKey(deviceId: String, key: String) {
+        dao.adoptE2eeKey(deviceId, key)
+    }
+
     override suspend fun selfRemoved(by: String, recordHash: String) = onSelfRemoved(by)
 
     override suspend fun knownRemoved(deviceId: String): Boolean = dao.get(deviceId)?.let { it.state != MemberState.ACTIVE.name } == true
@@ -263,6 +321,13 @@ internal class RoomChainEffects(
 
     override suspend fun clusterKeySeq(): Long? = com.fileapex.cloud.seal.ClusterRecordKeys.current()?.chainSeq
 
+    override suspend fun removalFirstSeen(seq: Long): Long? =
+        dao.meta(FIRST_SEEN_KEY)?.split(':')?.takeIf { it.size == 2 && it[0].toLongOrNull() == seq }?.get(1)?.toLongOrNull()
+
+    override suspend fun noteRemovalSeen(seq: Long, atMs: Long) {
+        if (removalFirstSeen(seq) == null) dao.putMeta(MembershipMetaEntity(FIRST_SEEN_KEY, "$seq:$atMs"))
+    }
+
     override suspend fun rotateClusterKey(chainSeq: Long) = com.fileapex.cloud.seal.ClusterRecordKeys.rotate(chainSeq)
 
     override suspend fun handledRemoval(): String = dao.meta(HANDLED_KEY).orEmpty()
@@ -271,5 +336,6 @@ internal class RoomChainEffects(
 
     private companion object {
         const val HANDLED_KEY = "chain_handled_removal"
+        const val FIRST_SEEN_KEY = "chain_removal_first_seen"
     }
 }

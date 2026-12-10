@@ -1,32 +1,31 @@
 package com.fileapex.ui.explorer
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * A context menu opens where the finger or the pointer pressed, not at the item's left edge. The popup is placed at the
- * item's bottom-left corner plus an offset, so the offset is the press point minus the item's height.
- */
+/** The anchor remembers where an item was last pressed, inside the item, so its context menu opens there. */
 class ContextMenuAnchorTest {
     private fun anchor(width: Int = 400, height: Int = 60) = ContextMenuAnchor().also { it.onSize(IntSize(width, height)) }
 
     @Test
-    fun theMenuOpensAtThePressPoint() {
+    fun thePressPointIsKept() {
         val anchor = anchor().also { it.onPress(Offset(120f, 30f)) }
-        assertEquals(Offset(120f, -30f), anchor.menuOffsetPx())
+        assertEquals(IntOffset(120, 30), anchor.pressPx())
     }
 
     @Test
-    fun withoutAPressTheMenuKeepsItsDefaultPlace() {
-        assertEquals(Offset.Zero, anchor().menuOffsetPx())
+    fun withoutAPressThereIsNoPoint() {
+        assertNull(anchor().pressPx())
     }
 
     @Test
     fun aPressOutsideTheItemIsPulledBackInside() {
         val anchor = anchor().also { it.onPress(Offset(-20f, 500f)) }
-        assertEquals(Offset(0f, 0f), anchor.menuOffsetPx())
+        assertEquals(IntOffset(0, 60), anchor.pressPx())
     }
 
     @Test
@@ -34,6 +33,6 @@ class ContextMenuAnchorTest {
         val anchor = anchor()
         anchor.onPress(Offset(10f, 10f))
         anchor.onPress(Offset(390f, 50f))
-        assertEquals(Offset(390f, -10f), anchor.menuOffsetPx())
+        assertEquals(IntOffset(390, 50), anchor.pressPx())
     }
 }

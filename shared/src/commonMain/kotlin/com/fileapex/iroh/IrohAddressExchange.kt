@@ -168,6 +168,9 @@ class IrohPeerBook private constructor(private val entries: Map<String, String>)
         return IrohPeerBook(entries + (deviceId to address))
     }
 
+    fun without(deviceId: String): IrohPeerBook =
+        if (deviceId in entries) IrohPeerBook(entries - deviceId) else this
+
     fun toJson(): String = json.encodeToString(serializer, entries)
 
     companion object {

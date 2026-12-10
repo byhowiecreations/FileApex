@@ -17,7 +17,6 @@ import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509ExtendedTrustManager
-import com.fileapex.util.cancellableCatching
 
 /**
  * Accepts a client certificate only when its public key pin belongs to a paired device. Dates are ignored.
@@ -161,6 +160,7 @@ class TlsFrontServer(
         }
         socket.needClientAuth = true
         socket.enabledProtocols = preferredProtocols(socket.supportedProtocols)
+        TlsContexts.strengthen(socket)
         return socket
     }
 

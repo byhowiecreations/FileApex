@@ -46,6 +46,7 @@ class PeerTransferEngineTest {
         val port = TestPorts.next()
         val bridgePort = TestPorts.next()
         val server = FileApexServer(
+            isDeviceRevoked = { _, _ -> false },
             port = port,
             bridgePort = bridgePort,
             identityProvider = { LocalIdentity(deviceId = "self-test", deviceName = "Peer", rootPath = root.absolutePath, sharePort = port) },
@@ -269,7 +270,7 @@ class PeerTransferEngineTest {
         File(source.root, "x.bin").writeBytes(data)
         val remote = File(dest.root, "x.bin")
 
-        client.uploads.relayRemoteFile(
+        client.relays.relayRemoteFile(
             "127.0.0.1", source.port, File(source.root, "x.bin").absolutePath, data.size.toLong(),
             "127.0.0.1", dest.port, remote.absolutePath,
             transactionId = "tx-relay", transactionTimestampEpochMs = System.currentTimeMillis()
@@ -286,7 +287,7 @@ class PeerTransferEngineTest {
         File(source.root, "unknown.bin").writeBytes(data)
         val remote = File(dest.root, "unknown.bin")
 
-        client.uploads.relayRemoteFile(
+        client.relays.relayRemoteFile(
             "127.0.0.1", source.port, File(source.root, "unknown.bin").absolutePath, 0L,
             "127.0.0.1", dest.port, remote.absolutePath,
             transactionId = "tx-relay-unknown", transactionTimestampEpochMs = System.currentTimeMillis()
@@ -366,7 +367,7 @@ class PeerTransferEngineTest {
         val expected = writeLarge(File(source.root, "bigrelay.bin"))
         val remote = File(dest.root, "bigrelay.bin")
 
-        client.uploads.relayRemoteFile(
+        client.relays.relayRemoteFile(
             "127.0.0.1", source.port, File(source.root, "bigrelay.bin").absolutePath, largeSize.toLong(),
             "127.0.0.1", dest.port, remote.absolutePath,
             transactionId = "tx-bigrelay", transactionTimestampEpochMs = System.currentTimeMillis()

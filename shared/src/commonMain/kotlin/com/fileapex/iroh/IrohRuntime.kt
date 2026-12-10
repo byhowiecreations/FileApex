@@ -337,6 +337,15 @@ object IrohRuntime {
         scope.launch { cancellableCatching("IrohRuntime: FileApexServices.deviceRepository.getDevice") { FileApexServices.deviceRepository.getDevice(deviceId)?.let { d -> peerBook().endpointId(deviceId)?.let { names[it] = d.deviceName }; names[d.deviceId] = d.deviceName } } }
     }
 
+    /** The device was removed from the cluster: its Iroh address is forgotten and every stream with it is dropped. */
+    suspend fun forgetPeer(deviceId: String) {
+        val book = peerBook()
+        FileApexServices.settings.setIrohPeersJson(book.without(deviceId).toJson())
+        reachability.forget(deviceId)
+        listOf(lastExchangeAttempt, exchangeAt, contactOkAt, servedViaIroh).forEach { it.remove(deviceId) }
+        book.endpointId(deviceId)?.let { names.remove(it); bridge?.revoke(it) }
+    }
+
     /** Called by the server route: a paired peer sent its address and is owed ours. Null when Iroh is off. */
     suspend fun answerExchange(message: IrohAddressMessage): AddressAnswer? {
         // A resting endpoint wakes for a peer that asks; answering "Iroh off" would make the peer give up on us.
@@ -473,23 +482,11 @@ object IrohRuntime {
     const val PEER_WITHOUT_IROH = IrohExchangePolicy.PEER_WITHOUT_IROH
 
     fun supportsIroh(device: PairedDeviceEntity): Boolean =
-        !device.isDockerNode() && (IrohCapability.advertised(device.supportedProtocolsJson) ?: versionAllows(device))
+        !device.isDockerNode() && (IrohCapability.advertised(device.supportedProtocolsJson) ?: IrohCapability.versionAllows(device.clientVersionCode, device.clientVersion))
 
     /** The protocol list this device advertises, with the Iroh marker that matches its own state. */
     fun advertisedProtocols(): List<String> =
         IrohCapability.ownProtocols(builtIn = state.value.phase != IrohPhase.Unavailable, enabled = isEnabled())
-
-    private fun versionAllows(device: PairedDeviceEntity): Boolean {
-        // Some builds report the year in front (2026204 is build 204), so compare the build number alone.
-        val code = device.clientVersionCode.let { if (it >= 1_000_000) it % 1000 else it }
-        if (code >= MIN_VERSION_CODE) return true
-        // The version code is 0 on some stored rows, so the name decides: 0.19.0 and newer have Iroh.
-        // A blank version stays allowed; the exchange outcome then tells whether the peer has Iroh.
-        val match = Regex("(\\d+)\\.(\\d+)").find(device.clientVersion) ?: return code == 0
-        val major = match.groupValues[1].toInt()
-        val minor = match.groupValues[2].toInt()
-        return major > 0 || minor >= 19
-    }
 
     /** `direct` or `relay` for the live connection to [deviceId], or null when none is open. */
     fun livePath(deviceId: String): String? {
@@ -578,7 +575,6 @@ object IrohRuntime {
     private const val ADDRESS_PUSH_MIN_MS = 30_000L
     private const val EXCHANGE_TICK_MS = 150_000L
     private const val NETWORK_SETTLE_MS = 3_000L
-    const val MIN_VERSION_CODE = 206
     private const val HIT_TTL_MS = 5 * 60_000L
     private const val MISS_TTL_MS = 60_000L
     private const val REACHABILITY_TIMEOUT_MS = 12_000

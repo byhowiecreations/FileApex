@@ -20,7 +20,8 @@ class ServerDefaultDenyTest {
         port = TestPorts.next()
         server = FileApexServer(
             port = port,
-            identityProvider = { LocalIdentity(deviceId = "self-test", deviceName = "Test", rootPath = System.getProperty("java.io.tmpdir"), sharePort = port) }
+            identityProvider = { LocalIdentity(deviceId = "self-test", deviceName = "Test", rootPath = System.getProperty("java.io.tmpdir"), sharePort = port) },
+            onlineDeviceIds = { emptySet() }
         ).also { it.start() }
         waitUntilUp()
     }

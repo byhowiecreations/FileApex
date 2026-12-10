@@ -268,6 +268,7 @@ type tlsState struct {
 	server   *http.Server
 	clients  map[string]*http.Client
 	next     map[string]time.Time
+	conns    map[string]map[net.Conn]struct{}
 }
 
 func newTLSState(dir string, now time.Time) (*tlsState, error) {
@@ -279,7 +280,7 @@ func newTLSState(dir string, now time.Time) (*tlsState, error) {
 	if err != nil {
 		return nil, err
 	}
-	t := &tlsState{dir: dir, identity: identity, pairKey: pair, peers: map[string]tlsPeer{}, clients: map[string]*http.Client{}, next: map[string]time.Time{}}
+	t := &tlsState{dir: dir, identity: identity, pairKey: pair, peers: map[string]tlsPeer{}, clients: map[string]*http.Client{}, next: map[string]time.Time{}, conns: map[string]map[net.Conn]struct{}{}}
 	if body, err := os.ReadFile(filepath.Join(dir, "tls_peers.json")); err == nil {
 		if err := json.Unmarshal(body, &t.peers); err != nil {
 			log.Printf("Ignoring unreadable tls_peers.json: %v", err)
@@ -353,12 +354,79 @@ func (t *tlsState) record(id, pin string, port int) {
 
 func (t *tlsState) revoke(id string) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
+	changed := false
 	if p, ok := t.peers[id]; ok && !p.Revoked {
 		p.Revoked = true
 		t.peers[id] = p
 		delete(t.clients, id)
 		t.persistLocked()
+		changed = true
+	}
+	t.mu.Unlock()
+	if changed {
+		t.closeConnsOf(id)
+	}
+}
+
+// trackConn remembers an open server connection of a paired device, so a removal can end it at once instead of
+// waiting for the transfer or the keep-alive to finish.
+func (t *tlsState) trackConn(id string, c net.Conn) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.conns[id] == nil {
+		t.conns[id] = map[net.Conn]struct{}{}
+	}
+	t.conns[id][c] = struct{}{}
+}
+
+func (t *tlsState) untrackConn(c net.Conn) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	for id, set := range t.conns {
+		if _, ok := set[c]; ok {
+			delete(set, c)
+			if len(set) == 0 {
+				delete(t.conns, id)
+			}
+			return
+		}
+	}
+}
+
+func (t *tlsState) closeConnsOf(id string) {
+	t.mu.Lock()
+	open := make([]net.Conn, 0, len(t.conns[id]))
+	for c := range t.conns[id] {
+		open = append(open, c)
+	}
+	delete(t.conns, id)
+	t.mu.Unlock()
+	for _, c := range open {
+		_ = c.Close()
+	}
+}
+
+// connState follows a server connection: once its TLS handshake is done it belongs to the device whose pinned key it presented.
+func (t *tlsState) connState(c net.Conn, state http.ConnState) {
+	switch state {
+	case http.StateActive, http.StateIdle:
+		tc, ok := c.(*tls.Conn)
+		if !ok {
+			return
+		}
+		certs := tc.ConnectionState().PeerCertificates
+		if len(certs) == 0 {
+			return
+		}
+		pin, err := leafPin(certs[0])
+		if err != nil {
+			return
+		}
+		if id := t.deviceForPin(pin); id != "" {
+			t.trackConn(id, c)
+		}
+	case http.StateClosed, http.StateHijacked:
+		t.untrackConn(c)
 	}
 }
 
@@ -370,20 +438,28 @@ func (t *tlsState) isRevoked(id string) bool {
 
 func (t *tlsState) forget(id string) {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	if _, ok := t.peers[id]; ok {
 		delete(t.peers, id)
 		delete(t.clients, id)
 		t.persistLocked()
 	}
+	t.mu.Unlock()
+	t.closeConnsOf(id)
 }
 
 func (t *tlsState) forgetAll() {
 	t.mu.Lock()
-	defer t.mu.Unlock()
 	t.peers = map[string]tlsPeer{}
 	t.clients = map[string]*http.Client{}
 	t.persistLocked()
+	ids := make([]string, 0, len(t.conns))
+	for id := range t.conns {
+		ids = append(ids, id)
+	}
+	t.mu.Unlock()
+	for _, id := range ids {
+		t.closeConnsOf(id)
+	}
 }
 
 // requiresTLS lists what a pinned peer may not do over plain HTTP. Pairing, presence and the pin
@@ -422,14 +498,18 @@ func requiresTLS(path string) bool {
 	return true
 }
 
+// postQuantumGroups is the whole key exchange offer: hybrids only, strongest first, no classical group (matches TlsContexts.kt).
+var postQuantumGroups = []tls.CurveID{tls.SecP384r1MLKEM1024, tls.X25519MLKEM768}
+
 func (t *tlsState) serverConfig() *tls.Config {
 	return &tls.Config{
 		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 			cert := t.current().cert
 			return &cert, nil
 		},
-		ClientAuth: tls.RequireAnyClientCert,
-		MinVersion: tls.VersionTLS12,
+		ClientAuth:       tls.RequireAnyClientCert,
+		MinVersion:       tls.VersionTLS13,
+		CurvePreferences: postQuantumGroups,
 		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
 			if len(raw) == 0 {
 				return errors.New("no client certificate")
@@ -465,7 +545,8 @@ func (t *tlsState) clientConfig(pins map[string]bool) *tls.Config {
 			return &cert, nil
 		},
 		InsecureSkipVerify: true, // identity is the pin below, not a name or a CA
-		MinVersion:         tls.VersionTLS12,
+		MinVersion:         tls.VersionTLS13,
+		CurvePreferences:   postQuantumGroups,
 		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
 			if len(raw) == 0 {
 				return errors.New("no server certificate")
@@ -509,6 +590,7 @@ func (n *Node) serveTLS() {
 		ReadHeaderTimeout: 30 * time.Second,
 		IdleTimeout:       idleConnectionTimeout,
 		TLSConfig:         t.serverConfig(),
+		ConnState:         t.connState,
 	}
 	t.mu.Lock()
 	t.server = srv

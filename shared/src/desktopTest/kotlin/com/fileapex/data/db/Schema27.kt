@@ -28,12 +28,12 @@ internal object Schema27 {
         connection.prepare(entity.getValue("createSql").jsonPrimitive.content.replace("\${VIEW_NAME}", view)).use { it.step() }
     }
 
-    /** Takes a file made by the current build back to schema 27: the old `members` with its pin columns, the old views, no local tables, no app version on the profile. */
+    /** Takes a file made by the current build back to schema 27: the old `members` with its pin columns, the old views, no local tables, no app version on the profile, no next-key hash on a chain record. */
     fun rewind(connection: SQLiteConnection) {
         listOf(
             "DROP VIEW IF EXISTS paired_devices_view", "DROP VIEW IF EXISTS removed_devices_view", "DROP VIEW IF EXISTS member_effective",
             "DROP TABLE IF EXISTS member_local", "DROP TABLE IF EXISTS legacy_removed", "DROP TABLE IF EXISTS members",
-            "ALTER TABLE member_profiles DROP COLUMN appVersion"
+            "ALTER TABLE member_profiles DROP COLUMN appVersion", "ALTER TABLE membership_chain DROP COLUMN nextKeyHash"
         ).forEach { connection.prepare(it).use { s -> s.step() } }
         create(connection, "members")
         listOf("paired_devices_view", "removed_devices_view").forEach { createView(connection, it) }

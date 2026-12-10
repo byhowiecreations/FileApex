@@ -154,7 +154,6 @@ object TransferTransactionJournal {
 }
 
 object TransferResumeProtocol {
-    const val MIN_VERSION_CODE = 128
     const val OFFSET_QUERY = "offset"
     const val LENGTH_QUERY = "length"
     const val PREPARE_QUERY = "prepare"
@@ -164,6 +163,7 @@ object TransferResumeProtocol {
     const val TIMESTAMP_QUERY = "txTimestamp"
     const val SENDER_DEVICE_ID_QUERY = "senderId"
     const val SHA256_QUERY = "sha256"
+
     const val MAX_ATTEMPTS = 4
     const val RETRY_DELAY_MS = 750L
 
@@ -210,7 +210,8 @@ object TransferResumeProtocol {
         expectedSize: Long,
         transactionId: String = "",
         senderDeviceId: String = "",
-        backup: Boolean = false
+        backup: Boolean = false,
+        expectedSha256: String = ""
     ): ResumeOffsetResponse {
         if (transactionId.isNotBlank()) {
             val completedRecord = TransferTransactionJournal.findCompleted(transactionId, senderDeviceId, expectedSize)
@@ -226,10 +227,16 @@ object TransferResumeProtocol {
         if (expectedSize > 0L && onDisk > expectedSize) {
             return ResumeOffsetResponse(offset = 0L, complete = false)
         }
-        val complete = expectedSize > 0L && onDisk == expectedSize
-        if (complete) {
+        if (expectedSize > 0L && onDisk == expectedSize) {
+            // A part of the right length is only a file once its bytes match the sender's hash.
+            val actual = if (expectedSha256.isBlank()) null else com.fileapex.platform.fileDigest(partPath, -1L)
+            if (actual == null || !actual.equals(expectedSha256, ignoreCase = true)) {
+                SocketFileStreamer.deleteQuietly(partPath)
+                return ResumeOffsetResponse(offset = 0L, complete = false)
+            }
             SocketFileStreamer.finalizePart(partPath, resolved, overwrite = backup)
+            return ResumeOffsetResponse(offset = onDisk, complete = true)
         }
-        return ResumeOffsetResponse(offset = onDisk, complete = complete)
+        return ResumeOffsetResponse(offset = onDisk, complete = false)
     }
 }

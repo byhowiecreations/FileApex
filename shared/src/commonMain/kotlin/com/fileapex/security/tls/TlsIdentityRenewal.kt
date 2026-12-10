@@ -11,5 +11,9 @@ object TlsIdentityRenewal {
     @Volatile
     var renew: suspend () -> Unit = {}
 
+    /** Scheduled rotation: a new key on the same device, the old one signs the proof peers use to follow it. */
+    @Volatile
+    var rotate: suspend () -> Unit = {}
+
     val afterRenewal = CopyOnWriteArrayList<() -> Unit>()
 }

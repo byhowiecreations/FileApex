@@ -77,6 +77,20 @@ object IrohCapability {
 
     fun ownProtocols(builtIn: Boolean, enabled: Boolean): List<String> =
         PeerNodeProtocols.DEFAULT + if (builtIn && enabled) ON else OFF
+
+    private const val MIN_VERSION_CODE = 206
+
+    fun versionAllows(clientVersionCode: Int, clientVersion: String): Boolean {
+        // Some builds report the year in front (2026204 is build 204), so compare the build number alone.
+        val code = clientVersionCode.let { if (it >= 1_000_000) it % 1000 else it }
+        if (code >= MIN_VERSION_CODE) return true
+        // The version code is 0 on some stored rows, so the name decides: 0.19.0 and newer have Iroh.
+        // A blank version stays allowed; the exchange outcome then tells whether the peer has Iroh.
+        val match = Regex("(\\d+)\\.(\\d+)").find(clientVersion) ?: return code == 0
+        val major = match.groupValues[1].toInt()
+        val minor = match.groupValues[2].toInt()
+        return major > 0 || minor >= 19
+    }
 }
 
 /**

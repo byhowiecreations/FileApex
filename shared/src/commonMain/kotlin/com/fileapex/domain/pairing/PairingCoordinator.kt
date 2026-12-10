@@ -73,7 +73,8 @@ class PairingCoordinator(
     private suspend fun storePeerKey(peerId: String, state: PeerNodeState) {
         repository.applyPeerNodeState(state, rosterDeviceId = peerId, observedDirectly = true)
         if (repository.getDevice(peerId)?.publicKey.isNullOrBlank()) {
-            repository.recordBoundPublicKey(peerId, state.publicKey)
+            val peer = repository.getDevice(peerId)
+            repository.recordPinnedPublicKey(peerId, state.publicKey, peer != null && PeerTlsRoutes.isPinned(peer.lastKnownIp, peer.port))
         }
     }
 

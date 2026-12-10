@@ -741,6 +741,7 @@ Toca el hub central (+) para emparejar</string>
     <string name="file_transfer_off_wifi_drive_not_ready">%1$s está fuera de la Wi‑Fi local. Activa Google Drive Relay y Datos móviles en Cuenta de Google para enviar ahora.</string>
     <string name="local_wifi_required">Conéctate a Wi‑Fi o Ethernet para alcanzar dispositivos emparejados en tu red local.</string>
     <string name="unable_to_reach_device">No se puede alcanzar el dispositivo</string>
+    <string name="peer_update_required">%1$s necesita actualizarse para seguir conectándose. Instala la última versión de FileApex en él.</string>
     <string name="oem_motorola_battery_steps">Ajustes → Aplicaciones → FileApex → Uso de batería de la app → Permitir siempre</string>
     <string name="oem_motorola_autostart">Si las radios no responden tras una actualización, revisa también Ajustes → Batería → Administrar apps en segundo plano y pon FileApex en Permitir siempre.</string>
     <string name="oem_samsung_battery_steps">Ajustes → Aplicaciones → FileApex → Batería → Sin restricciones</string>
@@ -1436,6 +1437,7 @@ Toca el hub central (+) para emparejar</string>
     <string name="iroh_relay_url_hint">Solo la URL, como https://relay.example.com. Una dirección IP no funciona.</string>
     <string name="iroh_relay_token_label">Token de acceso (opcional)</string>
     <string name="iroh_relay_save">Guardar y usar</string>
+    <string name="iroh_relay_token_review">Se quitó un dispositivo de este clúster y todavía conoce el token del relay. Cambia el token en tu relay y guarda el nuevo aquí.</string>
     <string name="iroh_relay_err_empty">Escribe la URL del relé.</string>
     <string name="iroh_relay_err_not_https">La URL debe empezar por https://</string>
     <string name="iroh_relay_err_ip">Usa el nombre de host del relé, no una dirección IP.</string>
@@ -1470,6 +1472,10 @@ Toca el hub central (+) para emparejar</string>
     <string name="desktop_autostart_title">Iniciar FileApex al iniciar sesión</string>
     <string name="desktop_autostart_desc">Si está activado, FileApex se inicia minimizado cuando inicias sesión en este equipo, para que tus otros dispositivos puedan alcanzarlo. Desactivado, queda cerrado hasta que lo abras.</string>
     <string name="field_AppVersion">Versión de la app</string>
+    <string name="field_KeyExchange">Intercambio de claves</string>
+    <string name="key_exchange_pq_1024">Solo poscuántico (híbrido ML-KEM-1024)</string>
+    <string name="key_exchange_pq_768">Solo poscuántico (híbrido ML-KEM-768)</string>
+    <string name="key_exchange_update">No garantizado, actualiza a %1$s</string>
     <string name="app_source_github">GitHub</string>
     <string name="app_source_fdroid">F-Droid</string>
     <string name="app_source_play">Play Store</string>
@@ -1892,5 +1898,6 @@ Toca el hub central (+) para emparejar</string>
     <string name="dock_icon_style_desc">Cómo se dibuja en el icono el progreso de la transferencia.</string>
     <string name="dock_icon_style_bar">Barra</string>
     <string name="dock_icon_style_ring">Anillo</string>
+    <string name="tls_unavailable_banner">Este dispositivo no puede abrir su clave de seguridad, así que tus dispositivos vinculados lo rechazarán. Reinicia FileApex. Si sigue igual, quita este dispositivo del clúster y añádelo de nuevo.</string>
 </resources>
 

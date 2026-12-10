@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FileApex</title>
+  <link rel="stylesheet" href="panel.css" />
+</head>
+<body class="popup">
+  <header>
+    <h1>FileApex</h1>
+    <button id="openSettings" class="icon" type="button" title="Settings" aria-label="Settings">&#9881;</button>
+  </header>
+  <label for="device">Send to</label>
+  <select id="device"></select>
+  <div class="pair">
+    <button id="sendToDevice" class="primary" type="button">Send to device</button>
+    <button id="postBulletin" type="button">Bulletin Board</button>
+  </div>
+  <div id="status" role="status" aria-live="polite"></div>
+  <script src="logic.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

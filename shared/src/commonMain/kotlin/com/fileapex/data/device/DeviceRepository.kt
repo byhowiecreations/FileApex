@@ -153,8 +153,8 @@ class DeviceRepository(
     suspend fun recordTlsPin(deviceId: String, pin: String, port: Int, alt: String = "", rejoin: Boolean = false, userConfirmed: Boolean = false): Boolean =
         contact.recordTlsPin(deviceId, pin, port, alt, rejoin, userConfirmed)
 
-    /** Only a key the id is derived from is accepted, and a stored key is never replaced. */
-    suspend fun recordBoundPublicKey(deviceId: String, publicKey: String): Boolean = contact.recordBoundPublicKey(deviceId, publicKey)
+    /** A derived id takes only its own key; a legacy id takes a key only over pinned TLS. A stored key is never replaced. */
+    suspend fun recordPinnedPublicKey(deviceId: String, publicKey: String, viaPinnedTls: Boolean): Boolean = contact.recordPinnedPublicKey(deviceId, publicKey, viaPinnedTls)
 
     suspend fun clearTailnet(deviceId: String): Boolean = contact.clearTailnet(deviceId)
 

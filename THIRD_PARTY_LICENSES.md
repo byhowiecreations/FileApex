@@ -13,6 +13,14 @@ The names Tailscale, Iroh, n0 computer, the Go Authors and the other contributor
 | Tailscale `tsnet` (`tailscale.com`) | v1.102.5 | BSD-3-Clause | https://github.com/tailscale/tailscale |
 | Go standard library and runtime (compiled into the Tailscale bridge) | Go 1.27 | BSD-3-Clause | https://go.dev |
 
+## Runtime and TLS components
+
+| Component | Version | Licence | Source |
+| --- | --- | --- | --- |
+| Java runtime bundled in the desktop app: Eclipse Temurin on Mac (Apple silicon), Windows and Linux; Amazon Corretto on Mac (Intel) | Temurin 27.0.1.1+4, Corretto 27.0.1.1.4 | GPL-2.0 with the Classpath Exception (the licence text and notices ship inside the app, in the runtime's `legal` folder) | https://openjdk.org, https://adoptium.net, https://github.com/corretto |
+| Conscrypt (`org.conscrypt:conscrypt-android`, TLS provider in the Android app) | 2.10.0 | Apache-2.0 (as declared in the published POM) | https://github.com/google/conscrypt |
+| BoringSSL (compiled into Conscrypt) | as built into Conscrypt 2.10.0 | ISC, OpenSSL and SSLeay licences | https://boringssl.googlesource.com/boringssl/+/HEAD/LICENSE |
+
 Still to do: the full list of Rust crates compiled into the Iroh library, and the Kotlin and Java (Gradle) dependencies.
 
 ## Go modules compiled into the Tailscale bridge

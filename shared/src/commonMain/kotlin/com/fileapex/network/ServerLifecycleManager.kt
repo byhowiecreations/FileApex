@@ -71,6 +71,9 @@ object ServerLifecycleManager {
             isRosterMember = { deviceId ->
                 FileApexServices.deviceRepository.hasActiveDevice(deviceId)
             },
+            peerAppVersion = { deviceId ->
+                FileApexServices.deviceRepository.getDevice(deviceId)?.let { it.appVersion.ifBlank { it.clientVersion } }.orEmpty()
+            },
             // Only peers this device reached itself are handed out: a roster is never a way to pass on hearsay.
             onListDevices = {
                 // One device's hardware hash is its own to give: it is never passed on in a roster.

@@ -21,6 +21,7 @@ class ServerUploadChecksumTest {
         root = File(System.getProperty("java.io.tmpdir"), "fileapex-checksum-" + System.nanoTime()).also { it.mkdirs() }
         peer = PinnedPeerFixture { port, bridgePort ->
             FileApexServer(
+                isDeviceRevoked = { _, _ -> false },
                 port = port,
                 bridgePort = bridgePort,
                 identityProvider = { LocalIdentity(deviceId = "self-test", deviceName = "Test", rootPath = root.absolutePath, sharePort = port) },
@@ -69,7 +70,11 @@ class ServerUploadChecksumTest {
     }
 
     @Test
-    fun noHashBehavesAsBefore() {
-        assertEquals(201, upload("plain.txt", "abc", null).first)
+    fun anOlderSenderWithoutAHashIsRefusedAndNothingIsStored() {
+        val (code, body) = upload("plain.txt", "abc", null)
+        assertEquals(400, code)
+        assertEquals("sha256_required", body)
+        assertFalse(File(root, "plain.txt").exists())
+        assertTrue(root.listFiles().orEmpty().none { it.name.contains("fileapex-part") })
     }
 }

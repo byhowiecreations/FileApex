@@ -34,7 +34,8 @@ class IrohEndpointLink private constructor(
     private val customRelayUrl: String?
 ) : IrohLinkHandle {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val inbox = Channel<IrohInbound>(Channel.UNLIMITED)
+    /** Bounded to the bridge's stream cap: a full inbox stops acceptBi, so QUIC flow control pushes back on the peer. */
+    private val inbox = Channel<IrohInbound>(IrohBridge.DEFAULT_MAX_STREAMS)
     private val known = ConcurrentHashMap<String, EndpointAddr>()
     private val connections = ConcurrentHashMap<String, Connection>()
     private val connectLocks = ConcurrentHashMap<String, Mutex>()

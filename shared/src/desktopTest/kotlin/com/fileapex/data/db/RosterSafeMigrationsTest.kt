@@ -43,6 +43,6 @@ class RosterSafeMigrationsTest {
     @Test
     fun theListCoversEveryVersionStepAndKeepsTheirVersions() {
         val steps = rosterSafeMigrations().map { it.startVersion to it.endVersion }
-        assertEquals((2..28).map { it to it + 1 }, steps)
+        assertEquals((2..30).map { it to it + 1 }, steps)
     }
 }

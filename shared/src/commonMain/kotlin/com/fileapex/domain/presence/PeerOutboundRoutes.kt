@@ -88,12 +88,7 @@ internal class PeerOutboundRoutes(
         val live = host.liveDevice(peer.deviceId) ?: peer
         routes.routeFor(live, use)?.let { return PeerLanReachabilityVerdict.Direct(it.host, it.port) }
         if (use == RouteUse.AddressExchange || !isActiveLanConnectivity()) return null
-        val ip = live.lastKnownIp.trim()
-        val port = live.port
-        if (ip.isNotEmpty() && NetworkUtils.isPrivateLanPeerHost(ip) && port > 0) {
-            return PeerLanReachabilityVerdict.Direct(ip, port)
-        }
-        return null
+        return storedLanFallback(live, lanFailed = routes.hasFailed(live, RouteKind.Lan))
     }
 
     /** The Iroh bridge endpoint when the peer answered through Iroh. Marks it reachable for presence. */
@@ -190,6 +185,13 @@ internal class PeerOutboundRoutes(
     companion object {
         const val LAN_DIRECT_HIT_TTL_MS = 30_000L
         const val LAN_DIRECT_MISS_TTL_MS = 15_000L
+
+        /** The address stored for a peer on a private LAN, unless the resolver just found LAN failing for it. */
+        fun storedLanFallback(peer: PairedDeviceEntity, lanFailed: Boolean): PeerLanReachabilityVerdict.Direct? {
+            if (lanFailed) return null
+            val ip = peer.lastKnownIp.trim()
+            return if (ip.isNotEmpty() && NetworkUtils.isPrivateLanPeerHost(ip) && peer.port > 0) PeerLanReachabilityVerdict.Direct(ip, peer.port) else null
+        }
 
         fun sameDevice(peer: PairedDeviceEntity, state: PeerNodeState): Boolean {
             if (state.deviceId.trim() == peer.deviceId) return true

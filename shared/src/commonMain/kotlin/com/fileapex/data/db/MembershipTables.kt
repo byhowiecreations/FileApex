@@ -186,6 +186,10 @@ interface MembershipDao : MemberStore {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun putMeta(meta: MembershipMetaEntity)
 
+    /** Takes the E2EE key a member's chain record published; the key hash it is known by is not touched. */
+    @Query("UPDATE member_profiles SET publicKey = :key WHERE deviceId = :deviceId AND publicKey != :key")
+    suspend fun adoptE2eeKey(deviceId: String, key: String): Int
+
     /** When this device first paired with anyone, 0 when unknown (a migrated member has no pairing time). */
     @Query("SELECT COALESCE(MIN(pairedAtEpochMs), 0) FROM member_local WHERE pairedAtEpochMs > 0")
     suspend fun joinedAt(): Long

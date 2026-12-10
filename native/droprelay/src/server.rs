@@ -53,7 +53,7 @@ pub async fn build(config: Config) -> Result<ServerConfig, BuildError> {
 }
 
 fn crypto_builder() -> Result<rustls::ConfigBuilder<rustls::ServerConfig, rustls::WantsVerifier>, BuildError> {
-    rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+    rustls::ServerConfig::builder_with_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
         .with_safe_default_protocol_versions()
         .map_err(|e| failed("tls protocols", e))
 }

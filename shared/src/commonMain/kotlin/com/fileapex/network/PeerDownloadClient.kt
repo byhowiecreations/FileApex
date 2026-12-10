@@ -19,6 +19,10 @@ import com.fileapex.util.cancellableCatching
  * Pulls files from paired peers: single resumable streams and parallel ranges. Request plumbing stays in [FileApexClient].
  */
 class PeerDownloadClient internal constructor(private val http: FileApexClient, private val capabilities: TransferCapabilityCache) {
+    private companion object {
+        const val SHA256_HEX_LENGTH = 64
+    }
+
     suspend fun downloadBytes(
         host: String,
         port: Int,
@@ -64,8 +68,17 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
             }
             val requestedOffset = SocketFileStreamer.fileLength(partPath)
             if (expected > 0L && requestedOffset >= expected) {
-                SocketFileStreamer.finalizePart(partPath, localTargetPath)
-                return
+                val failure = transferCatching {
+                    verifyPart(host, port, remotePath, partPath)
+                    SocketFileStreamer.finalizePart(partPath, localTargetPath)
+                }.exceptionOrNull() ?: return
+                if (failure is PeerUnreachableException || failure is TransferCancelledException ||
+                    failure is RemoteFileUnavailableException
+                ) {
+                    throw failure
+                }
+                lastError = failure
+                continue
             }
             val failure = transferCatching {
                 TransferRuntime.streamBudget(host).withPermit {
@@ -126,6 +139,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
             } catch (_: java.io.IOException) {
             }
             appender = null
+            verifyPart(host, port, remotePath, partPath)
             SocketFileStreamer.finalizePart(partPath, localTargetPath)
         } finally {
             try {
@@ -173,8 +187,37 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
             "Download incomplete for ${Path(localTargetPath).name} " +
                 "(got ${TransferRanges.coveredBytes(ranges)} bytes, expected $totalSize)"
         }
+        verifyPart(host, port, remotePath, partPath)
         SocketFileStreamer.finalizePart(partPath, localTargetPath)
         RangeLedger.delete(partPath)
+    }
+
+    /**
+     * The SHA-256 the source holds for [remotePath], or null when the peer is too old to serve one. A relay
+     * hands it to the receiver, which refuses a file whose bytes do not match.
+     */
+    suspend fun remoteDigest(host: String, port: Int, remotePath: String): String? {
+        if (!capabilities.of(host, port).digest) return null
+        val response = http.boundGet(
+            host, port,
+            http.queryPath("/api/v1/files/digest", host, port, mapOf("path" to remotePath)),
+            FileApexClient.TRANSFER_IDLE_TIMEOUT_MS
+        )
+        if (response.statusCode == 404) throw RemoteFileUnavailableException("The source no longer has this file")
+        check(response.statusCode in 200..299) { "${AppI18n.t("download_failed")} (${response.statusCode})" }
+        return response.body.trim().takeIf { it.length == SHA256_HEX_LENGTH }
+            ?: error("The source returned an unreadable checksum")
+    }
+
+    /** A part becomes the file only when it hashes to what the source holds; a part that does not is dropped so the retry starts clean. */
+    private suspend fun verifyPart(host: String, port: Int, remotePath: String, partPath: String) {
+        val expected = remoteDigest(host, port, remotePath) ?: return
+        val actual = com.fileapex.platform.fileDigest(partPath, -1L)
+        if (actual == null || !actual.equals(expected, ignoreCase = true)) {
+            SocketFileStreamer.deleteQuietly(partPath)
+            RangeLedger.delete(partPath)
+            error("${AppI18n.t("download_failed")}: the received bytes do not match the source")
+        }
     }
 
     private suspend fun downloadOneSegment(

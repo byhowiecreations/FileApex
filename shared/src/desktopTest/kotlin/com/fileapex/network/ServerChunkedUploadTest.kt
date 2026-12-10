@@ -19,6 +19,7 @@ class ServerChunkedUploadTest {
         root = File(System.getProperty("java.io.tmpdir"), "fileapex-chunked-" + System.nanoTime()).also { it.mkdirs() }
         peer = PinnedPeerFixture { port, bridgePort ->
             FileApexServer(
+                isDeviceRevoked = { _, _ -> false },
                 port = port,
                 bridgePort = bridgePort,
                 identityProvider = { LocalIdentity(deviceId = "self-test", deviceName = "Test", rootPath = root.absolutePath, sharePort = port) },
@@ -33,9 +34,11 @@ class ServerChunkedUploadTest {
         root.deleteRecursively()
     }
 
+    private fun sha256(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
     private fun chunkedUpload(name: String, body: ByteArray, extraQuery: String): Int {
         val target = URLEncoder.encode(File(root, name).absolutePath, "UTF-8")
-        val connection = peer.connection("/api/v1/files/upload?targetPath=$target&from=self-test$extraQuery")
+        val connection = peer.connection("/api/v1/files/upload?targetPath=$target&from=self-test&sha256=${sha256(body)}$extraQuery")
         connection.requestMethod = "POST"
         connection.doOutput = true
         connection.setRequestProperty("Content-Type", "application/octet-stream")

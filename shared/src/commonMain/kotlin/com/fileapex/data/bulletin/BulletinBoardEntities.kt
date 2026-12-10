@@ -83,3 +83,12 @@ data class ProcessedPacketEntity(
     @PrimaryKey val packetId: String,
     val processedAt: Long
 )
+
+/** The signature an item arrived with, kept so this device can relay it. Rows are keyed by type and id like the outbox. */
+@Entity(tableName = "bulletin_signatures", primaryKeys = ["payloadType", "payloadId"])
+data class BulletinSignatureEntity(
+    val payloadType: Int,
+    val payloadId: String,
+    val signerKey: String,
+    val signature: String
+)

@@ -294,13 +294,13 @@ object ClipboardShareCoordinator {
     ) {
         val settings = FileApexServices.settings
         if (!settings.clipboardSharingEnabled.value) {
-            error("clipboard_disabled")
+            throw ClipboardRejectedException(ClipboardRejection.Disabled)
         }
         if (ciphertext.isBlank() || senderPublicKey.isBlank() || senderDeviceId.isBlank()) {
-            error("clipboard_ciphertext_required")
+            throw ClipboardRejectedException(ClipboardRejection.PayloadMissing)
         }
         if (ClipboardSharePolicy.isExpired(capturedAtEpochMs, TimeUtils.now())) {
-            error("clipboard_expired")
+            throw ClipboardRejectedException(ClipboardRejection.Expired)
         }
         val localId = loadLocalIdentity().deviceId
         // The key in the request is only a claim. The sender must be a paired device and the key must be
@@ -324,7 +324,7 @@ object ClipboardShareCoordinator {
         }
         val prepared = ClipboardCopySignals.prepare(plaintext)
         if (prepared !is ClipboardCopySignals.Prepared.Ok) {
-            error("empty_text")
+            throw ClipboardRejectedException(ClipboardRejection.EmptyText)
         }
         ClipboardPushDeduper.remember(prepared.text)
         withContext(Dispatchers.Main) {
