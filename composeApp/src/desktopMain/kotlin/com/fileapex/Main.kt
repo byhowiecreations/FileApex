@@ -79,12 +79,14 @@ private val DesktopWindowExpandedWidth = 1200.dp
 private val DesktopWindowMinHeight = 560.dp
 private val DesktopWindowMaxHeight = 900.dp
 
-fun main(args: Array<String>) {
+fun main(codePageArgs: Array<String>) {
+    com.fileapex.util.LogRedaction.install()
+    if (com.fileapex.platform.GraphicsWatcher.runIfRequested(codePageArgs)) return
+    DesktopCrashHandler.install()
+    val args = com.fileapex.platform.DesktopLaunchArguments.forThisProcess(codePageArgs)
     // Must be set before any AWT/AppKit initialization so macOS adopts dark chrome on first paint.
     DesktopMacWindowChrome.applySystemAppearanceEarly()
     com.fileapex.platform.ThreadTuning.apply()
-    com.fileapex.util.LogRedaction.install()
-    DesktopCrashHandler.install()
     try {
         if (isCliInvocation(args)) {
             if (com.fileapex.platform.DesktopPlatformPaths.isWindows()) {
@@ -100,7 +102,7 @@ fun main(args: Array<String>) {
         )
         if (DesktopSingleInstance.start(DesktopPlatformPaths.applicationSupportDirectory(), launch, DesktopLaunchInbox.live::offer) == null) return
         com.fileapex.security.tls.PeerTlsConnector.configure { com.fileapex.security.tls.DesktopTlsIdentity.store() }
-        DesktopJvmStartup.onMainEntry()
+        DesktopJvmStartup.onMainEntry(atSignIn, args.toList())
         com.fileapex.security.tls.TlsFrontFactory.install { com.fileapex.security.tls.DesktopTlsIdentity.store() }
         FileApexServices.beginBootstrap(
             createDatabase = { createFileApexDatabase() },
@@ -296,6 +298,7 @@ private fun startDesktopApplication() {
         }
 
         fun quitDesktop() {
+            com.fileapex.platform.GraphicsFallback.live.markCleanExit()
             shutdownDesktop()
             if (DesktopPlatformPaths.isMacOs()) {
                 DesktopMacTrayBridge.requestAppTerminate()
@@ -385,6 +388,9 @@ private fun startDesktopApplication() {
             LaunchedEffect(window) {
                 withFrameNanos { }
                 DesktopLifecycleLog.log("Main: first light frame")
+                repeat(2) { withFrameNanos { } }
+                delay(500)
+                com.fileapex.platform.GraphicsFallback.live.markHealthy()
                 // The splash stays up until the app's first frame; this only guards against a stuck start.
                 delay(15_000)
                 MacLaunchSplash.hide()

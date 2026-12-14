@@ -2,11 +2,17 @@ package com.fileapex.platform
 
 import java.io.File
 import java.nio.file.Files
+import java.nio.file.FileSystems
+import java.nio.file.attribute.AclEntry
+import java.nio.file.attribute.AclEntryPermission
+import java.nio.file.attribute.AclEntryType
 import java.nio.file.attribute.PosixFilePermission
+import java.nio.file.attribute.UserPrincipal
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeNotNull
 import org.junit.Before
 import org.junit.Test
 
@@ -54,5 +60,47 @@ class LocalApiFileTest {
         LegacyHandoffCleanup.run(dir)
         assertTrue(dir.list()!!.isEmpty())
         assertFalse(File(dir, "send-jobs").exists())
+    }
+
+    private fun principal(name: String): UserPrincipal? =
+        runCatching { FileSystems.getDefault().userPrincipalLookupService.lookupPrincipalByName(name) }.getOrNull()
+
+    private fun entry(who: UserPrincipal, type: AclEntryType = AclEntryType.ALLOW): AclEntry =
+        AclEntry.newBuilder().setType(type).setPrincipal(who).setPermissions(java.util.EnumSet.allOf(AclEntryPermission::class.java)).build()
+
+    private fun twoPrincipals(): Pair<UserPrincipal, UserPrincipal> {
+        val me = Files.getOwner(dir.toPath())
+        val other = principal("root")?.takeIf { it != me }
+        assumeNotNull(other)
+        return other!! to me
+    }
+
+    @Test
+    fun anElevatedFirstRunGrantsTheDirectoryOwnerAndTheProcessUser() {
+        val (owner, user) = twoPrincipals()
+        assertEquals(listOf(owner, user), LocalApiFile.privatePrincipals(owner, user))
+    }
+
+    @Test
+    fun theSameOwnerAndUserGetOneEntry() {
+        val me = Files.getOwner(dir.toPath())
+        assertEquals(listOf(me), LocalApiFile.privatePrincipals(me, me))
+    }
+
+    @Test
+    fun anAclThatGrantsOnlyTheOwnerOrTheProcessUserIsPrivate() {
+        val (owner, user) = twoPrincipals()
+        assertTrue(LocalApiFile.isPrivateAcl(listOf(entry(owner), entry(user)), owner, user))
+        assertTrue(LocalApiFile.isPrivateAcl(listOf(entry(user)), owner, user))
+    }
+
+    @Test
+    fun anAclWithAnotherPrincipalADenyEntryOrNoEntryIsNotPrivate() {
+        val (owner, user) = twoPrincipals()
+        val stranger = principal("nobody") ?: principal("daemon")
+        assumeNotNull(stranger)
+        assertFalse(LocalApiFile.isPrivateAcl(listOf(entry(owner), entry(stranger!!)), owner, user))
+        assertFalse(LocalApiFile.isPrivateAcl(listOf(entry(owner, AclEntryType.DENY)), owner, user))
+        assertFalse(LocalApiFile.isPrivateAcl(emptyList(), owner, user))
     }
 }

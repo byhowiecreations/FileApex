@@ -1,6 +1,6 @@
 @echo off
 setlocal
-REM Build libFileApexTsnet.dll, in-process userspace Tailscale for Windows.
+REM Build FileApexTsnet.exe, the userspace Tailscale node as a helper process of the desktop app.
 REM Must compile from native/tsnet. The repo root is not a Go module.
 set "ROOT=%~dp0..\.."
 set "OUT=%ROOT%\windows\build\Tsnet"
@@ -11,7 +11,7 @@ if errorlevel 1 (
   exit /b 1
 )
 set "GOTOOLCHAIN=go1.27.4"
-set "CGO_ENABLED=1"
+set "CGO_ENABLED=0"
 set "GOOS=windows"
 set "GOARCH=amd64"
 pushd "%ROOT%\native\tsnet"
@@ -36,9 +36,9 @@ if not defined LDFLAGS (
   popd
   exit /b 1
 )
-go build -buildmode=c-shared -trimpath -ldflags "%LDFLAGS%" -o "%OUT%\libFileApexTsnet.dll" .\cmd\libtsnet
+go build -trimpath -ldflags "%LDFLAGS% -H=windowsgui" -o "%OUT%\FileApexTsnet.exe" .\cmd\tsnetd
 set "CODE=%ERRORLEVEL%"
 popd
 if not "%CODE%"=="0" exit /b %CODE%
-echo Built %OUT%\libFileApexTsnet.dll
+echo Built %OUT%\FileApexTsnet.exe
 exit /b 0

@@ -719,18 +719,18 @@ tasks.register("buildMacTrayBridge") {
     }
 }
 
-/** The in-process library does not use the Docker daemon sources or the AAR output kept under native/tsnet/build. */
+/** The helper process does not use the Docker daemon sources or the AAR output kept under native/tsnet/build. */
 val tsnetLibraryInputs = rootProject.fileTree(rootProject.layout.projectDirectory.dir("native/tsnet")) {
     exclude("daemon/**", "build/**", "**/.DS_Store")
 }
 
 tasks.register("buildMacTsnet") {
     group = "distribution"
-    description = "Compile libFileApexTsnet.dylib (in-process userspace Tailscale)"
+    description = "Compile FileApexTsnet (userspace Tailscale node as a helper process)"
     onlyIf { isMacHost() }
     inputs.files(tsnetLibraryInputs)
     inputs.file(rootProject.layout.projectDirectory.file("macos/scripts/build_tsnet.sh"))
-    outputs.file(rootProject.layout.projectDirectory.file("macos/build/Tsnet/libFileApexTsnet.dylib"))
+    outputs.file(rootProject.layout.projectDirectory.file("macos/build/Tsnet/FileApexTsnet"))
     doLast {
         val script = rootProject.layout.projectDirectory.file("macos/scripts/build_tsnet.sh").asFile
         check(script.isFile) { "Missing ${script.absolutePath}" }
@@ -740,18 +740,18 @@ tasks.register("buildMacTsnet") {
             .start()
         val code = process.waitFor()
         check(code == 0) { "build_tsnet.sh exited $code" }
-        val dylib = rootProject.layout.projectDirectory.file("macos/build/Tsnet/libFileApexTsnet.dylib").asFile
-        check(dylib.isFile) { "libFileApexTsnet.dylib was not produced" }
+        val helper = rootProject.layout.projectDirectory.file("macos/build/Tsnet/FileApexTsnet").asFile
+        check(helper.isFile) { "FileApexTsnet was not produced" }
     }
 }
 
 tasks.register("buildWindowsTsnet") {
     group = "distribution"
-    description = "Compile libFileApexTsnet.dll (in-process userspace Tailscale)"
+    description = "Compile FileApexTsnet.exe (userspace Tailscale node as a helper process)"
     onlyIf { isWindowsHost() }
     inputs.files(tsnetLibraryInputs)
     inputs.file(rootProject.layout.projectDirectory.file("windows/scripts/build_tsnet.bat"))
-    outputs.file(rootProject.layout.projectDirectory.file("windows/build/Tsnet/libFileApexTsnet.dll"))
+    outputs.file(rootProject.layout.projectDirectory.file("windows/build/Tsnet/FileApexTsnet.exe"))
     doLast {
         val script = rootProject.layout.projectDirectory.file("windows/scripts/build_tsnet.bat").asFile
         check(script.isFile) { "Missing ${script.absolutePath}" }
@@ -761,18 +761,18 @@ tasks.register("buildWindowsTsnet") {
             .start()
         val code = process.waitFor()
         check(code == 0) { "build_tsnet.bat exited $code" }
-        val dll = rootProject.layout.projectDirectory.file("windows/build/Tsnet/libFileApexTsnet.dll").asFile
-        check(dll.isFile) { "libFileApexTsnet.dll was not produced" }
+        val helper = rootProject.layout.projectDirectory.file("windows/build/Tsnet/FileApexTsnet.exe").asFile
+        check(helper.isFile) { "FileApexTsnet.exe was not produced" }
     }
 }
 
 tasks.register("buildLinuxTsnet") {
     group = "distribution"
-    description = "Compile libFileApexTsnet.so (in-process userspace Tailscale)"
+    description = "Compile FileApexTsnet (userspace Tailscale node as a helper process)"
     onlyIf { isLinuxHost() }
     inputs.files(tsnetLibraryInputs)
     inputs.file(rootProject.layout.projectDirectory.file("linux/scripts/build_tsnet.sh"))
-    outputs.file(rootProject.layout.projectDirectory.file("linux/build/Tsnet/libFileApexTsnet.so"))
+    outputs.file(rootProject.layout.projectDirectory.file("linux/build/Tsnet/FileApexTsnet"))
     doLast {
         val script = rootProject.layout.projectDirectory.file("linux/scripts/build_tsnet.sh").asFile
         check(script.isFile) { "Missing ${script.absolutePath}" }
@@ -782,8 +782,8 @@ tasks.register("buildLinuxTsnet") {
             .start()
         val code = process.waitFor()
         check(code == 0) { "linux/scripts/build_tsnet.sh exited $code" }
-        val so = rootProject.layout.projectDirectory.file("linux/build/Tsnet/libFileApexTsnet.so").asFile
-        check(so.isFile) { "libFileApexTsnet.so was not produced" }
+        val helper = rootProject.layout.projectDirectory.file("linux/build/Tsnet/FileApexTsnet").asFile
+        check(helper.isFile) { "FileApexTsnet was not produced" }
     }
 }
 
@@ -792,10 +792,10 @@ val linuxLauncher: File = project.file("linux/FileApex.desktop")
 
 tasks.register<Copy>("stageLinuxJpackageResources") {
     group = "distribution"
-    description = "Place libFileApexTsnet.so where jpackage copies app resources from"
+    description = "Place FileApexTsnet where jpackage copies app resources from"
     onlyIf { isLinuxHost() }
     dependsOn("buildLinuxTsnet")
-    from(rootProject.layout.projectDirectory.file("linux/build/Tsnet/libFileApexTsnet.so"))
+    from(rootProject.layout.projectDirectory.file("linux/build/Tsnet/FileApexTsnet"))
     from(project.file("icons/FileApex-1024.png")) { rename { "FileApex.png" } }
     into(layout.buildDirectory.dir("linux-jpackage-resources/common"))
 }
@@ -894,6 +894,7 @@ private fun Project.embedMacTrayBridgeIn(appBundle: File) {
     frameworksDir.mkdirs()
     val dest = frameworksDir.resolve("libFileApexTray.dylib")
     Files.copy(dylib.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    dest.setExecutable(true, false)
     ProcessBuilder(listOf("/usr/bin/codesign", "--force") + macSignArgs() + dest.absolutePath)
         .inheritIO()
         .start()
@@ -903,17 +904,18 @@ private fun Project.embedMacTrayBridgeIn(appBundle: File) {
 
 private fun Project.embedMacTsnetIn(appBundle: File) {
     if (!isMacHost()) return
-    val dylib = rootProject.layout.projectDirectory.file("macos/build/Tsnet/libFileApexTsnet.dylib").asFile
-    check(dylib.isFile) { "libFileApexTsnet.dylib missing, the Tailscale node cannot start" }
-    val frameworksDir = appBundle.resolve("Contents/Frameworks")
-    frameworksDir.mkdirs()
-    val dest = frameworksDir.resolve("libFileApexTsnet.dylib")
-    Files.copy(dylib.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    val helper = rootProject.layout.projectDirectory.file("macos/build/Tsnet/FileApexTsnet").asFile
+    check(helper.isFile) { "FileApexTsnet missing, the Tailscale node cannot start" }
+    val helpersDir = appBundle.resolve("Contents/Helpers")
+    helpersDir.mkdirs()
+    val dest = helpersDir.resolve("FileApexTsnet")
+    Files.copy(helper.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    dest.setExecutable(true, false)
     ProcessBuilder(listOf("/usr/bin/codesign", "--force") + macSignArgs() + dest.absolutePath)
         .inheritIO()
         .start()
         .waitFor()
-    logger.lifecycle("Embedded userspace tsnet at ${dest.absolutePath}")
+    logger.lifecycle("Embedded tsnet helper at ${dest.absolutePath}")
 }
 
 private fun Project.embedMacInfoPlistStrings(appBundle: File) {
@@ -1425,7 +1427,7 @@ private fun signMacAppWithPluginEntitlements(
             tray.absolutePath
         )
     }
-    val tsnet = appBundle.resolve("Contents/Frameworks/libFileApexTsnet.dylib")
+    val tsnet = appBundle.resolve("Contents/Helpers/FileApexTsnet")
     if (tsnet.isFile) {
         runCodesign(
             "/usr/bin/codesign", "--force", *macSignArgs().toTypedArray(), "--timestamp=none",
@@ -2191,16 +2193,16 @@ tasks.register("packageInnoExe") {
         check(isccExe.exists()) { "ISCC.exe not found at ${isccExe.absolutePath}" }
         check(issFile.exists()) { "FileApex.iss not found at ${issFile.absolutePath}" }
 
-        val tsnetDll = rootProject.layout.projectDirectory.file("windows/build/Tsnet/libFileApexTsnet.dll").asFile
-        check(tsnetDll.isFile) { "libFileApexTsnet.dll missing, the Windows Tailscale node cannot start" }
+        val tsnetDll = rootProject.layout.projectDirectory.file("windows/build/Tsnet/FileApexTsnet.exe").asFile
+        check(tsnetDll.isFile) { "FileApexTsnet.exe missing, the Windows Tailscale node cannot start" }
         val appRoot = layout.buildDirectory.dir("compose/binaries/main-release/app/FileApex").get().asFile
         check(appRoot.isDirectory) { "Windows app image missing at ${appRoot.absolutePath}" }
         Files.copy(
             tsnetDll.toPath(),
-            appRoot.resolve("libFileApexTsnet.dll").toPath(),
+            appRoot.resolve("FileApexTsnet.exe").toPath(),
             StandardCopyOption.REPLACE_EXISTING
         )
-        logger.lifecycle("Embedded userspace tsnet beside FileApex.exe")
+        logger.lifecycle("Embedded tsnet helper beside FileApex.exe")
 
         // ISCC is a 32-bit process: on a many-core PC the default thread count exhausts its address space.
         val threadCount = providers.gradleProperty("fileapex.inno.threads").orNull?.toIntOrNull()?.coerceAtLeast(1)

@@ -32,7 +32,7 @@ class LogRedactionGuardTest {
         val android = File(root, "composeApp/src/androidMain/kotlin/com/fileapex/FileApexApplication.kt").readText()
         assertTrue(android.indexOf("LogRedaction.install()") in 0 until android.indexOf("override fun onCreate"))
         val desktop = File(root, "composeApp/src/desktopMain/kotlin/com/fileapex/Main.kt").readText()
-        val main = desktop.substringAfter("fun main(args: Array<String>) {")
+        val main = desktop.substringAfter("fun main(codePageArgs: Array<String>) {")
         assertTrue(main.indexOf("LogRedaction.install()") in 0..400)
         val windows = File(root, "shared/src/desktopMain/kotlin/com/fileapex/platform/DesktopWindowsBackdrop.kt").readText()
         assertTrue("the Windows console reattach replaces System.out, so it must install again", windows.substringAfter("System.setErr(").contains("LogRedaction.install()"))

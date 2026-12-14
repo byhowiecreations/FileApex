@@ -10,4 +10,5 @@ actual fun graphicsRendererChoice(): String =
 actual fun setGraphicsRendererChoice(choice: String) {
     if (!DesktopPlatformPaths.isWindows()) return
     WindowsGraphicsMode.save(DesktopPlatformPaths.applicationSupportDirectory(), WindowsGraphicsMode.fromText(choice))
+    GraphicsFallback.live.reset()
 }

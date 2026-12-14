@@ -40,7 +40,7 @@ class DesktopSingleInstance private constructor(
     @Volatile private var stopped = false
 
     private fun listen(initial: DesktopLaunchRequest, receive: (DesktopLaunchRequest) -> Boolean) {
-        if (!receive(initial)) throw IOException("Initial app request was refused")
+        if (!receive(initial)) throw IOException("Initial app request was refused (${initial.shape()})")
         LocalApiFile.publish(DesktopInstanceWire.descriptorFile(directory), Json.encodeToString(
             DesktopInstanceDescriptor(server.localPort, Base64.getEncoder().encodeToString(key))))
         Thread({

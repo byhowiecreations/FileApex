@@ -10,11 +10,12 @@ object DesktopJvmStartup {
     /** The window class on Linux; every package launcher names it in StartupWMClass (`composeApp/linux/FileApex.desktop`). */
     const val LINUX_WINDOW_CLASS = "FileApex"
 
-    fun onMainEntry() {
+    /** [args] are the launch arguments the graphics watcher passes on if it has to start the app again. */
+    fun onMainEntry(atSignIn: Boolean = false, args: List<String> = emptyList()) {
         DesktopLifecycleLog.markProcessStart()
         DesktopCrashHandler.install()
         sanitizeTempDirectories()
-        configureWindowsSkikoRendering()
+        configureWindowsSkikoRendering(atSignIn, args)
         configureLinuxWindowClass()
         if (DesktopPlatformPaths.isMacOs()) {
             DesktopMacTrayBridge.preload()
@@ -52,11 +53,15 @@ object DesktopJvmStartup {
     /**
      * Skiko's own default on Windows is Direct3D, which stretched the framebuffer during live resize with the Skiko
      * bundled until now (Skiko #923, Compose Multiplatform #2925), so the default stays OpenGL. The user can pick
-     * Direct3D in Settings; the choice is read here, before any Compose or Skiko window exists.
+     * Direct3D in Settings; the choice is read here, before any Compose or Skiko window exists. A renderer that did not
+     * reach a first frame on this PC is skipped ([GraphicsFallback]); while one is unproven a [GraphicsWatcher] process
+     * starts the app again if it dies without drawing.
      */
-    private fun configureWindowsSkikoRendering() {
+    private fun configureWindowsSkikoRendering(atSignIn: Boolean, args: List<String>) {
         if (!DesktopPlatformPaths.isWindows()) return
         val mode = WindowsGraphicsMode.load(DesktopPlatformPaths.applicationSupportDirectory())
-        System.setProperty("skiko.renderApi", WindowsGraphicsMode.effectiveRenderApi(System.getProperty("skiko.renderApi"), mode))
+        val start = GraphicsFallback.live.begin(mode, track = !atSignIn, pid = ProcessHandle.current().pid(), forced = System.getProperty("skiko.renderApi"))
+        System.setProperty("skiko.renderApi", start.renderApi)
+        if (!atSignIn && !start.proven && !start.exhausted) GraphicsWatcher.spawn(args)
     }
 }

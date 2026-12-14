@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Build libFileApexTsnet.so, in-process userspace Tailscale node (tsnet) for desktop Linux.
+# Build FileApexTsnet, the userspace Tailscale node (tsnet) as a helper process of the desktop app on Linux.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-SRC="$ROOT/native/tsnet/cmd/libtsnet"
+SRC="$ROOT/native/tsnet/cmd/tsnetd"
 OUT="$ROOT/linux/build/Tsnet"
 GO="${FILEAPEX_GO:-$HOME/toolchain/go/bin/go}"
 
 if [[ "$(uname -s)" != "Linux" ]]; then
-  echo "Skipping tsnet .so (not Linux)."
+  echo "Skipping tsnet helper (not Linux)."
   exit 0
 fi
 
@@ -16,7 +16,7 @@ if [[ ! -x "$GO" ]]; then
   if command -v go >/dev/null 2>&1; then
     GO="$(command -v go)"
   else
-    echo "go not found, tsnet .so was not built."
+    echo "go not found, tsnet helper was not built."
     exit 1
   fi
 fi
@@ -44,6 +44,6 @@ export GOFLAGS="${GOFLAGS:-} -modfile=$ROOT/native/tsnet/build/tsnet-patched/tsn
 
 echo "Building tsnet linux/$GOARCH_VALUE"
 CGO_ENABLED=1 GOOS=linux GOARCH="$GOARCH_VALUE" \
-  "$GO" build -buildmode=c-shared -trimpath -ldflags "$LDFLAGS -s -w" -o "$OUT/libFileApexTsnet.so" "$SRC"
-rm -f "$OUT/libFileApexTsnet.h"
-echo "Built $OUT/libFileApexTsnet.so"
+  "$GO" build -trimpath -ldflags "$LDFLAGS -s -w" -o "$OUT/FileApexTsnet" "$SRC"
+rm -f "$OUT/libFileApexTsnet.so" "$OUT/libFileApexTsnet.h"
+echo "Built $OUT/FileApexTsnet"

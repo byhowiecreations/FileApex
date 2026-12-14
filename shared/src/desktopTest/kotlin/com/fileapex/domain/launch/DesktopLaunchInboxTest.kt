@@ -42,4 +42,33 @@ class DesktopLaunchInboxTest {
         assertTrue(inbox.offer(overflow))
         assertEquals(32, inbox.pending.value.size)
     }
+
+    @Test fun anUnusableArgumentIsSkippedAndTheRestOfTheLaunchStillStarts() {
+        val inbox = DesktopLaunchInbox()
+        val good = temp.newFile("good.txt")
+        val request = DesktopLaunchRequest(args = listOf("bad\u0000name", "fileapex://bad host", good.path, "x".repeat(20_000)), cwd = temp.root.path)
+        assertTrue(inbox.offer(request))
+        val input = inbox.pending.value.single()
+        assertEquals(listOf(good.path), input.share!!.files.map { it.absolutePath })
+        assertTrue(input.uris.isEmpty())
+        assertTrue(input.activate)
+    }
+
+    @Test fun aWorkingDirectoryThatIsNotAbsoluteOnlyDropsTheRelativeArguments() {
+        val inbox = DesktopLaunchInbox()
+        val good = temp.newFile("kept.txt")
+        assertTrue(inbox.offer(DesktopLaunchRequest(cwd = "")))
+        assertTrue(inbox.offer(DesktopLaunchRequest(args = listOf("relative.txt", good.path, "fileapex://friend?v=1"), cwd = "C:")))
+        val second = inbox.pending.value.last()
+        assertEquals(listOf(good.path), second.share!!.files.map { it.absolutePath })
+        assertEquals(listOf("fileapex://friend?v=1"), second.uris)
+    }
+
+    @Test fun aStructurallyOversizedRequestIsStillRefused() {
+        val inbox = DesktopLaunchInbox()
+        assertFalse(inbox.offer(DesktopLaunchRequest(id = "", cwd = temp.root.path)))
+        assertFalse(inbox.offer(DesktopLaunchRequest(id = "x".repeat(65), cwd = temp.root.path)))
+        assertFalse(inbox.offer(DesktopLaunchRequest(args = List(1025) { "a" }, cwd = temp.root.path)))
+        assertTrue(inbox.pending.value.isEmpty())
+    }
 }

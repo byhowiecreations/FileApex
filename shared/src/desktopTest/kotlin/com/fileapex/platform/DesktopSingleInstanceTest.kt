@@ -30,6 +30,14 @@ class DesktopSingleInstanceTest {
         checkNotNull(DesktopSingleInstance.start(temp.root, DesktopLaunchRequest(cwd = temp.root.path), DesktopLaunchInbox()::offer)).close()
     }
 
+    @Test fun aRefusedFirstLaunchNamesTheRequestShapeWithoutItsContent() {
+        val request = DesktopLaunchRequest(args = listOf("secret-name.txt", "fileapex://x"), cwd = "C:")
+        val failure = runCatching { DesktopSingleInstance.start(temp.root, request) { false } }.exceptionOrNull()
+        val message = checkNotNull(failure).message.orEmpty()
+        assertTrue(message, "args=2" in message && "cwdAbsolute=false" in message && "cwdLength=2" in message)
+        assertFalse(message, "secret-name" in message || "fileapex://x" in message)
+    }
+
     @Test fun rejectionNeverFallsBackToStartingAnotherOwner() {
         val inbox = DesktopLaunchInbox()
         var accepting = true

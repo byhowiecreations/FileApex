@@ -1,6 +1,7 @@
 package com.fileapex.platform
 
 import java.io.File
+import java.nio.file.FileSystems
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
@@ -9,6 +10,7 @@ import java.nio.file.attribute.AclEntryPermission
 import java.nio.file.attribute.AclEntryType
 import java.nio.file.attribute.AclFileAttributeView
 import java.nio.file.attribute.FileAttribute
+import java.nio.file.attribute.UserPrincipal
 import java.io.IOException
 import com.fileapex.util.cancellableCatching
 
@@ -33,19 +35,30 @@ object LocalApiFile {
         val store = Files.getFileStore(dir.toPath())
         if (store.supportsFileAttributeView("posix")) return PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))
         if (!store.supportsFileAttributeView("acl")) throw IOException("Private local files are unsupported on this filesystem")
-        val entry = AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(Files.getOwner(dir.toPath()))
-            .setPermissions(java.util.EnumSet.allOf(AclEntryPermission::class.java)).build()
+        val entries = privatePrincipals(Files.getOwner(dir.toPath()), processUser()).map { principal ->
+            AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(principal)
+                .setPermissions(java.util.EnumSet.allOf(AclEntryPermission::class.java)).build()
+        }
         return object : FileAttribute<List<AclEntry>> {
             override fun name() = "acl:acl"
-            override fun value() = listOf(entry)
+            override fun value() = entries
         }
     }
+
+    /** An elevated first run owns the folder as Administrators, so the account that started the process is granted too. */
+    internal fun privatePrincipals(owner: UserPrincipal, user: UserPrincipal): List<UserPrincipal> = listOf(owner, user).distinct()
+
+    internal fun isPrivateAcl(entries: List<AclEntry>, owner: UserPrincipal, user: UserPrincipal): Boolean =
+        entries.isNotEmpty() && entries.all { it.type() == AclEntryType.ALLOW && it.principal() in privatePrincipals(owner, user) }
+
+    private fun processUser(): UserPrincipal =
+        FileSystems.getDefault().userPrincipalLookupService.lookupPrincipalByName(System.getProperty("user.name"))
 
     internal fun ownerOnly(file: File): Boolean {
         if (Files.getFileStore(file.toPath()).supportsFileAttributeView("posix"))
             return Files.getPosixFilePermissions(file.toPath()) == PosixFilePermissions.fromString("rw-------")
         val acl = Files.getFileAttributeView(file.toPath(), AclFileAttributeView::class.java) ?: return false
-        return acl.acl.all { it.type() == AclEntryType.ALLOW && it.principal() == acl.owner } && acl.acl.isNotEmpty()
+        return isPrivateAcl(acl.acl, acl.owner, processUser())
     }
 }
 
