@@ -55,6 +55,34 @@ const FileApexLogic = (() => {
     return Number.isInteger(num) && num >= 1 && num <= 65535 ? num : DEFAULT_PORT;
   }
 
+  /** The port the native host reported, or null when the reply is not a whole port number. */
+  function hostPort(reply) {
+    const port = reply && typeof reply === "object" ? reply.port : null;
+    return Number.isInteger(port) && port >= 1024 && port <= 65535 ? port : null;
+  }
+
+  /** The host's port first, then the saved one, then the old default, each once: an app from before random ports still answers on 8080. */
+  function candidatePorts(saved, fromHost) {
+    const num = Number.parseInt(String(saved == null ? "" : saved).trim(), 10);
+    const savedPort = Number.isInteger(num) && num >= 1 && num <= 65535 ? num : DEFAULT_PORT;
+    const ordered = [fromHost, savedPort, DEFAULT_PORT].filter((port) => Number.isInteger(port));
+    return ordered.filter((port, index) => ordered.indexOf(port) === index);
+  }
+
+  /** Blank means find it automatically; anything else must be a whole port number from 1024 up. */
+  function parsePortInput(text) {
+    const trimmed = String(text == null ? "" : text).trim();
+    if (trimmed === "") return { ok: true, port: null };
+    if (!/^\d+$/.test(trimmed)) return { ok: false };
+    const num = Number.parseInt(trimmed, 10);
+    return num >= 1024 && num <= 65535 ? { ok: true, port: num } : { ok: false };
+  }
+
+  function unreachableMessage(triedPorts) {
+    const tried = triedPorts.join(" and ");
+    return `FileApex did not answer on port ${tried}. Open the FileApex app, go to Settings, Share port, and enter that port in this extension's settings.`;
+  }
+
   function deviceLabel(device) {
     const name = device.deviceName || device.deviceId;
     return device.online === false ? `${name} (offline)` : name;
@@ -86,6 +114,10 @@ const FileApexLogic = (() => {
     pickInitialDevice,
     canSendUrl,
     sanitizePort,
+    hostPort,
+    candidatePorts,
+    parsePortInput,
+    unreachableMessage,
     deviceLabel,
     sendTargets,
     menuSignature,

@@ -240,7 +240,7 @@ object DesktopMacTrayCoordinator {
     }
 
     private fun publishLocalApi() {
-        cancellableCatching("DesktopMacTrayCoordinator publishLocalApi") { LocalApiFile.publish(LocalApiInfo.payload(com.fileapex.data.identity.LocalIdentity.DEFAULT_SHARE_PORT)) }
+        cancellableCatching("DesktopMacTrayCoordinator publishLocalApi") { LocalApiFile.publish(LocalApiInfo.payload(com.fileapex.data.identity.loadLocalIdentity().sharePort)) }
     }
 
     private fun handleSend(deviceIdsJson: String, filePathsJson: String) {

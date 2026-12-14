@@ -39,6 +39,7 @@ internal enum class SettingsPage(val parent: SettingsPage?) {
     DesktopLayout(Root),
     WindowsDesign(Root),
     DockIcon(Root),
+    SharePort(Root),
     Language(Root),
     DeviceName(Root),
     Tailscale(Root),
@@ -91,6 +92,7 @@ internal fun settingsPageFor(id: String): SettingsPage? = when (id) {
     SettingsMenuIds.DESKTOP_LAYOUT -> SettingsPage.DesktopLayout
     SettingsMenuIds.WINDOWS_DESIGN -> SettingsPage.WindowsDesign
     SettingsMenuIds.DOCK_ICON -> SettingsPage.DockIcon
+    SettingsMenuIds.SHARE_PORT -> SettingsPage.SharePort
     SettingsMenuIds.PIN_REQUIRED -> SettingsPage.PinRequired
     SettingsMenuIds.GOOGLE_ACCOUNT -> SettingsPage.GoogleAccount
     SettingsMenuIds.SHARE_LINK -> SettingsPage.ShareLink

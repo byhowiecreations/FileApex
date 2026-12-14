@@ -2,6 +2,7 @@ const ext = globalThis.browser || globalThis.chrome;
 const L = FileApexLogic;
 
 const deviceSelect = document.getElementById("device");
+const portInput = document.getElementById("port");
 const statusEl = document.getElementById("status");
 const radios = Array.from(document.querySelectorAll('input[name="mode"]'));
 
@@ -49,7 +50,8 @@ async function loadDevices(savedId) {
 }
 
 async function init() {
-  const stored = await ext.storage.local.get(["clickMode", "defaultDeviceId"]);
+  const stored = await ext.storage.local.get(["clickMode", "defaultDeviceId", "serverPort"]);
+  portInput.value = stored.serverPort ? String(stored.serverPort) : "";
   const mode = L.normalizeMode(stored.clickMode);
   radios.forEach((radio) => { radio.checked = radio.value === mode; radio.addEventListener("change", syncDeviceField); });
   await loadDevices(stored.defaultDeviceId || "");
@@ -62,7 +64,14 @@ document.getElementById("save").addEventListener("click", async () => {
     setStatus("Choose a device first. Open the FileApex desktop app so it can be listed.", true);
     return;
   }
+  const parsed = L.parsePortInput(portInput.value);
+  if (!parsed.ok) {
+    setStatus("Enter the port number shown in FileApex under Settings, Share port, or leave it empty.", true);
+    return;
+  }
+  if (parsed.port === null) await ext.storage.local.remove("serverPort");
   const values = { clickMode: mode, setupDone: true };
+  if (parsed.port !== null) values.serverPort = parsed.port;
   if (deviceId) values.defaultDeviceId = deviceId;
   await ext.storage.local.set(values);
   setStatus("Saved.");

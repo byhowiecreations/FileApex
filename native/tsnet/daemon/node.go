@@ -154,6 +154,13 @@ type Node struct {
 	peerHeads       map[string]string
 }
 
+const (
+	// A new data folder listens here: unlikely to collide with other software, and peers learn it from the announcements.
+	defaultFilePort = 27080
+	// A data folder that already has an identity keeps 8080, because its docker run command publishes that port.
+	legacyFilePort = 8080
+)
+
 func newNode(dataDir string) (*Node, error) {
 	abs, err := filepath.Abs(dataDir)
 	if err != nil {
@@ -162,6 +169,10 @@ func newNode(dataDir string) (*Node, error) {
 	if err := os.MkdirAll(abs, 0o755); err != nil {
 		return nil, err
 	}
+	port := defaultFilePort
+	if _, statErr := os.Stat(filepath.Join(abs, "identity.json")); statErr == nil {
+		port = legacyFilePort
+	}
 	inbox := filepath.Join(abs, "inbox")
 	if err := os.MkdirAll(inbox, 0o755); err != nil {
 		return nil, err
@@ -169,7 +180,7 @@ func newNode(dataDir string) (*Node, error) {
 	n := &Node{
 		dataDir:      abs,
 		inbox:        inbox,
-		port:         8080,
+		port:         port,
 		peers:        map[string]deviceRecord{},
 		pins:         map[string]string{},
 		sessionCh:    make(chan struct{}),

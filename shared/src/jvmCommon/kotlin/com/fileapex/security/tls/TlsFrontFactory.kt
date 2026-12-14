@@ -9,7 +9,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.runBlocking
-import java.net.ServerSocket
 import com.fileapex.util.cancellableCatching
 
 /** Builds the TLS front for the platform's identity store. */
@@ -39,7 +38,7 @@ object TlsFrontFactory {
             com.fileapex.network.ServerLifecycleManager.ensureRunning()
             TlsIdentityRenewal.afterRenewal.forEach { it() }
         }
-        TlsFrontProvider.factory = { bindHost -> create(storeProvider(), bindHost) }
+        TlsFrontProvider.factory = { bindHost, bridgePort -> create(storeProvider(), bindHost, bridgePort) }
     }
 
     internal fun openIdentity(store: TlsIdentityStore?): TlsIdentity? {
@@ -54,7 +53,7 @@ object TlsFrontFactory {
         }
     }
 
-    private fun create(store: TlsIdentityStore?, bindHost: String): TlsFront? {
+    private fun create(store: TlsIdentityStore?, bindHost: String, bridgePort: Int): TlsFront? {
         store ?: return null
         val identity = openIdentity(store) ?: return null
         LocalTlsInfo.pin = identity.pin
@@ -68,7 +67,7 @@ object TlsFrontFactory {
             directory = directory,
             bindHost = bindHost,
             preferredPort = httpPort + PREFERRED_OFFSET,
-            bridgePort = freeLoopbackPort(),
+            bridgePort = bridgePort,
             allowUnpinned = { com.fileapex.domain.pairing.LanPairingDiscovery.isHostingPairing() },
             log = { message, error ->
                 if (error != null) println("TlsFront: $message :: ${error.message}") else println("TlsFront: $message")
@@ -76,9 +75,6 @@ object TlsFrontFactory {
         )
         return RosterWatchingFront(server, repository, directory)
     }
-
-    private fun freeLoopbackPort(): Int =
-        ServerSocket(0, 1, TlsFrontServer.BRIDGE_ADDRESS).use { it.localPort }
 }
 
 /** Keeps the pin directory in step with the roster for as long as the front runs. */

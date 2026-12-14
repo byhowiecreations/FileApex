@@ -12,6 +12,12 @@ import kotlinx.coroutines.withContext
 internal fun tailscaleUserspaceStateDir(): File =
     File(DesktopPlatformPaths.applicationSupportDirectory(), "tsnet").apply { mkdirs() }
 
+/** The browser extension's native messaging helper, shipped beside the tailnet helper in every package. */
+internal fun nativeHostHelper(): File? {
+    val name = if (DesktopPlatformPaths.isWindows()) "fileapex-host.exe" else "fileapex-host"
+    return TsnetHelper.executable()?.parentFile?.resolve(name)?.takeIf { it.isFile }
+}
+
 /** The tailnet node runs in a process of its own, so a fatal error of the Go runtime ends that process and not the app. */
 private object TsnetHelper {
     private const val START_TIMEOUT_MS = 120_000L

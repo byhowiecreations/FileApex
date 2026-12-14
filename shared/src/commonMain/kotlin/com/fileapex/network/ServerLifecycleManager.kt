@@ -1,5 +1,6 @@
 package com.fileapex.network
 
+import com.fileapex.data.identity.LocalIdentity
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.presence.BackgroundPresenceServices
@@ -18,6 +19,19 @@ object ServerLifecycleManager {
     private val lock = Any()
     private var serverInstance: FileApexServer? = null
     private var tlsFront: TlsFront? = null
+    private const val MAX_PORT_MOVES = 3
+
+    /** Runs before each cold start so a platform can settle which port to serve on; desktop moves off a taken port here. */
+    @Volatile
+    var beforeBind: (() -> Unit)? = null
+
+    /** Called when the bind failed on a port that looked free; true when it stored another port to try. Desktop moves on here. */
+    @Volatile
+    var afterBindFailure: ((failedPort: Int) -> Boolean)? = null
+
+    /** Called with the port each time the share server has bound, including after a move; desktop publishes it for the browser extension's helper. */
+    @Volatile
+    var afterBind: ((port: Int) -> Unit)? = null
 
     /** Loopback connector that trusts the identity registered under a connection's source port; 0 without a TLS front. */
     fun bridgePort(): Int = synchronized(lock) { tlsFront?.bridgePort ?: 0 }
@@ -53,43 +67,23 @@ object ServerLifecycleManager {
         }
         cancellableCatching { current?.stop() }.onFailure { onLog("Stopping the previous server failed", it) }
         stopTlsFrontLocked(onLog)
-        val identity = loadLocalIdentity()
-        val front = cancellableCatching { TlsFrontProvider.factory?.invoke(LanInterfaceBinding.shareServerListenHost()) }
+        cancellableCatching { beforeBind?.invoke() }.onFailure { onLog("Choosing the share port failed", it) }
+        var identity = loadLocalIdentity()
+        val tlsFactory = TlsFrontProvider.factory
+        var server = newServer(identity, tlsFactory, onLog)
+        var moves = 0
+        while (true) {
+            val failure = cancellableCatching { server.start() }.exceptionOrNull() ?: break
+            onLog("Share server failed to start on port ${identity.sharePort}", failure)
+            if (moves++ >= MAX_PORT_MOVES || afterBindFailure?.invoke(identity.sharePort) != true) return
+            identity = loadLocalIdentity()
+            server = newServer(identity, tlsFactory, onLog)
+        }
+        serverInstance = server
+        cancellableCatching { afterBind?.invoke(identity.sharePort) }.onFailure { onLog("Publishing the share port failed", it) }
+        val front = cancellableCatching { tlsFactory?.invoke(LanInterfaceBinding.shareServerListenHost(), server.boundBridgePort) }
             .onFailure { error -> onLog("TLS front unavailable, serving HTTP only", error) }
             .getOrNull()
-        val server = FileApexServer(
-            port = identity.sharePort,
-            bridgePort = front?.bridgePort ?: 0,
-            identityProvider = { loadLocalIdentity() },
-            onPairingRespond = { scanningDevice ->
-                FileApexServices.pairingCoordinator.handleInboundScanner(scanningDevice)
-            },
-            onPairingRespondComplete = { scanningDevice ->
-                FileApexServices.pairingCoordinator.afterOutboundPair(scanningDevice)
-                FileApexServices.membershipHub?.onPaired(scanningDevice.deviceId, LocalTlsInfo.pin)
-            },
-            isRosterMember = { deviceId ->
-                FileApexServices.deviceRepository.hasActiveDevice(deviceId)
-            },
-            peerAppVersion = { deviceId ->
-                FileApexServices.deviceRepository.getDevice(deviceId)?.let { it.appVersion.ifBlank { it.clientVersion } }.orEmpty()
-            },
-            // Only peers this device reached itself are handed out: a roster is never a way to pass on hearsay.
-            onListDevices = {
-                // One device's hardware hash is its own to give: it is never passed on in a roster.
-                FileApexServices.deviceRepository.listDevices()
-                    .filter { com.fileapex.domain.pairing.PeerTrustRules.reachedDirectly(it) }
-                    .map { it.copy(hardwareHash = "") }
-            },
-            localExtension = platformLocalExtensionApi(),
-            onLog = onLog
-        )
-        cancellableCatching { server.start() }
-            .onFailure { error ->
-                onLog("Share server failed to start on port ${identity.sharePort}", error)
-                return
-            }
-        serverInstance = server
         if (front != null) {
             cancellableCatching { front.start() }
                 .onSuccess { tlsPort ->
@@ -112,6 +106,34 @@ object ServerLifecycleManager {
             null
         )
     }
+
+    private fun newServer(identity: LocalIdentity, tlsFactory: ((String, Int) -> TlsFront?)?, onLog: (String, Throwable?) -> Unit) = FileApexServer(
+        port = identity.sharePort,
+        bridgePort = if (tlsFactory != null) FileApexServer.EPHEMERAL_BRIDGE_PORT else 0,
+        identityProvider = { loadLocalIdentity() },
+        onPairingRespond = { scanningDevice ->
+            FileApexServices.pairingCoordinator.handleInboundScanner(scanningDevice)
+        },
+        onPairingRespondComplete = { scanningDevice ->
+            FileApexServices.pairingCoordinator.afterOutboundPair(scanningDevice)
+            FileApexServices.membershipHub?.onPaired(scanningDevice.deviceId, LocalTlsInfo.pin)
+        },
+        isRosterMember = { deviceId ->
+            FileApexServices.deviceRepository.hasActiveDevice(deviceId)
+        },
+        peerAppVersion = { deviceId ->
+            FileApexServices.deviceRepository.getDevice(deviceId)?.let { it.appVersion.ifBlank { it.clientVersion } }.orEmpty()
+        },
+        // Only peers this device reached itself are handed out: a roster is never a way to pass on hearsay.
+        onListDevices = {
+            // One device's hardware hash is its own to give: it is never passed on in a roster.
+            FileApexServices.deviceRepository.listDevices()
+                .filter { com.fileapex.domain.pairing.PeerTrustRules.reachedDirectly(it) }
+                .map { it.copy(hardwareHash = "") }
+        },
+        localExtension = platformLocalExtensionApi(),
+        onLog = onLog
+    )
 
     private fun stopTlsFrontLocked(onLog: (String, Throwable?) -> Unit) {
         val front = tlsFront ?: return

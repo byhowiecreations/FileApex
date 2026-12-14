@@ -256,6 +256,7 @@ internal fun SettingsRootPage(
                     autoLaunchOnDesktop = com.fileapex.platform.BootLaunchPreference.usesDesktopAutostart(),
                     fullDiskAccess = com.fileapex.platform.fullDiskAccessSupported(),
                     dockIcon = com.fileapex.platform.dockIconSupported(),
+                    sharePort = com.fileapex.platform.SharePortControl.available,
                     showAdvancedSettings = state.showAdvancedSettings,
                     inUseAdvancedIds = rememberAdvancedSettingsInUse(state),
                     navPosition = com.fileapex.data.settings.DesktopNavPositionPolicy.supportsTheme(LocalAppTheme.current)
@@ -280,24 +281,7 @@ internal fun SettingsRootPage(
                     if (com.fileapex.ui.settings.shouldShowOnboardingSetupCard(onboardingSteps)) {
                         OnboardingPermissionsCard { onOpenPage(SettingsPage.OnboardingPermissions) }
                     }
-                    val menuEntries = settingsMenuEntries(
-                        playStoreBuild = searchOptions.playStoreBuild,
-                        googleCloud = searchOptions.googleCloud,
-                        tailscale = searchOptions.tailscale,
-                        iroh = searchOptions.iroh,
-                        groups = searchOptions.groups,
-                        shareLink = searchOptions.shareLink,
-                        desktopFileSelection = searchOptions.desktopFileSelection,
-                        deviceNamePage = searchOptions.deviceNamePage,
-                        windowsFluent = searchOptions.windowsFluent,
-                        backupSync = searchOptions.backupSync,
-                        autoLaunchOnDesktop = searchOptions.autoLaunchOnDesktop,
-                        fullDiskAccess = searchOptions.fullDiskAccess,
-                        dockIcon = searchOptions.dockIcon,
-                        showAdvanced = searchOptions.showAdvancedSettings,
-                        inUseAdvancedIds = searchOptions.inUseAdvancedIds,
-                        navPosition = searchOptions.navPosition
-                    )
+                    val menuEntries = searchOptions.menuEntries()
                     SettingsMenuSection.entries.filter { it.collapsible }.forEach { section ->
                         val rows = menuEntries.filter { it.section == section }
                         if (rows.isEmpty()) return@forEach

@@ -26,10 +26,32 @@ data class SettingsSearchOptions(
     val autoLaunchOnDesktop: Boolean = false,
     val fullDiskAccess: Boolean = false,
     val dockIcon: Boolean = false,
+    val sharePort: Boolean = false,
     val showAdvancedSettings: Boolean = true,
     val inUseAdvancedIds: Set<String> = emptySet(),
     val navPosition: Boolean = true
-)
+) {
+    /** The one place these options become menu rows, so the root list and the search cannot disagree. */
+    fun menuEntries(showAdvanced: Boolean = showAdvancedSettings): List<SettingsMenuEntry> = settingsMenuEntries(
+        playStoreBuild = playStoreBuild,
+        desktopFileSelection = desktopFileSelection,
+        deviceNamePage = deviceNamePage,
+        windowsFluent = windowsFluent,
+        backupSync = backupSync,
+        googleCloud = googleCloud,
+        tailscale = tailscale,
+        iroh = iroh,
+        groups = groups,
+        shareLink = shareLink,
+        autoLaunchOnDesktop = autoLaunchOnDesktop,
+        fullDiskAccess = fullDiskAccess,
+        dockIcon = dockIcon,
+        sharePort = sharePort,
+        showAdvanced = showAdvanced,
+        inUseAdvancedIds = inUseAdvancedIds,
+        navPosition = navPosition
+    )
+}
 
 data class SettingsSearchResult(
     val id: String,
@@ -256,6 +278,14 @@ object SettingsSearchEngine {
                 SubFeatureIndex("dock_icon_style", "Bar or ring transfer progress", listOf("bar", "ring", "progress", "style"))
             )
         ),
+        SettingsMenuIds.SHARE_PORT to SearchEntrySpec(
+            titleKey = "share_port",
+            fallbackTitle = "Share port",
+            docKeywords = listOf("port", "share", "8080", "docker", "conflict", "in use", "network", "firewall"),
+            subFeatures = listOf(
+                SubFeatureIndex("share_port", "Port other devices connect to", listOf("docker", "busy", "taken", "change", "extension"))
+            )
+        ),
         SettingsMenuIds.PIN_REQUIRED to SearchEntrySpec(
             titleKey = "pin_required",
             fallbackTitle = "PIN Lock",
@@ -315,24 +345,7 @@ object SettingsSearchEngine {
         if (rawTokens.isEmpty()) return emptyList()
         val meaningful = rawTokens.filterNot { it in stopWords }.ifEmpty { rawTokens }
 
-        val entries = settingsMenuEntries(
-            playStoreBuild = options.playStoreBuild,
-            desktopFileSelection = options.desktopFileSelection,
-            deviceNamePage = options.deviceNamePage,
-            windowsFluent = options.windowsFluent,
-            backupSync = options.backupSync,
-            googleCloud = options.googleCloud,
-            tailscale = options.tailscale,
-            iroh = options.iroh,
-            groups = options.groups,
-            shareLink = options.shareLink,
-            autoLaunchOnDesktop = options.autoLaunchOnDesktop,
-            fullDiskAccess = options.fullDiskAccess,
-            dockIcon = options.dockIcon,
-            showAdvanced = true,
-            inUseAdvancedIds = options.inUseAdvancedIds,
-            navPosition = options.navPosition
-        )
+        val entries = options.menuEntries(showAdvanced = true)
 
         val candidates = entries.map { it.id to (it as SettingsMenuEntry?) } + (SettingsSearchIds.ABOUT to null)
         return candidates.mapNotNull { (id, entry) ->

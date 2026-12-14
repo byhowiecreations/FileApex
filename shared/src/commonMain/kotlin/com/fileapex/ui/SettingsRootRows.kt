@@ -193,6 +193,11 @@ internal fun SettingsRootInputs.MenuRow(
             subtitle = localizedDesktopUiStyle(state.desktopUiStyle),
             onClick = openRowPage
         )
+        SettingsMenuIds.SHARE_PORT -> ResolvedMenuRow(
+            title = stringRes("share_port"),
+            subtitle = stringRes("share_port_row_desc"),
+            onClick = openRowPage
+        )
         SettingsMenuIds.DOCK_ICON -> ResolvedMenuRow(
             title = stringRes("dock_icon"),
             subtitle = stringRes(if (state.dockIconEnabled) "on" else "off"),

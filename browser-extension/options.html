@@ -16,6 +16,9 @@
     <label class="choice"><input type="radio" name="mode" value="ask" />
       <span>Ask each time<small>Shows the device list with Send to device and Bulletin Board buttons.</small></span></label>
   </fieldset>
+  <label for="port">FileApex port</label>
+  <input id="port" type="text" inputmode="numeric" autocomplete="off" placeholder="Automatic" />
+  <p class="lead">FileApex now picks its own port. It is shown in the FileApex app under Settings, Share port. Leave this empty to try the saved port and then 8080.</p>
   <label for="device">Device for one click sending</label>
   <select id="device" disabled></select>
   <button id="save" class="primary" type="button">Save</button>

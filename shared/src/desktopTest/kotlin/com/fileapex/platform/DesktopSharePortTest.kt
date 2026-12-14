@@ -1,0 +1,186 @@
+package com.fileapex.platform
+
+import java.net.InetAddress
+import java.net.ServerSocket
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DesktopSharePortTest {
+    @Test
+    fun aMissingOrBadStoredPortMeansTheDefault() {
+        assertEquals(8080, DesktopSharePort.parse(null))
+        assertEquals(8080, DesktopSharePort.parse(""))
+        assertEquals(8080, DesktopSharePort.parse("abc"))
+        assertEquals(8080, DesktopSharePort.parse("80"))
+        assertEquals(8080, DesktopSharePort.parse("65535"))
+        assertEquals(8080, DesktopSharePort.parse("70000"))
+    }
+
+    @Test
+    fun aValidStoredPortIsKept() {
+        assertEquals(9090, DesktopSharePort.parse(" 9090 "))
+        assertEquals(1024, DesktopSharePort.parse("1024"))
+        assertEquals(65534, DesktopSharePort.parse("65534"))
+    }
+
+    @Test
+    fun theTlsPortNextToTheChosenPortIsNeverTheChosenPort() {
+        assertFalse(DesktopSharePort.isValid(65535))
+        assertTrue(DesktopSharePort.isValid(65534))
+    }
+
+    @Test
+    fun aBusyPortIsReplacedByARandomOneFromTheRangeNotByItsNeighbour() {
+        repeat(200) {
+            val picked = DesktopSharePort.drawOrNull(avoid = 8080) { true }
+            assertTrue("$picked", picked != null && picked in DesktopSharePort.RANDOM_RANGE)
+        }
+    }
+
+    @Test
+    fun aDrawNeedsTheTlsNeighbourFreeToo() {
+        assertEquals(null, DesktopSharePort.drawOrNull { port -> port % 2 == 0 })
+        val picked = DesktopSharePort.drawOrNull { port -> port % 3 != 0 }
+        assertTrue(picked != null && picked % 3 != 0 && (picked + 1) % 3 != 0)
+    }
+
+    @Test
+    fun aDrawNeverReturnsTheAvoidedPort() {
+        repeat(300) { assertTrue(DesktopSharePort.drawOrNull(avoid = 24_000) { true } != 24_000) }
+    }
+
+    @Test
+    fun noFreePortIsReportedNotGuessed() {
+        assertEquals(null, DesktopSharePort.drawOrNull { false })
+    }
+
+    @Test
+    fun aRealListenerMakesThePortBusyForTheProbe() {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { held ->
+            assertFalse(DesktopSharePort.canBind(held.localPort, "127.0.0.1"))
+        }
+    }
+
+    @Test
+    fun aFreeRealPortIsBindableForTheProbe() {
+        val free = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+        assertTrue(DesktopSharePort.canBind(free, "127.0.0.1"))
+    }
+
+    @Test
+    fun resolveStoresAndReportsTheMoveOnlyWhenThePortChanged() {
+        val stored = mutableListOf<Int>()
+        val moves = mutableListOf<Pair<Int, Int>>()
+        val same = DesktopSharePort.resolve(8080, canBind = { true }, store = { stored += it }, moved = { a, b -> moves += a to b })
+        assertEquals(8080, same)
+        assertTrue(stored.isEmpty() && moves.isEmpty())
+
+        val shifted = DesktopSharePort.resolve(8080, canBind = { it != 8080 }, store = { stored += it }, moved = { a, b -> moves += a to b })
+        assertTrue(shifted in DesktopSharePort.RANDOM_RANGE)
+        assertEquals(listOf(shifted), stored)
+        assertEquals(listOf(8080 to shifted), moves)
+    }
+
+    @Test
+    fun whenNothingIsFreeTheStoredPortStaysAndTheFailureIsReported() {
+        val stored = mutableListOf<Int>()
+        val moves = mutableListOf<Pair<Int, Int>>()
+        val kept = DesktopSharePort.resolve(8080, canBind = { false }, store = { stored += it }, moved = { a, b -> moves += a to b })
+        assertEquals(8080, kept)
+        assertTrue(stored.isEmpty() && moves.isEmpty())
+    }
+
+    private class Calls {
+        val log = mutableListOf<String>()
+    }
+
+    @Test
+    fun anOutOfRangeRequestChangesNothing() {
+        val calls = Calls()
+        val result = DesktopSharePort.apply(80, 8080, { calls.log += "bind"; true }, { calls.log += "store" }, { calls.log += "restart" })
+        assertEquals(SharePortResult.Invalid, result)
+        assertTrue(calls.log.isEmpty())
+    }
+
+    @Test
+    fun theCurrentPortAsksForNothing() {
+        val calls = Calls()
+        val result = DesktopSharePort.apply(8080, 8080, { calls.log += "bind"; true }, { calls.log += "store" }, { calls.log += "restart" })
+        assertEquals(SharePortResult.Unchanged, result)
+        assertTrue(calls.log.isEmpty())
+    }
+
+    @Test
+    fun aTakenPortIsRefusedWithoutStoringOrRestarting() {
+        val calls = Calls()
+        val result = DesktopSharePort.apply(9090, 8080, { false }, { calls.log += "store" }, { calls.log += "restart" })
+        assertEquals(SharePortResult.Busy, result)
+        assertTrue(calls.log.isEmpty())
+    }
+
+    @Test
+    fun aFreePortIsStoredBeforeTheServerRestarts() {
+        val calls = Calls()
+        val result = DesktopSharePort.apply(9090, 8080, { true }, { calls.log += "store $it" }, { calls.log += "restart" })
+        assertEquals(SharePortResult.Saved(9090), result)
+        assertEquals(listOf("store 9090", "restart"), calls.log)
+    }
+
+    @Test
+    fun aNewInstallDrawsItsPortFromTheRangeBelowTheSystemsOutgoingPorts() {
+        repeat(500) {
+            val port = DesktopSharePort.randomPort(canBind = { true })
+            assertTrue("$port", port in DesktopSharePort.RANDOM_RANGE)
+        }
+        assertTrue(DesktopSharePort.RANDOM_RANGE.first >= 10_000 && DesktopSharePort.RANDOM_RANGE.last < 32_768)
+    }
+
+    @Test
+    fun theDrawnPortIsDifferentOnDifferentInstalls() {
+        val ports = (1..40).map { DesktopSharePort.randomPort(canBind = { true }) }.toSet()
+        assertTrue("got ${ports.size} distinct of 40", ports.size > 30)
+    }
+
+    @Test
+    fun aDrawSkipsPortsThatCannotBeBound() {
+        val refused = mutableListOf<Int>()
+        val port = DesktopSharePort.randomPort(canBind = { candidate -> if (refused.size < 5) { refused += candidate; false } else true })
+        assertEquals(5, refused.size)
+        assertTrue(port !in refused)
+    }
+
+    @Test
+    fun aDrawThatFindsNothingFreeFallsBackToTheDefault() {
+        assertEquals(8080, DesktopSharePort.randomPort(canBind = { false }))
+    }
+
+    @Test
+    fun everyInstallWithoutAStoredPortDrawsOneOnceNewOrUpdated() {
+        var draws = 0
+        val draw = { draws++; 24_680 }
+        assertEquals(24_680, DesktopSharePort.firstPortOrNull(storedPort = null, draw = draw))
+        assertEquals(24_680, DesktopSharePort.firstPortOrNull(storedPort = " ", draw = draw))
+        assertEquals(null, DesktopSharePort.firstPortOrNull(storedPort = "9090", draw = draw))
+        assertEquals(null, DesktopSharePort.firstPortOrNull(storedPort = "8080", draw = draw))
+        assertEquals(2, draws)
+    }
+
+    @Test
+    fun aPortThatFailedToBindMovesToARandomFreeOne() {
+        val stored = mutableListOf<Int>()
+        val moves = mutableListOf<Pair<Int, Int>>()
+        val moved = DesktopSharePort.relocate(8080, canBind = { it != 8080 }, store = { stored += it }, moved = { a, b -> moves += a to b })
+        assertTrue(moved)
+        assertTrue(stored.single() in DesktopSharePort.RANDOM_RANGE)
+        assertEquals(listOf(8080 to stored.single()), moves)
+    }
+
+    @Test
+    fun aFailedBindWithNoFreePortNearbyChangesNothing() {
+        val stored = mutableListOf<Int>()
+        assertFalse(DesktopSharePort.relocate(8080, canBind = { false }, store = { stored += it }, moved = { _, _ -> }))
+        assertTrue(stored.isEmpty())
+    }
+}

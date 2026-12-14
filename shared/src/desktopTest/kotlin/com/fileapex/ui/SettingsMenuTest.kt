@@ -324,4 +324,28 @@ class SettingsMenuTest {
         assertTrue(SettingsMenuIds.DOCK_ICON in ids(true))
         assertFalse(SettingsMenuIds.DOCK_ICON in ids(false))
     }
+
+    @Test
+    fun theSharePortRowFollowsDeviceDetailsOnlyWhereThePortCanBeChanged() {
+        fun ids(sharePort: Boolean) = settingsMenuEntries(
+            playStoreBuild = false,
+            desktopFileSelection = true,
+            deviceNamePage = true,
+            windowsFluent = false,
+            sharePort = sharePort
+        ).filter { it.section == SettingsMenuSection.DevicesConnectivity }.map { it.id }
+        val with = ids(true)
+        assertEquals(with.indexOf(SettingsMenuIds.DEVICE_DETAILS) + 1, with.indexOf(SettingsMenuIds.SHARE_PORT))
+        assertFalse(SettingsMenuIds.SHARE_PORT in ids(false))
+        assertEquals(SettingsPage.SharePort, settingsPageFor(SettingsMenuIds.SHARE_PORT))
+        assertFalse(SettingsMenuIds.SHARE_PORT in ADVANCED_IDS)
+    }
+
+    @Test
+    fun theRootMenuBuiltFromTheScreenOptionsShowsTheSharePortRowWhenTheDesktopOffersIt() {
+        val on = com.fileapex.ui.settings.SettingsSearchOptions(sharePort = true).menuEntries()
+        val off = com.fileapex.ui.settings.SettingsSearchOptions(sharePort = false).menuEntries()
+        assertTrue(on.any { it.id == SettingsMenuIds.SHARE_PORT })
+        assertFalse(off.any { it.id == SettingsMenuIds.SHARE_PORT })
+    }
 }

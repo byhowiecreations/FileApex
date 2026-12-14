@@ -19,6 +19,7 @@ object DesktopPlatformPaths {
     private const val ROSTER_RESOLVED_MARKER = ".roster-resolved"
     private const val EXTENSION_REGISTRAR_STAMP = "extension-registrar.stamp"
     private const val LOCAL_API_FILE_NAME = "local-api.json"
+    private const val SHARE_PORT_FILE_NAME = "share-port.json"
     private const val EXTENSION_REGISTRAR_LOG = "extension-registrar.log"
 
     enum class DesktopOs {
@@ -66,6 +67,10 @@ object DesktopPlatformPaths {
     /** Tells the macOS extensions which 127.0.0.1 port the running app serves them on, and the token for its local routes. Owner-only. */
     fun localApiFile(): File =
         File(applicationSupportDirectory(), LOCAL_API_FILE_NAME)
+
+    /** The live share port and nothing else, for the browser extension's native helper. Owner-only. */
+    fun sharePortFile(): File =
+        File(applicationSupportDirectory(), SHARE_PORT_FILE_NAME)
 
     fun extensionRegistrarLogFile(): File =
         File(applicationSupportDirectory(), EXTENSION_REGISTRAR_LOG)

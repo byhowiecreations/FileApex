@@ -387,6 +387,7 @@ internal fun SettingsPageScope.PagesDevice() {
             onToggle = viewModel::setDockIconEnabled,
             onStyle = viewModel::setDockIconStyle
         )
+        SettingsPage.SharePort -> com.fileapex.ui.settings.SharePortSettingsPage(layoutMode, goUp)
         SettingsPage.LeaveClusterWipe -> LeaveClusterWipeSettingsPage(layoutMode, goUp)
         SettingsPage.About -> AboutSettingsPage(layoutMode, goUp)
             else -> Unit

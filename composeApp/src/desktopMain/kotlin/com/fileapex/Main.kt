@@ -104,6 +104,10 @@ fun main(codePageArgs: Array<String>) {
         com.fileapex.security.tls.PeerTlsConnector.configure { com.fileapex.security.tls.DesktopTlsIdentity.store() }
         DesktopJvmStartup.onMainEntry(atSignIn, args.toList())
         com.fileapex.security.tls.TlsFrontFactory.install { com.fileapex.security.tls.DesktopTlsIdentity.store() }
+        com.fileapex.network.ServerLifecycleManager.beforeBind = com.fileapex.platform.DesktopSharePort::settle
+        com.fileapex.network.ServerLifecycleManager.afterBindFailure = com.fileapex.platform.DesktopSharePort::relocateNow
+        com.fileapex.network.ServerLifecycleManager.afterBind = com.fileapex.platform.SharePortFile::publish
+        com.fileapex.platform.SharePortControl.handler = com.fileapex.platform.DesktopSharePort.handler
         FileApexServices.beginBootstrap(
             createDatabase = { createFileApexDatabase() },
             legacyBulletinPath = com.fileapex.platform.DesktopPlatformPaths.bulletinBoardDatabaseFile().absolutePath
@@ -425,6 +429,7 @@ private fun startDesktopApplication() {
                 }
                 MacOsExtensionRegistrar.registerOnLaunchDeferred()
                 withContext(Dispatchers.IO) { com.fileapex.platform.LinuxDesktopIntegration.ensureInstalled() }
+                withContext(Dispatchers.IO) { com.fileapex.platform.NativeHostRegistration.registerOnLaunch() }
             }
 
             LaunchedEffect(window, desktopUiStyle) {

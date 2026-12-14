@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FileApex",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "description": "Send the active tab to a FileApex device or your Bulletin Board.",
   "permissions": [
     "activeTab",
@@ -9,6 +9,7 @@
     "notifications",
     "scripting",
     "clipboardRead",
+    "nativeMessaging",
     "storage"
   ],
   "host_permissions": [

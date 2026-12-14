@@ -1,5 +1,7 @@
 package com.fileapex.network
 
+import com.fileapex.data.identity.loadLocalIdentity
+import com.fileapex.platform.DesktopLifecycleLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,6 +25,7 @@ object DesktopShareServerController {
         if (ensureRunningJob?.isActive == true) return
         ensureRunningJob = lifecycleScope.launch {
             ServerLifecycleManager.ensureRunning(desktopLog)
+            DesktopLifecycleLog.log("share server: " + if (ServerLifecycleManager.isRunning) "running on port ${loadLocalIdentity().sharePort}" else "not running")
             ensureWakeListener()
         }
     }
@@ -72,6 +75,7 @@ object DesktopShareServerController {
 
     private val desktopLog: (String, Throwable?) -> Unit = { message, error ->
         if (error != null) {
+            DesktopLifecycleLog.logFailure("share server: $message", error)
             println("DesktopShareServer: $message :: ${error.message}")
             error.printStackTrace()
         } else {

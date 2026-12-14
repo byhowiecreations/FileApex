@@ -124,8 +124,10 @@ docker pull fileapex/fileapex-daemon:latest
 
 ## Encrypted connections (TLS)
 
-The daemon listens for pinned mutual TLS on the file port + 1 (8081 by default; set `FILEAPEX_TLS_PORT` to change it).
-Publish it when you do not use host or macvlan networking: `-p 8080:8080 -p 8081:8081`.
+The daemon listens for files on port 27080 and for pinned mutual TLS on the file port + 1 (27081). Set `FILEAPEX_PORT` or `FILEAPEX_TLS_PORT` to use other ports. Paired devices learn the port the node announces, so nothing needs to be entered on them.
+Publish both ports when you do not use host or macvlan networking, with one flag: `-p 27080-27081:27080-27081`. Keep the host and container port numbers the same, because the node announces the port it listens on and paired devices dial exactly that. If a port is already used on the host, set `FILEAPEX_PORT` to a free port (the TLS port follows as that port + 1) and publish that same pair, for example `FILEAPEX_PORT=28080` with `-p 28080-28081:28080-28081`. The node prints the port it could not use.
+
+A data folder created before 0.22.3 keeps ports 8080 and 8081, so `-p 8080:8080 -p 8081:8081` keeps working. To move such a node to the new default, set `FILEAPEX_PORT=27080` and publish the new ports.
 
 - Between paired devices the daemon uses TLS 1.3 only, and only post-quantum hybrid key exchange (SecP384r1MLKEM1024 first, then X25519MLKEM768). A device on a build before 0.22.1 cannot connect to it, and the node cannot connect to such a device. Update every device and the node to 0.22.1 or later.
 - Uploads must carry the whole-file SHA-256. A sender that omits it gets `400 sha256_required`.

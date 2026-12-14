@@ -46,6 +46,7 @@ class PlainWriteGuardTest {
         "VaultFile.kt" to "writes only what the vault sealed, with the scheme byte in front",
         "SealedText.kt" to "the sealed text helper",
         "LocalApiFile.kt" to "local-api.json: a port and a per-launch token, owner-only; the extensions cannot unseal anything and it holds nothing about the user",
+        "NativeHostRegistration.kt" to "the Firefox native messaging host manifest: the helper path and the extension id, which Firefox has to read in clear",
         "RestoreCredentials.kt" to "expect declaration only",
         "LocalIdentity.android.kt" to "writes the random device id and previous id in clear on purpose (the device name is sealed): a failed read of a sealed id would invent a new identity and break its binding to the E2EE key",
         "PdfPreview.android.kt" to "short-lived cache copy that PdfRenderer needs as a seekable file; deleted in finally right after rendering",

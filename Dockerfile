@@ -52,6 +52,8 @@ RUN addgroup -g 10001 -S fileapex && adduser -u 10001 -S -G fileapex -h /app/dat
 RUN mkdir -p /app/data/inbox && chown -R 10001:10001 /app/data
 VOLUME [ "/app/data" ]
 ENV FILEAPEX_DATA=/app/data
+EXPOSE 27080/tcp
+EXPOSE 27081/tcp
 EXPOSE 8080/tcp
 EXPOSE 8081/tcp
 EXPOSE 8888/udp

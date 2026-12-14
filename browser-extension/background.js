@@ -16,9 +16,42 @@ async function readSettings() {
   }
 }
 
+let verifiedBase = null;
+
+async function answers(port) {
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/api/v1/web/devices`, { signal: AbortSignal.timeout(1500) });
+    return response.ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+const NATIVE_HOST = "com.fileapex.host";
+
+/** The running app's port from the FileApex helper; null when the helper is not installed or the app is not running. */
+async function portFromHost() {
+  try {
+    return L.hostPort(await ext.runtime.sendNativeMessage(NATIVE_HOST, { type: "port" }));
+  } catch (_) {
+    return null;
+  }
+}
+
+/** The helper's port, else the saved one, else the old default; whichever answers is remembered, so the app moving its port is followed. */
 async function getServerBaseUrl() {
+  if (verifiedBase && await answers(verifiedBase.port)) return verifiedBase.url;
+  verifiedBase = null;
   const { port } = await readSettings();
-  return `http://127.0.0.1:${port}`;
+  const tried = L.candidatePorts(port, await portFromHost());
+  for (const candidate of tried) {
+    if (await answers(candidate)) {
+      verifiedBase = { port: candidate, url: `http://127.0.0.1:${candidate}` };
+      if (candidate !== port) await ext.storage.local.set({ serverPort: candidate });
+      return verifiedBase.url;
+    }
+  }
+  throw new Error(L.unreachableMessage(tried));
 }
 
 async function applyMode() {

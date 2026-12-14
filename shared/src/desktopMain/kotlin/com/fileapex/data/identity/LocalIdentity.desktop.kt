@@ -10,12 +10,18 @@ import com.fileapex.util.cancellableCatching
 
 actual fun loadLocalIdentity(): LocalIdentity {
     val props = loadProps()
+    if (props.getProperty("sharePort").isNullOrBlank()) {
+        settleFirstSharePort(props)
+    }
     val deviceId = com.fileapex.security.LocalIdentityBinding.resolve(
         storedId = props.getProperty("deviceId"),
         fallbackId = ::generateDeviceId,
         persist = { id ->
             props.setProperty("deviceId", id)
-            persistProps(props)
+            updateProps { fresh ->
+                fresh.setProperty("deviceId", id)
+                props.getProperty("previousDeviceId")?.let { fresh.setProperty("previousDeviceId", it) }
+            }
         },
         remember = { previous -> props.setProperty("previousDeviceId", previous) },
         keptAcrossRotation = { props.getProperty("keptIdentity") }
@@ -25,31 +31,42 @@ actual fun loadLocalIdentity(): LocalIdentity {
         deviceId = deviceId,
         deviceName = storedName.ifBlank { platformDeviceName() },
         rootPath = defaultStorageRoot(),
-        sharePort = LocalIdentity.DEFAULT_SHARE_PORT,
+        sharePort = com.fileapex.platform.DesktopSharePort.parse(props.getProperty("sharePort")),
         previousDeviceId = props.getProperty("previousDeviceId")?.trim().orEmpty()
     )
 }
 
+/** The first time a port is needed one is drawn and written at once, so every later load, on any thread, sees the same one. */
+private fun settleFirstSharePort(props: Properties) {
+    updateProps { stored ->
+        com.fileapex.platform.DesktopSharePort.firstPortOrNull(stored.getProperty("sharePort"), com.fileapex.platform.DesktopSharePort::randomPort)
+            ?.let { stored.setProperty("sharePort", it.toString()) }
+        stored.getProperty("sharePort")?.let { props.setProperty("sharePort", it) }
+    }
+}
+
 actual fun clearPreviousDeviceId() {
-    val props = loadProps()
-    if (props.remove("previousDeviceId") != null) persistProps(props)
+    updateProps { it.remove("previousDeviceId") }
 }
 
 actual fun keepIdentityAcrossRotation(deviceId: String, publicKeyBase64: String) {
-    val props = loadProps()
-    props.setProperty("keptIdentity", com.fileapex.security.KeptIdentity.encode(deviceId, publicKeyBase64))
-    persistProps(props)
+    updateProps { it.setProperty("keptIdentity", com.fileapex.security.KeptIdentity.encode(deviceId, publicKeyBase64)) }
+}
+
+fun storeLocalSharePort(port: Int) {
+    require(com.fileapex.platform.DesktopSharePort.isValid(port)) { "share port out of range" }
+    updateProps { it.setProperty("sharePort", port.toString()) }
 }
 
 actual fun updateLocalDeviceName(newName: String) {
     val trimmed = newName.trim()
     require(trimmed.isNotEmpty()) { com.fileapex.i18n.AppI18n.t("device_name_empty") }
-    val props = loadProps()
-    if (props.getProperty("deviceId").isNullOrBlank()) {
-        props.setProperty("deviceId", generateDeviceId())
+    updateProps { props ->
+        if (props.getProperty("deviceId").isNullOrBlank()) {
+            props.setProperty("deviceId", generateDeviceId())
+        }
+        props.setProperty("deviceName", trimmed)
     }
-    props.setProperty("deviceName", trimmed)
-    persistProps(props)
 }
 
 private fun identityFile(): File {
@@ -57,7 +74,20 @@ private fun identityFile(): File {
     return DesktopPlatformPaths.identityPropertiesFile()
 }
 
-private fun loadProps(): Properties {
+/** One lock for every read and write of the identity file, so a reader never sees a half written file or a lost update. */
+private val identityFileLock = Any()
+
+private fun updateProps(change: (Properties) -> Unit) {
+    synchronized(identityFileLock) {
+        val props = loadProps()
+        change(props)
+        persistProps(props)
+    }
+}
+
+private fun loadProps(): Properties = synchronized(identityFileLock) { readProps() }
+
+private fun readProps(): Properties {
     val props = Properties()
     for (candidate in identityLoadCandidates()) {
         if (!candidate.isFile) continue
@@ -85,7 +115,11 @@ private fun migrateIdentityIfNeeded(loadedFrom: File) {
     }
 }
 
-private fun persistProps(props: Properties) {
+/** Written beside the file and moved over it, so a reader sees the old file or the new one, never a truncated one. */
+private fun persistProps(props: Properties) = synchronized(identityFileLock) {
     DesktopPlatformPaths.applicationSupportDirectory()
-    identityFile().outputStream().use { props.store(it, "FileApex identity") }
+    val target = identityFile().toPath()
+    val temp = target.resolveSibling(target.fileName.toString() + ".tmp")
+    java.nio.file.Files.newOutputStream(temp).use { props.store(it, "FileApex identity") }
+    java.nio.file.Files.move(temp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
 }

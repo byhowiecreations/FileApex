@@ -17,6 +17,7 @@ object SettingsMenuIds {
     const val LANGUAGE = "language"
     const val CHECK_FOR_UPDATES = "check_for_updates"
     const val DOCK_ICON = "dock_icon"
+    const val SHARE_PORT = "share_port"
     const val REPORT_ISSUE = "report_issue"
     const val BACKGROUND_PERSISTENCE = "background_persistence"
     const val AUTO_LAUNCH = "auto_launch"
@@ -63,6 +64,8 @@ fun settingsMenuEntries(
     fullDiskAccess: Boolean = false,
     /** The Mac Dock icon can show transfer progress and a badge; no other platform has it. */
     dockIcon: Boolean = false,
+    /** The desktop can change the port other devices reach it on; Android always serves on 8080. */
+    sharePort: Boolean = false,
     /** When false, advanced rows are left out unless they are in use (see [inUseAdvancedIds]). */
     showAdvanced: Boolean = true,
     inUseAdvancedIds: Set<String> = emptySet(),
@@ -87,6 +90,7 @@ fun settingsMenuEntries(
 
     if (deviceNamePage) add(SettingsMenuSection.DevicesConnectivity, SettingsMenuIds.DEVICE_NAME)
     add(SettingsMenuSection.DevicesConnectivity, SettingsMenuIds.DEVICE_DETAILS)
+    if (sharePort) add(SettingsMenuSection.DevicesConnectivity, SettingsMenuIds.SHARE_PORT)
     if (tailscale) add(SettingsMenuSection.DevicesConnectivity, SettingsMenuIds.TAILSCALE)
     if (iroh) add(SettingsMenuSection.DevicesConnectivity, SettingsMenuIds.IROH)
     if (googleCloud) add(SettingsMenuSection.DevicesConnectivity, SettingsMenuIds.DRIVE_RELAY)

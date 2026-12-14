@@ -13,6 +13,7 @@ object DesktopJvmStartup {
     /** [args] are the launch arguments the graphics watcher passes on if it has to start the app again. */
     fun onMainEntry(atSignIn: Boolean = false, args: List<String> = emptyList()) {
         DesktopLifecycleLog.markProcessStart()
+        pinLinuxSwingLookAndFeel(DesktopPlatformPaths.isLinux(), System::getProperty) { key, value -> System.setProperty(key, value) }
         DesktopCrashHandler.install()
         sanitizeTempDirectories()
         configureWindowsSkikoRendering(atSignIn, args)
@@ -21,6 +22,18 @@ object DesktopJvmStartup {
             DesktopMacTrayBridge.preload()
         }
         DesktopUriHandler.installOpenUriHandler()
+    }
+
+    /**
+     * Swing's GTK look and feel reads the GNOME Shell version and unboxes a null when GNOME_DESKTOP_SESSION_ID is set
+     * but /usr/bin/gnome-shell is missing (Linux Mint Cinnamon, FA-91). That fails every Swing component, including the
+     * startup error dialog. FileApex draws with Compose, so Swing only needs a look and feel that always initialises.
+     */
+    internal fun pinLinuxSwingLookAndFeel(isLinux: Boolean, read: (String) -> String?, write: (String, String) -> Unit) {
+        if (!isLinux) return
+        val metal = "javax.swing.plaf.metal.MetalLookAndFeel"
+        if (read("swing.defaultlaf").isNullOrBlank()) write("swing.defaultlaf", metal)
+        write("swing.systemlaf", metal)
     }
 
     /** X11 names the window after the main class, so the launcher's StartupWMClass never matches. Needs --add-opens for sun.awt.X11. */

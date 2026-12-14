@@ -1,3 +1,3 @@
-name=0.22.2
+name=0.22.3
 code=250
-extension_version=1.0.11
+extension_version=1.0.12

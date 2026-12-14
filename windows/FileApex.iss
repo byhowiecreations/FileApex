@@ -78,6 +78,7 @@ Root: HKA; Subkey: "Software\Classes\Directory\shell\FileApex\command"; ValueTyp
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\*\shell\FileApex"; ValueType: string; ValueData: "Send with FileApex"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\*\shell\FileApex"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\FileApex.exe"; Flags: uninsdeletekey
 Root: HKA; Subkey: "Software\Classes\SystemFileAssociations\*\shell\FileApex\command"; ValueType: string; ValueData: """{app}\FileApex.exe"" ""%1"""; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Mozilla\NativeMessagingHosts\com.fileapex.host"; Flags: dontcreatekey uninsdeletekey
 
 [Run]
 Filename: "{app}\FileApex.exe"; Description: "{cm:LaunchProgram,FileApex}"; Flags: nowait postinstall skipifsilent

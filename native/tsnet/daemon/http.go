@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -36,6 +37,9 @@ func (n *Node) serveHTTP() error {
 	}
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", n.port))
 	if err != nil {
+		if errors.Is(err, syscall.EADDRINUSE) {
+			return fmt.Errorf("port %d is already in use on this host. Set FILEAPEX_PORT to a free port and publish that same port and the next one (-p N-N+1:N-N+1): %w", n.port, err)
+		}
 		return fmt.Errorf("listen on TCP %d: %w", n.port, err)
 	}
 	tcp, ok := ln.Addr().(*net.TCPAddr)

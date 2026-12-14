@@ -126,3 +126,53 @@ test("menuSignature changes only when ids, names or status change", () => {
   assert.notEqual(logic.menuSignature(a), logic.menuSignature([{ deviceId: "1", deviceName: "A", online: false }]));
   assert.notEqual(logic.menuSignature(a), logic.menuSignature([]));
 });
+
+test("candidatePorts tries the saved port first, then the old default once", () => {
+  assert.deepEqual(logic.candidatePorts(9090), [9090, 8080]);
+  assert.deepEqual(logic.candidatePorts("24680"), [24680, 8080]);
+  assert.deepEqual(logic.candidatePorts(8080), [8080]);
+  assert.deepEqual(logic.candidatePorts(undefined), [8080]);
+  assert.deepEqual(logic.candidatePorts("abc"), [8080]);
+});
+
+test("parsePortInput treats blank as automatic and rejects anything that is not a port", () => {
+  assert.deepEqual(logic.parsePortInput(""), { ok: true, port: null });
+  assert.deepEqual(logic.parsePortInput("   "), { ok: true, port: null });
+  assert.deepEqual(logic.parsePortInput(" 24680 "), { ok: true, port: 24680 });
+  assert.deepEqual(logic.parsePortInput("1024"), { ok: true, port: 1024 });
+  assert.equal(logic.parsePortInput("80").ok, false);
+  assert.equal(logic.parsePortInput("70000").ok, false);
+  assert.equal(logic.parsePortInput("12ab").ok, false);
+  assert.equal(logic.parsePortInput("12.5").ok, false);
+});
+
+test("unreachableMessage names the port that was tried and where to find the right one", () => {
+  const message = logic.unreachableMessage([24680, 8080]);
+  assert.match(message, /24680/);
+  assert.match(message, /Share port/);
+  assert.doesNotMatch(message, /undefined/);
+});
+
+test("hostPort accepts only a well formed port reply from the native host", () => {
+  assert.equal(logic.hostPort({ port: 24680 }), 24680);
+  assert.equal(logic.hostPort({ port: "24680" }), null);
+  assert.equal(logic.hostPort({ port: 80 }), null);
+  assert.equal(logic.hostPort({ port: 70000 }), null);
+  assert.equal(logic.hostPort({ port: 24680.5 }), null);
+  assert.equal(logic.hostPort({ error: "no app" }), null);
+  assert.equal(logic.hostPort(null), null);
+  assert.equal(logic.hostPort(undefined), null);
+  assert.equal(logic.hostPort("24680"), null);
+});
+
+test("candidatePorts puts the port the host reported first, then the saved one, then 8080, each once", () => {
+  assert.deepEqual(logic.candidatePorts(9090, 24680), [24680, 9090, 8080]);
+  assert.deepEqual(logic.candidatePorts(24680, 24680), [24680, 8080]);
+  assert.deepEqual(logic.candidatePorts(8080, 24680), [24680, 8080]);
+  assert.deepEqual(logic.candidatePorts(9090, null), [9090, 8080]);
+  assert.deepEqual(logic.candidatePorts(undefined, 8080), [8080]);
+});
+
+test("the unreachable message points at the app, not at typing a port, when the host is installed", () => {
+  assert.match(logic.unreachableMessage([8080]), /FileApex did not answer on port 8080/);
+});

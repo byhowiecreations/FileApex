@@ -51,8 +51,8 @@ interface TlsFront {
     fun stop()
 }
 
-/** Platforms register a factory at startup; null result means no TLS (HTTP only). */
+/** Platforms register a factory at startup; null result means no TLS (HTTP only). The bridge port is the one the HTTP server already bound. */
 object TlsFrontProvider {
     @Volatile
-    var factory: ((bindHost: String) -> TlsFront?)? = null
+    var factory: ((bindHost: String, bridgePort: Int) -> TlsFront?)? = null
 }

@@ -719,6 +719,59 @@ tasks.register("buildMacTrayBridge") {
     }
 }
 
+/** The Firefox native messaging helper (native/host, standard library only) is built beside FileApexTsnet so every package layout that finds one finds the other. */
+private fun hostHelperFileName(): String = if (isWindowsHost()) "fileapex-host.exe" else "fileapex-host"
+
+private fun Project.hostHelperOutput(): File {
+    val os = when {
+        isMacHost() -> "macos"
+        isWindowsHost() -> "windows"
+        else -> "linux"
+    }
+    return rootProject.layout.projectDirectory.file("$os/build/Tsnet/${hostHelperFileName()}").asFile
+}
+
+private fun Project.goExecutable(): String {
+    val configured = System.getenv("FILEAPEX_GO")?.takeIf { File(it).isFile }
+    val mac = File(System.getProperty("user.home"), "Library/FileApex-build/go/bin/go").takeIf { it.isFile }?.absolutePath
+    return configured ?: mac ?: "go"
+}
+
+private fun Project.goBuildHost(goos: String, goarch: String, output: File) {
+    output.parentFile.mkdirs()
+    val process = ProcessBuilder(goExecutable(), "build", "-trimpath", "-ldflags", "-s -w", "-o", output.absolutePath, ".")
+        .directory(rootProject.layout.projectDirectory.dir("native/host").asFile)
+        .inheritIO()
+    process.environment().apply { put("CGO_ENABLED", "0"); put("GOOS", goos); put("GOARCH", goarch); put("GOFLAGS", "-mod=readonly") }
+    check(process.start().waitFor() == 0) { "go build of fileapex-host for $goos/$goarch failed" }
+}
+
+val hostHelperInputs = rootProject.fileTree(rootProject.layout.projectDirectory.dir("native/host")) { include("*.go", "go.mod") }
+
+tasks.register("buildNativeHost") {
+    group = "distribution"
+    description = "Compile fileapex-host, the Firefox native messaging helper that tells the extension the app's port"
+    inputs.files(hostHelperInputs)
+    outputs.file(provider { hostHelperOutput() })
+    doLast {
+        val out = hostHelperOutput()
+        when {
+            isMacHost() -> {
+                val arm = File(out.parentFile, "fileapex-host_arm64")
+                val intel = File(out.parentFile, "fileapex-host_x86_64")
+                goBuildHost("darwin", "arm64", arm)
+                goBuildHost("darwin", "amd64", intel)
+                check(ProcessBuilder("lipo", "-create", "-output", out.absolutePath, arm.absolutePath, intel.absolutePath).inheritIO().start().waitFor() == 0) { "lipo of fileapex-host failed" }
+                arm.delete(); intel.delete()
+                check(ProcessBuilder("codesign", "--force", "--sign", "-", out.absolutePath).inheritIO().start().waitFor() == 0) { "codesign of fileapex-host failed" }
+            }
+            isWindowsHost() -> goBuildHost("windows", "amd64", out)
+            else -> goBuildHost("linux", if (System.getProperty("os.arch") == "aarch64") "arm64" else "amd64", out)
+        }
+        check(out.isFile) { "${out.name} was not produced" }
+    }
+}
+
 /** The helper process does not use the Docker daemon sources or the AAR output kept under native/tsnet/build. */
 val tsnetLibraryInputs = rootProject.fileTree(rootProject.layout.projectDirectory.dir("native/tsnet")) {
     exclude("daemon/**", "build/**", "**/.DS_Store")
@@ -794,8 +847,9 @@ tasks.register<Copy>("stageLinuxJpackageResources") {
     group = "distribution"
     description = "Place FileApexTsnet where jpackage copies app resources from"
     onlyIf { isLinuxHost() }
-    dependsOn("buildLinuxTsnet")
+    dependsOn("buildLinuxTsnet", "buildNativeHost")
     from(rootProject.layout.projectDirectory.file("linux/build/Tsnet/FileApexTsnet"))
+    from(rootProject.layout.projectDirectory.file("linux/build/Tsnet/fileapex-host"))
     from(project.file("icons/FileApex-1024.png")) { rename { "FileApex.png" } }
     into(layout.buildDirectory.dir("linux-jpackage-resources/common"))
 }
@@ -816,6 +870,7 @@ tasks.matching { it.name == "createDistributable" || it.name == "createReleaseDi
     if (isMacHost()) {
         dependsOn("buildMacTrayBridge")
         dependsOn("buildMacTsnet")
+        dependsOn("buildNativeHost")
     }
 }
 tasks.matching { it.name == "createReleaseDistributable" }.configureEach {
@@ -916,6 +971,13 @@ private fun Project.embedMacTsnetIn(appBundle: File) {
         .start()
         .waitFor()
     logger.lifecycle("Embedded tsnet helper at ${dest.absolutePath}")
+    val host = hostHelperOutput()
+    check(host.isFile) { "fileapex-host missing, the browser extension cannot find the app" }
+    val hostDest = helpersDir.resolve(host.name)
+    Files.copy(host.toPath(), hostDest.toPath(), StandardCopyOption.REPLACE_EXISTING)
+    hostDest.setExecutable(true, false)
+    ProcessBuilder(listOf("/usr/bin/codesign", "--force") + macSignArgs() + hostDest.absolutePath).inheritIO().start().waitFor()
+    logger.lifecycle("Embedded fileapex-host at ${hostDest.absolutePath}")
 }
 
 private fun Project.embedMacInfoPlistStrings(appBundle: File) {
@@ -1432,6 +1494,13 @@ private fun signMacAppWithPluginEntitlements(
         runCodesign(
             "/usr/bin/codesign", "--force", *macSignArgs().toTypedArray(), "--timestamp=none",
             tsnet.absolutePath
+        )
+    }
+    val nativeHost = appBundle.resolve("Contents/Helpers/fileapex-host")
+    if (nativeHost.isFile) {
+        runCodesign(
+            "/usr/bin/codesign", "--force", *macSignArgs().toTypedArray(), "--timestamp=none",
+            nativeHost.absolutePath
         )
     }
     runCodesign(
@@ -2183,7 +2252,7 @@ fun leUInt16(bytes: ByteArray, offset: Int): Int {
 tasks.register("packageInnoExe") {
     group = "distribution"
     description = "Compile Inno Setup EXE installer using ISCC"
-    dependsOn("createReleaseDistributable", "prepareWindowsCliLauncher")
+    dependsOn("createReleaseDistributable", "prepareWindowsCliLauncher", "buildNativeHost")
     onlyIf { isWindowsHost() }
 
     doLast {
@@ -2202,7 +2271,10 @@ tasks.register("packageInnoExe") {
             appRoot.resolve("FileApexTsnet.exe").toPath(),
             StandardCopyOption.REPLACE_EXISTING
         )
-        logger.lifecycle("Embedded tsnet helper beside FileApex.exe")
+        val host = hostHelperOutput()
+        check(host.isFile) { "fileapex-host.exe missing, the browser extension cannot find the app" }
+        Files.copy(host.toPath(), appRoot.resolve(host.name).toPath(), StandardCopyOption.REPLACE_EXISTING)
+        logger.lifecycle("Embedded tsnet helper and fileapex-host beside FileApex.exe")
 
         // ISCC is a 32-bit process: on a many-core PC the default thread count exhausts its address space.
         val threadCount = providers.gradleProperty("fileapex.inno.threads").orNull?.toIntOrNull()?.coerceAtLeast(1)

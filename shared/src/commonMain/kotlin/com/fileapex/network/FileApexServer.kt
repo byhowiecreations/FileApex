@@ -21,6 +21,7 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.call
 import io.ktor.server.application.install
+import io.ktor.server.application.serverConfig
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.connector
@@ -32,13 +33,17 @@ import io.ktor.server.routing.routing
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -50,7 +55,7 @@ import kotlinx.serialization.json.put
  */
 class FileApexServer(
     private val port: Int,
-    /** Loopback port fed by the TLS front; 0 when TLS is off. */
+    /** Loopback port fed by the TLS front; 0 when TLS is off, [EPHEMERAL_BRIDGE_PORT] to let the system pick one at bind time. */
     private val bridgePort: Int = 0,
     internal val identityProvider: () -> LocalIdentity = { loadLocalIdentity() },
     internal val onPairingRespond: suspend (PairedDeviceEntity) -> Unit = {},
@@ -103,6 +108,11 @@ class FileApexServer(
     val isRunning: Boolean
         get() = synchronized(engineLock) { serverEngine != null }
 
+    /** The loopback port the TLS front pipes into, known once [start] returned; 0 when there is no bridge connector. */
+    @Volatile
+    var boundBridgePort: Int = bridgePort.coerceAtLeast(0)
+        private set
+
     fun start() {
         synchronized(engineLock) {
             if (serverEngine != null) {
@@ -122,139 +132,170 @@ class FileApexServer(
                 null
             )
             val httpPort = port
-            val tlsBridgePort = bridgePort
-            serverEngine = embeddedServer(CIO, configure = {
+            val bridgeRequest = bridgePort
+            val engine = embeddedServer(CIO, configure = {
                 connector {
                     this.port = httpPort
                     this.host = bindHost
                 }
-                if (tlsBridgePort > 0) {
+                if (bridgeRequest != 0) {
                     connector {
-                        this.port = tlsBridgePort
+                        this.port = bridgeRequest.coerceAtLeast(0)
                         this.host = "127.0.0.1"
                     }
                 }
-            }) {
-                install(StatusPages) {
-                    exception<Throwable> { call, cause ->
-                        onLog("Unhandled route exception", cause)
-                        cancellableCatching("answering after an unhandled route error") {
-                            call.respond(HttpStatusCode.InternalServerError, "Internal server error")
+            }, rootConfig = serverConfig {
+                // A failed bind is reported by start(); without this the same error also reaches the thread's uncaught handler.
+                parentCoroutineContext = CoroutineExceptionHandler { _, error -> onLog("Share server engine error", error) }
+                module {
+                    install(StatusPages) {
+                        exception<Throwable> { call, cause ->
+                            onLog("Unhandled route exception", cause)
+                            cancellableCatching("answering after an unhandled route error") {
+                                call.respond(HttpStatusCode.InternalServerError, "Internal server error")
+                            }
                         }
                     }
-                }
 
-                intercept(ApplicationCallPipeline.Call) {
-                    val path = call.request.local.uri
-                    val bridged = bridgedPeer(call)
-                    if (bridged?.revokedOnly == true && !RevokedAccess.allows(call.request.local.method.value, path)) {
-                        answerRevoked(call, bridged.deviceId, identityProvider().deviceId)
-                        finish()
-                        return@intercept
-                    }
-                    if (isBridgeConnection(call) && rejectBridgedRequest(call, bridged, path)) {
-                        finish()
-                        return@intercept
-                    }
-                    if (bridged == null && !isBridgeConnection(call) && TlsTransportPolicy.requiresTls(path)) {
-                        val claimed = requesterDeviceId(call)
-                        val claimedDevice = claimed.takeIf { it.isNotEmpty() }
-                            ?.let { com.fileapex.util.cancellableCatching("FileApexServer: FileApexServices.deviceRepository.getDevice") { FileApexServices.deviceRepository.getDevice(it) }.getOrNull() }
-                        if (claimedDevice != null && !claimedDevice.isRemoved && claimedDevice.tlsPin.isNotEmpty()) {
-                            onLog("Rejected plain HTTP from pinned peer $claimed for ${path.substringBefore('?')} from ${com.fileapex.util.NetworkUtils.lastOctetLabel(call.request.local.remoteAddress.trim())}", null)
-                            call.respond(HttpStatusCode.Forbidden, "tls_required")
+                    intercept(ApplicationCallPipeline.Call) {
+                        val path = call.request.local.uri
+                        val bridged = bridgedPeer(call)
+                        if (bridged?.revokedOnly == true && !RevokedAccess.allows(call.request.local.method.value, path)) {
+                            answerRevoked(call, bridged.deviceId, identityProvider().deviceId)
                             finish()
                             return@intercept
                         }
-                    }
-                    // Default deny: apart from the few open routes (RouteAuthPolicy), a caller has to be a paired device
-                    // that proved who it is. `from` is only a claim; the identity comes from the pinned TLS certificate
-                    // (the TLS front, which the LAN and the tailnet both reach) or the Iroh bridge.
-                    val remoteSource = call.request.local.remoteAddress.trim()
-                    if (RouteAuthPolicy.accessFor(path) == RouteAccess.Peer) {
-                        val authenticatedId = authenticatedPeerId(call)
-                        if (authenticatedId != null && PeerVersionGate.requiresUpdate(peerAppVersion(authenticatedId))) {
-                            call.respond(HttpStatusCode.UpgradeRequired, "peer_update_required")
+                        if (isBridgeConnection(call) && rejectBridgedRequest(call, bridged, path)) {
                             finish()
                             return@intercept
                         }
-                        if (authenticatedId == null && bridged?.revokedOnly != true) {
-                            val tooMany = unauthenticatedThrottle.hitAndCheck(remoteSource, com.fileapex.util.TimeUtils.now())
-                            if (!tooMany && rejectionLogged.putIfAbsent(remoteSource, true) == null) {
-                                onLog(
-                                    "Rejected unauthenticated ${call.request.local.method.value} ${path.substringBefore('?')} from " +
-                                        com.fileapex.util.NetworkUtils.lastOctetLabel(remoteSource),
-                                    null
+                        if (bridged == null && !isBridgeConnection(call) && TlsTransportPolicy.requiresTls(path)) {
+                            val claimed = requesterDeviceId(call)
+                            val claimedDevice = claimed.takeIf { it.isNotEmpty() }
+                                ?.let { com.fileapex.util.cancellableCatching("FileApexServer: FileApexServices.deviceRepository.getDevice") { FileApexServices.deviceRepository.getDevice(it) }.getOrNull() }
+                            if (claimedDevice != null && !claimedDevice.isRemoved && claimedDevice.tlsPin.isNotEmpty()) {
+                                onLog("Rejected plain HTTP from pinned peer $claimed for ${path.substringBefore('?')} from ${com.fileapex.util.NetworkUtils.lastOctetLabel(call.request.local.remoteAddress.trim())}", null)
+                                call.respond(HttpStatusCode.Forbidden, "tls_required")
+                                finish()
+                                return@intercept
+                            }
+                        }
+                        // Default deny: apart from the few open routes (RouteAuthPolicy), a caller has to be a paired device
+                        // that proved who it is. `from` is only a claim; the identity comes from the pinned TLS certificate
+                        // (the TLS front, which the LAN and the tailnet both reach) or the Iroh bridge.
+                        val remoteSource = call.request.local.remoteAddress.trim()
+                        if (RouteAuthPolicy.accessFor(path) == RouteAccess.Peer) {
+                            val authenticatedId = authenticatedPeerId(call)
+                            if (authenticatedId != null && PeerVersionGate.requiresUpdate(peerAppVersion(authenticatedId))) {
+                                call.respond(HttpStatusCode.UpgradeRequired, "peer_update_required")
+                                finish()
+                                return@intercept
+                            }
+                            if (authenticatedId == null && bridged?.revokedOnly != true) {
+                                val tooMany = unauthenticatedThrottle.hitAndCheck(remoteSource, com.fileapex.util.TimeUtils.now())
+                                if (!tooMany && rejectionLogged.putIfAbsent(remoteSource, true) == null) {
+                                    onLog(
+                                        "Rejected unauthenticated ${call.request.local.method.value} ${path.substringBefore('?')} from " +
+                                            com.fileapex.util.NetworkUtils.lastOctetLabel(remoteSource),
+                                        null
+                                    )
+                                }
+                                call.respond(
+                                    if (tooMany) HttpStatusCode.TooManyRequests else HttpStatusCode.Unauthorized,
+                                    "authentication_required"
                                 )
+                                finish()
+                                return@intercept
                             }
-                            call.respond(
-                                if (tooMany) HttpStatusCode.TooManyRequests else HttpStatusCode.Unauthorized,
-                                "authentication_required"
-                            )
+                        } else if (path.startsWith("/api/v1/web/") &&
+                            webIntakeThrottle.hitAndCheck(remoteSource, com.fileapex.util.TimeUtils.now())
+                        ) {
+                            call.respond(HttpStatusCode.TooManyRequests, "slow_down")
                             finish()
                             return@intercept
                         }
-                    } else if (path.startsWith("/api/v1/web/") &&
-                        webIntakeThrottle.hitAndCheck(remoteSource, com.fileapex.util.TimeUtils.now())
-                    ) {
-                        call.respond(HttpStatusCode.TooManyRequests, "slow_down")
-                        finish()
-                        return@intercept
-                    }
-                    if (!path.startsWith("/api/v1/pairing") && !path.startsWith("/api/v2/pairing") && !path.startsWith("/api/v1/auth") &&
-                        RevokedAccess.gatedAsRevoked(call.request.local.method.value, path)
-                    ) {
-                        val from = bridged?.deviceId ?: call.request.queryParameters["from"]?.trim().orEmpty().ifEmpty {
-                            call.request.headers["X-FileApex-Device-Id"]?.trim().orEmpty()
-                        }
-                        val membershipVersion = call.request.queryParameters["mv"]?.toLongOrNull()
-                            ?: call.request.headers["X-FileApex-Membership-Version"]?.toLongOrNull()
-                            ?: 0L
-                        if (from.isNotEmpty()) {
-                            val isRevoked = try {
-                                isDeviceRevoked(from, membershipVersion)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (error: Exception) {
-                                // Not a "revoked" answer: that tells the caller it was removed and can make it wipe itself.
-                                onLog("Revocation gate failed for $from", error)
-                                call.respond(HttpStatusCode.ServiceUnavailable, "revocation_check_failed")
-                                finish()
-                                return@intercept
+                        if (!path.startsWith("/api/v1/pairing") && !path.startsWith("/api/v2/pairing") && !path.startsWith("/api/v1/auth") &&
+                            RevokedAccess.gatedAsRevoked(call.request.local.method.value, path)
+                        ) {
+                            val from = bridged?.deviceId ?: call.request.queryParameters["from"]?.trim().orEmpty().ifEmpty {
+                                call.request.headers["X-FileApex-Device-Id"]?.trim().orEmpty()
                             }
-                            if (isRevoked) {
-                                answerRevoked(call, from, identityProvider().deviceId)
-                                finish()
-                                return@intercept
+                            val membershipVersion = call.request.queryParameters["mv"]?.toLongOrNull()
+                                ?: call.request.headers["X-FileApex-Membership-Version"]?.toLongOrNull()
+                                ?: 0L
+                            if (from.isNotEmpty()) {
+                                val isRevoked = try {
+                                    isDeviceRevoked(from, membershipVersion)
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (error: Exception) {
+                                    // Not a "revoked" answer: that tells the caller it was removed and can make it wipe itself.
+                                    onLog("Revocation gate failed for $from", error)
+                                    call.respond(HttpStatusCode.ServiceUnavailable, "revocation_check_failed")
+                                    finish()
+                                    return@intercept
+                                }
+                                if (isRevoked) {
+                                    answerRevoked(call, from, identityProvider().deviceId)
+                                    finish()
+                                    return@intercept
+                                }
                             }
                         }
+                        recordPairLink(call)
+                        rememberInboundPeer(call)
                     }
-                    recordPairLink(call)
-                    rememberInboundPeer(call)
-                }
 
-                routing {
-                    registerIdentityRoutes(this@FileApexServer)
-                    registerIrohRoutes(this@FileApexServer)
-                    registerFileRoutes(this@FileApexServer)
-                    registerFileThumbnailRoute(this@FileApexServer)
-                    registerDeviceIconRoutes(this@FileApexServer)
-                    registerClipboardRoutes(this@FileApexServer)
-                    registerBulletinRoutes(this@FileApexServer)
-                    registerDiagnosticRoutes(this@FileApexServer)
-                    registerNotificationRoutes(this@FileApexServer)
-                    registerTlsRoutes(this@FileApexServer)
-                    registerChainRoutes(this@FileApexServer)
-                    registerIdentityChangeRoutes(this@FileApexServer)
-                    registerLocalExtensionRoutes(this@FileApexServer)
-                    registerPresenceRoutes(this@FileApexServer)
+                    routing {
+                        registerIdentityRoutes(this@FileApexServer)
+                        registerIrohRoutes(this@FileApexServer)
+                        registerFileRoutes(this@FileApexServer)
+                        registerFileThumbnailRoute(this@FileApexServer)
+                        registerDeviceIconRoutes(this@FileApexServer)
+                        registerClipboardRoutes(this@FileApexServer)
+                        registerBulletinRoutes(this@FileApexServer)
+                        registerDiagnosticRoutes(this@FileApexServer)
+                        registerNotificationRoutes(this@FileApexServer)
+                        registerTlsRoutes(this@FileApexServer)
+                        registerChainRoutes(this@FileApexServer)
+                        registerIdentityChangeRoutes(this@FileApexServer)
+                        registerLocalExtensionRoutes(this@FileApexServer)
+                        registerPresenceRoutes(this@FileApexServer)
+                    }
                 }
-            }.start(wait = false)
+            })
+            try {
+                engine.start(wait = false)
+                val connectors = runBlocking(Dispatchers.IO) {
+                    withTimeout(START_TIMEOUT_MS) { engine.engine.resolvedConnectors() }
+                }
+                if (bridgeRequest != 0) boundBridgePort = connectors.last().port
+            } catch (timeout: TimeoutCancellationException) {
+                abandon(engine)
+                onLog("Share server did not finish binding within ${START_TIMEOUT_MS / 1000} s", timeout)
+                throw IllegalStateException("Share server did not finish binding", timeout)
+            } catch (error: Exception) {
+                abandon(engine)
+                // The engine reports a failed bind as the cancellation of its own job; the bind error is the cause.
+                val reason = generateSequence<Throwable>(error) { it.cause }.firstOrNull { it !is CancellationException }
+                    ?: IllegalStateException("Share server was cancelled while starting", error)
+                onLog("Share server could not bind port $port or its loopback bridge", reason)
+                throw reason
+            }
+            serverEngine = engine
 
             serverScope.launch {
                 onLog("CIO engine started and listening on port $port", null)
             }
         }
+    }
+
+    /** A start that failed leaves no half-started engine and no cancelled scope behind, so the next start begins clean. */
+    private fun abandon(engine: EmbeddedServer<*, *>) {
+        boundBridgePort = bridgePort.coerceAtLeast(0)
+        cancellableCatching("FileApexServer: stopping an engine that failed to start") {
+            engine.stop(gracePeriodMillis = 0, timeoutMillis = 250)
+        }.onFailure { onLog("Stopping the failed engine also failed", it) }
     }
 
     fun stop(gracePeriodMillis: Long = 1_000, timeoutMillis: Long = 2_000) {
@@ -377,7 +418,7 @@ class FileApexServer(
             }
 
     private fun isBridgeConnection(call: ApplicationCall): Boolean =
-        bridgePort > 0 && call.request.local.localPort == bridgePort
+        boundBridgePort > 0 && call.request.local.localPort == boundBridgePort
 
     /** The peer authenticated by the TLS front for this connection, or null for plain HTTP. */
     internal fun bridgedPeer(call: ApplicationCall): com.fileapex.security.tls.BridgedPeer? =
@@ -502,6 +543,9 @@ class FileApexServer(
         withTimeoutOrNull(UPLOAD_IDLE_TIMEOUT_MS) { channel.awaitContent() } ?: false
 
     companion object {
+        /** Ask for [bridgePort] to let the system choose the loopback bridge port when it binds, so no other process can take it first. */
+        const val EPHEMERAL_BRIDGE_PORT = -1
+        private const val START_TIMEOUT_MS = 10_000L
         private const val UPLOAD_IDLE_TIMEOUT_MS = 60_000L
         /** Every request carries `from`; one Room write per peer per interval is enough for presence grace. */
         private const val INBOUND_PEER_WRITE_INTERVAL_MS = 45_000L
