@@ -1,8 +1,15 @@
 package com.fileapex.presentation
 
+import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.ui.graphics.ImageBitmap
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.domain.transfer.MultiCopyDeviceOption
+
+/** Each moved entry's new path and the folder it came from. */
+data class ExplorerUndoMove(val moved: List<Pair<String, String>>)
+
+/** Items the trash could not take; the user decides whether to delete them for good. [reason] says why the trash failed. */
+data class PermanentDeleteOffer(val paths: List<String>, val names: List<String>, val reason: String)
 
 data class ExplorerUiState(
     val deviceTitle: String = "",
@@ -24,9 +31,12 @@ data class ExplorerUiState(
     val firstListingSettled: Boolean = false,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
+    val permanentDeleteOffer: PermanentDeleteOffer? = null,
     val statusMessage: String? = null,
     /** Local paths from the last completed download, for the snackbar Open / Show-in-folder action. */
     val lastDownloadedPaths: List<String> = emptyList(),
+    /** The last local move, for the snackbar Undo action. */
+    val undoableMove: ExplorerUndoMove? = null,
     val clipboardLabel: String? = null,
     val canPaste: Boolean = false,
     val isSelectionMode: Boolean = false,

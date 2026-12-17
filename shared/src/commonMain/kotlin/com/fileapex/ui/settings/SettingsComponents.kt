@@ -401,8 +401,8 @@ internal fun SettingsNavItem(
 @Composable
 internal fun rememberAdvancedSettingsInUse(state: SettingsUiState): Set<String> {
     val settings = FileApexServices.settings
-    val tailscaleOn by settings.tailscaleEnabled.collectAsState()
-    val irohOn by settings.irohEnabled.collectAsState()
+    val tailscaleOn by settings.tailscale.enabled.collectAsState()
+    val irohOn by settings.irohSwitches.enabled.collectAsState()
     return buildSet {
         if (tailscaleOn) add(SettingsMenuIds.TAILSCALE)
         if (irohOn) add(SettingsMenuIds.IROH)

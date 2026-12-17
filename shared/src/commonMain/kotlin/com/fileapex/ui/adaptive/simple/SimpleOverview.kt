@@ -381,7 +381,7 @@ internal fun SimpleManagementItem(icon: ImageVector, label: String, danger: Bool
 @Composable
 internal fun SimpleInfo(devicesViewModel: DevicesViewModel, active: DeviceListRow?) {
     val state by devicesViewModel.uiState.collectAsState()
-    val preferences by FileApexServices.settings.deviceDetailsDisplayPreferences.collectAsState()
+    val preferences by FileApexServices.settings.deviceDetails.displayPreferences.collectAsState()
     LaunchedEffect(active?.deviceId) {
         active?.let { devicesViewModel.requestDeviceDetails(it.deviceId) }
     }

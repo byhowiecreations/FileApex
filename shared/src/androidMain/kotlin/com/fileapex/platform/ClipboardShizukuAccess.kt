@@ -90,7 +90,7 @@ object ClipboardShizukuAccess {
     fun isOptedIn(): Boolean {
         if (com.fileapex.di.FileApexServices.isPlayStoreBuild) return false
         return cancellableCatching("ClipboardShizukuAccess isOptedIn") {
-            com.fileapex.di.FileApexServices.settings.clipboardShizukuEnabled.value
+            com.fileapex.di.FileApexServices.settings.clipboard.shizukuEnabled.value
         }.getOrDefault(false)
     }
 
@@ -123,7 +123,7 @@ object ClipboardShizukuAccess {
         if (com.fileapex.di.FileApexServices.isPlayStoreBuild) return
         start()
         cancellableCatching("ClipboardShizukuAccess activate") {
-            com.fileapex.di.FileApexServices.settings.setClipboardShizukuEnabled(true)
+            com.fileapex.di.FileApexServices.settings.clipboard.setShizukuEnabled(true)
         }
         if (!isInstalled()) {
             openManager()

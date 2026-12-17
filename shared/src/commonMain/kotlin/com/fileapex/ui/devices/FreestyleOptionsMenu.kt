@@ -74,7 +74,7 @@ internal fun FreestyleScope.FreestyleOptionsButton() {
                         onDragEnd = {
                             val centerX = liveOptionsPos.x + optionsButtonWidthPx / 2f
                             val centerY = liveOptionsPos.y + optionsButtonHeightPx / 2f
-                            FileApexServices.settings.setFreestyleOptionsPosition(
+                            FileApexServices.settings.freestyle.setOptionsPosition(
                                 mode = freestyleMode,
                                 x = (centerX / widthPx).coerceIn(0f, 1f),
                                 y = (centerY / heightPx).coerceIn(0f, 1f)
@@ -229,7 +229,7 @@ internal fun FreestyleScope.FreestyleOptionsDropdown() {
                             Button(
                                 onClick = {
                                     livePinnedPositions.clear()
-                                    FileApexServices.settings.resetFreestylePinnedActions(freestyleMode)
+                                    FileApexServices.settings.freestyle.resetPinnedActions(freestyleMode)
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1976D2)),
                                 shape = RoundedCornerShape(8.dp)
@@ -322,7 +322,7 @@ internal fun FreestyleScope.FreestyleOptionsDropdown() {
                                                     val deltaY = with(density) { -80.dp.toPx() }
                                                     val initialX = ((liveOptionsPos.x + deltaX) / widthPx).coerceIn(0.1f, 0.9f)
                                                     val initialY = ((liveOptionsPos.y + deltaY) / heightPx).coerceIn(0.1f, 0.85f)
-                                                    FileApexServices.settings.setFreestylePinnedActionOffset(freestyleMode, optAction.key, initialX, initialY)
+                                                    FileApexServices.settings.freestyle.setPinnedActionOffset(freestyleMode, optAction.key, initialX, initialY)
                                                 },
                                                 modifier = Modifier.size(22.dp)
                                             ) {

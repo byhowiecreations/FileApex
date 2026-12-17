@@ -78,13 +78,13 @@ internal object ClipboardIdentityStore {
         ensureKeyPair()
         SecretAvailability.requireAvailable(BaseAppSettings.KEY_CLIPBOARD_PRIVATE_KEY)
         return E2eeKeyRotator(
-            writePrivate = { FileApexServices.settings.setClipboardPrivateKeyBase64(it) },
+            writePrivate = { FileApexServices.settings.clipboard.setPrivateKeyBase64(it) },
             keepIdentity = { id, key -> com.fileapex.data.identity.keepIdentityAcrossRotation(id, key) }
         ).rotate(deviceId).also { cached = null }
     }
 
     fun ensureKeyPair(): ClipboardCrypto.KeyPairMaterial {
-        val stored = FileApexServices.settings.clipboardPrivateKeyBase64().trim()
+        val stored = FileApexServices.settings.clipboard.privateKeyBase64().trim()
         if (stored.isNotEmpty()) {
             cached?.takeIf { it.first == stored }?.let { return it.second }
             val privateKey = ClipboardCrypto.decodeKey(stored, "private key")
@@ -96,7 +96,7 @@ internal object ClipboardIdentityStore {
 // The device id comes from this key; a key that exists but cannot be opened right now must not be replaced.
         SecretAvailability.requireAvailable(BaseAppSettings.KEY_CLIPBOARD_PRIVATE_KEY)
         val generated = ClipboardCrypto.generateKeyPair()
-        FileApexServices.settings.setClipboardPrivateKeyBase64(
+        FileApexServices.settings.clipboard.setPrivateKeyBase64(
             Base64.getEncoder().encodeToString(generated.privateKey)
         )
         return generated

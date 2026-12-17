@@ -1,5 +1,7 @@
 package com.fileapex.platform
 
+import com.fileapex.ui.arrival.ArrivalOverlay
+
 actual fun notifyFilesReceived(fileNames: List<String>, localPaths: List<String>) {
-    // Desktop has no receive notification UI yet; phones are the primary receive surface.
+    ArrivalOverlay.show(fileNames, localPaths)
 }

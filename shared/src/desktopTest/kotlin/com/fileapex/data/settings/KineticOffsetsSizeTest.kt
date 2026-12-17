@@ -35,9 +35,9 @@ class KineticOffsetsSizeTest {
         val store = MapStore()
         val settings = BaseAppSettings(store, existingInstall = false)
         repeat(400) {
-            settings.setKineticNodeOffset("frac:land-med:fx-${UUID.randomUUID()}", it.toFloat(), 1.5f)
+            settings.kinetic.setNodeOffset("frac:land-med:fx-${UUID.randomUUID()}", it.toFloat(), 1.5f)
         }
-        assertEquals(400, settings.kineticNodeOffsets.value.size)
+        assertEquals(400, settings.kinetic.nodeOffsets.value.size)
         assertTrue(store.map.values.all { (it as? String)?.length ?: 0 < 64 })
     }
 
@@ -45,21 +45,21 @@ class KineticOffsetsSizeTest {
     fun aDragWritesOnlyTheMovedEntriesAndOnlyWhenItEnds() {
         val store = MapStore()
         val settings = BaseAppSettings(store, existingInstall = false)
-        repeat(50) { settings.setKineticNodeOffset("pos:old$it", 1f, 2f) }
+        repeat(50) { settings.kinetic.setNodeOffset("pos:old$it", 1f, 2f) }
         store.writes = 0
         val moved = mapOf("a" to Pair(1f, 2f), "b" to Pair(3f, 4f), "c" to Pair(5f, 6f))
-        repeat(120) { settings.setKineticNodeOffsets(moved, persist = false) }
+        repeat(120) { settings.kinetic.setNodeOffsets(moved, persist = false) }
         assertEquals(0, store.writes)
-        settings.setKineticNodeOffsets(moved, persist = true)
+        settings.kinetic.setNodeOffsets(moved, persist = true)
         assertEquals(3, store.writes)
     }
 
     @Test
     fun savedPositionsComeBackOnTheNextStart() {
         val store = MapStore()
-        BaseAppSettings(store, existingInstall = false).setKineticNodeOffset("pos:exp:x", 7.5f, -3f)
+        BaseAppSettings(store, existingInstall = false).kinetic.setNodeOffset("pos:exp:x", 7.5f, -3f)
         val restarted = BaseAppSettings(store, existingInstall = false)
-        assertEquals(Pair(7.5f, -3f), restarted.kineticNodeOffsets.value["pos:exp:x"])
+        assertEquals(Pair(7.5f, -3f), restarted.kinetic.nodeOffsets.value["pos:exp:x"])
     }
 
     @Test
@@ -67,8 +67,8 @@ class KineticOffsetsSizeTest {
         val store = MapStore()
         store.map[BaseAppSettings.KEY_KINETIC_NODE_OFFSETS] = "exp_a|1.0|2.0;cmp_b|3.0|4.0;pos:c|5.0|6.0"
         val settings = BaseAppSettings(store, existingInstall = false)
-        assertEquals(Pair(1f, 2f), settings.kineticNodeOffsets.value["exp:a"])
-        assertEquals(Pair(5f, 6f), settings.kineticNodeOffsets.value["pos:c"])
+        assertEquals(Pair(1f, 2f), settings.kinetic.nodeOffsets.value["exp:a"])
+        assertEquals(Pair(5f, 6f), settings.kinetic.nodeOffsets.value["pos:c"])
         assertFalse(store.map.containsKey(BaseAppSettings.KEY_KINETIC_NODE_OFFSETS))
         assertEquals(3, store.keys("kno:").size)
     }
@@ -79,16 +79,16 @@ class KineticOffsetsSizeTest {
         store.map[BaseAppSettings.KEY_KINETIC_NODE_OFFSETS] =
             (0 until 300).joinToString(";") { "pos:${UUID.randomUUID()}|1.5|2.5" }
         val settings = BaseAppSettings(store, existingInstall = false)
-        assertEquals(300, settings.kineticNodeOffsets.value.size)
+        assertEquals(300, settings.kinetic.nodeOffsets.value.size)
     }
 
     @Test
     fun resetRemovesEveryStoredEntry() {
         val store = MapStore()
         val settings = BaseAppSettings(store, existingInstall = false)
-        settings.setKineticNodeOffset("pos:a", 1f, 2f)
-        settings.resetKineticNodeOffsets()
-        assertTrue(settings.kineticNodeOffsets.value.isEmpty())
+        settings.kinetic.setNodeOffset("pos:a", 1f, 2f)
+        settings.kinetic.resetNodeOffsets()
+        assertTrue(settings.kinetic.nodeOffsets.value.isEmpty())
         assertTrue(store.keys("kno:").isEmpty())
     }
 }

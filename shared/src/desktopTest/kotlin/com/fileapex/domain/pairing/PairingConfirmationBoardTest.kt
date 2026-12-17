@@ -54,7 +54,7 @@ class PairingConfirmationBoardTest {
     fun theJoinerUserConfirmsTheCodeBeforeAnythingIsSent() = runBlocking {
         val board = PairingConfirmationBoard()
         val check = JoinerCheck(hostName = "Mac", checkCode = "862 634")
-        val answer = async(start = CoroutineStart.UNDISPATCHED) { board.askJoiner(check) }
+        val answer = async(start = CoroutineStart.UNDISPATCHED) { board.askJoiner(check, timeoutMs = 5_000L) }
         assertEquals(check, board.joinerCheck.value)
         board.decideJoiner(confirmed = true)
         assertTrue(answer.await())
@@ -64,9 +64,18 @@ class PairingConfirmationBoardTest {
     @Test
     fun theJoinerUserCancels() = runBlocking {
         val board = PairingConfirmationBoard()
-        val answer = async(start = CoroutineStart.UNDISPATCHED) { board.askJoiner(JoinerCheck("Mac", "862 634")) }
+        val answer = async(start = CoroutineStart.UNDISPATCHED) { board.askJoiner(JoinerCheck("Mac", "862 634"), timeoutMs = 5_000L) }
         board.decideJoiner(confirmed = false)
         assertFalse(answer.await())
+    }
+
+    @Test
+    fun aCodeNobodyConfirmsIsDeclinedAfterTheTimeoutAndLeavesNothingPending() = runBlocking {
+        val board = PairingConfirmationBoard()
+        val answer = async(start = CoroutineStart.UNDISPATCHED) { board.askJoiner(JoinerCheck("Mac", "862 634"), timeoutMs = 50L) }
+        assertEquals("862 634", board.joinerCheck.value?.checkCode)
+        assertFalse(answer.await())
+        assertNull(board.joinerCheck.value)
     }
 
     @Test

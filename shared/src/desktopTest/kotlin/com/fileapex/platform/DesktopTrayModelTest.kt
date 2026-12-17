@@ -1,6 +1,7 @@
 package com.fileapex.platform
 
 import com.fileapex.data.db.PairedDeviceEntity
+import com.fileapex.data.settings.TrayMenuStyle
 import com.fileapex.domain.diagnostics.BatteryDiagnostics
 import java.time.LocalTime
 import kotlinx.coroutines.runBlocking
@@ -167,5 +168,26 @@ class DesktopTrayModelTest {
         assertEquals("Good", merged[0].batteryTone)
         assertEquals("", merged[1].batteryText)
         assertEquals("", merged[1].batteryTone)
+    }
+
+    private fun friend(name: String) = DesktopTrayDeviceSnapshot(id = "friend:$name", name = name, isOnline = true, iconKind = FRIEND_ICON_KIND)
+
+    @Test
+    fun theSimpleMenuOffersCheckBatteriesOnlyWithTwoOrMoreDevicesListed() {
+        val one = listOf(row("phone", true))
+        val two = listOf(row("phone", true), row("tablet", false))
+        assertTrue("the full menu always has it", trayShowsCheckBatteries(TrayMenuStyle.Full, one))
+        assertEquals(false, trayShowsCheckBatteries(TrayMenuStyle.Simple, emptyList()))
+        assertEquals(false, trayShowsCheckBatteries(TrayMenuStyle.Simple, one))
+        assertEquals("friends have no battery to check", false, trayShowsCheckBatteries(TrayMenuStyle.Simple, one + friend("ann")))
+        assertTrue(trayShowsCheckBatteries(TrayMenuStyle.Simple, two))
+    }
+
+    @Test
+    fun theSimpleMenuPickerListsDevicesNotFriendsOnlineFirstAndSearches() {
+        val devices = orderTrayDevices(listOf(row("Pixel 9", false), row("MacBook", true), friend("Ann"), row("Docker OMV", true)))
+        assertEquals(listOf("MacBook", "Docker OMV", "Pixel 9"), trayPickerDevices(devices, "").map { it.name })
+        assertEquals(listOf("Docker OMV"), trayPickerDevices(devices, " omv ").map { it.name })
+        assertEquals(emptyList<String>(), trayPickerDevices(devices, "ann").map { it.name })
     }
 }

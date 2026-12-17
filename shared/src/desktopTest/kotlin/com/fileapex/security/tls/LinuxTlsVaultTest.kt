@@ -3,6 +3,7 @@ package com.fileapex.security.tls
 import com.fileapex.data.settings.SecretUnavailableException
 import com.fileapex.security.CommandRunner
 import com.fileapex.security.FileKeyVault
+import com.fileapex.security.SecretAes
 import java.io.File
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -13,7 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** Linux seals the TLS identity and signing key with the desktop keyring when there is one, else with the key file; never plain. */
+/** Linux seals the TLS identity and signing key with the key file, never plain; a blob an older version wrapped with the keyring still opens. */
 class LinuxTlsVaultTest {
     @get:Rule
     val temp = TemporaryFolder()
@@ -33,18 +34,13 @@ class LinuxTlsVaultTest {
         }
     }
 
-    private fun vault(keyring: FakeKeyring, dir: File = temp.newFolder(), sealedFiles: List<File> = emptyList()) =
-        LinuxTlsVault(FileKeyVault(dir), keyring, sealedFiles)
+    private fun vault(keyring: FakeKeyring, dir: File = temp.newFolder()) = LinuxTlsVault(FileKeyVault(dir), keyring)
 
-    @Test
-    fun withAKeyringTheKeyringWrapsTheSecret() {
-        val keyring = FakeKeyring()
-        val sealed = vault(keyring).seal("secret".toByteArray())
-
-        assertEquals(LinuxTlsVault.KIND_KEYRING, sealed[0])
-        assertEquals(1, keyring.stores)
-        assertArrayEquals("secret".toByteArray(), vault(keyring).open(sealed))
-        assertEquals(1, keyring.stores)
+    /** A blob as the previous version wrote it: wrapped with a key held in the keyring. */
+    private fun keyringBlob(keyring: FakeKeyring, plain: ByteArray): ByteArray {
+        val key = ByteArray(32) { it.toByte() }
+        keyring.items["wrap-key"] = key.joinToString("") { "%02x".format(it) }
+        return byteArrayOf(LinuxTlsVault.KIND_KEYRING) + SecretAes.seal(key, plain)
     }
 
     @Test
@@ -63,7 +59,7 @@ class LinuxTlsVaultTest {
     @Test
     fun aKeyringBlobWhoseKeyIsGoneIsReportedNeverReplaced() {
         val keyring = FakeKeyring()
-        val sealed = vault(keyring).seal("secret".toByteArray())
+        val sealed = keyringBlob(keyring, "secret".toByteArray())
         keyring.items.clear()
 
         try {
@@ -72,19 +68,5 @@ class LinuxTlsVaultTest {
         } catch (expected: SecretUnavailableException) {
             assertTrue(keyring.items.isEmpty())
         }
-    }
-
-    @Test
-    fun aKeyringKeyIsNeverCreatedOverAFileAlreadySealedWithOne() {
-        val keyring = FakeKeyring()
-        val first = vault(keyring).seal("one".toByteArray())
-        val sealedFile = temp.newFile("tls_identity.v1").also { it.writeBytes(byteArrayOf(LinuxTlsVault.SCHEME.toByte()) + first) }
-        keyring.items.clear()
-
-        val second = vault(keyring, sealedFiles = listOf(sealedFile)).seal("two".toByteArray())
-
-        assertEquals(LinuxTlsVault.KIND_FILE, second[0])
-        assertEquals(1, keyring.stores)
-        assertTrue(keyring.items.isEmpty())
     }
 }

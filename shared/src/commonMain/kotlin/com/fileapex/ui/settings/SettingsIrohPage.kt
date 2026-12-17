@@ -93,9 +93,9 @@ internal fun IrohSettingsPage(
     onBack: () -> Unit
 ) {
     val settings = FileApexServices.settings
-    val enabled by settings.irohEnabled.collectAsState()
-    val advanced by settings.irohAdvancedDebug.collectAsState()
-    val restWhenIdle by settings.irohRestWhenIdle.collectAsState()
+    val enabled by settings.irohSwitches.enabled.collectAsState()
+    val advanced by settings.irohSwitches.advancedDebug.collectAsState()
+    val restWhenIdle by settings.irohSwitches.restWhenIdle.collectAsState()
     val state by IrohRuntime.state.collectAsState()
     val shape = settingsCardShape()
     val scope = rememberCoroutineScope()
@@ -163,7 +163,7 @@ internal fun IrohSettingsPage(
                             )
                         }
                     }
-                    Switch(checked = enabled, onCheckedChange = { settings.setIrohEnabled(it) })
+                    Switch(checked = enabled, onCheckedChange = { settings.irohSwitches.setEnabled(it) })
                 }
                 if (enabled) {
                     Row(
@@ -180,7 +180,7 @@ internal fun IrohSettingsPage(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Switch(checked = restWhenIdle, onCheckedChange = { settings.setIrohRestWhenIdle(it) })
+                        Switch(checked = restWhenIdle, onCheckedChange = { settings.irohSwitches.setRestWhenIdle(it) })
                     }
                 }
             }
@@ -239,7 +239,7 @@ internal fun IrohSettingsPage(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Switch(checked = advanced, onCheckedChange = { settings.setIrohAdvancedDebug(it) })
+                    Switch(checked = advanced, onCheckedChange = { settings.irohSwitches.setAdvancedDebug(it) })
                 }
             }
             val log by IrohLog.entries.collectAsState()
@@ -341,16 +341,16 @@ private fun relayProblemText(problem: IrohRelayUrlProblem): String = stringRes(
 @Composable
 private fun IrohRelayCard(shape: androidx.compose.ui.graphics.Shape) {
     val settings = FileApexServices.settings
-    val relayOn by settings.irohRelayEnabled.collectAsState()
-    val savedUrl by settings.irohRelayUrl.collectAsState()
-    val tokenReview by settings.irohRelayTokenReviewDue.collectAsState()
+    val relayOn by settings.irohRelay.enabled.collectAsState()
+    val savedUrl by settings.irohRelay.url.collectAsState()
+    val tokenReview by settings.irohRelay.tokenReviewDue.collectAsState()
     val onFallback = IrohRuntime.state.collectAsState().value.relayFallback
     // A change that arrives from another device of the cluster must show here, not only a save made on this screen.
     var wantsOn by remember(relayOn) { mutableStateOf(relayOn) }
     var url by remember(savedUrl) { mutableStateOf(savedUrl) }
-    var token by remember(savedUrl, relayOn) { mutableStateOf(settings.irohRelayToken()) }
+    var token by remember(savedUrl, relayOn) { mutableStateOf(settings.irohRelay.token()) }
     val check = IrohRelayUrl.check(url)
-    val savedToken = settings.irohRelayToken()
+    val savedToken = settings.irohRelay.token()
     val changed = !relayOn || (check as? IrohRelayUrlCheck.Valid)?.url != savedUrl || token.trim() != savedToken
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -376,7 +376,7 @@ private fun IrohRelayCard(shape: androidx.compose.ui.graphics.Shape) {
                     checked = wantsOn,
                     onCheckedChange = { on ->
                         wantsOn = on
-                        if (!on) settings.saveIrohRelay(false, url, token)
+                        if (!on) settings.irohRelay.save(false, url, token)
                     }
                 )
             }
@@ -410,7 +410,7 @@ private fun IrohRelayCard(shape: androidx.compose.ui.graphics.Shape) {
                 TextButton(
                     enabled = check is IrohRelayUrlCheck.Valid && changed,
                     onClick = {
-                        wantsOn = settings.saveIrohRelay(true, url, token)
+                        wantsOn = settings.irohRelay.save(true, url, token)
                         (IrohRelayUrl.check(url) as? IrohRelayUrlCheck.Valid)?.let { url = it.url }
                     }
                 ) { Text(stringRes("iroh_relay_save")) }

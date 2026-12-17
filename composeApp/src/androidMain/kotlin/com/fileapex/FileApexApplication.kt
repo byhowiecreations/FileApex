@@ -56,6 +56,10 @@ class FileApexApplication : Application(), Configuration.Provider {
                             com.fileapex.widget.WidgetDeepLinks.EXTRA_WIDGET_ROUTE,
                             com.fileapex.widget.WidgetDeepLinks.ROUTE_FRIENDS
                         )
+                    com.fileapex.widget.WidgetDeepLinks.MainDestination.LocalFiles -> {
+                        action = android.content.Intent.ACTION_VIEW
+                        data = dest.launchData()
+                    }
                     is com.fileapex.widget.WidgetDeepLinks.MainDestination.BrowseDevice -> {
                         putExtra(
                             com.fileapex.widget.WidgetDeepLinks.EXTRA_WIDGET_ROUTE,

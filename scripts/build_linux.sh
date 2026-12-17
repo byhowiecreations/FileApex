@@ -55,4 +55,4 @@ export JAVA_HOME="$JDK"
 # jlink output from an earlier build with another JDK is cached; start clean so it is rebuilt.
 rm -rf composeApp/build/compose composeApp/build/linux-appimage
 
-./gradlew shipLinuxPackages --no-daemon "-Porg.gradle.java.home=$JAVA_HOME" "$@"
+./gradlew shipLinuxPackages --no-daemon "-Porg.gradle.java.home=$JAVA_HOME" "-PlinuxParts=${FILEAPEX_LINUX_PARTS:-deb,rpm,appimage}" "$@"

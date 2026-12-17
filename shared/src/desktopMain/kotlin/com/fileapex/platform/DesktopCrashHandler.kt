@@ -20,6 +20,9 @@ object DesktopCrashHandler {
     private const val DIALOG_DETAIL_MAX = 160
     private var isInstalled = false
 
+    /** True in the background service: no Desktop file and no dialog, the crash goes to the lifecycle log and stderr (journal). */
+    @Volatile var windowless = false
+
     fun install() {
         if (isInstalled) return
         isInstalled = true
@@ -35,6 +38,11 @@ object DesktopCrashHandler {
     }
 
     fun handleCrash(thread: Thread, throwable: Throwable) {
+        if (windowless) {
+            DesktopLifecycleLog.logFailure("service crash on ${thread.name}", throwable)
+            System.err.println("FileApex service crashed: ${throwable::class.java.name}")
+            return
+        }
         val logFile = writeCrashLogToDesktop(thread, throwable)
         showCrashDialog(logFile, throwable)
     }

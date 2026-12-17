@@ -83,24 +83,24 @@ class TransferNotificationContentTest {
     @Test
     fun `transfer notifications are on by default, because the live capsule needs them`() {
         val fresh = BaseAppSettings(MapKvStore())
-        assertTrue(fresh.fileTransferNotificationsEnabled.value)
-        assertTrue(fresh.liveTransferCapsuleEnabled.value)
+        assertTrue(fresh.notifications.fileTransferEnabled.value)
+        assertTrue(fresh.notifications.liveTransferCapsuleEnabled.value)
     }
 
     @Test
     fun `a user who turned transfer notifications off keeps them off`() {
         val store = MapKvStore()
-        BaseAppSettings(store).setFileTransferNotificationsEnabled(false)
-        assertFalse(BaseAppSettings(store, existingInstall = true).fileTransferNotificationsEnabled.value)
+        BaseAppSettings(store).notifications.setFileTransferEnabled(false)
+        assertFalse(BaseAppSettings(store, existingInstall = true).notifications.fileTransferEnabled.value)
     }
 
     @Test
     fun `the live capsule is on by default and stays off once the user turns it off`() {
         val store = MapKvStore()
         val fresh = BaseAppSettings(store)
-        assertTrue(fresh.liveTransferCapsuleEnabled.value)
-        fresh.setLiveTransferCapsuleEnabled(false)
-        assertFalse(BaseAppSettings(store, existingInstall = true).liveTransferCapsuleEnabled.value)
+        assertTrue(fresh.notifications.liveTransferCapsuleEnabled.value)
+        fresh.notifications.setLiveTransferCapsuleEnabled(false)
+        assertFalse(BaseAppSettings(store, existingInstall = true).notifications.liveTransferCapsuleEnabled.value)
     }
 
     @Test

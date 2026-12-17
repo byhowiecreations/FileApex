@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ShortcutIconRenderer.BACKGROUND, so the static Local Files shortcut matches the rendered ones. -->
+    <color name="shortcut_icon_background">#0F766E</color>
+</resources>

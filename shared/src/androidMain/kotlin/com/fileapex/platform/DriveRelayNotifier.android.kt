@@ -11,14 +11,14 @@ private lateinit var driveNotifierContext: Context
 
 fun initAndroidDriveRelayNotifier(context: Context) {
     driveNotifierContext = context.applicationContext
-    if (FileApexServices.settings.driveRelayNotificationsEnabled.value) {
+    if (FileApexServices.settings.notifications.driveRelayEnabled.value) {
         AndroidNotificationChannels.ensureDriveRelayChannel(driveNotifierContext)
     }
 }
 
 actual object DriveRelayNotifier {
     actual fun onDriveEnabledAndGranted() {
-        FileApexServices.settings.setDriveRelayNotificationsEnabled(true)
+        FileApexServices.settings.notifications.setDriveRelayEnabled(true)
         if (::driveNotifierContext.isInitialized) {
             AndroidNotificationChannels.ensureDriveRelayChannel(driveNotifierContext)
         }
@@ -76,7 +76,7 @@ actual object DriveRelayNotifier {
         tag: String? = null,
         id: Int = NOTIFICATION_ID_BASE + (title.hashCode() and 0xFFFF)
     ) {
-        if (!FileApexServices.settings.driveRelayNotificationsEnabled.value) return
+        if (!FileApexServices.settings.notifications.driveRelayEnabled.value) return
         if (!::driveNotifierContext.isInitialized) return
         val manager = NotificationManagerCompat.from(driveNotifierContext)
         if (!manager.areNotificationsEnabled()) return

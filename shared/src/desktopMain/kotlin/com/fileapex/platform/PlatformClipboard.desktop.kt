@@ -22,7 +22,11 @@ import javax.imageio.ImageIO
 import javax.imageio.ImageWriteParam
 
 actual object PlatformClipboard {
+    private fun awtClipboard(): java.awt.datatransfer.Clipboard? =
+        if (DesktopDisplayEnv.awtUsable()) Toolkit.getDefaultToolkit().systemClipboard else null
+
     actual fun getSystemClipboardText(): String? {
+        if (!DesktopDisplayEnv.awtUsable()) return null
         val onEdt = java.awt.EventQueue.isDispatchThread()
         // Never run pbpaste/osascript on the AWT EDT, that froze clicks for ~1s after first paint.
         val appKit = if (!onEdt) {
@@ -45,7 +49,7 @@ actual object PlatformClipboard {
 
     actual fun getSystemClipboardImageBytes(): ByteArray? {
         return cancellableCatching("PlatformClipboard getSystemClipboardImageBytes") {
-            val clipboard = Toolkit.getDefaultToolkit().systemClipboard
+            val clipboard = awtClipboard() ?: return@cancellableCatching null
             val contents = clipboard.getContents(null) ?: return@cancellableCatching null
             if (!contents.isDataFlavorSupported(DataFlavor.imageFlavor)) return@cancellableCatching null
             val rawImage = contents.getTransferData(DataFlavor.imageFlavor) as? Image ?: return@cancellableCatching null
@@ -55,7 +59,7 @@ actual object PlatformClipboard {
 
     actual fun setSystemClipboardText(text: String) {
         cancellableCatching("PlatformClipboard setSystemClipboardText") {
-            val clipboard = Toolkit.getDefaultToolkit().systemClipboard
+            val clipboard = awtClipboard() ?: return@cancellableCatching
             val selection = StringSelection(text)
             clipboard.setContents(selection, null)
         }
@@ -85,7 +89,7 @@ actual object PlatformClipboard {
                     return image
                 }
             }
-            Toolkit.getDefaultToolkit().systemClipboard.setContents(selection, null)
+            awtClipboard()?.setContents(selection, null)
             DesktopMacTrayBridge.noteClipboardApplied()
         } finally {
             ClipboardShareSuppressor.isApplyingRemote = false
@@ -144,7 +148,7 @@ actual object PlatformClipboard {
 
     actual fun openUrlInDefaultBrowser(url: String) {
         cancellableCatching("PlatformClipboard openUrlInDefaultBrowser") {
-            if (Desktop.isDesktopSupported()) {
+            if (DesktopDisplayEnv.awtUsable() && Desktop.isDesktopSupported()) {
                 val desktop = Desktop.getDesktop()
                 if (desktop.isSupported(Desktop.Action.BROWSE)) {
                     desktop.browse(URI(RichHandoff.canonicalVideoUrl(url)))
@@ -160,7 +164,7 @@ actual object PlatformClipboard {
 
     private fun readAwtClipboardText(): String? {
         return cancellableCatching("PlatformClipboard readAwtClipboardText") {
-            val clipboard = Toolkit.getDefaultToolkit().systemClipboard
+            val clipboard = awtClipboard() ?: return@cancellableCatching null
             val contents = clipboard.getContents(null) ?: return@cancellableCatching null
             if (contents.isDataFlavorSupported(DataFlavor.stringFlavor)) {
                 (contents.getTransferData(DataFlavor.stringFlavor) as? String)

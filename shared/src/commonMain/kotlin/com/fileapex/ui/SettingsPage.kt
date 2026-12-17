@@ -26,8 +26,10 @@ internal enum class SettingsPage(val parent: SettingsPage?) {
     BroadcastNotifications(Notifications),
     FileTransferNotifications(Notifications),
     Themes(Root),
+    TransferAnimations(Root),
     BulletinBoard(Root),
     BulletinBoardStyles(BulletinBoard),
+    Companion(Root),
     Clipboard(Root),
     ClipboardAccessibility(Clipboard),
     ClipboardShareTargets(Clipboard),
@@ -39,7 +41,10 @@ internal enum class SettingsPage(val parent: SettingsPage?) {
     DesktopLayout(Root),
     WindowsDesign(Root),
     DockIcon(Root),
+    DropFiles(Root),
     SharePort(Root),
+    SharedDrives(Root),
+    BackgroundService(Root),
     Language(Root),
     DeviceName(Root),
     Tailscale(Root),
@@ -84,15 +89,20 @@ internal fun settingsPageFor(id: String): SettingsPage? = when (id) {
     SettingsMenuIds.IROH -> SettingsPage.Iroh
     SettingsMenuIds.DRIVE_RELAY -> SettingsPage.GoogleAccount
     SettingsMenuIds.THEMES -> SettingsPage.Themes
+    SettingsMenuIds.TRANSFER_ANIMATIONS -> SettingsPage.TransferAnimations
     SettingsMenuIds.BULLETIN_BOARD -> SettingsPage.BulletinBoard
     SettingsMenuIds.NOTIFICATIONS -> SettingsPage.Notifications
+    SettingsMenuIds.COMPANION -> SettingsPage.Companion
     SettingsMenuIds.CLIPBOARD -> SettingsPage.Clipboard
     SettingsMenuIds.GROUPS -> SettingsPage.Groups
     SettingsMenuIds.DEVICE_DETAILS -> SettingsPage.DeviceDetails
     SettingsMenuIds.DESKTOP_LAYOUT -> SettingsPage.DesktopLayout
     SettingsMenuIds.WINDOWS_DESIGN -> SettingsPage.WindowsDesign
     SettingsMenuIds.DOCK_ICON -> SettingsPage.DockIcon
+    SettingsMenuIds.DROP_FILES -> SettingsPage.DropFiles
     SettingsMenuIds.SHARE_PORT -> SettingsPage.SharePort
+    SettingsMenuIds.SHARED_DRIVES -> SettingsPage.SharedDrives
+    SettingsMenuIds.BACKGROUND_SERVICE -> SettingsPage.BackgroundService
     SettingsMenuIds.PIN_REQUIRED -> SettingsPage.PinRequired
     SettingsMenuIds.GOOGLE_ACCOUNT -> SettingsPage.GoogleAccount
     SettingsMenuIds.SHARE_LINK -> SettingsPage.ShareLink

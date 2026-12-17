@@ -75,8 +75,8 @@ fun LiveTransferCapsuleOverlay(
     isCornerCutout: Boolean = false
 ) {
     val settings = FileApexServices.settings
-    val capsuleEnabled by settings.liveTransferCapsuleEnabled.collectAsState()
-    val transferNotificationsEnabled by settings.fileTransferNotificationsEnabled.collectAsState()
+    val capsuleEnabled by settings.notifications.liveTransferCapsuleEnabled.collectAsState()
+    val transferNotificationsEnabled by settings.notifications.fileTransferEnabled.collectAsState()
     val isTransferActive by TransferActivityGuard.isTransferActiveFlow.collectAsState()
     val liveProgress by TransferActivityGuard.transferProgressFlow.collectAsState()
     val liveStats by TransferActivityGuard.statsFlow.collectAsState()

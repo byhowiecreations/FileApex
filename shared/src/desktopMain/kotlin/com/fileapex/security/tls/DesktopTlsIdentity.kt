@@ -142,10 +142,7 @@ object DesktopTlsIdentity {
             DesktopPlatformPaths.DesktopOs.Windows -> listOf(WindowsDpapiTlsVault())
             DesktopPlatformPaths.DesktopOs.Linux,
             DesktopPlatformPaths.DesktopOs.Other -> listOf(
-                LinuxTlsVault(
-                    FileKeyVault(File(directory, "keys"), "tls-wrap.key"),
-                    sealedFiles = listOf(File(directory, "tls_identity.v1"), File(directory, "signing_key.v1"))
-                )
+                LinuxTlsVault(FileKeyVault(File(directory, "keys"), "tls-wrap.key"))
             )
         }
         return TlsIdentityStore(directory, vaults)

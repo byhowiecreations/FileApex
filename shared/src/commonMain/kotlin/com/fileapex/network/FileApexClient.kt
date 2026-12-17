@@ -287,29 +287,6 @@ class FileApexClient(
     private fun String.respondedAsId(): String? =
         trim().takeIf { it.startsWith("ok:") }?.removePrefix("ok:")?.trim()?.takeIf { it.isNotEmpty() }
 
-    /** Deletes [remotePath] on the peer. The peer's owner must have remote deletion switched on. */
-    suspend fun deleteRemote(host: String, port: Int, remotePath: String) {
-        val response = boundPost(
-            host = host,
-            port = port,
-            pathWithQuery = queryPath(
-                basePath = "/api/v1/files/delete",
-                host = host,
-                port = port,
-                params = mapOf("targetPath" to remotePath)
-            ),
-            body = "",
-            contentType = "text/plain",
-            timeoutMs = PEER_REQUEST_TIMEOUT_MS
-        )
-        when {
-            response.statusCode == 403 -> error(AppI18n.t("pin_required_open_device"))
-            // Peers older than this feature have no such route.
-            response.statusCode == 404 || response.statusCode == 405 -> error(AppI18n.t("remote_delete_unsupported"))
-        }
-        requireSuccess(response, "Delete failed (${response.statusCode}): $remotePath")
-    }
-
     suspend fun createDirectory(
         host: String,
         port: Int,
@@ -462,7 +439,7 @@ class FileApexClient(
         )
     }
 
-    private fun rejectPinRequired(response: PeerBoundHttpResponse, message: String) {
+    internal fun rejectPinRequired(response: PeerBoundHttpResponse, message: String) {
         if (response.statusCode == 403) {
             if (response.body.contains("pin_required", ignoreCase = true)) {
                 error("pin_required: $message")
@@ -487,7 +464,7 @@ class FileApexClient(
          */
         internal const val TRANSFER_IDLE_TIMEOUT_MS = 2 * 60 * 1000L
         internal const val PEER_REQUEST_TIMEOUT_MS = 15_000L
-        private const val LIST_REQUEST_TIMEOUT_MS = 4_000L
+        internal const val LIST_REQUEST_TIMEOUT_MS = 4_000L
         private const val LIST_PAGE_SIZE = 2_000
         private const val LIST_MAX_ITEMS = 500_000
         internal const val HEALTH_PROBE_TIMEOUT_MS = 5_000L

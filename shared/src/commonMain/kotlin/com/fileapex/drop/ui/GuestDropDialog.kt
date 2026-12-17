@@ -65,11 +65,11 @@ private sealed interface Phase {
  */
 @Composable
 fun GuestDropDialog(file: File, onDismiss: () -> Unit) {
-    val consent = GuestLinkConsent.fromStored(FileApexServices.settings.guestLinkConsent.collectAsState().value)
+    val consent = GuestLinkConsent.fromStored(FileApexServices.settings.friends.guestLinkConsent.collectAsState().value)
     when {
         consent.mustAsk -> GuestLinkConsentDialog(
             onDecision = { accepted ->
-                FileApexServices.settings.setGuestLinkConsent((if (accepted) GuestLinkConsent.Accepted else GuestLinkConsent.Declined).stored)
+                FileApexServices.settings.friends.setGuestLinkConsent((if (accepted) GuestLinkConsent.Accepted else GuestLinkConsent.Declined).stored)
                 if (!accepted) onDismiss()
             },
             onDismiss = onDismiss

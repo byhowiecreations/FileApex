@@ -12,7 +12,9 @@ class LocalFileRepository : com.fileapex.platform.Trimmable {
         val listing: DirectoryListing
     )
 
-    private val cache = mutableMapOf<String, CachedListing>()
+    private data class CacheKey(val path: String, val includeHidden: Boolean)
+
+    private val cache = mutableMapOf<CacheKey, CachedListing>()
     private val cacheLock = Any()
 
     init {
@@ -21,19 +23,21 @@ class LocalFileRepository : com.fileapex.platform.Trimmable {
 
     override fun trimMemory() = invalidateCache()
 
-    fun listDirectory(absolutePath: String, bypassCache: Boolean = false): Result<DirectoryListing> {
+    /** Hidden entries only for the user's own explorer with Show hidden files on; listings served to peers never ask. */
+    fun listDirectory(absolutePath: String, bypassCache: Boolean = false, includeHidden: Boolean = false): Result<DirectoryListing> {
         return cancellableCatching("LocalFileRepository listDirectory") {
             val now = TimeUtils.now()
+            val key = CacheKey(absolutePath, includeHidden)
             if (!bypassCache) {
                 synchronized(cacheLock) {
-                    val cached = cache[absolutePath]
+                    val cached = cache[key]
                     if (cached != null && (now - cached.timestampEpochMs) < CACHE_TTL_MS) {
                         return@cancellableCatching cached.listing
                     }
                 }
             }
 
-            val (directories, files) = fastScanDirectory(absolutePath)
+            val (directories, files) = fastScanDirectory(absolutePath, includeHidden)
             val parent = Path(absolutePath).parent?.toString()
 
             val listing = DirectoryListing(
@@ -44,7 +48,7 @@ class LocalFileRepository : com.fileapex.platform.Trimmable {
             )
 
             synchronized(cacheLock) {
-                cache[absolutePath] = CachedListing(now, listing)
+                cache[key] = CachedListing(now, listing)
                 if (cache.size > 100) {
                     val cutoff = now - CACHE_TTL_MS
                     cache.entries.removeAll { it.value.timestampEpochMs < cutoff }
@@ -64,7 +68,7 @@ class LocalFileRepository : com.fileapex.platform.Trimmable {
             if (path == null) {
                 cache.clear()
             } else {
-                cache.remove(path)
+                cache.keys.removeAll { it.path == path }
             }
         }
     }

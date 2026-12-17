@@ -37,12 +37,12 @@ class SettingsMenuTest {
         fun idsIn(section: SettingsMenuSection) = entries.filter { it.section == section }.map { it.id }
 
         assertEquals(
-            listOf(SettingsMenuIds.THEMES, SettingsMenuIds.DESKTOP_LAYOUT, SettingsMenuIds.WINDOWS_DESIGN),
+            listOf(SettingsMenuIds.THEMES, SettingsMenuIds.TRANSFER_ANIMATIONS, SettingsMenuIds.DESKTOP_LAYOUT, SettingsMenuIds.WINDOWS_DESIGN),
             idsIn(SettingsMenuSection.Appearance)
         )
         assertEquals(
             listOf(
-                SettingsMenuIds.BACKUP_SYNC, SettingsMenuIds.CLIPBOARD, SettingsMenuIds.BULLETIN_BOARD,
+                SettingsMenuIds.BACKUP_SYNC, SettingsMenuIds.COMPANION, SettingsMenuIds.CLIPBOARD, SettingsMenuIds.BULLETIN_BOARD,
                 SettingsMenuIds.GROUPS, SettingsMenuIds.NOTIFICATIONS
             ),
             idsIn(SettingsMenuSection.SyncNotifications)
@@ -224,8 +224,8 @@ class SettingsMenuTest {
     }
 
     @Test
-    fun theAdvancedSetStaysTheSixRowsItWas() {
-        assertEquals(advancedIds.toSet(), ADVANCED_IDS)
+    fun theAdvancedSetIsTheSixRowsItWasPlusTheLinuxBackgroundService() {
+        assertEquals(advancedIds.toSet() + SettingsMenuIds.BACKGROUND_SERVICE, ADVANCED_IDS)
     }
 
     @Test
@@ -326,6 +326,36 @@ class SettingsMenuTest {
     }
 
     @Test
+    fun theMenuOptionsGiveTheMenuItsRowsAndSearchTheHiddenAdvancedOnesToo() {
+        val options = SettingsMenuOptions(desktopFileSelection = true, dropFiles = true, showAdvancedSettings = false)
+        assertFalse(options.entries().any { it.id == SettingsMenuIds.TAILSCALE })
+        assertTrue(options.entries(showAdvanced = true).any { it.id == SettingsMenuIds.TAILSCALE })
+        assertTrue(options.entries().any { it.id == SettingsMenuIds.DROP_FILES })
+    }
+
+    @Test
+    fun theDropFilesRowIsInSystemAndAppAfterStartAtSignInOnlyWhereItIsBuilt() {
+        fun ids(dropFiles: Boolean) = settingsMenuEntries(
+            playStoreBuild = false,
+            desktopFileSelection = true,
+            deviceNamePage = false,
+            windowsFluent = false,
+            autoLaunchOnDesktop = true,
+            dropFiles = dropFiles
+        ).filter { it.section == SettingsMenuSection.SystemApp }.map { it.id }
+        assertEquals(
+            listOf(
+                SettingsMenuIds.LANGUAGE, SettingsMenuIds.BACKGROUND_PERSISTENCE, SettingsMenuIds.AUTO_LAUNCH,
+                SettingsMenuIds.DROP_FILES, SettingsMenuIds.CHECK_FOR_UPDATES
+            ),
+            ids(true)
+        )
+        assertFalse(SettingsMenuIds.DROP_FILES in ids(false))
+        assertEquals(SettingsPage.DropFiles, settingsPageFor(SettingsMenuIds.DROP_FILES))
+        assertFalse(SettingsMenuIds.DROP_FILES in ADVANCED_IDS)
+    }
+
+    @Test
     fun theSharePortRowFollowsDeviceDetailsOnlyWhereThePortCanBeChanged() {
         fun ids(sharePort: Boolean) = settingsMenuEntries(
             playStoreBuild = false,
@@ -343,9 +373,27 @@ class SettingsMenuTest {
 
     @Test
     fun theRootMenuBuiltFromTheScreenOptionsShowsTheSharePortRowWhenTheDesktopOffersIt() {
-        val on = com.fileapex.ui.settings.SettingsSearchOptions(sharePort = true).menuEntries()
-        val off = com.fileapex.ui.settings.SettingsSearchOptions(sharePort = false).menuEntries()
+        val on = SettingsMenuOptions(sharePort = true).entries()
+        val off = SettingsMenuOptions(sharePort = false).entries()
         assertTrue(on.any { it.id == SettingsMenuIds.SHARE_PORT })
         assertFalse(off.any { it.id == SettingsMenuIds.SHARE_PORT })
+    }
+
+    @Test
+    fun theBackgroundServiceRowIsAnAdvancedSystemRowOnlyWhereTheServiceExists() {
+        fun ids(on: Boolean) = settingsMenuEntries(
+            playStoreBuild = false, desktopFileSelection = true, deviceNamePage = true, windowsFluent = false,
+            backgroundService = on
+        ).filter { it.section == SettingsMenuSection.SystemApp }.map { it.id }
+        assertTrue(SettingsMenuIds.BACKGROUND_SERVICE in ids(true))
+        assertFalse(SettingsMenuIds.BACKGROUND_SERVICE in ids(false))
+        assertEquals(SettingsPage.BackgroundService, settingsPageFor(SettingsMenuIds.BACKGROUND_SERVICE))
+        assertTrue(SettingsMenuIds.BACKGROUND_SERVICE in ADVANCED_IDS)
+        val hidden = settingsMenuEntries(
+            playStoreBuild = false, desktopFileSelection = true, deviceNamePage = true, windowsFluent = false,
+            backgroundService = true, showAdvanced = false
+        )
+        assertFalse(hidden.any { it.id == SettingsMenuIds.BACKGROUND_SERVICE })
+        assertTrue(SettingsMenuOptions(backgroundService = true).entries(showAdvanced = true).any { it.id == SettingsMenuIds.BACKGROUND_SERVICE })
     }
 }

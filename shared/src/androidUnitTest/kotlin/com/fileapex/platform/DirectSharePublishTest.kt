@@ -134,6 +134,27 @@ class DirectSharePublishTest {
     }
 
     @Test
+    fun manifestShortcutsTakeSlotsFromTheDynamicBudget() {
+        val base = PairedDeviceEntity(
+            deviceId = "d",
+            deviceName = "Peer",
+            lastKnownIp = "192.168.1.10",
+            port = 17420,
+            publicKeyHash = "h1",
+            rootPath = "/",
+            platform = "android",
+            os = "android"
+        )
+        val peers = (1..6).map { base.copy(deviceId = "d-$it", deviceName = "Peer $it") }
+        val without = DirectShareShortcutCoordinator.planPublishShortcuts(peers = peers, friendCount = 0, maxDynamicCount = 5)
+        val with = DirectShareShortcutCoordinator.planPublishShortcuts(
+            peers = peers, friendCount = 0, maxDynamicCount = 5, manifestShortcutCount = 1
+        )
+        assertEquals(4, without.dynamicPeers.size)
+        assertEquals(3, with.dynamicPeers.size)
+    }
+
+    @Test
     fun mainActivityShareIntentFiltersOmitCustomShareTargetCategory() {
         val manifest = java.io.File("../composeApp/src/androidMain/AndroidManifest.xml")
             .takeIf { it.isFile }

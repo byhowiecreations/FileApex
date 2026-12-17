@@ -1,5 +1,8 @@
 package com.fileapex.ui.adaptive.simple
 
+import com.fileapex.platform.LocalFileDetails
+import com.fileapex.platform.readLocalFileDetails
+import com.fileapex.ui.explorer.ExplorerItemLabels
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -88,6 +91,14 @@ internal fun SimpleFileInspectorPanel(
     var shaFailed by remember(item.absolutePath, isRemote) { mutableStateOf(false) }
     var shareLinkOpen by remember { mutableStateOf(false) }
     var thumbnail by remember(item.absolutePath, isRemote) { mutableStateOf<ImageBitmap?>(null) }
+    var details by remember(item.absolutePath, isRemote) { mutableStateOf<LocalFileDetails?>(null) }
+    if (!isRemote) {
+        LaunchedEffect(item.absolutePath) {
+            details = withContext(Dispatchers.IO) {
+                cancellableCatching("SimpleFileInspectorPanel details") { readLocalFileDetails(item.absolutePath) }.getOrNull()
+            }
+        }
+    }
 
     if (showSha) {
         LaunchedEffect(item.absolutePath) {
@@ -207,7 +218,7 @@ internal fun SimpleFileInspectorPanel(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = typeSummary,
+                        text = (listOf(typeSummary) + ExplorerItemLabels.detailLines(details, item.lastModified)).joinToString("\n"),
                         style = MaterialTheme.typography.bodySmall,
                         color = SimpleModernPalette.TextSecondary
                     )

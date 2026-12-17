@@ -117,6 +117,8 @@ object ServerLifecycleManager {
         onPairingRespondComplete = { scanningDevice ->
             FileApexServices.pairingCoordinator.afterOutboundPair(scanningDevice)
             FileApexServices.membershipHub?.onPaired(scanningDevice.deviceId, LocalTlsInfo.pin)
+            // The first key fetch ran inside the handshake, before the joiner pinned this device and was refused; keep asking until it answers.
+            FileApexServices.pairingCoordinator.awaitPairingReady(scanningDevice.deviceId)
         },
         isRosterMember = { deviceId ->
             FileApexServices.deviceRepository.hasActiveDevice(deviceId)

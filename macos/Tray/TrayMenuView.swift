@@ -10,6 +10,19 @@ enum TrayLayout {
     static let padding: CGFloat = 12
     static let maxColumns = 3
     static let screenMargin: CGFloat = 16
+    static let simpleBatteriesFrom = 2
+    static let pickerMostRows = 12
+}
+
+/// Which list the Simple menu shows after Clipboard or Browse was clicked.
+enum TrayPick {
+    case clipboard
+    case browse
+}
+
+/// The Simple menu offers Check Batteries only once there are batteries to compare; friends have none.
+func simpleShowsBatteries(_ devices: [TrayDeviceItem]) -> Bool {
+    devices.filter { $0.iconKind != "Friend" }.count >= TrayLayout.simpleBatteriesFrom
 }
 
 /// Columns needed so every row is visible without scrolling.
@@ -26,6 +39,8 @@ struct TrayMenuView: View {
     @State private var selectedDeviceIds: Set<String> = []
     @State private var noteOpen = false
     @State private var noteText = ""
+    @State private var pick: TrayPick?
+    @State private var pickQuery = ""
 
     let onLaunchApp: () -> Void
     let onQuitApp: () -> Void
@@ -42,21 +57,25 @@ struct TrayMenuView: View {
 
     var body: some View {
         let devices = deviceBridge.devices
-        let columns = trayColumnCount(rowCount: devices.count, availableHeight: availableHeight)
+        let simple = deviceBridge.simpleMenu
+        let columns = simple ? 1 : trayColumnCount(rowCount: devices.count, availableHeight: availableHeight)
         VStack(alignment: .leading, spacing: 10) {
             header
             if noteOpen {
                 noteComposer
             }
-            if devices.isEmpty {
-                Text(copy.t("no_paired_devices"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 8)
+            if simple, let pick {
+                devicePicker(pick, devices)
+            } else if simple {
+                simpleBody(devices)
             } else {
-                deviceColumns(devices, columns: columns)
+                if devices.isEmpty {
+                    noDevicesText
+                } else {
+                    deviceColumns(devices, columns: columns)
+                }
+                footer
             }
-            footer
         }
         .padding(TrayLayout.padding)
         .frame(width: CGFloat(columns) * TrayLayout.columnWidth + CGFloat(columns - 1) * TrayLayout.columnGap + TrayLayout.padding * 2)
@@ -71,6 +90,8 @@ struct TrayMenuView: View {
             selectedDeviceIds.removeAll()
             noteOpen = false
             noteText = ""
+            pick = nil
+            pickQuery = ""
             onRefreshDevices()
         }
     }
@@ -138,14 +159,14 @@ struct TrayMenuView: View {
     private var footer: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                Button(action: onCheckBatteries) {
-                    Label(copy.t("check_batteries"), systemImage: "battery.100")
+                batteriesButton
+                Button(action: { onOpenDropBox([]) }) {
+                    Label(copy.t("drop_files"), systemImage: "tray.and.arrow.down")
                         .font(.system(size: 12))
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.regular)
-                .disabled(deviceBridge.checkingBatteries)
-                .help(copy.t("tray_check_batteries_tip"))
+                .help(copy.t("tray_drop_files_tip"))
                 if selectedDeviceIds.count > 1 {
                     Button(action: openDropBoxForSelected) {
                         Text(copy.t("send_to_n_devices", "\(selectedDeviceIds.count)"))
@@ -163,6 +184,130 @@ struct TrayMenuView: View {
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
                 .help(copy.t("tray_multi_select_tip"))
+        }
+    }
+
+    private var noDevicesText: some View {
+        Text(copy.t("no_paired_devices"))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.vertical, 8)
+    }
+
+    private var batteriesButton: some View {
+        Button(action: onCheckBatteries) {
+            Label(copy.t("check_batteries"), systemImage: "battery.100")
+                .font(.system(size: 12))
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.regular)
+        .disabled(deviceBridge.checkingBatteries)
+        .help(copy.t("tray_check_batteries_tip"))
+    }
+
+    private func simpleBody(_ devices: [TrayDeviceItem]) -> some View {
+        let hasDevices = devices.contains { $0.iconKind != "Friend" }
+        return VStack(spacing: 10) {
+            if !hasDevices {
+                noDevicesText
+            }
+            HStack(spacing: 8) {
+                actionTile(systemName: "clipboard", label: copy.t("tray_clipboard"), help: copy.t("tray_pick_clipboard"), enabled: hasDevices) {
+                    pick = .clipboard
+                }
+                actionTile(systemName: "folder", label: copy.t("tray_browse"), help: copy.t("tray_pick_browse"), enabled: hasDevices) {
+                    pick = .browse
+                }
+                actionTile(systemName: "tray.and.arrow.down", label: copy.t("drop_files"), help: copy.t("tray_drop_files_tip"), enabled: true) {
+                    onOpenDropBox([])
+                }
+            }
+            if simpleShowsBatteries(devices) {
+                batteriesButton
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func actionTile(systemName: String, label: String, help: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+        VStack(spacing: 5) {
+            Image(systemName: systemName)
+                .font(.system(size: 18))
+            Text(label)
+                .font(.system(size: 12))
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 64)
+        .background(RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.05)))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.primary.opacity(0.15)))
+        .opacity(enabled ? 1 : 0.4)
+        .contentShape(Rectangle())
+        .help(help)
+        .onTapGesture {
+            if enabled { action() }
+        }
+    }
+
+    /// The Simple menu's list for Clipboard or Browse: paired devices in tray order (online first), search on top.
+    private func devicePicker(_ pick: TrayPick, _ devices: [TrayDeviceItem]) -> some View {
+        let needle = pickQuery.trimmingCharacters(in: .whitespaces)
+        let shown = devices.filter { $0.iconKind != "Friend" && (needle.isEmpty || $0.name.localizedCaseInsensitiveContains(needle)) }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Button(action: closePicker) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 13, weight: .semibold))
+                }
+                .buttonStyle(.borderless)
+                .help(copy.t("back"))
+                Text(copy.t(pick == .clipboard ? "tray_pick_clipboard" : "tray_pick_browse"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .lineLimit(1)
+            }
+            TextField(copy.t("dropbox_search_devices"), text: $pickQuery)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit {
+                    if let first = shown.first(where: { $0.isOnline }) { choose(pick, first) }
+                }
+                .onExitCommand(perform: closePicker)
+            if shown.isEmpty {
+                Text(copy.t("dropbox_no_matching_devices"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 6)
+            } else {
+                ScrollView {
+                    VStack(spacing: 4) {
+                        ForEach(shown) { device in
+                            DeviceRowView(
+                                device: device,
+                                isSelected: false,
+                                onTap: { _ in
+                                    if device.isOnline { choose(pick, device) }
+                                },
+                                onSendClipboard: {},
+                                onBrowse: {},
+                                showsActions: false
+                            )
+                        }
+                    }
+                }
+                .frame(height: CGFloat(min(shown.count, TrayLayout.pickerMostRows)) * TrayLayout.rowHeight)
+            }
+        }
+    }
+
+    private func closePicker() {
+        pick = nil
+        pickQuery = ""
+    }
+
+    private func choose(_ pick: TrayPick, _ device: TrayDeviceItem) {
+        closePicker()
+        switch pick {
+        case .clipboard: onSendClipboard(device.deviceId)
+        case .browse: onBrowse(device.deviceId)
         }
     }
 
@@ -229,6 +374,7 @@ struct DeviceRowView: View {
     let onTap: (Bool) -> Void
     let onSendClipboard: () -> Void
     let onBrowse: () -> Void
+    var showsActions = true
 
     @ObservedObject private var copy = AppCopy.shared
     @State private var isHovered = false
@@ -268,7 +414,7 @@ struct DeviceRowView: View {
                 }
             }
             Spacer(minLength: 4)
-            if !isFriend {
+            if showsActions && !isFriend {
                 rowIconButton(
                     systemName: "clipboard",
                     help: copy.t(device.isOnline ? "tray_send_clipboard_tip" : "tray_send_clipboard_offline_tip"),

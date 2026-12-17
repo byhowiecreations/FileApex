@@ -10,7 +10,7 @@ import java.nio.file.attribute.BasicFileAttributes
 
 actual suspend fun prepareLocalDirectoryAccess(absolutePath: String) = Unit
 
-actual fun fastScanDirectory(absolutePath: String): Pair<List<RemoteFileItem>, List<RemoteFileItem>> {
+actual fun fastScanDirectory(absolutePath: String, includeHidden: Boolean): Pair<List<RemoteFileItem>, List<RemoteFileItem>> {
     val dir = File(absolutePath)
     if (!dir.exists()) error("Path does not exist: $absolutePath")
     if (!dir.isDirectory) error("Not a directory: $absolutePath")
@@ -21,7 +21,7 @@ actual fun fastScanDirectory(absolutePath: String): Pair<List<RemoteFileItem>, L
     val children = dir.listFiles() ?: emptyArray()
     for (entry in children) {
         val fileName = entry.name
-        if (isHiddenDotName(fileName)) continue
+        if (!includeHidden && isHiddenDotName(fileName)) continue
 
         // One stat per entry; File.isDirectory/length/lastModified is three, which is slow on FUSE storage.
         val attrs = try {

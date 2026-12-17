@@ -60,7 +60,7 @@ object AppUpdateCoordinator {
         restorePendingOffer()
         dropStalePendingOffer()
         ensureSchedulerRunning()
-        if (FileApexServices.settings.checkForUpdatesEnabled.value) {
+        if (FileApexServices.settings.updateCheck.enabled.value) {
             scheduleCheck(
                 reason = "launch",
                 force = false,
@@ -223,7 +223,7 @@ object AppUpdateCoordinator {
     fun skipPendingUpdate() {
         restorePendingOffer()
         val offer = _pendingUpdate.value ?: return
-        FileApexServices.settings.setSkippedUpdateVersion(offer.remoteVersion)
+        FileApexServices.settings.updateCheck.setSkippedVersion(offer.remoteVersion)
         setPendingOffer(null)
         _showUpdateSheet.value = false
         _statusMessage.value = AppI18n.t("skipped_update", offer.remoteVersion)
@@ -318,7 +318,7 @@ object AppUpdateCoordinator {
                 PendingUpdateStore.setTransactionInstallStatus(txId, "INSTALLING")
                 com.fileapex.network.TransferTransactionJournal.markInstallAttempted(txId)
                 AppUpdater.downloadAndInstall(offer.copy(transactionId = txId))
-                FileApexServices.settings.setLastUpdateCheckEpochMs(TimeUtils.now())
+                FileApexServices.settings.updateCheck.setLastCheck(TimeUtils.now())
                 _showUpdateSheet.value = false
                 _statusMessage.value = AppI18n.t("installing_update", offer.remoteVersion)
             } catch (cancelled: CancellationException) {
@@ -347,12 +347,12 @@ object AppUpdateCoordinator {
         schedulerJob = scope.launch {
             while (isActive) {
                 val settings = FileApexServices.settings
-                if (!settings.checkForUpdatesEnabled.value) {
+                if (!settings.updateCheck.enabled.value) {
                     delay(IDLE_POLL_MS)
                     continue
                 }
                 val intervalMs = settings.checkForUpdatesIntervalMillis().coerceAtLeast(MIN_INTERVAL_MS)
-                val last = settings.lastUpdateCheckEpochMs.value
+                val last = settings.updateCheck.lastCheckEpochMs.value
                 val due = last <= 0L || TimeUtils.millisSince(last) >= intervalMs
                 if (due) {
                     scheduleCheck(
@@ -363,7 +363,7 @@ object AppUpdateCoordinator {
                     )
                 }
                 val now = TimeUtils.now()
-                val nextDueAt = (settings.lastUpdateCheckEpochMs.value.takeIf { it > 0L } ?: now) +
+                val nextDueAt = (settings.updateCheck.lastCheckEpochMs.value.takeIf { it > 0L } ?: now) +
                     settings.checkForUpdatesIntervalMillis().coerceAtLeast(MIN_INTERVAL_MS)
                 val sleepMs = (nextDueAt - TimeUtils.now())
                     .coerceIn(MIN_SLEEP_MS, MAX_SLEEP_MS)
@@ -380,10 +380,10 @@ object AppUpdateCoordinator {
     ) {
         scope.launch {
             val settings = FileApexServices.settings
-            if (requireEnabled && !settings.checkForUpdatesEnabled.value) return@launch
+            if (requireEnabled && !settings.updateCheck.enabled.value) return@launch
             if (!force) {
                 val intervalMs = settings.checkForUpdatesIntervalMillis().coerceAtLeast(MIN_INTERVAL_MS)
-                val last = settings.lastUpdateCheckEpochMs.value
+                val last = settings.updateCheck.lastCheckEpochMs.value
                 if (last > 0L && TimeUtils.millisSince(last) < intervalMs) {
                     return@launch
                 }
@@ -405,7 +405,7 @@ object AppUpdateCoordinator {
                 println("AppUpdateCoordinator: starting update check ($reason)")
                 when (val outcome = AppUpdater.probeForUpdates()) {
                     is UpdateCheckOutcome.AlreadyCurrent -> {
-                        settings.setLastUpdateCheckEpochMs(TimeUtils.now())
+                        settings.updateCheck.setLastCheck(TimeUtils.now())
                         dropStalePendingOffer()
                         _statusMessage.value = com.fileapex.i18n.AppI18n.t("on_current_version")
                         if (toastFeedback) {
@@ -413,7 +413,7 @@ object AppUpdateCoordinator {
                         }
                     }
                     is UpdateCheckOutcome.NewerThanRelease -> {
-                        settings.setLastUpdateCheckEpochMs(TimeUtils.now())
+                        settings.updateCheck.setLastCheck(TimeUtils.now())
                         dropStalePendingOffer()
                         val message = com.fileapex.i18n.AppI18n.t(
                             "newer_than_release",
@@ -426,7 +426,7 @@ object AppUpdateCoordinator {
                         }
                     }
                     is UpdateCheckOutcome.Available -> {
-                        settings.setLastUpdateCheckEpochMs(TimeUtils.now())
+                        settings.updateCheck.setLastCheck(TimeUtils.now())
                         if (isOfferSkipped(outcome.offer)) {
                             _statusMessage.value = com.fileapex.i18n.AppI18n.t("on_current_version")
                             if (toastFeedback) {
@@ -441,7 +441,7 @@ object AppUpdateCoordinator {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
-                settings.setLastUpdateCheckEpochMs(TimeUtils.now())
+                settings.updateCheck.setLastCheck(TimeUtils.now())
                 val message = UserFacingErrors.message(error, "update_check_failed")
                 _statusMessage.value = message
                 if (toastFeedback) {
@@ -610,7 +610,7 @@ object AppUpdateCoordinator {
     }
 
     private fun isOfferSkipped(offer: PendingUpdateOffer): Boolean {
-        val skipped = FileApexServices.settings.skippedUpdateVersion.value.trim()
+        val skipped = FileApexServices.settings.updateCheck.skippedVersion.value.trim()
         if (skipped.isEmpty()) return false
         val skippedParsed = FileApexSemVer.parse(skipped) ?: return skipped == offer.remoteVersion
         val remoteParsed = FileApexSemVer.parse(offer.remoteVersion) ?: return false

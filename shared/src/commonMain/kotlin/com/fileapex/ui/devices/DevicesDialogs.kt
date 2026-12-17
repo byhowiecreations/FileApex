@@ -153,8 +153,8 @@ internal fun DevicesDialogs(
 
     if (state.showClipboardConfigDialog) {
         val settings = remember { FileApexServices.settings }
-        val currentMode by settings.clipboardShareMode.collectAsState()
-        val currentTargets by settings.clipboardTargetDeviceIds.collectAsState()
+        val currentMode by settings.clipboard.shareMode.collectAsState()
+        val currentTargets by settings.clipboard.targetDeviceIds.collectAsState()
         ClipboardTargetConfigDialog(
             initialMode = currentMode,
             initialTargetIds = currentTargets,

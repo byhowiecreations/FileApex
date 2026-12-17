@@ -37,6 +37,13 @@ class WidgetDeepLinksTest {
     }
 
     @Test
+    fun localFilesOpensThroughTheLauncherLink() {
+        val intent = WidgetDeepLinks.MainDestination.LocalFiles.launchData()
+        assertEquals(DirectShareShortcutIds.localFilesOpenUri(), intent)
+        assertNull(WidgetDeepLinks.MainDestination.Friends.launchData())
+    }
+
+    @Test
     fun buildsExplicitPackageScopedPickerAndQuickPostIntents() {
         val ctx = RuntimeEnvironment.getApplication()
         val quickPost = WidgetDeepLinks.quickPostIntent(ctx)

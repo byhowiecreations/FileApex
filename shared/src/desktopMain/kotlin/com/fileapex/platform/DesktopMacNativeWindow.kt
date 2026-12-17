@@ -14,13 +14,28 @@ object DesktopMacNativeWindow {
             .getOrNull()
     }
 
-    private fun resolvePointer(window: Window): Long {
+    /**
+     * The AppKit window itself: the platform window's own `ptr`. [nsWindowPointer] tries `getLayerPtr` first, which on
+     * current JDKs is the content layer and does not answer window messages, so the overlay asks for this one.
+     */
+    fun appKitWindowPointer(window: Window): Long? {
+        if (!DesktopPlatformPaths.isMacOs()) return null
+        return cancellableCatching("DesktopMacNativeWindow appKitWindowPointer") {
+            readPtrField(platformWindowOf(window))
+        }.getOrNull()
+    }
+
+    private fun platformWindowOf(window: Window): Any {
         val peer = resolvePeer(window)
             ?: error("AWT window peer unavailable")
-        val platformWindow = peer.javaClass.methods
+        return peer.javaClass.methods
             .firstOrNull { it.name == "getPlatformWindow" && it.parameterCount == 0 }
             ?.invoke(peer)
             ?: peer
+    }
+
+    private fun resolvePointer(window: Window): Long {
+        val platformWindow = platformWindowOf(window)
 
         val pointerMethods = listOf(
             "getLayerPtr",

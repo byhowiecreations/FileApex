@@ -232,6 +232,7 @@ private fun readMacDisplayViaSystemProfiler(): DisplayDiagnostics? {
 }
 
 private fun readDisplayFromToolkit(): DisplayDiagnostics {
+    if (!DesktopDisplayEnv.awtUsable()) return DisplayDiagnostics()
     return cancellableCatching("DeviceDiagnosticsCollector readDisplayFromToolkit") {
         val size = Toolkit.getDefaultToolkit().screenSize
         DisplayDiagnostics(

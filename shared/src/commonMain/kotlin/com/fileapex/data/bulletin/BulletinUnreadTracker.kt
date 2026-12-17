@@ -21,12 +21,12 @@ class BulletinUnreadTracker(
 ) {
     init {
         // First start: everything already on the board counts as seen.
-        if (settings.bulletinSeenAtEpochMs.value == 0L) settings.setBulletinSeenAtEpochMs(now())
+        if (settings.bulletin.seenAtEpochMs.value == 0L) settings.bulletin.setSeenAt(now())
     }
 
     private var lastCount = 0
 
-    val unread: StateFlow<Int> = combine(repository.messages, settings.bulletinSeenAtEpochMs) { rows, seenAt ->
+    val unread: StateFlow<Int> = combine(repository.messages, settings.bulletin.seenAtEpochMs) { rows, seenAt ->
         BulletinUnread.count(rows, selfId(), seenAt).also { count ->
             if (count - lastCount >= JUMP_LOGGED_AT) println("BulletinUnread: jumped from $lastCount, ${BulletinUnread.jumpNote(rows, selfId(), seenAt, now())}")
             lastCount = count
@@ -42,9 +42,9 @@ class BulletinUnreadTracker(
 
     fun markSeen(latestStamp: Long) {
         val seenAt = maxOf(now(), latestStamp)
-        val current = settings.bulletinSeenAtEpochMs.value
+        val current = settings.bulletin.seenAtEpochMs.value
         // A write to the settings store is cheap but not free; the board refreshes often while open.
-        if (latestStamp > current || seenAt - current >= SEEN_WRITE_GAP_MS) settings.setBulletinSeenAtEpochMs(seenAt)
+        if (latestStamp > current || seenAt - current >= SEEN_WRITE_GAP_MS) settings.bulletin.setSeenAt(seenAt)
     }
 
     private companion object {

@@ -1,5 +1,6 @@
 package com.fileapex.ui.adaptive
 
+import com.fileapex.data.settings.ExplorerViewMode
 import com.fileapex.platform.usesDesktopFileSelection
 import com.fileapex.ui.EmptyState
 import com.fileapex.ui.carousel.carouselPanel
@@ -67,7 +68,6 @@ import androidx.compose.ui.unit.sp
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.DevicesViewModel
 import com.fileapex.presentation.ExplorerSplitSession
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.DevicesScreen
 import com.fileapex.ui.DevicesScreenLayoutMode
 import com.fileapex.ui.ExplorerHeaderCommands
@@ -196,7 +196,7 @@ fun AdaptiveWideHome(
         )
         val currentTheme = LocalAppTheme.current
         val noRail = currentTheme.traits.let { it.canvasHome || it.dockHome }
-        val navPositionPref by FileApexServices.settings.desktopNavPosition.collectAsState()
+        val navPositionPref by FileApexServices.settings.desktop.navPosition.collectAsState()
         val navPosition = DesktopNavPositionPolicy.resolve(currentTheme, isDesktop = isDesktopHost(), windowIsWide = true, desktopPosition = navPositionPref)
         ThemeNavContainer(
             navPosition = navPosition,
@@ -445,7 +445,7 @@ private fun WideTopBar(
             if (showDevicesViewToggle) {
                 val isFreestyle = currentTheme.traits.canvasHome
                 if (isFreestyle) {
-                    val freestyleMode by FileApexServices.settings.freestyleLayoutMode.collectAsState()
+                    val freestyleMode by FileApexServices.settings.freestyle.layoutModeFlow.collectAsState()
                     val icon = when (freestyleMode) {
                         FreestyleLayoutMode.CARDS_VERTICAL -> explorerIcon(ExplorerIcon.CardsVertical)
                         FreestyleLayoutMode.CARDS_HORIZONTAL -> explorerIcon(ExplorerIcon.CardsHorizontal)
@@ -458,8 +458,8 @@ private fun WideTopBar(
                     }
                     IconButton(
                         onClick = {
-                            val current = FileApexServices.settings.freestyleLayoutMode.value
-                            FileApexServices.settings.setFreestyleLayoutMode(current.next())
+                            val current = FileApexServices.settings.freestyle.layoutModeFlow.value
+                            FileApexServices.settings.freestyle.setLayoutMode(current.next())
                         },
                         modifier = Modifier.size(40.dp)
                     ) {

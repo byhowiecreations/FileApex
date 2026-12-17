@@ -83,7 +83,7 @@ internal fun ReachedByField(deviceId: String) {
 /** The scrollable detail rows, shared by the dialog and the Carousel card back. */
 @Composable
 internal fun DeviceDetailsRows(details: DeviceDetailsState, snapshot: PeerDeviceDiagnostics, modifier: Modifier, bottomInset: androidx.compose.ui.unit.Dp = 0.dp) {
-    val displayPreferences by FileApexServices.settings.deviceDetailsDisplayPreferences
+    val displayPreferences by FileApexServices.settings.deviceDetails.displayPreferences
         .collectAsState(DeviceDetailsDisplayPreferences.defaults())
     val scrollState = rememberScrollState()
     Column(

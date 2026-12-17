@@ -84,4 +84,20 @@ class DirectShareLauncherDestinationTest {
         assertTrue(DirectShareShortcutIds.isBulletinShortcut("share-bulletin-board"))
         assertEquals("peer-1", DirectShareShortcutIds.deviceIdFromShortcutId("share-device-peer-1"))
     }
+
+    @Test
+    fun localFilesOpenUriParsesAndTheStaticShortcutUsesIt() {
+        assertEquals(
+            DirectShareShortcutIds.LauncherDestination.LocalFiles,
+            DirectShareShortcutIds.parseOpenUri(DirectShareShortcutIds.localFilesOpenUri())
+        )
+        val view = Intent(Intent.ACTION_VIEW, DirectShareShortcutIds.localFilesOpenUri())
+        assertEquals(DirectShareShortcutIds.LauncherDestination.LocalFiles, DirectShareShortcutIds.parseLauncherDestination(view))
+
+        val xml = listOf("../composeApp/src/androidMain/res/xml/shortcuts.xml", "composeApp/src/androidMain/res/xml/shortcuts.xml")
+            .map { java.io.File(it) }.first { it.isFile }.readText()
+        assertTrue(xml.contains("android:shortcutId=\"${DirectShareShortcutIds.LOCAL_FILES_SHORTCUT_ID}\""))
+        assertTrue(xml.contains("android:data=\"${DirectShareShortcutIds.localFilesOpenUri()}\""))
+        assertTrue(xml.contains("android:targetClass=\"com.fileapex.MainActivity\""))
+    }
 }

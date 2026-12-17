@@ -12,7 +12,7 @@ class ClipboardPushTileService : TileService() {
     override fun onStartListening() {
         val enabled = runCatching {
             FileApexAndroidBootstrap.ensureInitialized(this) &&
-                FileApexServices.settings.clipboardSharingEnabled.value
+                FileApexServices.settings.clipboard.sharingEnabled.value
         }.getOrDefault(false)
         qsTile?.apply {
             state = if (enabled) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE

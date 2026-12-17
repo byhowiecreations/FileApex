@@ -36,7 +36,7 @@ internal class DevicesClipboardActions(
                 )
             }
             val selfIsAndroid = currentPlatformLabel() == "Android"
-            val isConfigured = settings.clipboardTargetConfigured.value
+            val isConfigured = settings.clipboard.targetConfigured.value
 
             if (!isConfigured) {
                 settings.applyAutoDefaultClipboardTarget(selfIsAndroid, peers)
@@ -62,9 +62,9 @@ internal class DevicesClipboardActions(
 
     fun confirmClipboardConfig(mode: ClipboardShareMode, targetIds: Set<String>) {
         val settings = FileApexServices.settings
-        settings.setClipboardShareMode(mode)
-        settings.setClipboardTargetDeviceIds(targetIds)
-        settings.setClipboardTargetConfigured(true)
+        settings.clipboard.setShareMode(mode)
+        settings.clipboard.setTargetDeviceIds(targetIds)
+        settings.clipboard.setTargetConfigured(true)
         _uiState.update { it.copy(showClipboardConfigDialog = false) }
         executeSendClipboard()
     }
@@ -93,7 +93,7 @@ internal class DevicesClipboardActions(
     fun sendClipboardToDevice(deviceId: String) {
         viewModelScope.launch {
             val settings = FileApexServices.settings
-            if (!settings.clipboardSharingEnabled.value) {
+            if (!settings.clipboard.sharingEnabled.value) {
                 _uiState.update { it.copy(errorMessage = AppI18n.t("clipboard_sharing_disabled_settings")) }
                 return@launch
             }

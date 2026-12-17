@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.window.WindowDraggableArea
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -68,19 +69,28 @@ import com.fileapex.domain.share.IncomingSharePayload
 import com.fileapex.domain.launch.DesktopLaunchInbox
 import com.fileapex.domain.launch.DesktopLaunchRequest
 import com.fileapex.cli.ipc.CliIpcDaemon
+import com.fileapex.platform.DesktopBootstrap
+import com.fileapex.platform.DesktopHeadless
+import com.fileapex.platform.DesktopServiceMode
 import com.fileapex.platform.DesktopSingleInstance
 import com.fileapex.platform.DesktopUriHandler
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.system.exitProcess
 
 /** The window size is remembered per theme; Carousel's key is versioned so a new default takes effect once. */
 private fun sizeKey(theme: AppTheme): String = if (theme == AppTheme.CAROUSEL) "CAROUSEL_2" else theme.name
 
-private val DesktopWindowCompactWidth = 440.dp
+private val DesktopWindowCompactWidth = 560.dp
+
+/** Below this the rail and the cards fight over a few letters per line; the window cannot be made narrower than it. */
+private val DesktopWindowMinWidth = 520.dp
 private val DesktopWindowExpandedWidth = 1200.dp
 private val DesktopWindowMinHeight = 560.dp
 private val DesktopWindowMaxHeight = 900.dp
 
 fun main(codePageArgs: Array<String>) {
-    com.fileapex.util.LogRedaction.install()
+    if (!isCliInvocation(codePageArgs)) com.fileapex.util.LogRedaction.install()
     if (com.fileapex.platform.GraphicsWatcher.runIfRequested(codePageArgs)) return
     DesktopCrashHandler.install()
     val args = com.fileapex.platform.DesktopLaunchArguments.forThisProcess(codePageArgs)
@@ -95,23 +105,29 @@ fun main(codePageArgs: Array<String>) {
             com.fileapex.cli.CliRunner.run(if (args.isEmpty()) arrayOf("help") else args)
             return
         }
+        if (DesktopServiceMode.isRequested(args)) {
+            runService(DesktopLaunchRequest(args = args.toList(), cwd = System.getProperty("user.dir"), activate = false))
+            return
+        }
         val atSignIn = com.fileapex.platform.DesktopAutostart.isAutostartLaunch(args)
         val launch = DesktopLaunchRequest(
             args = args.filterNot { it.equals(com.fileapex.platform.DesktopAutostart.FLAG, ignoreCase = true) },
-            cwd = System.getProperty("user.dir"), activate = !atSignIn
+            cwd = System.getProperty("user.dir"), activate = !atSignIn,
+            display = com.fileapex.platform.DesktopDisplayEnv.capture(System::getenv)
         )
-        if (DesktopSingleInstance.start(DesktopPlatformPaths.applicationSupportDirectory(), launch, DesktopLaunchInbox.live::offer) == null) return
-        com.fileapex.security.tls.PeerTlsConnector.configure { com.fileapex.security.tls.DesktopTlsIdentity.store() }
-        DesktopJvmStartup.onMainEntry(atSignIn, args.toList())
-        com.fileapex.security.tls.TlsFrontFactory.install { com.fileapex.security.tls.DesktopTlsIdentity.store() }
-        com.fileapex.network.ServerLifecycleManager.beforeBind = com.fileapex.platform.DesktopSharePort::settle
-        com.fileapex.network.ServerLifecycleManager.afterBindFailure = com.fileapex.platform.DesktopSharePort::relocateNow
-        com.fileapex.network.ServerLifecycleManager.afterBind = com.fileapex.platform.SharePortFile::publish
-        com.fileapex.platform.SharePortControl.handler = com.fileapex.platform.DesktopSharePort.handler
-        FileApexServices.beginBootstrap(
-            createDatabase = { createFileApexDatabase() },
-            legacyBulletinPath = com.fileapex.platform.DesktopPlatformPaths.bulletinBoardDatabaseFile().absolutePath
-        )
+        val serviceEnabled = DesktopServiceMode.supportedOn(DesktopPlatformPaths.desktopOs) &&
+            com.fileapex.platform.DesktopServiceInstaller.forThisUser().isEnabled()
+        if (DesktopServiceMode.launchAsService(args, DesktopPlatformPaths.desktopOs, serviceEnabled)) {
+            runService(launch)
+            return
+        }
+        try {
+            if (DesktopSingleInstance.start(DesktopPlatformPaths.applicationSupportDirectory(), launch, DesktopServiceMode.windowOwnerReceive(DesktopLaunchInbox.live::offer)) == null) return
+        } catch (e: IOException) {
+            System.err.println("FileApex: ${e.message}")
+            exitProcess(1)
+        }
+        DesktopBootstrap.begin { DesktopJvmStartup.onMainEntry(atSignIn, args.toList()) }
 
         // A start at sign-in opens the window minimized (it stays in the taskbar), not in front of the user's work.
         com.fileapex.platform.DesktopAutostart.launchedAtSignIn = atSignIn
@@ -122,6 +138,66 @@ fun main(codePageArgs: Array<String>) {
     } catch (t: Throwable) {
         DesktopCrashHandler.handleCrash(Thread.currentThread(), t)
         throw t
+    }
+}
+
+/**
+ * The background service: owns everything with no window, and opens the window when a normal launch asks for it. A launch
+ * that found no service running becomes it and hands itself to the same receiver, so its window opens inside the service.
+ */
+private fun runService(launch: DesktopLaunchRequest) {
+    if (!DesktopServiceMode.supportedOn(DesktopPlatformPaths.desktopOs)) {
+        System.err.println("FileApex: --headless is available on Linux only.")
+        exitProcess(2)
+    }
+    DesktopCrashHandler.windowless = true
+    val service = DesktopHeadless()
+    DesktopHeadless.active = service
+    val receive = DesktopServiceMode.headlessOwnerReceive(DesktopLaunchInbox.live::offer, ServiceWindow::open)
+    val owner = try {
+        DesktopSingleInstance.start(DesktopPlatformPaths.applicationSupportDirectory(), launch) { request ->
+            // The first request is this process becoming the owner; its window is opened once the service is up, so a start with no display still serves.
+            request === launch || receive(request)
+        }
+    } catch (e: IOException) {
+        System.err.println("FileApex: the service could not start: ${e.message}")
+        exitProcess(3)
+    } ?: return
+    DesktopBootstrap.begin(DesktopJvmStartup::onHeadlessEntry)
+    Runtime.getRuntime().addShutdownHook(Thread({ service.stopAndWait(SERVICE_STOP_WAIT_MS) }, "FileApex-ServiceStop"))
+    if (!receive(launch)) System.err.println("FileApex: the window could not be opened, the service keeps running without it.")
+    try {
+        service.run()
+    } finally {
+        owner.close()
+    }
+    exitProcess(0)
+}
+
+private const val SERVICE_STOP_WAIT_MS = 8_000L
+
+/** Opens the window inside the service process on request; closing it returns to the service with the window gone. */
+private object ServiceWindow {
+    private val open = AtomicBoolean(false)
+
+    fun open(request: DesktopLaunchRequest): Boolean {
+        if (open.get()) return true
+        com.fileapex.platform.DesktopDisplayEnv.apply(request.display, System::getenv, com.fileapex.platform.DesktopDisplayEnv::setProcessEnv)
+        if (!com.fileapex.platform.DesktopDisplayEnv.available { request.display[it] ?: System.getenv(it) }) return false
+        com.fileapex.platform.DesktopDisplayEnv.markDisplayReady()
+        if (!open.compareAndSet(false, true)) return true
+        Thread({
+            try {
+                DesktopJvmStartup.prepareWindow()
+                startDesktopApplication(serviceOwned = true)
+            } catch (t: Throwable) {
+                // Thread boundary: a window that cannot start must not take the service down or look like a service crash.
+                DesktopLifecycleLog.logFailure("window could not start inside the service", t)
+            } finally {
+                open.set(false)
+            }
+        }, "FileApex-Window").start()
+        return true
     }
 }
 
@@ -137,17 +213,17 @@ private fun isCliInvocation(args: Array<String>): Boolean {
     val first = args.firstOrNull()?.lowercase() ?: return false
     return first in setOf(
         "help", "-h", "--help", "dash", "dashboard",
-        "devices", "alias", "send", "clip", "queue", "--version", "-v"
+        "devices", "alias", "send", "clip", "queue", "service", "pair", "pending", "accept", "decline", "--version", "-v"
     )
 }
 
-private fun startDesktopApplication() {
+private fun startDesktopApplication(serviceOwned: Boolean = false) {
     MacLaunchSplash.show()
     // Decode Freestyle/Flux PNGs off the UI thread while the window comes up.
-    ThemeDeviceIconPreloader.startFor(createAppSettings().themeIconStyle.value)
+    ThemeDeviceIconPreloader.startFor(createAppSettings().appearance.iconStyle.value)
 
     // Mac: never System.exit when Compose scope ends, native tray + share server keep running.
-    application(exitProcessOnExit = !DesktopPlatformPaths.isMacOs()) {
+    application(exitProcessOnExit = !DesktopPlatformPaths.isMacOs() && !serviceOwned) {
         var servicesReady by remember { mutableStateOf(FileApexServices.isBootstrapComplete) }
         var mainWindowVisible by remember { mutableStateOf(true) }
         var desktopIncomingShare by remember { mutableStateOf<IncomingSharePayload?>(null) }
@@ -199,7 +275,7 @@ private fun startDesktopApplication() {
         val deviceCount by deviceCountFlow.collectAsState(initial = 0)
         val layoutModeFlow = remember(servicesReady) {
             if (servicesReady) {
-                FileApexServices.settings.desktopLayoutMode
+                FileApexServices.settings.desktop.layoutMode
             } else {
                 flowOf(DesktopLayoutMode.Compact)
             }
@@ -207,7 +283,7 @@ private fun startDesktopApplication() {
         val desktopLayoutMode by layoutModeFlow.collectAsState(initial = DesktopLayoutMode.Compact)
         val uiStyleFlow = remember(servicesReady) {
             if (servicesReady) {
-                FileApexServices.settings.desktopUiStyle
+                FileApexServices.settings.desktop.uiStyle
             } else {
                 flowOf(DesktopUiStyle.Standard)
             }
@@ -217,7 +293,7 @@ private fun startDesktopApplication() {
             width = DesktopWindowCompactWidth,
             height = DesktopWindowMinHeight
         )
-        val initialSize = savedBounds?.toDpSize() ?: defaultBootstrapSize
+        val initialSize = savedBounds?.toDpSize()?.let { it.copy(width = it.width.coerceAtLeast(DesktopWindowMinWidth)) } ?: defaultBootstrapSize
         val initialPosition = savedBounds?.toWindowPosition()
             ?: if (DesktopPlatformPaths.isWindows()) {
                 WindowPosition(Alignment.Center)
@@ -233,7 +309,7 @@ private fun startDesktopApplication() {
         )
 
         val themeFlow = remember(servicesReady) {
-            if (servicesReady) FileApexServices.settings.appTheme else flowOf(null)
+            if (servicesReady) FileApexServices.settings.appearance.theme else flowOf(null)
         }
         val appTheme by themeFlow.collectAsState(initial = null)
         var sizedTheme by remember { mutableStateOf<AppTheme?>(null) }
@@ -244,7 +320,7 @@ private fun startDesktopApplication() {
             if (fileManagerWindow.persistable) sizedTheme?.let { DesktopWindowBoundsStore.persistSize(sizeKey(it), windowState.size) }
             val remembered = DesktopWindowBoundsStore.loadSize(sizeKey(theme))
             if (remembered != null) {
-                windowState.size = remembered
+                windowState.size = remembered.copy(width = remembered.width.coerceAtLeast(DesktopWindowMinWidth))
             } else if (theme == AppTheme.CAROUSEL) {
                 // Wide 16:9 the first time (the saved key is versioned so a changed default applies once); the size left behind is already saved under the previous theme.
                 windowState.size = DpSize(1024.dp, 576.dp)
@@ -277,15 +353,19 @@ private fun startDesktopApplication() {
                 }
         }
 
-        fun shutdownDesktop() {
-            DesktopLifecycleLog.log("shutdownDesktop")
-            val started = System.nanoTime()
-            fun step(name: String) = DesktopLifecycleLog.log("shutdown: $name done after ${(System.nanoTime() - started) / 1_000_000}ms")
+        fun persistWindowBounds() {
             if (!windowState.isMinimized) {
                 val (size, position) = fileManagerWindow.boundsToPersist()
                 DesktopWindowBoundsStore.persist(size, position)
                 sizedTheme?.let { DesktopWindowBoundsStore.persistSize(sizeKey(it), size) }
             }
+        }
+
+        fun shutdownDesktop() {
+            DesktopLifecycleLog.log("shutdownDesktop")
+            val started = System.nanoTime()
+            fun step(name: String) = DesktopLifecycleLog.log("shutdown: $name done after ${(System.nanoTime() - started) / 1_000_000}ms")
+            persistWindowBounds()
             step("window bounds")
             com.fileapex.cloud.DesktopAuthCoordinator.cancelPending()
             if (com.fileapex.di.FileApexServices.isDatabaseReady()) {
@@ -301,7 +381,20 @@ private fun startDesktopApplication() {
             step("tray, uri, forwarding, cli")
         }
 
+        /** In the service the window is only a view: closing it leaves the share server, presence and the CLI running. */
+        fun closeToService() {
+            DesktopLifecycleLog.log("window closed, the service keeps running")
+            persistWindowBounds()
+            DesktopTraySupport.dispose()
+            exitApplication()
+        }
+
         fun quitDesktop() {
+            if (serviceOwned) {
+                closeToService()
+                DesktopHeadless.active?.requestStop()
+                return
+            }
             com.fileapex.platform.GraphicsFallback.live.markCleanExit()
             shutdownDesktop()
             if (DesktopPlatformPaths.isMacOs()) {
@@ -311,11 +404,16 @@ private fun startDesktopApplication() {
             }
         }
 
+        DisposableEffect(Unit) {
+            com.fileapex.platform.DesktopAppQuit.handler = ::quitDesktop
+            onDispose { com.fileapex.platform.DesktopAppQuit.handler = null }
+        }
+
         Window(
             onCloseRequest = {
                 DesktopLifecycleLog.log("onCloseRequest")
                 if (DesktopTraySupport.handleCloseRequest()) return@Window
-                quitDesktop()
+                if (serviceOwned) closeToService() else quitDesktop()
             },
             title = "FileApex",
             state = windowState,
@@ -326,6 +424,7 @@ private fun startDesktopApplication() {
             // Configure seamless macOS full-window content before first frame so no white titlebar flashes.
             remember(window) {
                 DesktopMacWindowChrome.apply(window)
+                window.minimumSize = java.awt.Dimension(DesktopWindowMinWidth.value.toInt(), DesktopWindowMinHeight.value.toInt())
                 true
             }
             LaunchedEffect(window) {

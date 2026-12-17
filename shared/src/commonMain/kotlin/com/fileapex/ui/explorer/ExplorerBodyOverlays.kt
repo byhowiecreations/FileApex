@@ -16,6 +16,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -30,7 +36,7 @@ internal fun ExplorerScope.ExplorerBodyOverlays() {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = if (showCopyFabs) 140.dp else 24.dp, end = 20.dp),
+                    .padding(bottom = if (showCopyFabs) ExplorerFabMode.ColumnClearance else 24.dp, end = 20.dp),
                 contentAlignment = Alignment.BottomEnd
             ) {
                 Surface(
@@ -72,6 +78,20 @@ internal fun ExplorerScope.ExplorerBodyOverlays() {
                     Text(ExplorerActionCopy.SEND_TO_IN_PROGRESS)
                 }
             }
+        }
+        NameConflictDialog(viewModel.mutations.conflicts)
+        frame.renameRequest?.let { item ->
+            var name by remember(item.id) { mutableStateOf(TextFieldValue(item.name, TextRange(0, item.name.substringBeforeLast('.').length))) }
+            ItemNameDialog(
+                titleKey = "rename",
+                text = name,
+                onTextChange = { name = it },
+                onDismiss = { frame.renameRequest = null },
+                onConfirm = {
+                    frame.renameRequest = null
+                    viewModel.renameItem(item, name.text)
+                }
+            )
         }
     } } }
 }

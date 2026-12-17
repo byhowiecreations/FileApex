@@ -39,7 +39,7 @@ actual object CloudAuthBackend {
         if (owner != null) {
             return GoogleAuthSession(
                 firebaseUid = owner,
-                email = FileApexServices.settings.googleAccountEmail.value,
+                email = FileApexServices.settings.googleAccount.email.value,
                 displayName = ""
             )
         }

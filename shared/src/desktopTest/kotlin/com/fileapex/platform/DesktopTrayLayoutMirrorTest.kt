@@ -32,4 +32,11 @@ class DesktopTrayLayoutMirrorTest {
         assertSwiftHas("usable >= TrayLayout.rowHeight ? Int(usable / TrayLayout.rowHeight) : 1")
         assertSwiftHas("(rowCount + perColumn - 1) / perColumn")
     }
+
+    @Test
+    fun theMacSimpleMenuFollowsTheSameRulesAsWindows() {
+        assertSwiftHas("static let simpleBatteriesFrom = $TRAY_SIMPLE_BATTERIES_FROM")
+        assertSwiftHas("devices.filter { $0.iconKind != \"$FRIEND_ICON_KIND\" }.count >= TrayLayout.simpleBatteriesFrom")
+        assertSwiftHas("static let pickerMostRows = $TRAY_PICKER_MOST_ROWS")
+    }
 }

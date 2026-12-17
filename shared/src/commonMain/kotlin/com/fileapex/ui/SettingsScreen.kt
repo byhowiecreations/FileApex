@@ -65,7 +65,6 @@ import com.fileapex.ui.settings.LocalSettingsExitAction
 import com.fileapex.ui.settings.LocalSettingsHomeAction
 import com.fileapex.ui.settings.SettingsPageShell
 import com.fileapex.ui.settings.SettingsSearchEngine
-import com.fileapex.ui.settings.SettingsSearchOptions
 import com.fileapex.util.TimeUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -109,7 +108,7 @@ fun SettingsScreen(
         onDeepLinkConsumed()
     }
     LaunchedEffect(page) {
-        if (page == SettingsPage.Themes) FileApexServices.settings.setOtherThemesHintShown(true)
+        if (page == SettingsPage.Themes) FileApexServices.settings.onboarding.setOtherThemesHintShown(true)
     }
 
     val currentTheme = LocalAppTheme.current
@@ -242,7 +241,7 @@ internal fun SettingsRootPage(
                     .padding(bottom = 48.dp)
             ) {
                 val tailscale by TailscaleNodeRuntime.state.collectAsState()
-                val searchOptions = SettingsSearchOptions(
+                val searchOptions = SettingsMenuOptions(
                     playStoreBuild = com.fileapex.di.FileApexServices.managedByStore,
                     googleCloud = !com.fileapex.di.FileApexServices.isFdroidBuild,
                     tailscale = !com.fileapex.di.FileApexServices.isFdroidBuild,
@@ -256,7 +255,10 @@ internal fun SettingsRootPage(
                     autoLaunchOnDesktop = com.fileapex.platform.BootLaunchPreference.usesDesktopAutostart(),
                     fullDiskAccess = com.fileapex.platform.fullDiskAccessSupported(),
                     dockIcon = com.fileapex.platform.dockIconSupported(),
+                    dropFiles = com.fileapex.platform.dropFilesSettingsSupported(),
                     sharePort = com.fileapex.platform.SharePortControl.available,
+                    sharedDrives = usesDesktopFileSelection(),
+                    backgroundService = com.fileapex.platform.BackgroundServiceControl.available,
                     showAdvancedSettings = state.showAdvancedSettings,
                     inUseAdvancedIds = rememberAdvancedSettingsInUse(state),
                     navPosition = com.fileapex.data.settings.DesktopNavPositionPolicy.supportsTheme(LocalAppTheme.current)
@@ -281,7 +283,7 @@ internal fun SettingsRootPage(
                     if (com.fileapex.ui.settings.shouldShowOnboardingSetupCard(onboardingSteps)) {
                         OnboardingPermissionsCard { onOpenPage(SettingsPage.OnboardingPermissions) }
                     }
-                    val menuEntries = searchOptions.menuEntries()
+                    val menuEntries = searchOptions.entries()
                     SettingsMenuSection.entries.filter { it.collapsible }.forEach { section ->
                         val rows = menuEntries.filter { it.section == section }
                         if (rows.isEmpty()) return@forEach

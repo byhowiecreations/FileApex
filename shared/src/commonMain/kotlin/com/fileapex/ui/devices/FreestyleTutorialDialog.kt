@@ -88,7 +88,7 @@ internal fun FreestyleScope.FreestyleTutorialDialog() {
                         Button(
                             onClick = {
                                 showTutorialDialog = false
-                                FileApexServices.settings.setFreestyleEditTutorialShown(true)
+                                FileApexServices.settings.freestyle.setEditTutorialShown(true)
                             },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = Color(0xFF1976D2),

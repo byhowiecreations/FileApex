@@ -1,11 +1,10 @@
 package com.fileapex.ui.explorer
 
+import com.fileapex.data.settings.ExplorerViewMode
 import com.fileapex.ui.FileExplorerScreen
 import com.fileapex.ui.activePaneGlow
 import com.fileapex.ui.LOCAL_SECONDARY_VM_KEY
 import com.fileapex.ui.ExplorerNavigationAction
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,9 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
@@ -30,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -50,7 +45,6 @@ import com.fileapex.domain.demo.DemoModeState
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.ExplorerActionCopy
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.AdaptiveExplorerView
 import com.fileapex.ui.DemoModeBanner
 import com.fileapex.ui.ExplorerBreadcrumb
@@ -58,7 +52,6 @@ import com.fileapex.ui.ExplorerPaneId
 import com.fileapex.ui.LocalExplorerPaneFocus
 import com.fileapex.ui.PaneSourceLabel
 import com.fileapex.ui.SecondarySourcePicker
-import com.fileapex.ui.StorageToolsScreen
 import com.fileapex.ui.adaptive.CompactHomeTitleBand
 import com.fileapex.ui.adaptive.CompactHomeTitleStyle
 import com.fileapex.ui.dnd.ExplorerDropHighlight
@@ -177,6 +170,7 @@ internal fun ExplorerScope.ExplorerHeader() {
         } else {
             Spacer(modifier = Modifier.height(3.dp))
         }
+        ExplorerSelectionStrip()
         if (state.isSelectionMode && state.selectedFileIds.isNotEmpty()) {
             Text(
                 text = ExplorerActionCopy.SELECTION_MODE_HELPER,
@@ -296,16 +290,13 @@ internal fun ColumnScope.ExplorerPanes(
                         label = null,
                         path = state.currentPath,
                         rootPath = viewModel.browseRootPath(),
+                        parentOf = viewModel.browser::parentWithinRoot,
                         onJump = viewModel::openPath,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 4.dp)
                     )
-                    ExplorerFilterBarWithSubfolders(
-                        frame = notes.frame,
-                        sortMode = sortMode,
-                        onSortModeChange = { sortMode = it }
-                    )
+                    ExplorerFilterBarWithSubfolders(frame = notes.frame, loadPlaces = viewModel.browser::places, onOpenPlace = viewModel::openPath)
                     AdaptiveExplorerView(
                         isWideDisplay = false,
                         viewMode = ExplorerViewMode.List,
@@ -334,9 +325,9 @@ internal fun ColumnScope.ExplorerPanes(
                         onCopyItem = viewModel::copyItem,
                         onSendItemToDevice = viewModel::sendItemToDevices,
                         onDownloadItem = viewModel::downloadItem,
-                        contentBottomPadding = if (showCopyFabs) 140.dp else 24.dp,
+                        contentBottomPadding = if (showCopyFabs) ExplorerFabMode.ColumnClearance else 24.dp,
                         contentDropPath = state.currentPath,
-                        modifier = Modifier.weight(1f).fillMaxWidth()
+                        modifier = Modifier.weight(1f).fillMaxWidth().then(notes.explorerKeys())
                     )
                 }
             }
@@ -403,21 +394,18 @@ internal fun ColumnScope.ExplorerSingleFolderView(notes: ExplorerScope, breadcru
             label = breadcrumbLabel,
             path = state.currentPath,
             rootPath = viewModel.browseRootPath(),
+            parentOf = viewModel.browser::parentWithinRoot,
             onJump = viewModel::openPath,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp)
         )
-        ExplorerFilterBarWithSubfolders(
-            frame = frame,
-            sortMode = sortMode,
-            onSortModeChange = { sortMode = it },
-            leading = filterBarLeading
-        )
+        ExplorerFilterBarWithSubfolders(frame = frame, leading = filterBarLeading, loadPlaces = viewModel.browser::places, onOpenPlace = viewModel::openPath)
         AdaptiveExplorerView(
             isWideDisplay = folderPane,
-            sortMode = sortMode,
-            onSortModeChange = { sortMode = it },
+            sortMode = sort.mode,
+            sortReversed = sort.reversed,
+            onSortModeChange = onSortSelect,
             viewMode = if (state.viewMode == ExplorerViewMode.Split) ExplorerViewMode.List else state.viewMode,
             panePath = state.panePath,
             paneDirectories = state.paneDirectories,
@@ -444,11 +432,12 @@ internal fun ColumnScope.ExplorerSingleFolderView(notes: ExplorerScope, breadcru
             onCopyItem = viewModel::copyItem,
             onSendItemToDevice = viewModel::sendItemToDevices,
             onDownloadItem = viewModel::downloadItem,
-            contentBottomPadding = if (showCopyFabs) 140.dp else 24.dp,
+            contentBottomPadding = if (showCopyFabs) ExplorerFabMode.ColumnClearance else 24.dp,
             contentDropPath = state.currentPath,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
+                .then(notes.explorerKeys())
         )
     } } } }
 }

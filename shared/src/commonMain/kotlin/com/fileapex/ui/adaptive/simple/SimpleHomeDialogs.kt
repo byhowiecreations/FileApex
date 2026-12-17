@@ -109,7 +109,7 @@ internal fun SimpleHomeDialogs(
                     rows.forEach { row ->
                         ListItem(
                             modifier = Modifier.clickable {
-                                settings.setSimpleActiveDeviceId(row.deviceId)
+                                settings.pairLink.setActiveDeviceId(row.deviceId)
                                 onDismissSwitch()
                             },
                             headlineContent = {
@@ -194,8 +194,8 @@ internal fun SimpleHomeDialogs(
     }
 
     if (state.showClipboardConfigDialog) {
-        val currentMode by settings.clipboardShareMode.collectAsState()
-        val currentTargets by settings.clipboardTargetDeviceIds.collectAsState()
+        val currentMode by settings.clipboard.shareMode.collectAsState()
+        val currentTargets by settings.clipboard.targetDeviceIds.collectAsState()
         ClipboardTargetConfigDialog(
             initialMode = currentMode,
             initialTargetIds = currentTargets,
@@ -369,7 +369,7 @@ internal fun OtherThemesHintEffect(deviceCount: Int, hintShown: Boolean, onShow:
     LaunchedEffect(deviceCount, hintShown, updateOffered) {
         if (deviceCount > SIMPLE_COMFORTABLE_DEVICE_COUNT && !hintShown && updateOffered == null) {
             onShow()
-            com.fileapex.di.FileApexServices.settings.setOtherThemesHintShown(true)
+            com.fileapex.di.FileApexServices.settings.onboarding.setOtherThemesHintShown(true)
         }
     }
 }

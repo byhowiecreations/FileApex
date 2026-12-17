@@ -24,8 +24,8 @@ internal fun NotesScope.NotesAttachDialogs() {
         if (showNotesPermissionPrompt) {
             AlertDialog(
                 onDismissRequest = {
-                    FileApexServices.settings.setNotesNotificationsEnabled(false)
-                    FileApexServices.settings.setNotesNotificationPromptShown(true)
+                    FileApexServices.settings.notifications.setNotesEnabled(false)
+                    FileApexServices.settings.notifications.setNotesPromptShown(true)
                     val text = pendingNoteToSend
                     pendingNoteToSend = null
                     showNotesPermissionPrompt = false
@@ -36,8 +36,8 @@ internal fun NotesScope.NotesAttachDialogs() {
                 confirmButton = {
                     TextButton(
                         onClick = {
-                            FileApexServices.settings.setNotesNotificationsEnabled(true)
-                            FileApexServices.settings.setNotesNotificationPromptShown(true)
+                            FileApexServices.settings.notifications.setNotesEnabled(true)
+                            FileApexServices.settings.notifications.setNotesPromptShown(true)
                             val text = pendingNoteToSend
                             pendingNoteToSend = null
                             showNotesPermissionPrompt = false
@@ -50,8 +50,8 @@ internal fun NotesScope.NotesAttachDialogs() {
                 dismissButton = {
                     TextButton(
                         onClick = {
-                            FileApexServices.settings.setNotesNotificationsEnabled(false)
-                            FileApexServices.settings.setNotesNotificationPromptShown(true)
+                            FileApexServices.settings.notifications.setNotesEnabled(false)
+                            FileApexServices.settings.notifications.setNotesPromptShown(true)
                             val text = pendingNoteToSend
                             pendingNoteToSend = null
                             showNotesPermissionPrompt = false

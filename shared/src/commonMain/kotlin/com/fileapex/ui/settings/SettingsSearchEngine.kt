@@ -5,52 +5,11 @@ import com.fileapex.presentation.SettingsUiState
 import com.fileapex.ui.ADVANCED_IDS
 import com.fileapex.ui.SettingsMenuEntry
 import com.fileapex.ui.SettingsMenuIds
-import com.fileapex.ui.settingsMenuEntries
+import com.fileapex.ui.SettingsMenuOptions
 import kotlin.math.abs
 
 object SettingsSearchIds {
     const val ABOUT = "about"
-}
-
-data class SettingsSearchOptions(
-    val playStoreBuild: Boolean = false,
-    val desktopFileSelection: Boolean = false,
-    val deviceNamePage: Boolean = true,
-    val windowsFluent: Boolean = false,
-    val backupSync: Boolean = false,
-    val googleCloud: Boolean = true,
-    val tailscale: Boolean = true,
-    val iroh: Boolean = false,
-    val groups: Boolean = false,
-    val shareLink: Boolean = false,
-    val autoLaunchOnDesktop: Boolean = false,
-    val fullDiskAccess: Boolean = false,
-    val dockIcon: Boolean = false,
-    val sharePort: Boolean = false,
-    val showAdvancedSettings: Boolean = true,
-    val inUseAdvancedIds: Set<String> = emptySet(),
-    val navPosition: Boolean = true
-) {
-    /** The one place these options become menu rows, so the root list and the search cannot disagree. */
-    fun menuEntries(showAdvanced: Boolean = showAdvancedSettings): List<SettingsMenuEntry> = settingsMenuEntries(
-        playStoreBuild = playStoreBuild,
-        desktopFileSelection = desktopFileSelection,
-        deviceNamePage = deviceNamePage,
-        windowsFluent = windowsFluent,
-        backupSync = backupSync,
-        googleCloud = googleCloud,
-        tailscale = tailscale,
-        iroh = iroh,
-        groups = groups,
-        shareLink = shareLink,
-        autoLaunchOnDesktop = autoLaunchOnDesktop,
-        fullDiskAccess = fullDiskAccess,
-        dockIcon = dockIcon,
-        sharePort = sharePort,
-        showAdvanced = showAdvanced,
-        inUseAdvancedIds = inUseAdvancedIds,
-        navPosition = navPosition
-    )
 }
 
 data class SettingsSearchResult(
@@ -229,6 +188,18 @@ object SettingsSearchEngine {
                 SubFeatureIndex("notifications", "Transfer and board alerts", listOf("notes", "transfer", "capsule", "off", "mute"))
             )
         ),
+        SettingsMenuIds.COMPANION to SearchEntrySpec(
+            titleKey = "companion_device",
+            fallbackTitle = "Companion device",
+            docKeywords = listOf("companion", "flick", "fling", "send", "default", "destination", "device", "clipboard", "file"),
+            subFeatures = emptyList()
+        ),
+        SettingsMenuIds.TRANSFER_ANIMATIONS to SearchEntrySpec(
+            titleKey = "transfer_animations_title",
+            fallbackTitle = "Transfer animations",
+            docKeywords = listOf("transfer", "animation", "animations", "light-field", "hyperdrive", "dissolve", "orbital", "notch", "island", "sound", "haptic"),
+            subFeatures = emptyList()
+        ),
         SettingsMenuIds.CLIPBOARD to SearchEntrySpec(
             titleKey = "clipboard",
             fallbackTitle = "Clipboard",
@@ -278,12 +249,38 @@ object SettingsSearchEngine {
                 SubFeatureIndex("dock_icon_style", "Bar or ring transfer progress", listOf("bar", "ring", "progress", "style"))
             )
         ),
+        SettingsMenuIds.DROP_FILES to SearchEntrySpec(
+            titleKey = "drop_files",
+            fallbackTitle = "Drop Files",
+            docKeywords = listOf("drop", "files", "box", "shelf", "drag", "shake", "wiggle", "shift", "pointer", "tray"),
+            subFeatures = listOf(
+                SubFeatureIndex("drop_files_open_on_drag", "Open Drop Files when you drag files", listOf("drag", "shake", "wiggle", "shift", "instant", "wait")),
+                SubFeatureIndex("tray_menu_style", "Full or simple tray menu", listOf("tray", "menu", "menu bar", "simple", "full", "layout"))
+            )
+        ),
+        SettingsMenuIds.BACKGROUND_SERVICE to SearchEntrySpec(
+            titleKey = "background_service",
+            fallbackTitle = "Background service",
+            docKeywords = listOf("background", "service", "headless", "daemon", "window", "tray", "systemd", "linux", "command line", "cli"),
+            subFeatures = listOf(
+                SubFeatureIndex("background_service_switch", "Run without a window", listOf("headless", "daemon", "no window", "tray", "sign in"))
+            )
+        ),
         SettingsMenuIds.SHARE_PORT to SearchEntrySpec(
             titleKey = "share_port",
             fallbackTitle = "Share port",
             docKeywords = listOf("port", "share", "8080", "docker", "conflict", "in use", "network", "firewall"),
             subFeatures = listOf(
                 SubFeatureIndex("share_port", "Port other devices connect to", listOf("docker", "busy", "taken", "change", "extension"))
+            )
+        ),
+        SettingsMenuIds.SHARED_DRIVES to SearchEntrySpec(
+            titleKey = "shared_drives",
+            fallbackTitle = "Drives and receive folder",
+            docKeywords = listOf("drive", "drives", "disk", "volume", "external", "usb", "d:", "partition", "share", "browse", "receive", "save", "download", "folder", "location"),
+            subFeatures = listOf(
+                SubFeatureIndex("shared_drives_switch", "Share other drives with paired devices", listOf("external", "usb", "disk", "partition", "volume")),
+                SubFeatureIndex("receive_folder", "Receive folder", listOf("save", "download", "location", "folder", "default"))
             )
         ),
         SettingsMenuIds.PIN_REQUIRED to SearchEntrySpec(
@@ -339,13 +336,13 @@ object SettingsSearchEngine {
     fun search(
         query: String,
         state: SettingsUiState,
-        options: SettingsSearchOptions
+        options: SettingsMenuOptions
     ): List<SettingsSearchResult> {
         val rawTokens = tokenize(query)
         if (rawTokens.isEmpty()) return emptyList()
         val meaningful = rawTokens.filterNot { it in stopWords }.ifEmpty { rawTokens }
 
-        val entries = options.menuEntries(showAdvanced = true)
+        val entries = options.entries(showAdvanced = true)
 
         val candidates = entries.map { it.id to (it as SettingsMenuEntry?) } + (SettingsSearchIds.ABOUT to null)
         return candidates.mapNotNull { (id, entry) ->
@@ -358,7 +355,7 @@ object SettingsSearchEngine {
         entry: SettingsMenuEntry?,
         queryTokens: List<String>,
         state: SettingsUiState,
-        options: SettingsSearchOptions
+        options: SettingsMenuOptions
     ): SettingsSearchResult? {
         val spec = specs[id] ?: return null
         val localizedTitle = AppI18n.t(spec.titleKey).takeIf { it.isNotBlank() && it != spec.titleKey } ?: spec.fallbackTitle

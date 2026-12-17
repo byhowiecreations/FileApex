@@ -59,6 +59,7 @@ data class SettingsUiState(
     val clipboardAutoSendEnabled: Boolean = false,
     val clipboardImagesEnabled: Boolean = true,
     val clipboardPeers: List<PairedDeviceEntity> = emptyList(),
+    val companionDeviceId: String = "",
     val showClipboardConfigDialog: Boolean = false,
     val clipboardConfigPeers: List<PairedDeviceEntity> = emptyList(),
     val fileTransferNotificationsEnabled: Boolean = false,
@@ -120,60 +121,61 @@ class SettingsViewModel : ViewModel() {
     private val settings = FileApexServices.settings
     private val _uiState = MutableStateFlow(
         SettingsUiState(
-            googleAccountLinkEnabled = settings.googleAccountLinkEnabled.value,
-            googleAccountEmail = settings.googleAccountEmail.value,
-            clipboardSharingEnabled = settings.clipboardSharingEnabled.value,
-            clipboardDisclosureAcknowledged = settings.clipboardDisclosureAcknowledged.value,
-            accessibilityDisclosureAcknowledged = settings.accessibilityDisclosureAcknowledged.value,
-            installPackagesDisclosureAcknowledged = settings.installPackagesDisclosureAcknowledged.value,
-            clipboardShareMode = settings.clipboardShareMode.value,
-            clipboardTargetDeviceIds = settings.clipboardTargetDeviceIds.value,
-            clipboardViaCellularEnabled = settings.clipboardViaCellularEnabled.value,
-            clipboardAccessibilityEnabled = settings.clipboardAccessibilityEnabled.value,
-            clipboardSendNotificationEnabled = settings.clipboardSendNotificationEnabled.value,
-            clipboardShizukuEnabled = settings.clipboardShizukuEnabled.value,
-            clipboardAutoSendEnabled = settings.clipboardAutoSendEnabled.value,
-            clipboardImagesEnabled = settings.clipboardImagesEnabled.value,
-            fileTransferNotificationsEnabled = settings.fileTransferNotificationsEnabled.value,
-            driveRelayNotificationsEnabled = settings.driveRelayNotificationsEnabled.value,
+            googleAccountLinkEnabled = settings.googleAccount.linked.value,
+            googleAccountEmail = settings.googleAccount.email.value,
+            clipboardSharingEnabled = settings.clipboard.sharingEnabled.value,
+            clipboardDisclosureAcknowledged = settings.clipboard.disclosureAcknowledged.value,
+            accessibilityDisclosureAcknowledged = settings.clipboard.accessibilityDisclosureAcknowledged.value,
+            installPackagesDisclosureAcknowledged = settings.clipboard.installPackagesDisclosureAcknowledged.value,
+            clipboardShareMode = settings.clipboard.shareMode.value,
+            clipboardTargetDeviceIds = settings.clipboard.targetDeviceIds.value,
+            companionDeviceId = settings.companion.deviceId.value,
+            clipboardViaCellularEnabled = settings.clipboard.viaCellularEnabled.value,
+            clipboardAccessibilityEnabled = settings.clipboard.accessibilityEnabled.value,
+            clipboardSendNotificationEnabled = settings.clipboard.sendNotificationEnabled.value,
+            clipboardShizukuEnabled = settings.clipboard.shizukuEnabled.value,
+            clipboardAutoSendEnabled = settings.clipboard.autoSendEnabled.value,
+            clipboardImagesEnabled = settings.clipboard.imagesEnabled.value,
+            fileTransferNotificationsEnabled = settings.notifications.fileTransferEnabled.value,
+            driveRelayNotificationsEnabled = settings.notifications.driveRelayEnabled.value,
             noticesEnabled = settings.noticeSettings.enabled.value,
-            notesNotificationsEnabled = settings.notesNotificationsEnabled.value,
-            liveTransferCapsuleEnabled = settings.liveTransferCapsuleEnabled.value,
-            liveTransferShowQueueEnabled = settings.liveTransferShowQueueEnabled.value,
-            appTheme = settings.appTheme.value,
-            themeIconStyle = settings.themeIconStyle.value,
-            kineticStyle = settings.kineticStyle.value,
-            bulletinBoardStyle = settings.bulletinBoardStyle.value,
-            pinRequiredEnabled = settings.pinRequiredEnabled.value,
-            devicePin = settings.devicePin.value,
-            pinLockoutEnabled = settings.pinLockoutEnabled.value,
-            pinIdleTimeout = settings.pinIdleTimeout.value,
-            checkForUpdatesEnabled = settings.checkForUpdatesEnabled.value,
-            checkForUpdatesIntervalUnit = settings.checkForUpdatesIntervalUnit.value,
-            checkForUpdatesIntervalAmount = settings.checkForUpdatesIntervalAmount.value,
-            checkForUpdatesAmountText = settings.checkForUpdatesIntervalAmount.value.toString(),
-            enableServiceWatchdog = settings.enableServiceWatchdog.value,
-            autoLaunchOnReboot = if (BootLaunchPreference.usesDesktopAutostart()) settings.desktopAutostart.value else settings.autoLaunchOnReboot.value,
-            desktopLayoutMode = settings.desktopLayoutMode.value,
-            desktopUiStyle = settings.desktopUiStyle.value,
-            dockIconEnabled = settings.dockIconEnabled.value,
-            dockIconStyle = settings.dockIconStyle.value,
-            deviceDetailsDisplayPreferences = settings.deviceDetailsDisplayPreferences.value,
-            deviceDetailsAllowOverCellular = settings.deviceDetailsAllowOverCellular.value,
-            cellularEnabled = settings.cellularEnabled.value,
-            googleDriveRelayEnabled = settings.googleDriveRelayEnabled.value,
-            driveRelayMaxMb = settings.driveRelayMaxMb.value,
-            drivePurgeAfter72Hours = settings.drivePurgeAfter72Hours.value,
-            driveRelayEncryptionEnabled = settings.driveRelayEncryptionEnabled.value,
+            notesNotificationsEnabled = settings.notifications.notesEnabled.value,
+            liveTransferCapsuleEnabled = settings.notifications.liveTransferCapsuleEnabled.value,
+            liveTransferShowQueueEnabled = settings.notifications.liveTransferShowQueueEnabled.value,
+            appTheme = settings.appearance.theme.value,
+            themeIconStyle = settings.appearance.iconStyle.value,
+            kineticStyle = settings.kinetic.style.value,
+            bulletinBoardStyle = settings.appearance.bulletinBoardStyle.value,
+            pinRequiredEnabled = settings.pin.requiredEnabled.value,
+            devicePin = settings.pin.devicePin.value,
+            pinLockoutEnabled = settings.pin.lockoutEnabled.value,
+            pinIdleTimeout = settings.pin.idleTimeout.value,
+            checkForUpdatesEnabled = settings.updateCheck.enabled.value,
+            checkForUpdatesIntervalUnit = settings.updateCheck.intervalUnit.value,
+            checkForUpdatesIntervalAmount = settings.updateCheck.intervalAmount.value,
+            checkForUpdatesAmountText = settings.updateCheck.intervalAmount.value.toString(),
+            enableServiceWatchdog = settings.background.serviceWatchdog.value,
+            autoLaunchOnReboot = if (BootLaunchPreference.usesDesktopAutostart()) settings.desktop.autostart.value else settings.background.autoLaunchOnReboot.value,
+            desktopLayoutMode = settings.desktop.layoutMode.value,
+            desktopUiStyle = settings.desktop.uiStyle.value,
+            dockIconEnabled = settings.dockIcon.enabled.value,
+            dockIconStyle = settings.dockIcon.style.value,
+            deviceDetailsDisplayPreferences = settings.deviceDetails.displayPreferences.value,
+            deviceDetailsAllowOverCellular = settings.cellular.deviceDetailsAllowOverCellular.value,
+            cellularEnabled = settings.cellular.enabled.value,
+            googleDriveRelayEnabled = settings.driveRelay.enabled.value,
+            driveRelayMaxMb = settings.driveRelay.maxMb.value,
+            drivePurgeAfter72Hours = settings.driveRelay.purgeAfter72Hours.value,
+            driveRelayEncryptionEnabled = settings.driveRelay.encryptionEnabled.value,
             allowRemoteFileDeletion =
-                settings.bulletinRemoteFilePurgePreference.value == BulletinRemoteFilePurgePreference.ENABLED,
-            kineticSphereCleanMode = settings.kineticSphereCleanMode.value,
-            kineticSphereConnectedLinesEnabled = settings.kineticSphereConnectedLinesEnabled.value,
-            kineticSphereOrbitalRingsEnabled = settings.kineticSphereOrbitalRingsEnabled.value,
-            kineticSpherePersistentWallpaperEnabled = settings.kineticSpherePersistentWallpaperEnabled.value,
+                settings.bulletin.remoteFilePurgePreference.value == BulletinRemoteFilePurgePreference.ENABLED,
+            kineticSphereCleanMode = settings.kinetic.sphereCleanMode.value,
+            kineticSphereConnectedLinesEnabled = settings.kinetic.sphereConnectedLinesEnabled.value,
+            kineticSphereOrbitalRingsEnabled = settings.kinetic.sphereOrbitalRingsEnabled.value,
+            kineticSpherePersistentWallpaperEnabled = settings.kinetic.spherePersistentWallpaperEnabled.value,
             collapsedSections = settings.settingsGroups.collapsed.value,
-            showAdvancedSettings = settings.showAdvancedSettings.value,
-            tailscaleSetupExpanded = settings.tailscaleSetupExpanded.value
+            showAdvancedSettings = settings.settingsGroups.showAdvanced.value,
+            tailscaleSetupExpanded = settings.tailscale.setupExpanded.value
         )
     )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
@@ -203,7 +205,7 @@ class SettingsViewModel : ViewModel() {
             }
         }
         viewModelScope.launch {
-            settings.googleAccountLinkEnabled.collect {
+            settings.googleAccount.linked.collect {
                 deviceName.refreshDeviceNameClusterSync()
             }
         }
@@ -222,17 +224,17 @@ class SettingsViewModel : ViewModel() {
     }
 
     fun setTailscaleSetupExpanded(expanded: Boolean) {
-        settings.setTailscaleSetupExpanded(expanded)
+        settings.tailscale.setSetupExpanded(expanded)
         _uiState.update { it.copy(tailscaleSetupExpanded = expanded) }
     }
 
     fun setShowAdvancedSettings(show: Boolean) {
-        settings.setShowAdvancedSettings(show)
+        settings.settingsGroups.setShowAdvanced(show)
         _uiState.update { it.copy(showAdvancedSettings = show) }
     }
 
     fun setKineticSphereCleanMode(enabled: Boolean) {
-        settings.setKineticSphereCleanMode(enabled)
+        settings.kinetic.setSphereCleanMode(enabled)
         _uiState.update { 
             it.copy(
                 kineticSphereCleanMode = enabled,
@@ -243,17 +245,17 @@ class SettingsViewModel : ViewModel() {
     }
 
     fun setKineticSphereConnectedLinesEnabled(enabled: Boolean) {
-        settings.setKineticSphereConnectedLinesEnabled(enabled)
+        settings.kinetic.setSphereConnectedLinesEnabled(enabled)
         _uiState.update { it.copy(kineticSphereConnectedLinesEnabled = enabled) }
     }
 
     fun setKineticSphereOrbitalRingsEnabled(enabled: Boolean) {
-        settings.setKineticSphereOrbitalRingsEnabled(enabled)
+        settings.kinetic.setSphereOrbitalRingsEnabled(enabled)
         _uiState.update { it.copy(kineticSphereOrbitalRingsEnabled = enabled) }
     }
 
     fun setKineticSpherePersistentWallpaperEnabled(enabled: Boolean) {
-        settings.setKineticSpherePersistentWallpaperEnabled(enabled)
+        settings.kinetic.setSpherePersistentWallpaperEnabled(enabled)
         _uiState.update { it.copy(kineticSpherePersistentWallpaperEnabled = enabled) }
     }
 
@@ -264,41 +266,41 @@ class SettingsViewModel : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun setEnableServiceWatchdog(enabled: Boolean) {
-        settings.setEnableServiceWatchdog(enabled)
+        settings.background.setServiceWatchdog(enabled)
         ServiceWatchdog.onPreferenceChanged(enabled)
         _uiState.update { it.copy(enableServiceWatchdog = enabled) }
     }
 
     fun setAutoLaunchOnReboot(enabled: Boolean) {
-        if (BootLaunchPreference.usesDesktopAutostart()) settings.setDesktopAutostart(enabled) else settings.setAutoLaunchOnReboot(enabled)
+        if (BootLaunchPreference.usesDesktopAutostart()) settings.desktop.setAutostart(enabled) else settings.background.setAutoLaunchOnReboot(enabled)
         BootLaunchPreference.onPreferenceChanged(enabled)
         _uiState.update { it.copy(autoLaunchOnReboot = enabled) }
     }
 
     fun setDesktopLayoutMode(mode: DesktopLayoutMode) {
-        settings.setDesktopLayoutMode(mode)
+        settings.desktop.setLayoutMode(mode)
         _uiState.update { it.copy(desktopLayoutMode = mode) }
     }
 
     fun setDesktopUiStyle(style: DesktopUiStyle) {
-        settings.setDesktopUiStyle(style)
+        settings.desktop.setUiStyle(style)
         _uiState.update { it.copy(desktopUiStyle = style) }
     }
 
     fun setDockIconEnabled(enabled: Boolean) {
-        settings.setDockIconEnabled(enabled)
+        settings.dockIcon.setEnabled(enabled)
         _uiState.update { it.copy(dockIconEnabled = enabled) }
     }
 
     fun setDockIconStyle(style: com.fileapex.platform.DockProgressStyle) {
-        settings.setDockIconStyle(style)
+        settings.dockIcon.setStyle(style)
         _uiState.update { it.copy(dockIconStyle = style) }
     }
 
     fun setFileTransferNotifications(enabled: Boolean) {
-        settings.setFileTransferNotificationsEnabled(enabled)
+        settings.notifications.setFileTransferEnabled(enabled)
         if (!enabled) {
-            settings.setLiveTransferCapsuleEnabled(false)
+            settings.notifications.setLiveTransferCapsuleEnabled(false)
         }
         _uiState.update {
             it.copy(
@@ -309,7 +311,7 @@ class SettingsViewModel : ViewModel() {
     }
 
     fun setDriveRelayNotifications(enabled: Boolean) {
-        settings.setDriveRelayNotificationsEnabled(enabled)
+        settings.notifications.setDriveRelayEnabled(enabled)
         if (enabled && com.fileapex.cloud.drive.GoogleDriveAuth.hasGrant()) {
             com.fileapex.platform.DriveRelayNotifier.onDriveEnabledAndGranted()
         }
@@ -317,40 +319,40 @@ class SettingsViewModel : ViewModel() {
     }
 
     fun setNotesNotifications(enabled: Boolean) {
-        settings.setNotesNotificationsEnabled(enabled)
+        settings.notifications.setNotesEnabled(enabled)
         _uiState.update { it.copy(notesNotificationsEnabled = enabled) }
     }
 
     fun setLiveTransferCapsule(enabled: Boolean) {
-        settings.setLiveTransferCapsuleEnabled(enabled)
+        settings.notifications.setLiveTransferCapsuleEnabled(enabled)
         _uiState.update { it.copy(liveTransferCapsuleEnabled = enabled) }
     }
 
     fun setAppTheme(theme: AppTheme) {
-        settings.setAppTheme(theme)
-        _uiState.update { it.copy(appTheme = theme, themeIconStyle = settings.themeIconStyle.value) }
+        settings.appearance.setTheme(theme)
+        _uiState.update { it.copy(appTheme = theme, themeIconStyle = settings.appearance.iconStyle.value) }
     }
 
     fun setThemeIconStyle(theme: AppTheme, style: ThemeIconStyle) {
-        settings.setThemeIconStyle(theme, style)
-        _uiState.update { it.copy(themeIconStyle = settings.themeIconStyle.value) }
+        settings.appearance.setIconStyle(theme, style)
+        _uiState.update { it.copy(themeIconStyle = settings.appearance.iconStyle.value) }
     }
 
     fun setKineticStyle(style: KineticStyle) {
-        settings.setKineticStyle(style)
+        settings.kinetic.setStyle(style)
         _uiState.update { it.copy(kineticStyle = style) }
     }
 
     fun setBulletinBoardStyle(style: BulletinBoardStyle) {
-        settings.setBulletinBoardStyle(style)
+        settings.appearance.setBulletinBoardStyle(style)
         _uiState.update { it.copy(bulletinBoardStyle = style) }
     }
 
 
 
     fun setPinRequired(enabled: Boolean) {
-        settings.setPinRequiredEnabled(enabled)
-        val pin = settings.devicePin.value
+        settings.pin.setRequiredEnabled(enabled)
+        val pin = settings.pin.devicePin.value
         _uiState.update {
             it.copy(
                 pinRequiredEnabled = enabled,
@@ -363,9 +365,9 @@ class SettingsViewModel : ViewModel() {
     }
 
     fun setDevicePin(pinValue: String) {
-        settings.setDevicePin(pinValue)
-        val pin = settings.devicePin.value
-        if (settings.pinRequiredEnabled.value && pin.length < 4) {
+        settings.pin.setDevicePin(pinValue)
+        val pin = settings.pin.devicePin.value
+        if (settings.pin.requiredEnabled.value && pin.length < 4) {
             _uiState.update {
                 it.copy(
                     devicePin = pin,
@@ -378,12 +380,12 @@ class SettingsViewModel : ViewModel() {
     }
 
     fun setPinLockout(enabled: Boolean) {
-        settings.setPinLockoutEnabled(enabled)
+        settings.pin.setLockoutEnabled(enabled)
         _uiState.update { it.copy(pinLockoutEnabled = enabled) }
     }
 
     fun setPinIdleTimeout(timeout: PinIdleTimeout) {
-        settings.setPinIdleTimeout(timeout)
+        settings.pin.setIdleTimeout(timeout)
         _uiState.update { it.copy(pinIdleTimeout = timeout) }
     }
 
@@ -399,7 +401,7 @@ class SettingsViewModel : ViewModel() {
                 if (pref.id == fieldId.name) pref.copy(visible = visible) else pref
             }
         )
-        settings.setDeviceDetailsDisplayPreferences(updated)
+        settings.deviceDetails.setDisplayPreferences(updated)
         _uiState.update { it.copy(deviceDetailsDisplayPreferences = updated) }
     }
 
@@ -411,25 +413,25 @@ class SettingsViewModel : ViewModel() {
         val moved = mutable.removeAt(fromIndex)
         mutable.add(toIndex, moved)
         val updated = current.copy(fields = mutable)
-        settings.setDeviceDetailsDisplayPreferences(updated)
+        settings.deviceDetails.setDisplayPreferences(updated)
         _uiState.update { it.copy(deviceDetailsDisplayPreferences = updated) }
     }
 
     fun resetDeviceDetailsDisplayPreferences() {
         val defaults = DeviceDetailsDisplayPreferences.defaults()
-        settings.setDeviceDetailsDisplayPreferences(defaults)
+        settings.deviceDetails.setDisplayPreferences(defaults)
         _uiState.update { it.copy(deviceDetailsDisplayPreferences = defaults) }
     }
 
     fun setDeviceDetailsAllowOverCellular(enabled: Boolean) {
-        settings.setDeviceDetailsAllowOverCellular(enabled)
+        settings.cellular.setDeviceDetailsAllowOverCellular(enabled)
         _uiState.update { it.copy(deviceDetailsAllowOverCellular = enabled) }
         viewModelScope.launch {
-            if (!settings.googleAccountLinkEnabled.value) {
+            if (!settings.googleAccount.linked.value) {
                 if (!enabled) DiagnosticsCloudRelay.stopInbox()
                 return@launch
             }
-            val uid = settings.googleAccountUid.value
+            val uid = settings.googleAccount.uid.value
             val deviceId = loadLocalIdentity().deviceId
             cancellableCatching {
                 DiagnosticsCloudRelay.syncCloudOptIn(uid, deviceId, enabled)
@@ -445,13 +447,13 @@ class SettingsViewModel : ViewModel() {
     }
 
     fun setCellularEnabled(enabled: Boolean) {
-        settings.setCellularEnabled(enabled)
+        settings.cellular.setEnabled(enabled)
         _uiState.update { it.copy(cellularEnabled = enabled) }
         com.fileapex.cloud.drive.DriveRelayCoordinator.applySchedulerFromSettings()
     }
 
     fun setAllowRemoteFileDeletion(enabled: Boolean) {
-        settings.setBulletinRemoteFilePurgePreference(
+        settings.bulletin.setRemoteFilePurgePreference(
             if (enabled) {
                 BulletinRemoteFilePurgePreference.ENABLED
             } else {
@@ -474,6 +476,8 @@ class SettingsViewModel : ViewModel() {
     fun setInstallPackagesDisclosureAcknowledged(acknowledged: Boolean) = clipboard.setInstallPackagesDisclosureAcknowledged(acknowledged)
 
     fun setClipboardShareMode(mode: ClipboardShareMode) = clipboard.setClipboardShareMode(mode)
+
+    fun setCompanionDevice(deviceId: String) = settings.companion.setDeviceId(deviceId)
 
     fun setClipboardTargetDevice(deviceId: String, selected: Boolean) = clipboard.setClipboardTargetDevice(deviceId, selected)
 

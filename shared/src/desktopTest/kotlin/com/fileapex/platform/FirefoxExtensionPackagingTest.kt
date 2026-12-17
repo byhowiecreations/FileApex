@@ -6,14 +6,12 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
  * Keeps version.md, browser-extension/, and composeApp/build.gradle.kts's
- * firefoxExtensionFiles list in sync for the 1-tap Bulletin Board extension.
+ * firefoxExtensionFiles list in sync. The test/ folder holds the extension's own tests and is not packaged.
  */
 class FirefoxExtensionPackagingTest {
     private val repoRoot = File("..").canonicalFile
@@ -34,20 +32,20 @@ class FirefoxExtensionPackagingTest {
     }
 
     @Test
-    fun extensionIsOneTapBulletinBoardWithoutPopupOrPortSettings() {
+    fun extensionPopupAndOptionsAreWiredAndPermissionsArePinned() {
         val extDir = File(repoRoot, "browser-extension")
-        assertFalse("popup.html should not exist", File(extDir, "popup.html").exists())
-        assertFalse("popup.js should not exist", File(extDir, "popup.js").exists())
-
         val manifest = Json.parseToJsonElement(File(extDir, "manifest.json").readText()).jsonObject
-        assertNull("action.default_popup must be absent for 1-tap action", manifest["action"]?.jsonObject?.get("default_popup"))
-        val perms = manifest["permissions"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty()
-        assertEquals(listOf("activeTab", "notifications"), perms)
-
-        val bgText = File(extDir, "background.js").readText()
-        assertTrue("background.js must post to bulletin", bgText.contains("/api/v1/web/post-bulletin"))
-        assertFalse("background.js must not configure port", bgText.contains("serverPort"))
-        assertFalse("background.js must not call send-clipboard", bgText.contains("send-clipboard"))
+        assertEquals("popup.html", manifest["action"]?.jsonObject?.get("default_popup")?.jsonPrimitive?.content)
+        assertTrue("popup.html must exist", File(extDir, "popup.html").isFile)
+        assertTrue("popup.js must exist", File(extDir, "popup.js").isFile)
+        val optionsPage = manifest["options_ui"]?.jsonObject?.get("page")?.jsonPrimitive?.content.orEmpty()
+        assertTrue("options page must exist", File(extDir, optionsPage).isFile)
+        val perms = manifest["permissions"]?.jsonArray?.map { it.jsonPrimitive.content }.orEmpty().toSet()
+        assertEquals(
+            setOf("activeTab", "contextMenus", "notifications", "scripting", "clipboardRead", "nativeMessaging", "storage"),
+            perms
+        )
+        assertTrue("background.js must post to bulletin", File(extDir, "background.js").readText().contains("/api/v1/web/post-bulletin"))
     }
 
     @Test
@@ -72,7 +70,7 @@ class FirefoxExtensionPackagingTest {
 
         val extDir = File(repoRoot, "browser-extension")
         extDir.walkTopDown()
-            .filter { it.isFile && it.name != "package.json" && !it.name.startsWith(".") }
+            .filter { it.isFile && it.name != "package.json" && !it.name.startsWith(".") && it.relativeTo(extDir).invariantSeparatorsPath.substringBefore('/') != "test" }
             .forEach { required += it.relativeTo(extDir).invariantSeparatorsPath }
 
         val gradleText = File(repoRoot, "composeApp/build.gradle.kts").readText()

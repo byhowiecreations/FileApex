@@ -11,20 +11,20 @@ class ExplorerFavoritesSettingTest {
     @Test
     fun togglingAddsThenRemovesAndKeepsTheOrderOfAddition() {
         val s = BaseAppSettings(kv)
-        s.toggleExplorerFavorite("/a")
-        s.toggleExplorerFavorite("/b")
-        s.toggleExplorerFavorite("/c")
-        s.toggleExplorerFavorite("/b")
-        assertEquals(listOf("/a", "/c"), s.explorerFavorites.value)
+        s.explorerFavoritesStore.toggle("/a")
+        s.explorerFavoritesStore.toggle("/b")
+        s.explorerFavoritesStore.toggle("/c")
+        s.explorerFavoritesStore.toggle("/b")
+        assertEquals(listOf("/a", "/c"), s.explorerFavoritesStore.favorites.value)
     }
 
     @Test
     fun favoritesSurviveARestartAndResetToDefaultsClearsThem() {
         val s = BaseAppSettings(kv)
-        s.toggleExplorerFavorite("/a")
-        assertEquals(listOf("/a"), BaseAppSettings(kv).explorerFavorites.value)
+        s.explorerFavoritesStore.toggle("/a")
+        assertEquals(listOf("/a"), BaseAppSettings(kv).explorerFavoritesStore.favorites.value)
         s.resetToDefaults()
-        assertTrue(s.explorerFavorites.value.isEmpty())
-        assertTrue(BaseAppSettings(kv).explorerFavorites.value.isEmpty())
+        assertTrue(s.explorerFavoritesStore.favorites.value.isEmpty())
+        assertTrue(BaseAppSettings(kv).explorerFavoritesStore.favorites.value.isEmpty())
     }
 }

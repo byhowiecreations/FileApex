@@ -68,6 +68,43 @@ private data class ResolvedMenuRow(
     val leadingIcon: ImageVector? = null
 )
 
+private val platformRowIds = setOf(
+    SettingsMenuIds.WINDOWS_DESIGN, SettingsMenuIds.DROP_FILES, SettingsMenuIds.SHARE_PORT,
+    SettingsMenuIds.SHARED_DRIVES, SettingsMenuIds.BACKGROUND_SERVICE, SettingsMenuIds.DOCK_ICON
+)
+
+/** The rows whose presence depends on the platform; [id] is always one of [platformRowIds]. */
+@Composable
+private fun platformMenuRow(id: String, state: SettingsUiState, openRowPage: () -> Unit): ResolvedMenuRow = when (id) {
+        SettingsMenuIds.WINDOWS_DESIGN -> ResolvedMenuRow(
+            title = stringRes("windows_design"),
+            subtitle = localizedDesktopUiStyle(state.desktopUiStyle),
+            onClick = openRowPage
+        )
+        SettingsMenuIds.DROP_FILES -> ResolvedMenuRow(
+            title = stringRes("drop_files"),
+            subtitle = com.fileapex.ui.settings.dropFilesRowSubtitle(),
+            onClick = openRowPage
+        )
+        SettingsMenuIds.SHARE_PORT -> ResolvedMenuRow(
+            title = stringRes("share_port"),
+            subtitle = stringRes("share_port_row_desc"),
+            onClick = openRowPage
+        )
+        SettingsMenuIds.SHARED_DRIVES -> ResolvedMenuRow(stringRes("shared_drives"), com.fileapex.ui.settings.sharedDrivesSubtitle(), openRowPage)
+        SettingsMenuIds.BACKGROUND_SERVICE -> ResolvedMenuRow(
+            title = stringRes("background_service"),
+            subtitle = stringRes(if (com.fileapex.platform.BackgroundServiceControl.handler?.isOn() == true) "on" else "off"),
+            onClick = openRowPage
+        )
+        SettingsMenuIds.DOCK_ICON -> ResolvedMenuRow(
+            title = stringRes("dock_icon"),
+            subtitle = stringRes(if (state.dockIconEnabled) "on" else "off"),
+            onClick = openRowPage
+        )
+    else -> error("not a platform row: $id")
+}
+
 @Composable
 internal fun SettingsRootInputs.MenuRow(
     entry: SettingsMenuEntry,
@@ -79,6 +116,7 @@ internal fun SettingsRootInputs.MenuRow(
     val openRowPage: () -> Unit = { settingsPageFor(entry.id)?.let(onOpenPage) }
     val updateSpot by rememberUpdateBadgeSpot()
     val row = when (entry.id) {
+        in platformRowIds -> platformMenuRow(entry.id, state, openRowPage)
         SettingsMenuIds.DEVICE_NAME -> ResolvedMenuRow(
             title = stringRes("device_name"),
             subtitle = state.deviceNameBroadcasting.ifBlank { stringRes("paired_device") },
@@ -145,6 +183,15 @@ internal fun SettingsRootInputs.MenuRow(
             subtitle = localizedThemeName(state.appTheme),
             onClick = openRowPage
         )
+        SettingsMenuIds.TRANSFER_ANIMATIONS -> {
+            val enabled by FileApexServices.settings.transferEffects.arrivalAnimationEnabled.collectAsState()
+            val style by FileApexServices.settings.transferEffects.arrivalStyle.collectAsState()
+            ResolvedMenuRow(
+                title = stringRes("transfer_animations_title"),
+                subtitle = if (!enabled) stringRes("off") else stringRes(com.fileapex.ui.settings.arrivalStyleTitleKey(style)),
+                onClick = openRowPage
+            )
+        }
         SettingsMenuIds.BULLETIN_BOARD -> ResolvedMenuRow(
             title = stringRes("bulletin_board"),
             subtitle = localizedBulletinBoardStyleName(state.bulletinBoardStyle),
@@ -164,6 +211,11 @@ internal fun SettingsRootInputs.MenuRow(
             },
             onClick = openRowPage
         )
+        SettingsMenuIds.COMPANION -> ResolvedMenuRow(
+            title = stringRes("companion_device"),
+            subtitle = companionSettingsSubtitle(state),
+            onClick = openRowPage
+        )
         SettingsMenuIds.CLIPBOARD -> ResolvedMenuRow(
             title = stringRes("clipboard"),
             subtitle = clipboardSettingsSubtitle(state),
@@ -175,7 +227,7 @@ internal fun SettingsRootInputs.MenuRow(
             onClick = openRowPage
         )
         SettingsMenuIds.DESKTOP_LAYOUT -> {
-            val navPos by FileApexServices.settings.desktopNavPosition.collectAsState()
+            val navPos by FileApexServices.settings.desktop.navPosition.collectAsState()
             ResolvedMenuRow(
                 title = stringRes("nav_position_title"),
                 subtitle = stringRes(
@@ -188,21 +240,6 @@ internal fun SettingsRootInputs.MenuRow(
                 onClick = openRowPage
             )
         }
-        SettingsMenuIds.WINDOWS_DESIGN -> ResolvedMenuRow(
-            title = stringRes("windows_design"),
-            subtitle = localizedDesktopUiStyle(state.desktopUiStyle),
-            onClick = openRowPage
-        )
-        SettingsMenuIds.SHARE_PORT -> ResolvedMenuRow(
-            title = stringRes("share_port"),
-            subtitle = stringRes("share_port_row_desc"),
-            onClick = openRowPage
-        )
-        SettingsMenuIds.DOCK_ICON -> ResolvedMenuRow(
-            title = stringRes("dock_icon"),
-            subtitle = stringRes(if (state.dockIconEnabled) "on" else "off"),
-            onClick = openRowPage
-        )
         SettingsMenuIds.PIN_REQUIRED -> ResolvedMenuRow(
             title = stringRes("pin_required"),
             subtitle = AppI18n.t(

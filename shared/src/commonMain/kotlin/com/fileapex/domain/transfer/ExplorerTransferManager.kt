@@ -1,6 +1,8 @@
 package com.fileapex.domain.transfer
 
 import com.fileapex.data.clipboard.TransferClipboard
+import com.fileapex.data.files.NameConflictChoice
+import com.fileapex.data.files.NameConflicts
 import com.fileapex.data.identity.LocalIdentity
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.model.RemoteFileItem
@@ -16,12 +18,14 @@ class ExplorerTransferManager(
     private val transferManager: TransferManager,
     private val identityProvider: () -> LocalIdentity
 ) {
-    fun copySelected(items: List<RemoteFileItem>): String {
+    /** [cut] applies to this device's files only: another device's files are copied. */
+    fun copySelected(items: List<RemoteFileItem>, cut: Boolean = false): String {
         require(items.isNotEmpty()) { AppI18n.t("select_at_least_one_file_to_copy") }
         when (target) {
             is BrowseTarget.Local -> {
                 val host = NetworkUtils.preferredLanIpv4()
-                transferManager.copyLocalFiles(identityProvider(), items, host)
+                transferManager.copyLocalFiles(identityProvider(), items, host, cut)
+                if (cut) return AppI18n.plural("cut_items_paste_hint", items.size)
             }
             is BrowseTarget.Remote -> {
                 transferManager.copyRemoteFiles(
@@ -29,8 +33,10 @@ class ExplorerTransferManager(
                     sourceDeviceName = target.displayName,
                     host = target.host,
                     port = target.port,
-                    items = items
+                    items = items,
+                    cut = cut
                 )
+                if (cut) return AppI18n.plural("cut_items_paste_hint", items.size)
             }
             is BrowseTarget.Demo -> {
                 // In-memory demo simulation
@@ -43,9 +49,13 @@ class ExplorerTransferManager(
         }
     }
 
-    suspend fun pasteInto(currentPath: String): List<String> {
+    /** Clipboard names already taken in [currentPath]; only a local folder asks (remote paste keeps the device's own rules). */
+    fun pasteClashes(currentPath: String): List<String> =
+        if (target is BrowseTarget.Local) NameConflicts.clashes(currentPath, TransferClipboard.peekAll().map { it.fileName }.distinct()) else emptyList()
+
+    suspend fun pasteInto(currentPath: String, choices: Map<String, NameConflictChoice> = emptyMap()): List<String> {
         return when (target) {
-            is BrowseTarget.Local -> transferManager.pasteIntoLocal(currentPath)
+            is BrowseTarget.Local -> transferManager.pasteIntoLocal(currentPath, choices)
             is BrowseTarget.Remote -> transferManager.pasteIntoRemote(
                 host = target.host,
                 port = target.port,

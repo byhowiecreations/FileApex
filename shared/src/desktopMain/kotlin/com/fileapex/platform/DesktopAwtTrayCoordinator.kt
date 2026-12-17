@@ -25,7 +25,8 @@ import kotlinx.coroutines.swing.Swing
 import kotlinx.coroutines.withContext
 
 /**
- * Windows system-tray coordinator using AWT [SystemTray] and Compose tray flyout.
+ * Windows and Linux tray coordinator: the icon comes from AWT [SystemTray] on Windows and a StatusNotifierItem on
+ * Linux ([DesktopLinuxStatusNotifierItem]); the menu is the same Compose flyout on both.
  *
  * Click (left or right): Mac-parity dark Compose device popover (Ctrl multi-select -> Drop Files panel).
  */
@@ -34,6 +35,7 @@ object DesktopAwtTrayCoordinator {
 
     private var mainWindow: Window? = null
     private var trayIcon: TrayIcon? = null
+    private var linuxItem: DesktopLinuxStatusNotifierItem? = null
     private var observeJob: Job? = null
     private var installed = false
     private var minimizeToTrayOnClose = false
@@ -51,23 +53,25 @@ object DesktopAwtTrayCoordinator {
         onHideWindow: () -> Unit,
         onQuit: () -> Unit,
     ) {
-        if (!DesktopPlatformPaths.isWindows() || installed) return
+        if (!isSupportedPlatform() || installed) return
         mainWindow = window
         this.onShowWindow = onShowWindow
         this.onHideWindow = onHideWindow
         this.onQuitApp = onQuit
 
-        if (!SystemTray.isSupported()) {
+        if (DesktopPlatformPaths.isWindows() && !SystemTray.isSupported()) {
             println("DesktopAwtTrayCoordinator: SystemTray unavailable - close will exit app")
             return
         }
 
         cancellableCatching {
-            installTrayIcon()
+            if (!installTrayIcon()) {
+                println("DesktopAwtTrayCoordinator: no tray host - close will exit app")
+                return
+            }
             startDeviceSync()
             installed = true
-            minimizeToTrayOnClose = true
-            println("DesktopAwtTrayCoordinator: AWT tray installed")
+            println("DesktopAwtTrayCoordinator: tray installed")
             com.fileapex.i18n.DesktopI18nRuntime.sync()
         }.onFailure { error ->
             println("DesktopAwtTrayCoordinator: tray setup failed - ${error.message}")
@@ -76,7 +80,7 @@ object DesktopAwtTrayCoordinator {
 
     /** Returns true when the close request was consumed (hide-to-tray). */
     fun handleCloseRequest(): Boolean {
-        if (!DesktopPlatformPaths.isWindows() || !installed || !minimizeToTrayOnClose) {
+        if (!isSupportedPlatform() || !installed || !minimizeToTrayOnClose) {
             return false
         }
         hideMainWindow()
@@ -113,10 +117,12 @@ object DesktopAwtTrayCoordinator {
     }
 
     fun showBalloon(message: String) {
-        if (!DesktopPlatformPaths.isWindows()) return
+        if (!isSupportedPlatform()) return
         val icon = trayIcon
         if (icon != null) {
             icon.displayMessage("FileApex", message, TrayIcon.MessageType.INFO)
+        } else if (linuxItem != null) {
+            linuxNotifier.show("FileApex", message) { }
         } else {
             println("DesktopAwtTrayCoordinator: $message")
         }
@@ -128,14 +134,16 @@ object DesktopAwtTrayCoordinator {
         observeJob = null
         trayFlyout?.dispose()
         trayFlyout = null
-        DesktopWindowsDropBox.dispose()
+        DesktopDropFilesBox.dispose()
         cancellableCatching {
-            val tray = SystemTray.getSystemTray()
-            trayIcon?.let { tray.remove(it) }
+            val icon = trayIcon
+            if (icon != null) SystemTray.getSystemTray().remove(icon)
         }.onFailure { error ->
             println("DesktopAwtTrayCoordinator: tray remove failed - ${error.message}")
         }
         trayIcon = null
+        linuxItem?.close()
+        linuxItem = null
         installed = false
         minimizeToTrayOnClose = false
         onShowWindow = null
@@ -144,7 +152,13 @@ object DesktopAwtTrayCoordinator {
         devices = emptyList()
     }
 
-    private fun installTrayIcon() {
+    private fun isSupportedPlatform(): Boolean = DesktopPlatformPaths.isWindows() || DesktopPlatformPaths.isLinux()
+
+    private val linuxNotifier by lazy { LinuxNotificationDelivery() }
+
+    /** Returns false when there is no tray host to show the icon (Linux without a StatusNotifier host). */
+    private fun installTrayIcon(): Boolean {
+        DesktopDropFilesBox.install(onMessage = { showBalloon(it.text) })
         trayFlyout = DesktopWindowsTrayFlyout(
             onLaunchApp = { showMainWindow() },
             onQuitApp = { quitFromTray() },
@@ -155,6 +169,8 @@ object DesktopAwtTrayCoordinator {
             onPostNote = { text -> postNoteFromTray(text) },
             onCheckBatteries = { checkBatteriesFromTray() }
         )
+
+        if (DesktopPlatformPaths.isLinux()) return installLinuxItem()
 
         val icon = TrayIcon(createTrayImage(), "FileApex").apply {
             isImageAutoSize = true
@@ -170,6 +186,31 @@ object DesktopAwtTrayCoordinator {
         }
         SystemTray.getSystemTray().add(icon)
         trayIcon = icon
+        minimizeToTrayOnClose = true
+        return true
+    }
+
+    private fun installLinuxItem(): Boolean {
+        val image = createTrayImage()
+        val buffered = BufferedImage(image.getWidth(null), image.getHeight(null), BufferedImage.TYPE_INT_ARGB)
+        buffered.createGraphics().apply { drawImage(image, 0, 0, null); dispose() }
+        val item = DesktopLinuxStatusNotifierItem(
+            properties = LinuxStatusNotifierProperties("FileApex", LinuxTrayIcon.pixmapOf(buffered)),
+            onActivate = { x, y ->
+                val workArea = DesktopTrayPositioning.resolveWorkArea(Point(x, y))
+                toggleTrayFlyout(LinuxTrayAnchor.resolve(x, y, workArea, MouseInfo.getPointerInfo()?.location))
+            },
+            onHostChanged = { registered -> minimizeToTrayOnClose = LinuxStatusNotifier.shouldHideOnClose(registered) }
+        )
+        if (!item.start()) {
+            DesktopDropFilesBox.dispose()
+            trayFlyout?.dispose()
+            trayFlyout = null
+            return false
+        }
+        linuxItem = item
+        minimizeToTrayOnClose = LinuxStatusNotifier.shouldHideOnClose(item.hostRegistered)
+        return true
     }
 
     private fun startDeviceSync() {
@@ -187,6 +228,7 @@ object DesktopAwtTrayCoordinator {
                 DesktopTrayBatteries.readings
             ) { roster, _ -> snapshotsOf(roster) }.collect { snapshots ->
                 devices = snapshots
+                DesktopDropFilesBox.updateDevices(snapshots)
                 withContext(Dispatchers.Swing) {
                     trayFlyout?.updateDevices(snapshots)
                 }
@@ -258,39 +300,8 @@ object DesktopAwtTrayCoordinator {
     }
 
     private fun openDropBox(deviceIds: List<String>) {
-        val singleName = if (deviceIds.size == 1) {
-            devices.firstOrNull { it.id == deviceIds.first() }?.name
-        } else null
-        DesktopWindowsDropBox.show(deviceIds, singleName) { ids, paths ->
-            scope.launch(Dispatchers.Default) {
-                try {
-                    val realIds = sendTrayFriends(ids, paths)
-                    if (realIds.isEmpty()) {
-                        showBalloon(AppI18n.plural("n_files_sent_short", paths.size, paths.size.toString()))
-                        return@launch
-                    }
-                    val outcome = FileApexServices.transferQueue.sendLocalPathsOrQueue(
-                        absolutePaths = paths,
-                        deviceIds = realIds
-                    )
-                    val batch = outcome.batch
-                    val message = when {
-                        outcome.hadQueue && (batch == null || batch.allFailed) -> outcome.message
-                        batch?.allFailed == true -> outcome.message
-                        outcome.hadQueue -> outcome.message
-                        else -> AppI18n.plural("n_files_sent_short", paths.size, paths.size.toString())
-                    }
-                    showBalloon(message)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    println("DesktopAwtTrayCoordinator: send failed - ${error::class.simpleName}")
-                    showBalloon(error.message ?: AppI18n.t("send_failed"))
-                } finally {
-                    DesktopWindowsDropBox.onSendFinished()
-                }
-            }
-        }
+        DesktopDropFilesBox.updateDevices(devices)
+        DesktopDropFilesBox.open(deviceIds)
     }
 
     private fun quitFromTray() {

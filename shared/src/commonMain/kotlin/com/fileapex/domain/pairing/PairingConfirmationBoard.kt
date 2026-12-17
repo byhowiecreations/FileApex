@@ -58,8 +58,8 @@ class PairingConfirmationBoard {
         decision.complete(accepted)
     }
 
-    /** True when the joining user confirmed the code matches. */
-    suspend fun askJoiner(check: JoinerCheck): Boolean {
+    /** True when the joining user confirmed the code matches; false on a refusal or no answer in time, so a joining device that nobody answers does not wait for ever. */
+    suspend fun askJoiner(check: JoinerCheck, timeoutMs: Long): Boolean {
         val decision = CompletableDeferred<Boolean>()
         synchronized(joinerLock) {
             joinerDecision?.complete(false)
@@ -67,7 +67,7 @@ class PairingConfirmationBoard {
             joinerPending.value = check
         }
         try {
-            return decision.await()
+            return withTimeoutOrNull(timeoutMs) { decision.await() } ?: false
         } finally {
             synchronized(joinerLock) {
                 if (joinerDecision === decision) {
@@ -87,4 +87,5 @@ class PairingConfirmationBoard {
 object PairingConfirmations {
     val board = PairingConfirmationBoard()
     const val HOST_CONFIRM_TIMEOUT_MS = 90_000L
+    const val JOINER_CONFIRM_TIMEOUT_MS = 90_000L
 }

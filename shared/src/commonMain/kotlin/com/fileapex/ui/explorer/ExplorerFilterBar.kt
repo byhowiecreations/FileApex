@@ -1,5 +1,12 @@
 package com.fileapex.ui.explorer
 
+import com.fileapex.data.settings.ExplorerGridSize
+import com.fileapex.data.settings.ExplorerSortMode
+import com.fileapex.data.settings.ExplorerViewMode
+import com.fileapex.ui.SearchHost
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -11,10 +18,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
@@ -42,9 +51,7 @@ import com.fileapex.data.settings.LocalKineticStyle
 import com.fileapex.data.settings.traits
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.isDesktopHost
-import com.fileapex.presentation.ExplorerSortMode
 import com.fileapex.presentation.ExplorerUiState
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.presentation.ExplorerViewModel
 import com.fileapex.ui.ExpandableSearchPillRow
 import com.fileapex.ui.ExplorerIcon
@@ -158,7 +165,7 @@ internal fun ExplorerTopBarActions(
                             if (splitOn) {
                                 viewModel.toggleViewMode(includeSplit = false)
                             } else {
-                                com.fileapex.di.FileApexServices.settings.setExplorerViewMode(ExplorerViewMode.Split)
+                                com.fileapex.di.FileApexServices.settings.explorer.setViewMode(ExplorerViewMode.Split)
                             }
                         }
                     )
@@ -229,7 +236,19 @@ internal fun ExplorerFilterBar(
     sortMode: ExplorerSortMode,
     onSortModeChange: (ExplorerSortMode) -> Unit,
     leading: (@Composable (modifier: Modifier, compact: Boolean) -> Unit)? = null,
-    searchPillModifier: Modifier = Modifier
+    /** Chips shown in the room left of the search icon; they step aside while the search field is open. */
+    chipsBesideSearch: (@Composable () -> Unit)? = null,
+    searchPillModifier: Modifier = Modifier,
+    searchHost: SearchHost? = null,
+    sortReversed: Boolean = false,
+    /** Null hides the Show hidden files item (another device's files). */
+    showHidden: Boolean? = null,
+    onShowHiddenChange: (Boolean) -> Unit = {},
+    /** Null hides New folder (another device's files). */
+    onNewFolder: (() -> Unit)? = null,
+    /** Null hides the grid sizes (list view). */
+    gridSize: ExplorerGridSize? = null,
+    onGridSizeChange: (ExplorerGridSize) -> Unit = {}
 ) {
     var sortMenuOpen by remember { mutableStateOf(false) }
     Row(
@@ -248,7 +267,9 @@ internal fun ExplorerFilterBar(
                 onQueryChange = onQueryChange,
                 placeholder = stringRes(ExplorerFilterLabelPolicy.placeholderKey()),
                 leading = leading ?: { _, _ -> },
-                collapseLeadingCompletely = leading == null,
+                chipsLeading = if (leading == null) chipsBesideSearch else null,
+                searchHost = searchHost,
+                collapseLeadingCompletely = leading == null && chipsBesideSearch == null,
                 useJadedStyle = jadedField && leading == null,
                 modifier = Modifier.weight(1f),
                 searchPillModifier = searchPillModifier
@@ -285,11 +306,23 @@ internal fun ExplorerFilterBar(
                 )
             }
             DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                onNewFolder?.let { create ->
+                    DropdownMenuItem(
+                        text = { Text(stringRes("new_folder")) },
+                        leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null) },
+                        onClick = {
+                            sortMenuOpen = false
+                            create()
+                        }
+                    )
+                    HorizontalDivider()
+                }
                 ExplorerSortMode.entries.forEach { mode ->
                     val label = when (mode) {
                         ExplorerSortMode.Name -> stringRes("sort_name")
                         ExplorerSortMode.Date -> stringRes("sort_date")
                         ExplorerSortMode.Size -> stringRes("sort_size")
+                        ExplorerSortMode.Type -> stringRes("sort_type")
                     }
                     DropdownMenuItem(
                         text = { Text(label) },
@@ -297,10 +330,47 @@ internal fun ExplorerFilterBar(
                             if (mode == sortMode) Icon(Icons.Filled.Check, contentDescription = null)
                         },
                         onClick = {
-                            onSortModeChange(mode)
+                            // The active mode is not chosen again here; Reverse order flips it.
+                            if (mode != sortMode) onSortModeChange(mode)
                             sortMenuOpen = false
                         }
                     )
+                }
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text(stringRes("sort_reverse")) },
+                    leadingIcon = {
+                        if (sortReversed) Icon(Icons.Filled.Check, contentDescription = null)
+                    },
+                    onClick = {
+                        onSortModeChange(sortMode)
+                        sortMenuOpen = false
+                    }
+                )
+                showHidden?.let { shown ->
+                    DropdownMenuItem(
+                        text = { Text(stringRes("show_hidden_files")) },
+                        leadingIcon = {
+                            if (shown) Icon(Icons.Filled.Check, contentDescription = null)
+                        },
+                        onClick = {
+                            onShowHiddenChange(!shown)
+                            sortMenuOpen = false
+                        }
+                    )
+                }
+                gridSize?.let { current ->
+                    HorizontalDivider()
+                    ExplorerGridSize.entries.forEach { size ->
+                        DropdownMenuItem(
+                            text = { Text(stringRes("grid_size_${size.name.lowercase()}")) },
+                            leadingIcon = { if (size == current) Icon(Icons.Filled.Check, contentDescription = null) },
+                            onClick = {
+                                onGridSizeChange(size)
+                                sortMenuOpen = false
+                            }
+                        )
+                    }
                 }
             }
         }

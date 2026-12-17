@@ -22,5 +22,5 @@ class RemovedPeerTeardownGuardTest {
     fun theIrohPeerEntryAndItsOpenStreamsAreClosed() = assertTrue(teardown.contains("IrohRuntime.forgetPeer("))
 
     @Test
-    fun theRelayTokenIsFlaggedForReview() = assertTrue(teardown.contains("markIrohRelayTokenReview("))
+    fun theRelayTokenIsFlaggedForReview() = assertTrue(teardown.contains("irohRelay.markTokenReview("))
 }

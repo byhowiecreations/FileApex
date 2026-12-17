@@ -54,20 +54,20 @@ object ClipboardShareCoordinator {
         monitorJob = scope.launch {
             val settings = FileApexServices.settings
             combine(
-                settings.clipboardSharingEnabled,
-                settings.clipboardAccessibilityEnabled,
-                settings.clipboardAutoSendEnabled
+                settings.clipboard.sharingEnabled,
+                settings.clipboard.accessibilityEnabled,
+                settings.clipboard.autoSendEnabled
             ) { _, _, _ -> shouldWatchLocalClipboard() }.collect { watch ->
                 if (watch) {
                     ClipboardChangeMonitor.start(::onLocalClipboardChanged)
                     publishClipboardPublicKey()
                 } else {
                     ClipboardChangeMonitor.stop()
-                    if (!settings.clipboardSharingEnabled.value) dropPending()
+                    if (!settings.clipboard.sharingEnabled.value) dropPending()
                 }
             }
         }
-        if (FileApexServices.settings.clipboardSharingEnabled.value) {
+        if (FileApexServices.settings.clipboard.sharingEnabled.value) {
             scope.launch { publishClipboardPublicKey() }
         }
         if (shouldWatchLocalClipboard()) {
@@ -83,7 +83,7 @@ object ClipboardShareCoordinator {
 
     fun checkAndApplyAutoDefaultTarget() {
         val settings = FileApexServices.settings
-        if (settings.clipboardTargetConfigured.value) return
+        if (settings.clipboard.targetConfigured.value) return
         scope.launch {
             // Docker backup nodes hold a pairing key for pin exchange only; they have no clipboard.
             val paired = FileApexServices.deviceRepository.listDevices().filterNot { it.isDockerNode() }
@@ -104,8 +104,8 @@ object ClipboardShareCoordinator {
             if (SensitiveClipPolicy.blocksAutomaticSend(trimmed, PlatformClipboard::isSystemClipboardSensitive)) return@launch
             val clipTs = PlatformClipboard.getSystemClipboardTimestamp()
             if (!ClipboardPushDeduper.shouldAllowAutomaticPush(trimmed, clipTs)) return@launch
-            if (!FileApexServices.settings.clipboardSharingEnabled.value) return@launch
-            if (FileApexServices.settings.clipboardShareMode.value == ClipboardShareMode.UNSET) {
+            if (!FileApexServices.settings.clipboard.sharingEnabled.value) return@launch
+            if (FileApexServices.settings.clipboard.shareMode.value == ClipboardShareMode.UNSET) {
                 showClipboardToast(com.fileapex.i18n.AppI18n.t("choose_all_or_specific_toast"))
                 return@launch
             }
@@ -118,7 +118,7 @@ object ClipboardShareCoordinator {
     private var pendingAndroidFocusPush = false
 
     fun onAppForegrounded() {
-        if (!FileApexServices.settings.clipboardSharingEnabled.value) return
+        if (!FileApexServices.settings.clipboard.sharingEnabled.value) return
         scope.launch {
             ClipboardChangeMonitor.onAppForegrounded()
             if (ClipboardPushDeduper.isInitializing) {
@@ -164,11 +164,11 @@ object ClipboardShareCoordinator {
     }
 
     fun pushCurrentClipboard() {
-        if (!FileApexServices.settings.clipboardSharingEnabled.value) return
+        if (!FileApexServices.settings.clipboard.sharingEnabled.value) return
         if (currentPlatformLabel() != "Android" &&
-            !FileApexServices.settings.clipboardAutoSendEnabled.value
+            !FileApexServices.settings.clipboard.autoSendEnabled.value
         ) return
-        if (FileApexServices.settings.clipboardShareMode.value == ClipboardShareMode.UNSET) return
+        if (FileApexServices.settings.clipboard.shareMode.value == ClipboardShareMode.UNSET) return
         val text = ClipboardImageEnvelope.preparedAutomaticText(PlatformClipboard.getSystemClipboardText()) ?: return
         scope.launch {
             if (SensitiveClipPolicy.blocksAutomaticSend(text, PlatformClipboard::isSystemClipboardSensitive)) return@launch
@@ -184,10 +184,10 @@ object ClipboardShareCoordinator {
     suspend fun pushCurrentClipboardNow(prefetchedText: String? = null): String {
         checkAndApplyAutoDefaultTarget()
         val settings = FileApexServices.settings
-        if (!settings.clipboardSharingEnabled.value) {
+        if (!settings.clipboard.sharingEnabled.value) {
             return com.fileapex.i18n.AppI18n.t("clipboard_sharing_off")
         }
-        if (settings.clipboardShareMode.value == ClipboardShareMode.UNSET) {
+        if (settings.clipboard.shareMode.value == ClipboardShareMode.UNSET) {
             return com.fileapex.i18n.AppI18n.t("choose_devices_first")
         }
         val raw = prefetchedText?.trim()?.takeIf { it.isNotBlank() }
@@ -197,7 +197,7 @@ object ClipboardShareCoordinator {
         val imageEnvelope = if (raw.isNullOrBlank()) {
             ClipboardImageEnvelope.encodeIfEnabled(
                 PlatformClipboard.getSystemClipboardImageBytes(),
-                settings.clipboardImagesEnabled.value
+                settings.clipboard.imagesEnabled.value
             )
         } else null
         val payload = imageEnvelope ?: ClipboardImageEnvelope.preparedManualText(raw)
@@ -235,13 +235,13 @@ object ClipboardShareCoordinator {
 
     suspend fun sendToDeviceTracked(deviceId: String): ClipboardSendOutcome {
         val settings = FileApexServices.settings
-        if (!settings.clipboardSharingEnabled.value) {
+        if (!settings.clipboard.sharingEnabled.value) {
             error(com.fileapex.i18n.AppI18n.t("clipboard_sharing_disabled_settings"))
         }
         val raw = PlatformClipboard.getSystemClipboardText()
         val text = ClipboardImageEnvelope.encodeIfEnabled(
             PlatformClipboard.getSystemClipboardImageBytes(),
-            settings.clipboardImagesEnabled.value
+            settings.clipboard.imagesEnabled.value
         )
             ?: ClipboardImageEnvelope.preparedManualText(raw)
             ?: error(ClipboardImageEnvelope.preparedManualError(raw))
@@ -268,7 +268,7 @@ object ClipboardShareCoordinator {
         val trimmed = ClipboardImageEnvelope.preparedManualText(text)
             ?: error(ClipboardImageEnvelope.preparedManualError(text))
         val settings = FileApexServices.settings
-        if (!settings.clipboardSharingEnabled.value) {
+        if (!settings.clipboard.sharingEnabled.value) {
             error(com.fileapex.i18n.AppI18n.t("clipboard_sharing_disabled_settings"))
         }
         val device = FileApexServices.deviceRepository.getDevice(deviceId)
@@ -293,7 +293,7 @@ object ClipboardShareCoordinator {
         capturedAtEpochMs: Long
     ) {
         val settings = FileApexServices.settings
-        if (!settings.clipboardSharingEnabled.value) {
+        if (!settings.clipboard.sharingEnabled.value) {
             throw ClipboardRejectedException(ClipboardRejection.Disabled)
         }
         if (ciphertext.isBlank() || senderPublicKey.isBlank() || senderDeviceId.isBlank()) {
@@ -313,7 +313,7 @@ object ClipboardShareCoordinator {
             peerPublicKeyBase64 = verifiedKey, context = capturedAtEpochMs.toString()
         ).decodeToString()
         if (ClipboardImageEnvelope.isEnvelope(plaintext)) {
-            if (!FileApexServices.settings.clipboardImagesEnabled.value) return
+            if (!FileApexServices.settings.clipboard.imagesEnabled.value) return
             if (ClipboardImageEnvelope.applyDecodedIfImage(plaintext, senderDeviceName) { decoded, sender ->
                     ClipboardImageInbox.record(decoded.bytes, decoded.mimeType, sender)
                     withContext(Dispatchers.Main) {
@@ -343,8 +343,8 @@ object ClipboardShareCoordinator {
         capturedAtEpochMs: String?
     ) {
         val settings = FileApexServices.settings
-        if (!settings.clipboardSharingEnabled.value) return
-        if (!settings.clipboardViaCellularEnabled.value) return
+        if (!settings.clipboard.sharingEnabled.value) return
+        if (!settings.clipboard.viaCellularEnabled.value) return
         if (currentPlatformLabel() != "Android") return
         val capturedAt = capturedAtEpochMs?.toLongOrNull() ?: 0L
         cancellableCatching {
@@ -368,15 +368,16 @@ object ClipboardShareCoordinator {
             // Docker backup nodes hold a pairing key for pin exchange only; they have no clipboard.
             val paired = FileApexServices.deviceRepository.listDevices().filterNot { it.isDockerNode() }
             val targets = ClipboardSharePolicy.resolveBroadcastTargets(
-                mode = settings.clipboardShareMode.value,
+                mode = settings.clipboard.shareMode.value,
                 peers = paired.map {
                     ClipboardSharePolicy.PeerRef(
                         deviceId = it.deviceId,
                         isDesktop = PeerPlatform.isDesktop(it.os, it.platform)
                     )
                 },
-                selectedDeviceIds = settings.clipboardTargetDeviceIds.value,
-                desktopPeersOnly = desktopPeersOnly
+                selectedDeviceIds = settings.clipboard.targetDeviceIds.value,
+                desktopPeersOnly = desktopPeersOnly,
+                companionDeviceId = settings.companion.deviceId.value
             )
             if (targets.isEmpty()) {
                 pending = null
@@ -512,7 +513,7 @@ object ClipboardShareCoordinator {
                 )
             }
             val settings = FileApexServices.settings
-            if (PeerPlatform.isAndroid(device.os, device.platform) && settings.googleAccountLinkEnabled.value) {
+            if (PeerPlatform.isAndroid(device.os, device.platform) && settings.googleAccount.linked.value) {
                 cancellableCatching("ClipboardShareCoordinator: FcmWakeCoordinator.dispatchClipboardOptIn") {
                     FcmWakeCoordinator.dispatchClipboardOptIn(
                         targetDeviceId = device.deviceId,
@@ -562,10 +563,10 @@ object ClipboardShareCoordinator {
         }
         val settings = FileApexServices.settings
         val fcmOk = ClipboardSharePolicy.canUseCellularFcm(
-            viaCellularEnabled = settings.clipboardViaCellularEnabled.value,
+            viaCellularEnabled = settings.clipboard.viaCellularEnabled.value,
             selfIsAndroid = currentPlatformLabel() == "Android",
             peerIsAndroid = PeerPlatform.isAndroid(device.os, device.platform),
-            googleLinked = settings.googleAccountLinkEnabled.value
+            googleLinked = settings.googleAccount.linked.value
         )
         if (!fcmOk) return Pair(false, lastError)
         if (ciphertext.length > ClipboardSharePolicy.FCM_MAX_DATA_CHARS) return Pair(false, lastError)
@@ -622,11 +623,11 @@ object ClipboardShareCoordinator {
 
     private fun shouldWatchLocalClipboard(): Boolean {
         val settings = FileApexServices.settings
-        if (!settings.clipboardSharingEnabled.value) return false
+        if (!settings.clipboard.sharingEnabled.value) return false
         return if (currentPlatformLabel() == "Android") {
             true
         } else {
-            settings.clipboardAutoSendEnabled.value
+            settings.clipboard.autoSendEnabled.value
         }
     }
 

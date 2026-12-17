@@ -115,7 +115,7 @@ object DeviceIdentity {
      * so this device enrols and uploads again now (only when Google is linked).
      */
     fun onChainReady() {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         scope.launch { enrolAfterPairing() }
     }
 
@@ -136,14 +136,14 @@ object DeviceIdentity {
     private val kickWatch by lazy {
         RecheckWatch(
             check = { CloudAuthBackend.firebaseIdToken(forceRefresh = true) },
-            keepGoing = { FileApexServices.settings.googleAccountLinkEnabled.value }
+            keepGoing = { FileApexServices.settings.googleAccount.linked.value }
         )
     }
 
     private val announcer by lazy {
         RemovalAnnouncer(
             pushTokenOf = { cloudId ->
-                CloudAuthBackend.fetchCloudDeviceRecord(FileApexServices.settings.googleAccountUid.value, cloudId)?.fcmToken
+                CloudAuthBackend.fetchCloudDeviceRecord(FileApexServices.settings.googleAccount.uid.value, cloudId)?.fcmToken
             },
             revoke = { uploadChain() },
             push = { FcmWakeBackend.sendDeviceRemovedWake(it, selfId()) }

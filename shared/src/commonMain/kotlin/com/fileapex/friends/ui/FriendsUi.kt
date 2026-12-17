@@ -19,7 +19,7 @@ object FriendsUi {
     val incomingInvite = MutableStateFlow<String?>(null)
 
     /** The explanation shows the first time only; after that the entry opens the panel directly. */
-    fun open() { if (incomingInvite.value == null) mode.value = Mode.List; stage.value = if (FileApexServices.settings.friendsIntroSeen()) Stage.Panel else Stage.Intro }
+    fun open() { if (incomingInvite.value == null) mode.value = Mode.List; stage.value = if (FileApexServices.settings.friends.introSeen()) Stage.Panel else Stage.Intro }
 
     fun openWithInvite(text: String) { incomingInvite.value = text; mode.value = Mode.Enter; open() }
 }

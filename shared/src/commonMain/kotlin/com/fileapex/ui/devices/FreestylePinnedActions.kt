@@ -86,7 +86,7 @@ internal fun FreestyleScope.FreestylePinnedActions() {
                                     val centerY = finalPos.y + (deviceButtonSizePx / 2f)
                                     val fracX = (centerX / widthPx).coerceIn(0f, 1f)
                                     val fracY = (centerY / heightPx).coerceIn(0f, 1f)
-                                    FileApexServices.settings.setFreestylePinnedActionOffset(freestyleMode, actionKey, fracX, fracY)
+                                    FileApexServices.settings.freestyle.setPinnedActionOffset(freestyleMode, actionKey, fracX, fracY)
                                 }
                             )
                         }
@@ -170,7 +170,7 @@ internal fun FreestyleScope.FreestylePinnedActions() {
                                 .border(BorderStroke(1.5.dp, Color.White), CircleShape)
                                 .clickable {
                                     livePinnedPositions.remove(actionKey)
-                                    FileApexServices.settings.removeFreestylePinnedAction(freestyleMode, actionKey)
+                                    FileApexServices.settings.freestyle.removePinnedAction(freestyleMode, actionKey)
                                 },
                             contentAlignment = Alignment.Center
                         ) {

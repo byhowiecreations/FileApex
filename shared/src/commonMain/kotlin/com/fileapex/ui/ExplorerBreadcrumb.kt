@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
@@ -30,9 +29,9 @@ import androidx.compose.ui.unit.dp
 import com.fileapex.data.settings.KineticStyle
 import com.fileapex.data.settings.LocalAppTheme
 import com.fileapex.data.settings.LocalKineticStyle
-import com.fileapex.data.settings.ThemeShapeStyle
 import com.fileapex.data.settings.traits
 import com.fileapex.ui.theme.KineticStyleLook
+import com.fileapex.ui.theme.themedMenuShape
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.DeviceListRow
@@ -43,15 +42,13 @@ fun ExplorerBreadcrumb(
     label: String?,
     path: String,
     rootPath: String,
+    parentOf: (String) -> String?,
     onJump: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val traits = LocalAppTheme.current.traits
-    val shape = when (traits.shapeStyle) {
-        ThemeShapeStyle.Pill -> RoundedCornerShape(percent = 50)
-        ThemeShapeStyle.RoundedSquare -> RoundedCornerShape(12.dp)
-    }
-    val ancestors = remember(path, rootPath) { ancestorPaths(path, rootPath) }
+    val shape = themedMenuShape()
+    val ancestors = remember(path, rootPath) { ancestorPaths(path, rootPath, parentOf) }
     var open by remember { mutableStateOf(false) }
     val shown = buildString {
         if (!label.isNullOrBlank()) {
@@ -112,12 +109,12 @@ fun ExplorerBreadcrumb(
     }
 }
 
-private fun ancestorPaths(path: String, rootPath: String): List<String> {
+private fun ancestorPaths(path: String, rootPath: String, parentOf: (String) -> String?): List<String> {
     val chain = ArrayList<String>()
-    var current = PathUtils.parentWithinRoot(path, rootPath)
+    var current = parentOf(path)
     while (current != null) {
         chain.add(current)
-        current = PathUtils.parentWithinRoot(current, rootPath)
+        current = parentOf(current)
     }
     val root = PathUtils.normalize(rootPath)
     if (chain.none { PathUtils.normalize(it) == root }) {
@@ -164,11 +161,7 @@ fun SecondarySourcePicker(
     onSelectLocal: () -> Unit,
     onSelectDevice: (String) -> Unit,
 ) {
-    val traits = LocalAppTheme.current.traits
-    val shape = when (traits.shapeStyle) {
-        ThemeShapeStyle.Pill -> RoundedCornerShape(percent = 50)
-        ThemeShapeStyle.RoundedSquare -> RoundedCornerShape(12.dp)
-    }
+    val shape = themedMenuShape()
     var open by remember { mutableStateOf(false) }
     val labelColor = paneSourceColor()
     val label = when (secondaryTarget) {

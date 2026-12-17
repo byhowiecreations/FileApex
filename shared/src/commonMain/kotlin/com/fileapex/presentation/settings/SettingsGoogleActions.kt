@@ -58,7 +58,7 @@ internal class SettingsGoogleActions(
                     )
                 }
             }.onFailure { error ->
-                settings.setGoogleAccountLinkEnabled(false)
+                settings.googleAccount.setLinked(false)
                 _uiState.update {
                     it.copy(
                         googleAccountLinkEnabled = false,

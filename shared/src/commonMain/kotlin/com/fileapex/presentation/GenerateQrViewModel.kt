@@ -2,14 +2,12 @@ package com.fileapex.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.fileapex.di.FileApexServices
 import com.fileapex.i18n.AppI18n
+import com.fileapex.domain.pairing.HostPairing
 import com.fileapex.domain.pairing.HostPairingBroadcastState
 import com.fileapex.domain.pairing.LanPairingDiscovery
 import com.fileapex.domain.pairing.PairingPayload
-import com.fileapex.domain.pairing.PairingPayloadFactory
 import com.fileapex.network.ServerLifecycleManager
-import com.fileapex.util.NetworkUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -77,26 +75,7 @@ class GenerateQrViewModel : ViewModel() {
     private fun refresh(restartBroadcast: Boolean) {
         serverWarmupJob?.cancel()
         serverWarmupJob = viewModelScope.launch {
-            val built = withContext(Dispatchers.IO) {
-                // The payload carries the TLS key and port, which exist only once the share server is up.
-                ServerLifecycleManager.ensureRunning()
-                val host = NetworkUtils.preferredLanIpv4()
-                if (!NetworkUtils.isUsableLanIpv4(host)) {
-                    return@withContext null
-                }
-                val live = FileApexServices.localIdentity
-                PairingPayloadFactory.create(
-                    deviceId = live.deviceId,
-                    deviceName = live.deviceName,
-                    host = host,
-                    port = live.sharePort,
-                    rootPath = live.rootPath,
-                    pinRequired = FileApexServices.settings.pinRequiredEnabled.value,
-                    tlsPin = com.fileapex.security.tls.LocalTlsInfo.pin,
-                    tlsPort = com.fileapex.security.tls.LocalTlsInfo.port,
-                    pairingSecret = com.fileapex.domain.pairing.SecurePairingProof.newSecretHex()
-                )
-            }
+            val built = HostPairing.buildPayload()
 
             if (built == null) {
                 LanPairingDiscovery.stopHost()

@@ -1,7 +1,8 @@
 package com.fileapex.network.routes
 
 import com.fileapex.network.FileApexServer
-import com.fileapex.domain.transfer.TransferActivityGuard
+import com.fileapex.network.isPathAllowed
+import com.fileapex.network.targetPathParam
 import com.fileapex.network.InFlightSegmentBytes
 import com.fileapex.network.RangeLedger
 import com.fileapex.network.ReceiverCancelRegistry
@@ -29,11 +30,7 @@ import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
-import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -41,65 +38,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 
-private const val MAX_LIST_PAGE = 5_000
 internal fun Route.registerFileRoutes(server: FileApexServer) {
-    get("/api/v1/files/list") {
-        cancellableCatching {
-            if (server.denyPin(call)) return@cancellableCatching
-            val rawPath = call.request.queryParameters["path"].orEmpty().trim()
-            val sharedRoot = server.identityProvider().rootPath
-            val pathStr = if (rawPath.isBlank() || rawPath == "/" || rawPath == "\\") {
-                sharedRoot
-            } else {
-                rawPath
-            }
-            if (!server.isPathAllowed(pathStr)) {
-                call.respond(HttpStatusCode.Forbidden, "Path outside shared root")
-                return@cancellableCatching
-            }
-            val listing = withContext(Dispatchers.IO) {
-                server.localFiles.listDirectory(pathStr)
-            }.getOrElse { error ->
-                val missing = error.message?.contains("does not exist") == true
-                if (missing) {
-                    call.respond(HttpStatusCode.NotFound)
-                } else {
-                    server.onLog("GET /api/v1/files/list failed", error)
-                    call.respond(HttpStatusCode.BadRequest, "list_failed")
-                }
-                return@cancellableCatching
-            }
-            // Paged listing: encode one slice instead of the whole directory so a huge folder never
-            // becomes a single multi-MB response. Clients without `limit` (older builds) get everything.
-            val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, MAX_LIST_PAGE)
-            val offset = call.request.queryParameters["offset"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
-            val files = listing.files.filterNot { SocketFileStreamer.isTransferScratchFile(it.name) }
-            val dirCount = listing.directories.size
-            val total = dirCount + files.size
-            val items = if (limit == null) {
-                listing.directories + files
-            } else {
-                val end = minOf(total.toLong(), offset.toLong() + limit).toInt()
-                if (offset >= total) {
-                    emptyList()
-                } else {
-                    buildList(end - offset) {
-                        for (i in offset until end) {
-                            add(if (i < dirCount) listing.directories[i] else files[i - dirCount])
-                        }
-                    }
-                }
-            }
-            call.respondText(
-                text = server.json.encodeToString(items),
-                contentType = ContentType.Application.Json
-            )
-        }.onFailure { error ->
-            server.onLog("GET /api/v1/files/list failed", error)
-            call.respond(HttpStatusCode.InternalServerError, "list_failed")
-        }
-    }
-
     get("/api/v1/files/stream") {
         cancellableCatching {
             if (server.denyPin(call)) return@cancellableCatching
@@ -313,7 +252,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                 call.respond(HttpStatusCode.BadRequest, "checksum_mismatch")
                 return@cancellableCatching
             }
-            val finalPath = SocketFileStreamer.finalizePart(partPath, targetPathStr, overwrite = backup)
+            val finalPath = SocketFileStreamer.finalizePart(partPath, targetPathStr, overwrite = backup).also { java.io.File(it).parent?.let(server.localFiles::invalidateCache) }
             if (txId.isNotBlank()) {
                 TransferTransactionJournal.recordCompleted(
                     transactionId = txId,
@@ -337,7 +276,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
         }
     }
 
-    registerFileDeleteRoute(server)
+    registerFileMutationRoutes(server)
     registerFileDigestRoute(server)
 
     get("/api/v1/files/capabilities") {
@@ -471,7 +410,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                         RangeLedger.delete(target.partPath)
                         return@withContext null
                     }
-                    val finalized = SocketFileStreamer.finalizePart(target.partPath, target.resolvedPath)
+                    val finalized = SocketFileStreamer.finalizePart(target.partPath, target.resolvedPath).also { java.io.File(it).parent?.let(server.localFiles::invalidateCache) }
                     RangeLedger.delete(target.partPath)
                     if (target.txId.isNotBlank()) {
                         TransferTransactionJournal.recordCompleted(
@@ -523,7 +462,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
             }
             if (server.denyWrite(call, pathStr)) return@cancellableCatching
             val dir = java.io.File(pathStr)
-            dir.mkdirs()
+            dir.mkdirs().also { dir.parent?.let(server.localFiles::invalidateCache) }
             call.respondText("ok", ContentType.Text.Plain, HttpStatusCode.Created)
         }.onFailure { error ->
             server.onLog("POST /api/v1/files/mkdir failed", error)
@@ -627,30 +566,4 @@ private fun announceReceivedFile(
     } else {
         notifyFilesReceived(listOf(receivedName), listOf(finalPath))
     }
-}
-
-/**
- * Runs an inbound body write so the receiving user can cancel it from the live banner or queue.
- * Returns null when the user cancelled (the key is then remembered so the sender stops retrying).
- */
-private suspend fun <T> receiveCancelable(cancelKey: String, block: suspend () -> T): T? {
-    val handle = Job(currentCoroutineContext()[Job])
-    val unregister = TransferActivityGuard.registerCancelable(handle)
-    try {
-        return withContext(handle) { block() }
-    } catch (cancelled: CancellationException) {
-        if (handle.isCancelled && currentCoroutineContext().isActive) {
-            ReceiverCancelRegistry.mark(cancelKey)
-            return null
-        }
-        throw cancelled
-    } finally {
-        unregister()
-        handle.complete()
-    }
-}
-
-private fun discardCancelledPart(partPath: String) {
-    SocketFileStreamer.deleteQuietly(partPath)
-    SocketFileStreamer.deleteQuietly(RangeLedger.ledgerPathFor(partPath))
 }

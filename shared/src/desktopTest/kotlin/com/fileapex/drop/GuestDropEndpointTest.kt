@@ -182,17 +182,18 @@ class GuestDropEndpointTest {
     }
 
     @Test fun theDropEndpointHasItsOwnIdentityAndSpeaksNothingElse() = runBlocking {
-        withTimeout(60_000L) {
+        // Iroh reports a refused ALPN only after its own 30 s connect timeout, so the two dials run side by side.
+        withTimeout(90_000L) {
             val engine = checkNotNull(embeddedGuestDropEngine())
             val a = engine.start(SecureRandom().generateSeed(32), useRelay = false)
             val b = engine.start(SecureRandom().generateSeed(32), useRelay = false)
             try {
                 assertNotEquals(a.id, b.id)
                 assertTrue(Regex("[0-9a-f]{64}").matches(a.id))
-                listOf("fileapex/http/1", "fileapex/friends/1").forEach { alpn ->
-                    val refused = runCatching { visitor(alpn.encodeToByteArray()).connect(dialAddr(a), alpn.encodeToByteArray()) }
-                    assertTrue("$alpn must be refused", refused.isFailure)
+                val dials = listOf("fileapex/http/1", "fileapex/friends/1").map { alpn ->
+                    alpn to async { runCatching { visitor(alpn.encodeToByteArray()).connect(dialAddr(a), alpn.encodeToByteArray()) } }
                 }
+                dials.forEach { (alpn, refused) -> assertTrue("$alpn must be refused", refused.await().isFailure) }
             } finally {
                 a.close()
                 b.close()

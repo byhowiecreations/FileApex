@@ -119,7 +119,7 @@ internal class PeerOutboundRoutes(
     suspend fun irohProbe(peer: PairedDeviceEntity, freshMs: Long, routeJustChanged: Boolean = false) {
         if (!IrohRuntime.isUsable()) return
         // A resting endpoint is started by the reconcile loop or an explicit request, never by a presence check.
-        if (!IrohRuntime.isUp() && FileApexServices.settings.irohRestWhenIdle.value) return
+        if (!IrohRuntime.isUp() && FileApexServices.settings.irohSwitches.restWhenIdle.value) return
         val worth = IrohSweepPolicy.shouldProbe(
             canReach = IrohRuntime.canReach(peer.deviceId),
             msSinceReached = host.msSinceReached(peer.deviceId),

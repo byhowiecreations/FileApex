@@ -4,13 +4,9 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.TooltipPlacement
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,14 +19,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BatteryFull
-import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.MoveToInbox
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,9 +41,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
@@ -56,19 +51,14 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.isCtrlPressed
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fileapex.data.settings.TrayMenuStyle
 import com.fileapex.i18n.AppI18n
-import com.fileapex.presentation.DeviceIconKind
-import com.fileapex.ui.deviceIconVector
 
 internal const val TRAY_COLUMN_WIDTH_DP = 300
 internal const val TRAY_ROW_HEIGHT_DP = 52
@@ -81,9 +71,10 @@ internal fun trayMenuWidthDp(columns: Int): Int =
     TRAY_COLUMN_WIDTH_DP * columns + TRAY_COLUMN_GAP_DP * (columns - 1) + TRAY_PADDING_DP * 2
 
 /**
- * The Windows tray flyout: app header with labelled Open and Quit, paired devices as tiles (type icon, clipboard button,
- * greyed when offline), Ctrl-click to pick several, a Check Batteries button, and a note about multi-select at the bottom.
+ * The Windows and Linux tray flyout. Full: app header with Post, Quit and Open, paired devices as tiles (type icon,
+ * clipboard and browse buttons, greyed when offline), Ctrl-click to pick several, Check Batteries and Drop Files.
  * Devices flow into extra columns when the list is taller than the screen, so the flyout never scrolls.
+ * Simple: Clipboard, Browse and Drop Files buttons; Clipboard and Browse open the device list ([pick]).
  */
 @Composable
 fun DesktopWindowsTrayMenu(
@@ -91,6 +82,10 @@ fun DesktopWindowsTrayMenu(
     selectedDeviceIds: Set<String>,
     columns: Int,
     checkingBatteries: Boolean,
+    style: TrayMenuStyle,
+    pick: TrayPick?,
+    onPick: (TrayPick?) -> Unit,
+    onOpenDropFiles: () -> Unit,
     onDeviceClick: (DesktopTrayDeviceSnapshot) -> Unit,
     onDeviceCtrlClick: (DesktopTrayDeviceSnapshot) -> Unit,
     onSendClipboard: (DesktopTrayDeviceSnapshot) -> Unit,
@@ -105,9 +100,10 @@ fun DesktopWindowsTrayMenu(
 ) = RedrawOnLanguageChange {
     val appIcon = remember { loadTrayAppIcon() }
     var noteOpen by remember { mutableStateOf(startWithNoteOpen) }
+    val simple = style == TrayMenuStyle.Simple
     Box(
         modifier = modifier
-            .width(trayMenuWidthDp(columns).dp)
+            .width(trayMenuWidthDp(if (simple) 1 else columns).dp)
             .clip(RoundedCornerShape(14.dp))
             .background(Brush.verticalGradient(listOf(DesktopTrayStyle.BackgroundTop, DesktopTrayStyle.Background)))
             .border(1.dp, DesktopTrayStyle.Border, RoundedCornerShape(14.dp))
@@ -122,69 +118,104 @@ fun DesktopWindowsTrayMenu(
                 })
             }
             Spacer(modifier = Modifier.height(10.dp))
-
-            if (devices.isEmpty()) {
-                Text(
-                    text = AppI18n.t("no_paired_devices"),
-                    color = DesktopTrayStyle.Muted,
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(vertical = 12.dp)
+            when {
+                simple && pick != null -> TrayDevicePicker(
+                    pick = pick,
+                    devices = devices,
+                    onBack = { onPick(null) },
+                    onChoose = { device -> if (pick == TrayPick.Clipboard) onSendClipboard(device) else onBrowse(device) }
                 )
-            } else {
-                val perColumn = (devices.size + columns - 1) / columns
-                Row(horizontalArrangement = Arrangement.spacedBy(TRAY_COLUMN_GAP_DP.dp)) {
-                    devices.chunked(perColumn).forEach { columnDevices ->
-                        Column(modifier = Modifier.width(TRAY_COLUMN_WIDTH_DP.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            columnDevices.forEach { device ->
-                                TrayDeviceRow(
-                                    device = device,
-                                    isSelected = device.id in selectedDeviceIds,
-                                    onClick = { isCtrl -> if (isCtrl) onDeviceCtrlClick(device) else onDeviceClick(device) },
-                                    onSendClipboard = { onSendClipboard(device) },
-                                    onBrowse = { onBrowse(device) }
-                                )
-                            }
-                        }
-                    }
-                }
+                simple -> SimpleMenuBody(devices, checkingBatteries, onPick, onOpenDropFiles, onCheckBatteries)
+                else -> FullMenuBody(
+                    devices, selectedDeviceIds, columns, checkingBatteries,
+                    onDeviceClick, onDeviceCtrlClick, onSendClipboard, onBrowse, onCheckBatteries, onOpenDropFiles, onSendMulti
+                )
             }
+        }
+    }
+}
 
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                BatteryButton(checkingBatteries, onCheckBatteries)
-                if (selectedDeviceIds.size > 1) {
-                    Box(modifier = Modifier.weight(1f)) {
-                        Tip(AppI18n.t("tray_send_multi_tip")) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(32.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(DesktopTrayStyle.Accent)
-                                    .clickable(onClick = onSendMulti),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = AppI18n.t("send_to_n_devices", selectedDeviceIds.size),
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
+@Composable
+internal fun NoDevicesText() {
+    Text(
+        text = AppI18n.t("no_paired_devices"),
+        color = DesktopTrayStyle.Muted,
+        fontSize = 12.sp,
+        modifier = Modifier.padding(vertical = 12.dp)
+    )
+}
+
+@Composable
+private fun FullMenuBody(
+    devices: List<DesktopTrayDeviceSnapshot>,
+    selectedDeviceIds: Set<String>,
+    columns: Int,
+    checkingBatteries: Boolean,
+    onDeviceClick: (DesktopTrayDeviceSnapshot) -> Unit,
+    onDeviceCtrlClick: (DesktopTrayDeviceSnapshot) -> Unit,
+    onSendClipboard: (DesktopTrayDeviceSnapshot) -> Unit,
+    onBrowse: (DesktopTrayDeviceSnapshot) -> Unit,
+    onCheckBatteries: () -> Unit,
+    onOpenDropFiles: () -> Unit,
+    onSendMulti: () -> Unit
+) {
+    if (devices.isEmpty()) {
+        NoDevicesText()
+    } else {
+        val perColumn = (devices.size + columns - 1) / columns
+        Row(horizontalArrangement = Arrangement.spacedBy(TRAY_COLUMN_GAP_DP.dp)) {
+            devices.chunked(perColumn).forEach { columnDevices ->
+                Column(modifier = Modifier.width(TRAY_COLUMN_WIDTH_DP.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    columnDevices.forEach { device ->
+                        TrayDeviceRow(
+                            device = device,
+                            isSelected = device.id in selectedDeviceIds,
+                            onClick = { isCtrl -> if (isCtrl) onDeviceCtrlClick(device) else onDeviceClick(device) },
+                            onSendClipboard = { onSendClipboard(device) },
+                            onBrowse = { onBrowse(device) }
+                        )
                     }
                 }
             }
-            Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
-                Tip(AppI18n.t("tray_multi_select_tip")) {
-                    Text(
-                        text = AppI18n.t("ctrl_click_multi_select"),
-                        color = DesktopTrayStyle.Muted,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center
-                    )
+        }
+    }
+
+    Spacer(modifier = Modifier.height(10.dp))
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FooterButton(Icons.Default.BatteryFull, AppI18n.t("check_batteries"), AppI18n.t("tray_check_batteries_tip"), !checkingBatteries, onCheckBatteries)
+        FooterButton(Icons.Default.MoveToInbox, AppI18n.t("drop_files"), AppI18n.t("tray_drop_files_tip"), true, onOpenDropFiles)
+        if (selectedDeviceIds.size > 1) {
+            Box(modifier = Modifier.weight(1f)) {
+                Tip(AppI18n.t("tray_send_multi_tip")) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(DesktopTrayStyle.Accent)
+                            .clickable(onClick = onSendMulti),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = AppI18n.t("send_to_n_devices", selectedDeviceIds.size),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
+        }
+    }
+    Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+        Tip(AppI18n.t("tray_multi_select_tip")) {
+            Text(
+                text = AppI18n.t("ctrl_click_multi_select"),
+                color = DesktopTrayStyle.Muted,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center
+            )
         }
     }
 }
@@ -284,165 +315,22 @@ private fun NoteComposer(onPost: (String) -> Unit) {
 }
 
 @Composable
-private fun BatteryButton(checking: Boolean, onClick: () -> Unit) = Tip(AppI18n.t("tray_check_batteries_tip")) {
+internal fun FooterButton(icon: ImageVector, label: String, tip: String, enabled: Boolean, onClick: () -> Unit) = Tip(tip) {
     Row(
         modifier = Modifier
-            .alpha(if (checking) 0.6f else 1f)
+            .alpha(if (enabled) 1f else 0.6f)
             .height(32.dp)
             .clip(RoundedCornerShape(8.dp))
             .border(1.dp, DesktopTrayStyle.Border, RoundedCornerShape(8.dp))
-            .clickable(enabled = !checking, onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(Icons.Default.BatteryFull, contentDescription = null, tint = DesktopTrayStyle.Muted, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = null, tint = DesktopTrayStyle.Muted, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(6.dp))
-        Text(text = AppI18n.t("check_batteries"), color = Color.White, fontSize = 12.sp, maxLines = 1)
+        Text(text = label, color = Color.White, fontSize = 12.sp, maxLines = 1)
     }
 }
-
-@Composable
-private fun TrayDeviceRow(
-    device: DesktopTrayDeviceSnapshot,
-    isSelected: Boolean,
-    onClick: (isCtrlPressed: Boolean) -> Unit,
-    onSendClipboard: () -> Unit,
-    onBrowse: () -> Unit
-) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
-    val isFriend = isFriendTrayId(device.id)
-
-    val rowBg = when {
-        isSelected -> DesktopTrayStyle.Accent.copy(alpha = 0.28f)
-        isHovered -> Color.White.copy(alpha = 0.07f)
-        else -> DesktopTrayStyle.Card.copy(alpha = 0.55f)
-    }
-    val rowBorder = if (isSelected) DesktopTrayStyle.Accent else Color.Transparent
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(TRAY_ROW_HEIGHT_DP.dp - 4.dp)
-            .alpha(if (device.isOnline) 1f else 0.55f)
-            .clip(RoundedCornerShape(10.dp))
-            .background(rowBg)
-            .border(1.dp, rowBorder, RoundedCornerShape(10.dp))
-            .hoverable(interactionSource)
-            .pointerInput(device.id) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        if (event.type == PointerEventType.Release) {
-                            val change = event.changes.firstOrNull()
-                            if (change != null && !change.isConsumed) {
-                                change.consume()
-                                onClick(event.keyboardModifiers.isCtrlPressed)
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Tip(AppI18n.t(device.iconKey)) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(if (device.isOnline) DesktopTrayStyle.Online.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.06f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = trayIconVector(device.iconKind),
-                    contentDescription = null,
-                    tint = if (device.isOnline) DesktopTrayStyle.Online else DesktopTrayStyle.Muted,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Tip(AppI18n.t("tray_row_tip", device.name)) {
-                Text(
-                    text = device.name,
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Tip(AppI18n.t(if (device.isOnline) "tray_online_tip" else "tray_offline_tip")) {
-                    Text(
-                        text = if (device.isOnline) AppI18n.t("online") else AppI18n.t("offline"),
-                        color = if (device.isOnline) DesktopTrayStyle.Muted else DesktopTrayStyle.Offline,
-                        fontSize = 11.sp
-                    )
-                }
-                if (device.batteryText.isNotEmpty()) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Tip(AppI18n.t("tray_battery_tip")) { BatteryPill(device.batteryText, device.batteryTone) }
-                }
-            }
-        }
-        if (!isFriend) {
-            RowIconButton(
-                icon = Icons.Default.ContentPaste,
-                description = AppI18n.t(if (device.isOnline) "tray_send_clipboard_tip" else "tray_send_clipboard_offline_tip"),
-                enabled = device.isOnline,
-                onClick = onSendClipboard
-            )
-            Spacer(modifier = Modifier.width(4.dp))
-            RowIconButton(
-                icon = Icons.Default.Folder,
-                description = AppI18n.t(if (device.isOnline) "tray_browse_tip" else "tray_browse_offline_tip"),
-                enabled = device.isOnline,
-                onClick = onBrowse
-            )
-        }
-    }
-}
-
-@Composable
-private fun RowIconButton(icon: ImageVector, description: String, enabled: Boolean, onClick: () -> Unit) {
-    Tip(description) {
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .alpha(if (enabled) 1f else 0.35f)
-                .clip(RoundedCornerShape(8.dp))
-                .border(1.dp, DesktopTrayStyle.Border, RoundedCornerShape(8.dp))
-                .clickable(enabled = enabled, onClick = onClick),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(imageVector = icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(16.dp))
-        }
-    }
-}
-
-@Composable
-private fun BatteryPill(text: String, tone: String) {
-    val color = when (tone) {
-        TrayBatteryTone.Good.name -> DesktopTrayStyle.Online
-        TrayBatteryTone.Low.name -> DesktopTrayStyle.Warning
-        else -> DesktopTrayStyle.Offline
-    }
-    Box(
-        modifier = Modifier.clip(RoundedCornerShape(99.dp)).background(color.copy(alpha = 0.2f)).padding(horizontal = 7.dp, vertical = 2.dp)
-    ) {
-        Text(text = text, color = color, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-    }
-}
-
-private fun trayIconVector(kind: String): ImageVector =
-    if (kind == FRIEND_ICON_KIND) {
-        Icons.Default.Person
-    } else {
-        deviceIconVector(DeviceIconKind.entries.firstOrNull { it.name == kind } ?: DeviceIconKind.AndroidPhone)
-    }
 
 private fun loadTrayAppIcon(): ImageBitmap? =
     (DesktopAppIcon.loadTrayImage() as? java.awt.image.BufferedImage)?.toComposeImageBitmap()

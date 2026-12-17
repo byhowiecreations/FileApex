@@ -90,9 +90,9 @@ object GoogleLinkCoordinator {
     }
 
     suspend fun publishSelfPresenceIfLinked() {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         if (!cloudOpsActive) return
-        val uid = FileApexServices.settings.googleAccountUid.value
+        val uid = FileApexServices.settings.googleAccount.uid.value
         if (uid.isBlank()) return
         cancellableCatching { patchSelfPresence(uid) }
             .onFailure { error ->
@@ -105,9 +105,9 @@ object GoogleLinkCoordinator {
      * are unchanged so peers can show Ready/Tap to wake from cloud last_seen.
      */
     suspend fun publishScheduledPresenceHeartbeat() {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         if (!cloudOpsActive) return
-        val uid = FileApexServices.settings.googleAccountUid.value
+        val uid = FileApexServices.settings.googleAccount.uid.value
         if (uid.isBlank()) return
         cancellableCatching {
             val next = buildSelfPresence()
@@ -124,7 +124,7 @@ object GoogleLinkCoordinator {
 
     /** Force a Firestore roster read into Room (desktop poll gap / after reconnect). */
     fun refreshCloudRegistry() {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         bootstrapScope.launch {
             cancellableCatching { refreshCloudRegistryLocked() }
                 .onFailure { error ->
@@ -138,7 +138,7 @@ object GoogleLinkCoordinator {
             restoreSessionAndListen()
             return
         }
-        val uid = FileApexServices.settings.googleAccountUid.value
+        val uid = FileApexServices.settings.googleAccount.uid.value
         if (uid.isBlank()) return
         val selfId = loadLocalIdentity().deviceId
         val epoch = sessionEpoch
@@ -150,9 +150,9 @@ object GoogleLinkCoordinator {
         cachedCloudRecords.mapNotNull { it.toFcmTargetOrNull(selfDeviceId) }
 
     suspend fun publishClipboardPublicKey(publicKeyBase64: String) {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         if (!cloudOpsActive) return
-        val uid = FileApexServices.settings.googleAccountUid.value
+        val uid = FileApexServices.settings.googleAccount.uid.value
         if (uid.isBlank()) return
         val trimmed = publicKeyBase64.trim()
         if (trimmed.isEmpty()) return
@@ -180,7 +180,7 @@ object GoogleLinkCoordinator {
         val cached = linkedPeerFcmTargets(selfDeviceId).filter { it.deviceId in wanted }
         val missing = wanted.filter { id -> cached.none { it.deviceId == id } }
         if (missing.isEmpty()) return cached
-        val uid = FileApexServices.settings.googleAccountUid.value
+        val uid = FileApexServices.settings.googleAccount.uid.value
         if (uid.isBlank()) return cached.ifEmpty { linkedPeerFcmTargets(selfDeviceId) }
         val fetched = missing.mapNotNull { deviceId ->
             cancellableCatching("GoogleLinkCoordinator: CloudAuthBackend.fetchCloudDeviceRecord") { CloudAuthBackend.fetchCloudDeviceRecord(uid, deviceId) }.getOrNull()
@@ -194,7 +194,7 @@ object GoogleLinkCoordinator {
     }
 
     private suspend fun fetchAllFcmTargets(selfDeviceId: String): List<FcmWakeTarget> {
-        val uid = FileApexServices.settings.googleAccountUid.value
+        val uid = FileApexServices.settings.googleAccount.uid.value
         if (uid.isBlank()) return emptyList()
         val records = cancellableCatching("GoogleLinkCoordinator: CloudAuthBackend.fetchAllUserDevices") { CloudAuthBackend.fetchAllUserDevices(uid) }.getOrDefault(emptyList())
         if (records.isNotEmpty()) cachedCloudRecords = records
@@ -214,9 +214,9 @@ object GoogleLinkCoordinator {
     suspend fun patchSelfFcmToken(fcmToken: String): Boolean {
         val trimmed = fcmToken.trim()
         if (trimmed.isEmpty()) return false
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return false
+        if (!FileApexServices.settings.googleAccount.linked.value) return false
         if (!cloudOpsActive) return false
-        val uid = FileApexServices.settings.googleAccountUid.value
+        val uid = FileApexServices.settings.googleAccount.uid.value
         if (uid.isBlank()) return false
         return cancellableCatching {
             CloudAuthBackend.patchDeviceFcmToken(uid, loadLocalIdentity().deviceId, trimmed)
@@ -242,9 +242,9 @@ object GoogleLinkCoordinator {
             val session = CloudAuthBackend.signInWithGoogleIdToken(idToken)
             val email = session.email.ifBlank { emailHint.orEmpty() }
             val settings = FileApexServices.settings
-            settings.setGoogleAccountEmail(email)
-            settings.setGoogleAccountUid(session.firebaseUid)
-            settings.setGoogleAccountLinkEnabled(true)
+            settings.googleAccount.setEmail(email)
+            settings.googleAccount.setUid(session.firebaseUid)
+            settings.googleAccount.setLinked(true)
             if (startOver) DeviceIdentity.startOver()
             val outcome = DeviceIdentity.ensureEnrolled(force = true)
             if (outcome.allowsCloud) {
@@ -261,7 +261,7 @@ object GoogleLinkCoordinator {
     suspend fun unlinkAndSignOut() {
         gate.withLock {
             _status.value = "Signing out…"
-            val uid = FileApexServices.settings.googleAccountUid.value
+            val uid = FileApexServices.settings.googleAccount.uid.value
             val deviceId = loadLocalIdentity().deviceId
             // Drain listeners/workers before any Auth/Firestore mutation or sign-out.
             shutdownCloudSessionLocked()
@@ -273,12 +273,12 @@ object GoogleLinkCoordinator {
             }
             cancellableCatching("GoogleLinkCoordinator: CloudAuthBackend.signOut") { CloudAuthBackend.signOut() }
             cancellableCatching("clearing the restore credentials") { RestoreCredentials.clear() }
-            FileApexServices.settings.setGoogleAccountEmail("")
-            FileApexServices.settings.setGoogleAccountUid("")
-            FileApexServices.settings.setGoogleAccountLinkEnabled(false)
-            FileApexServices.settings.setClipboardViaCellularEnabled(false)
-            FileApexServices.settings.setGoogleRestorePending(false)
-            FileApexServices.settings.setGoogleBackupEmailHint("")
+            FileApexServices.settings.googleAccount.setEmail("")
+            FileApexServices.settings.googleAccount.setUid("")
+            FileApexServices.settings.googleAccount.setLinked(false)
+            FileApexServices.settings.clipboard.setViaCellularEnabled(false)
+            FileApexServices.settings.googleAccount.setRestorePending(false)
+            FileApexServices.settings.googleAccount.setBackupEmailHint("")
             com.fileapex.cloud.drive.DriveRelayCoordinator.clearGrantOnUnlink()
             _status.value = "Google Account unlinked"
         }
@@ -286,15 +286,15 @@ object GoogleLinkCoordinator {
 
     suspend fun dismissPendingRestore() {
         val settings = FileApexServices.settings
-        settings.setGoogleRestorePending(false)
-        settings.setGoogleBackupEmailHint("")
+        settings.googleAccount.setRestorePending(false)
+        settings.googleAccount.setBackupEmailHint("")
         cancellableCatching("clearing the restore credentials") { RestoreCredentials.clear() }
     }
 
     suspend fun publishRemovedPeer(deviceId: String) {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         if (!cloudOpsActive) return
-        val uid = FileApexServices.settings.googleAccountUid.value
+        val uid = FileApexServices.settings.googleAccount.uid.value
         if (uid.isBlank()) return
         val cloudId = resolveCloudDeviceId(deviceId)
         DeviceIdentity.announceRemoval(cloudId)
@@ -307,9 +307,9 @@ object GoogleLinkCoordinator {
      * [deviceId] may be [LocalIdentity.LOCAL_DEVICE_ID] or a peer cloud/local device id.
      */
     suspend fun publishUserRenamedDevice(deviceId: String, newName: String) {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         if (!cloudOpsActive) return
-        val uid = FileApexServices.settings.googleAccountUid.value
+        val uid = FileApexServices.settings.googleAccount.uid.value
         if (uid.isBlank()) return
         val trimmed = newName.trim()
         require(trimmed.isNotEmpty()) { AppI18n.t("device_name_empty") }
@@ -325,7 +325,7 @@ object GoogleLinkCoordinator {
 
     private suspend fun restoreSessionZeroTap() {
         val settings = FileApexServices.settings
-        val linked = settings.googleAccountLinkEnabled.value
+        val linked = settings.googleAccount.linked.value
         if (!linked) {
             // Clean install or unlinked. Do not auto-link or probe.
             val existing = CloudAuthBackend.currentSession()
@@ -338,8 +338,8 @@ object GoogleLinkCoordinator {
 
         val existing = CloudAuthBackend.currentSession()
         if (existing != null) {
-            val linkedEmail = settings.googleAccountEmail.value.trim()
-            val linkedUid = settings.googleAccountUid.value.trim()
+            val linkedEmail = settings.googleAccount.email.value.trim()
+            val linkedUid = settings.googleAccount.uid.value.trim()
             val sessionMatches = (linkedUid.isEmpty() || existing.firebaseUid == linkedUid) &&
                 (linkedEmail.isEmpty() || existing.email.equals(linkedEmail, ignoreCase = true))
 
@@ -364,7 +364,7 @@ object GoogleLinkCoordinator {
             val restored = RestoreCredentials.restoreGoogleIdToken()
             RestoreCredentials.markProbedThisInstall()
             if (restored != null) {
-                val linkedEmail = settings.googleAccountEmail.value.trim()
+                val linkedEmail = settings.googleAccount.email.value.trim()
                 if (linkedEmail.isBlank() || restored.second.equals(linkedEmail, ignoreCase = true)) {
                     linkWithGoogleIdToken(restored.first, restored.second)
                     return
@@ -383,8 +383,8 @@ object GoogleLinkCoordinator {
             )
         ) {
             println("GoogleLinkCoordinator: linked flag without session or restore key - signing out")
-            settings.setGoogleAccountLinkEnabled(false)
-            settings.setClipboardViaCellularEnabled(false)
+            settings.googleAccount.setLinked(false)
+            settings.clipboard.setViaCellularEnabled(false)
         }
     }
 
@@ -393,10 +393,10 @@ object GoogleLinkCoordinator {
             val session = CloudAuthBackend.currentSession()
                 ?: error("No Firebase session, sign in again")
             val settings = FileApexServices.settings
-            if (settings.googleAccountEmail.value.isBlank() && session.email.isNotBlank()) {
-                settings.setGoogleAccountEmail(session.email)
+            if (settings.googleAccount.email.value.isBlank() && session.email.isNotBlank()) {
+                settings.googleAccount.setEmail(session.email)
             }
-            settings.setGoogleAccountUid(session.firebaseUid)
+            settings.googleAccount.setUid(session.firebaseUid)
             shutdownCloudSessionLocked()
             DeviceIdentity.ensureEnrolled().takeUnless { it.allowsCloud }?.let { return@withLock run { _status.value = DeviceIdentity.closedReason(it) } }
             // Presence only on restore, never overwrite remote deviceName with stale local memory.
@@ -597,11 +597,11 @@ object GoogleLinkCoordinator {
 
     /** Sync diagnostics relay opt-in + inbox when cloud session is active. */
     suspend fun refreshDiagnosticsCloudRelay(uid: String, selfDeviceId: String? = null) {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         if (!cloudOpsActive) return
         if (uid.isBlank()) return
         val deviceId = selfDeviceId ?: loadLocalIdentity().deviceId
-        val enabled = FileApexServices.settings.deviceDetailsAllowOverCellular.value
+        val enabled = FileApexServices.settings.cellular.deviceDetailsAllowOverCellular.value
         cancellableCatching {
             DiagnosticsCloudRelay.syncCloudOptIn(uid, deviceId, enabled)
         }.onFailure { error ->

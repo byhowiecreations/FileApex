@@ -18,8 +18,8 @@ object DesktopClipboardOptInState {
 }
 
 actual fun notifyClipboardOptInRequested(senderDeviceName: String) {
-    if (FileApexServices.settings.clipboardOptInPromptShown.value) return
-    if (FileApexServices.settings.clipboardSharingEnabled.value) return
+    if (FileApexServices.settings.clipboard.optInPromptShown.value) return
+    if (FileApexServices.settings.clipboard.sharingEnabled.value) return
     println("ClipboardOptInNotifier (Desktop): Opt-in requested from $senderDeviceName")
     DesktopClipboardOptInState.requestOptIn(senderDeviceName)
 }

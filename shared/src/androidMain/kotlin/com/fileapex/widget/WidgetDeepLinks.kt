@@ -31,6 +31,10 @@ object WidgetDeepLinks {
         data object BulletinBoard : MainDestination
         data class BrowseDevice(val deviceId: String) : MainDestination
         data object Friends : MainDestination
+        /** Opens through the launcher shortcut's link, so there is one way in. */
+        data object LocalFiles : MainDestination
+
+        fun launchData(): android.net.Uri? = if (this == LocalFiles) DirectShareShortcutIds.localFilesOpenUri() else null
     }
 
     fun parseMainDestination(intent: Intent?): MainDestination? {

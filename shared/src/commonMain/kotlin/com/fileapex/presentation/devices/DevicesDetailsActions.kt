@@ -87,7 +87,7 @@ internal class DevicesDetailsActions(
                 _uiState.update { it.copy(detailsHint = AppI18n.t("getting_device_details", device.deviceName)) }
             } else null
             val groups = DiagnosticGroups.toRequest(
-                FileApexServices.settings.deviceDetailsDisplayPreferences.first().visibleFieldIds()
+                FileApexServices.settings.deviceDetails.displayPreferences.first().visibleFieldIds()
             )
             cancellableCatching("DevicesDetailsActions requestDeviceDetails") {
                 withContext(Dispatchers.IO) {

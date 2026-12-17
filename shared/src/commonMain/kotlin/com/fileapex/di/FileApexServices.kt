@@ -128,8 +128,8 @@ object FileApexServices {
             com.fileapex.domain.presence.LanPresenceTiming.LAN_SCAN_BACKOFF_BASE_MS,
             com.fileapex.domain.presence.LanPresenceTiming.LAN_SCAN_BACKOFF_MAX_MS,
             com.fileapex.util.TimeUtils::now,
-            settings.lanScanBackoffState,
-            { settings.lanScanBackoffState = it }
+            settings.cluster.lanScanBackoffState,
+            { settings.cluster.lanScanBackoffState = it }
         )
     }
 
@@ -308,7 +308,7 @@ object FileApexServices {
     /** A device the cluster removed keeps its friends and settings but none of the cluster's data, old Bulletin file included. */
     suspend fun purgeClusterData() {
         database?.let { com.fileapex.data.db.clearClusterData(it) }
-        settings.clearBulletinDeltaCursors()
+        settings.bulletin.clearDeltaCursors()
         legacyBulletinPath?.let { BulletinBoardMerge.deleteLegacyFiles(it) }
     }
 
@@ -316,7 +316,7 @@ object FileApexServices {
         database?.let { db ->
             cancellableCatching("FileApexServices: com.fileapex.data.db.clearClusterData") { com.fileapex.data.db.clearClusterData(db) }
             println("FileApexServices: every table is cleared (Leave Cluster or a wipe)")
-            settings.clearBulletinDeltaCursors()
+            settings.bulletin.clearDeltaCursors()
             cancellableCatching("FileApexServices: db.clearAllTables") { db.clearAllTables() }
         }
         // A wipe must not leave the old Bulletin file (or its merge backup) behind to be copied in again.

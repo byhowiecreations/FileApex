@@ -1,5 +1,6 @@
 package com.fileapex.ui.adaptive
 
+import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,7 +31,6 @@ import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.presentation.DevicesViewModel
 import com.fileapex.presentation.ExplorerSplitSession
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.DevicesSnackbars
 import com.fileapex.ui.SettingsDeepLink
 import com.fileapex.ui.adaptive.simple.OtherThemesHintEffect
@@ -75,7 +75,7 @@ fun SimpleHome(
     val settings = FileApexServices.settings
     val devicesState by devicesViewModel.uiState.collectAsState()
     val rows by devicesViewModel.deviceRows.collectAsState()
-    val hintShown by settings.otherThemesHintShown.collectAsState()
+    val hintShown by settings.onboarding.otherThemesHintShown.collectAsState()
     val active = rememberSimpleActiveDevice(rows)
     val home = remember { SimpleHomeState() }
     DisposableEffect(Unit) {
@@ -84,11 +84,11 @@ fun SimpleHome(
     val snackbarHostState = remember { SnackbarHostState() }
     val splitSession: ExplorerSplitSession = viewModel { ExplorerSplitSession() }
     val secondaryTarget by splitSession.secondaryTarget.collectAsState()
-    val explorerViewMode by settings.explorerViewMode.collectAsState()
+    val explorerViewMode by settings.explorer.viewMode.collectAsState()
     val homeSplitState = remember { SimpleHomeSplitState() }
     LaunchedEffect(explorerViewMode) { homeSplitState.onViewModeChanged(explorerViewMode) }
     DisposableEffect(Unit) {
-        onDispose { homeSplitState.onNavigateAway(settings.explorerViewMode.value, settings::setExplorerViewMode) }
+        onDispose { homeSplitState.onNavigateAway(settings.explorer.viewMode.value, settings.explorer::setViewMode) }
     }
     SimpleSplitAutoSelectEffect(destination, explorerViewMode, active, secondaryTarget, splitSession, devicesViewModel)
     val scope = rememberCoroutineScope()
@@ -107,10 +107,10 @@ fun SimpleHome(
             next == SimpleDestination.LocalFiles && !hasStoragePermission -> onRequestStoragePermission()
             else -> {
                 if (destination != SimpleDestination.Home && next != destination) {
-                    homeSplitState.onNavigateAway(explorerViewMode, settings::setExplorerViewMode)
+                    homeSplitState.onNavigateAway(explorerViewMode, settings.explorer::setViewMode)
                 }
-                if (next == SimpleDestination.LocalFiles && settings.explorerViewMode.value == ExplorerViewMode.Split) {
-                    settings.setExplorerViewMode(ExplorerViewMode.List)
+                if (next == SimpleDestination.LocalFiles && settings.explorer.viewMode.value == ExplorerViewMode.Split) {
+                    settings.explorer.setViewMode(ExplorerViewMode.List)
                 }
                 if (next != SimpleDestination.Settings) onSettingsDeepLinkChange(null)
                 onDestinationChange(next)
@@ -118,7 +118,7 @@ fun SimpleHome(
         }
     }
     val openSplitView: () -> Unit = {
-        val splitDest = homeSplitState.launchFromHome(explorerViewMode, settings::setExplorerViewMode)
+        val splitDest = homeSplitState.launchFromHome(explorerViewMode, settings.explorer::setViewMode)
         goTo(splitDest)
     }
     val openRightDeviceDetails: (String) -> Unit = { deviceId -> home.inspectDevice(deviceId, useSidePanels) }
@@ -135,7 +135,7 @@ fun SimpleHome(
     }
     SimpleHomeBackHandler(home, destination) { goTo(SimpleDestination.Home) }
 
-    val navPositionPref by settings.desktopNavPosition.collectAsState()
+    val navPositionPref by settings.desktop.navPosition.collectAsState()
     val navPosition = SimpleNavPlacementPolicy.resolve(isDesktop = isDesktop, windowIsWide = isWide, desktopPosition = navPositionPref)
     val hideNavBar = SimpleDrawerLayoutPolicy.shouldHideNavBar(home.leftDrawerOpen, home.rightPanelOpen, useSidePanels)
     val bulletinTracker by FileApexServices.bulletinUnread.collectAsState()
@@ -232,7 +232,7 @@ fun SimpleHome(
                     onHiddenChanged = { home.hiddenEntries = it },
                     onDismissLeftDrawer = { home.leftDrawerOpen = false },
                     onCheckBatteries = devicesViewModel::checkBatteries,
-                    onSelectDevice = { id -> settings.setSimpleActiveDeviceId(id) },
+                    onSelectDevice = { id -> settings.pairLink.setActiveDeviceId(id) },
                     onInspectDevice = openRightDeviceDetails,
                     onSendClipboardTo = devicesViewModel::sendClipboardToDevice,
                     onRingDevice = ringDevice,
@@ -241,7 +241,7 @@ fun SimpleHome(
                     onDismissFileInspector = { home.inspectedFile = null },
                     onBrowseInspectedDevice = { device ->
                         home.inspectedDeviceId = null
-                        settings.setSimpleActiveDeviceId(device.deviceId)
+                        settings.pairLink.setActiveDeviceId(device.deviceId)
                         openSplitView()
                     },
                     onRequestRename = { home.renameTarget = it },
@@ -281,7 +281,7 @@ fun SimpleHome(
                 SimpleDevicesPopover(
                     rows = rows,
                     activeDeviceId = active?.deviceId,
-                    onSelectDevice = { id -> settings.setSimpleActiveDeviceId(id) },
+                    onSelectDevice = { id -> settings.pairLink.setActiveDeviceId(id) },
                     onAddDevice = onGenerateQr, onJoinDevice = onJoinDevice,
                     onDismiss = { home.showDevicesPopover = false }
                 )

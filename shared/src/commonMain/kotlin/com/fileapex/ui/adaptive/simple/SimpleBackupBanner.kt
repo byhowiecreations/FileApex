@@ -60,7 +60,7 @@ internal fun PostPairBackupSuggestionSection(
     modifier: Modifier = Modifier
 ) {
     val settings = FileApexServices.settings
-    val config by settings.backupConfig.collectAsState()
+    val config by settings.backup.config.collectAsState()
     val isAndroid = currentPlatformLabel() == "Android"
     val desktopPeers = rows.filter { PeerPlatform.isDesktop(it.os, it.platform) }
         .map { BackupSuggestionPolicy.DesktopPeer(it.deviceId, it.deviceName) }
@@ -100,7 +100,7 @@ internal fun PostPairBackupSuggestionSection(
                     )
                 }
                 IconButton(
-                    onClick = { settings.updateBackupConfig { it.copy(promptDismissed = true) } },
+                    onClick = { settings.backup.updateConfig { it.copy(promptDismissed = true) } },
                     modifier = Modifier.size(28.dp)
                 ) {
                     Icon(
@@ -120,10 +120,10 @@ internal fun PostPairBackupSuggestionSection(
                         val presets = BackupFolderPresets
                             .detectAndroidMediaPresets(defaultStorageRoot())
                             .map { it.path }
-                        settings.updateBackupConfig { current ->
+                        settings.backup.updateConfig { current ->
                             BackupSuggestionPolicy.enableSuggestedConfig(current, target.deviceId, presets)
                         }
-                        val next = FileApexServices.settings.backupConfig.value
+                        val next = FileApexServices.settings.backup.config.value
                         BackupScheduler.apply(next)
                         if (next.isRunnable) {
                             BackupScheduler.runNow(next)
@@ -151,7 +151,7 @@ internal fun SimpleBackupStatusRow(
     onOpenBackupSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val config by FileApexServices.settings.backupConfig.collectAsState()
+    val config by FileApexServices.settings.backup.config.collectAsState()
     val status by BackupEngine.status.collectAsState()
     val liveSummary by BackupEngine.lastSummary.collectAsState()
     val savedSummary by produceState<BackupSummary?>(null, config.destinationDeviceId) {

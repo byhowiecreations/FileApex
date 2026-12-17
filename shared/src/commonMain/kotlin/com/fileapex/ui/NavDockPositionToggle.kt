@@ -89,7 +89,7 @@ fun NavDockPositionToggle(
     iconTint: Color = LocalContentColor.current,
     onBeforeToggle: () -> Unit = {}
 ) {
-    val current by FileApexServices.settings.desktopNavPosition.collectAsState()
+    val current by FileApexServices.settings.desktop.navPosition.collectAsState()
     val next = current.next()
     val tooltipText = stringRes(
         when (next) {
@@ -105,7 +105,7 @@ fun NavDockPositionToggle(
                     .size(40.dp)
                     .clickable {
                         onBeforeToggle()
-                        FileApexServices.settings.setDesktopNavPosition(next)
+                        FileApexServices.settings.desktop.setNavPosition(next)
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -122,7 +122,7 @@ fun NavDockPositionToggle(
             IconButton(
                 onClick = {
                     onBeforeToggle()
-                    FileApexServices.settings.setDesktopNavPosition(next)
+                    FileApexServices.settings.desktop.setNavPosition(next)
                 },
                 modifier = modifier
             ) {

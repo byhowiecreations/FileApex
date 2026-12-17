@@ -1,5 +1,6 @@
 package com.fileapex.ui.explorer
 
+import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -8,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Density
 import com.fileapex.data.settings.AppTheme
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.AdaptiveExplorerView
 import com.fileapex.ui.theme.FileApexTheme
 import org.jetbrains.skia.Bitmap

@@ -13,25 +13,25 @@ class IrohRelaySettingStoreTest {
 
     @Test
     fun nothingSavedMeansNoRelayAndNoChangeTime() {
-        assertEquals(IrohRelaySetting(false, "", "", 0L), settings.irohRelaySetting())
+        assertEquals(IrohRelaySetting(false, "", "", 0L), settings.irohRelay.current())
     }
 
     @Test
     fun savingByHandStampsTheChangeWithTheCurrentTime() {
         val before = System.currentTimeMillis()
-        assertTrue(settings.saveIrohRelay(true, "https://relay.example.com", "tok"))
-        val saved = settings.irohRelaySetting()
+        assertTrue(settings.irohRelay.save(true, "https://relay.example.com", "tok"))
+        val saved = settings.irohRelay.current()
         assertEquals(IrohRelaySetting(true, "https://relay.example.com", "tok", saved.changedAtMs), saved)
         assertTrue(saved.changedAtMs in before..System.currentTimeMillis())
     }
 
     @Test
     fun switchingTheRelayOffByHandIsAChangeToo() {
-        settings.saveIrohRelay(true, "https://relay.example.com", "tok")
-        val first = settings.irohRelaySetting().changedAtMs
+        settings.irohRelay.save(true, "https://relay.example.com", "tok")
+        val first = settings.irohRelay.current().changedAtMs
         Thread.sleep(5)
-        settings.saveIrohRelay(false, "https://relay.example.com", "tok")
-        val off = settings.irohRelaySetting()
+        settings.irohRelay.save(false, "https://relay.example.com", "tok")
+        val off = settings.irohRelay.current()
         assertFalse(off.enabled)
         assertTrue(off.changedAtMs > first)
         assertEquals("https://relay.example.com", off.url)
@@ -39,21 +39,21 @@ class IrohRelaySettingStoreTest {
 
     @Test
     fun aSettingFromTheClusterKeepsTheSendersTimestampAndTurnsTheRelayOn() {
-        settings.applyClusterIrohRelay(IrohRelaySetting(true, "https://relay.example.com", "tok", 5_000L))
-        assertTrue(settings.irohRelayEnabled.value)
-        assertEquals("https://relay.example.com", settings.irohRelayUrl.value)
-        assertEquals("tok", settings.irohRelayToken())
-        assertEquals(5_000L, settings.irohRelaySetting().changedAtMs)
+        settings.irohRelay.apply(IrohRelaySetting(true, "https://relay.example.com", "tok", 5_000L))
+        assertTrue(settings.irohRelay.enabled.value)
+        assertEquals("https://relay.example.com", settings.irohRelay.url.value)
+        assertEquals("tok", settings.irohRelay.token())
+        assertEquals(5_000L, settings.irohRelay.current().changedAtMs)
     }
 
     @Test
     fun aClusterOffKeepsTheSavedAddressAndTokenForNextTime() {
-        settings.saveIrohRelay(true, "https://relay.example.com", "tok")
-        settings.applyClusterIrohRelay(IrohRelaySetting(false, "", "", 9_000_000_000_000L))
-        assertFalse(settings.irohRelayEnabled.value)
-        assertEquals("https://relay.example.com", settings.irohRelayUrl.value)
-        assertEquals("tok", settings.irohRelayToken())
-        assertEquals(9_000_000_000_000L, settings.irohRelaySetting().changedAtMs)
+        settings.irohRelay.save(true, "https://relay.example.com", "tok")
+        settings.irohRelay.apply(IrohRelaySetting(false, "", "", 9_000_000_000_000L))
+        assertFalse(settings.irohRelay.enabled.value)
+        assertEquals("https://relay.example.com", settings.irohRelay.url.value)
+        assertEquals("tok", settings.irohRelay.token())
+        assertEquals(9_000_000_000_000L, settings.irohRelay.current().changedAtMs)
     }
 
     @Test
@@ -63,48 +63,48 @@ class IrohRelaySettingStoreTest {
 
     @Test
     fun resettingToDefaultsForgetsTheClusterSettingAndItsTimestamp() {
-        settings.applyClusterIrohRelay(IrohRelaySetting(true, "https://relay.example.com", "tok", 5_000L))
+        settings.irohRelay.apply(IrohRelaySetting(true, "https://relay.example.com", "tok", 5_000L))
         settings.resetToDefaults()
-        assertEquals(IrohRelaySetting(false, "", "", 0L).enabled, settings.irohRelaySetting().enabled)
-        assertEquals(0L, settings.irohRelaySetting().changedAtMs)
+        assertEquals(IrohRelaySetting(false, "", "", 0L).enabled, settings.irohRelay.current().enabled)
+        assertEquals(0L, settings.irohRelay.current().changedAtMs)
     }
 
     // A removed device still knows the relay token the user typed. Nothing can replace it for the user, so the app asks.
 
     @Test
     fun aRemovalWithTheRelayOnAsksForANewToken() {
-        settings.saveIrohRelay(true, "https://relay.example.com", "tok")
-        assertFalse(settings.irohRelayTokenReviewDue.value)
-        settings.markIrohRelayTokenReview()
-        assertTrue(settings.irohRelayTokenReviewDue.value)
+        settings.irohRelay.save(true, "https://relay.example.com", "tok")
+        assertFalse(settings.irohRelay.tokenReviewDue.value)
+        settings.irohRelay.markTokenReview()
+        assertTrue(settings.irohRelay.tokenReviewDue.value)
     }
 
     @Test
     fun aRemovalAsksNothingWhenThereIsNoRelayOrNoToken() {
-        settings.markIrohRelayTokenReview()
-        assertFalse(settings.irohRelayTokenReviewDue.value)
-        settings.saveIrohRelay(true, "https://relay.example.com", "")
-        settings.markIrohRelayTokenReview()
-        assertFalse(settings.irohRelayTokenReviewDue.value)
+        settings.irohRelay.markTokenReview()
+        assertFalse(settings.irohRelay.tokenReviewDue.value)
+        settings.irohRelay.save(true, "https://relay.example.com", "")
+        settings.irohRelay.markTokenReview()
+        assertFalse(settings.irohRelay.tokenReviewDue.value)
     }
 
     @Test
     fun aNewTokenSavedByHandOrTakenFromTheClusterClearsTheRequest() {
-        settings.saveIrohRelay(true, "https://relay.example.com", "tok")
-        settings.markIrohRelayTokenReview()
-        settings.saveIrohRelay(true, "https://relay.example.com", "tok")
-        assertTrue("the same token keeps the request", settings.irohRelayTokenReviewDue.value)
-        settings.saveIrohRelay(true, "https://relay.example.com", "new")
-        assertFalse(settings.irohRelayTokenReviewDue.value)
-        settings.markIrohRelayTokenReview()
-        settings.applyClusterIrohRelay(IrohRelaySetting(true, "https://relay.example.com", "newer", 7_000L))
-        assertFalse(settings.irohRelayTokenReviewDue.value)
+        settings.irohRelay.save(true, "https://relay.example.com", "tok")
+        settings.irohRelay.markTokenReview()
+        settings.irohRelay.save(true, "https://relay.example.com", "tok")
+        assertTrue("the same token keeps the request", settings.irohRelay.tokenReviewDue.value)
+        settings.irohRelay.save(true, "https://relay.example.com", "new")
+        assertFalse(settings.irohRelay.tokenReviewDue.value)
+        settings.irohRelay.markTokenReview()
+        settings.irohRelay.apply(IrohRelaySetting(true, "https://relay.example.com", "newer", 7_000L))
+        assertFalse(settings.irohRelay.tokenReviewDue.value)
     }
 
     @Test
     fun theRequestSurvivesARestart() {
-        settings.saveIrohRelay(true, "https://relay.example.com", "tok")
-        settings.markIrohRelayTokenReview()
-        assertTrue(BaseAppSettings(store).irohRelayTokenReviewDue.value)
+        settings.irohRelay.save(true, "https://relay.example.com", "tok")
+        settings.irohRelay.markTokenReview()
+        assertTrue(BaseAppSettings(store).irohRelay.tokenReviewDue.value)
     }
 }

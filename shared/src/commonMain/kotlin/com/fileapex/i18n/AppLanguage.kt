@@ -4,7 +4,7 @@ import com.fileapex.di.FileApexServices
 
 fun applyStoredAppLanguage() {
     AppI18n.ensureLoaded()
-    val stored = AppLocale.fromStorage(FileApexServices.settings.appLanguageTag.value)
+    val stored = AppLocale.fromStorage(FileApexServices.settings.appearance.language.value)
     if (stored != null) {
         AppI18n.setLocale(stored)
     } else {
@@ -13,12 +13,12 @@ fun applyStoredAppLanguage() {
 }
 
 fun persistAppLanguage(locale: AppLocale) {
-    FileApexServices.settings.setAppLanguageTag(locale.tag)
+    FileApexServices.settings.appearance.setLanguage(locale.tag)
     AppI18n.setLocale(locale)
 }
 
 fun needsLanguagePrompt(): Boolean {
-    if (FileApexServices.settings.appLanguageTag.value.isNotBlank()) return false
+    if (FileApexServices.settings.appearance.language.value.isNotBlank()) return false
     val detected = AppLocale.fromSystemTag(systemLanguageTag())
     return detected == AppLocale.ES || detected == AppLocale.ZH_HANS
 }
@@ -28,6 +28,6 @@ fun detectedPromptLocale(): AppLocale {
 }
 
 fun defaultLanguageIfNoPrompt() {
-    if (FileApexServices.settings.appLanguageTag.value.isNotBlank()) return
+    if (FileApexServices.settings.appearance.language.value.isNotBlank()) return
     persistAppLanguage(AppI18n.locale)
 }

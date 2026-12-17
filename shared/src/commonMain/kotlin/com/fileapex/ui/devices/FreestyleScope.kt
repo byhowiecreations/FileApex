@@ -86,7 +86,7 @@ internal class FreestyleScope(
     /** One menu order for every device: save it for each and tell the device store. */
     fun syncOrderToAllDevices(newOrder: String) {
         inputs.deviceRows.forEach { dev ->
-            FileApexServices.settings.setFreestyleMenuOrder(persisted.freestyleMode, dev.deviceId, newOrder)
+            FileApexServices.settings.freestyle.setMenuOrder(persisted.freestyleMode, dev.deviceId, newOrder)
             if (persisted.freestyleMode == FreestyleLayoutMode.TILES) {
                 inputs.onSaveDeviceTileMenuOrder(dev.deviceId, newOrder)
             } else {
@@ -179,9 +179,9 @@ internal fun rememberFreestyleScope(
         // The drag handlers outlive the composition that made them (a gesture keeps the lambdas it started with),
         // so they read the menu order and the pinned set fresh each time instead of the values captured here.
         fun pinnedNow(): Map<String, Pair<Float, Float>> = when (freestyleMode) {
-            FreestyleLayoutMode.CARDS_HORIZONTAL -> FileApexServices.settings.freestyleCardPinnedActions.value
-            FreestyleLayoutMode.CARDS_VERTICAL -> FileApexServices.settings.freestyleCardVerticalPinnedActions.value
-            FreestyleLayoutMode.TILES -> FileApexServices.settings.freestyleTilePinnedActions.value
+            FreestyleLayoutMode.CARDS_HORIZONTAL -> FileApexServices.settings.freestyle.pinnedActions(FreestyleLayoutMode.CARDS_HORIZONTAL).value
+            FreestyleLayoutMode.CARDS_VERTICAL -> FileApexServices.settings.freestyle.pinnedActions(FreestyleLayoutMode.CARDS_VERTICAL).value
+            FreestyleLayoutMode.TILES -> FileApexServices.settings.freestyle.pinnedActions(FreestyleLayoutMode.TILES).value
         }
         fun visibleOptionsNow(): List<FreestyleOptionAction> = optionsActionsList.filter { !pinnedNow().containsKey(it.key) && (hasFriends || it != FreestyleOptionAction.GROUPS) }
 
@@ -222,7 +222,7 @@ internal fun rememberFreestyleScope(
                         optionsActionsList = swap.order
                         draggingOptIndex = swap.index
                         draggingOptOffsetY = swap.offsetY
-                        FileApexServices.settings.setFreestyleOptionsMenuOrder(FreestyleOptionAction.encodeOrder(swap.order))
+                        FileApexServices.settings.freestyle.setOptionsMenuOrder(FreestyleOptionAction.encodeOrder(swap.order))
                     }
                 }
             }
@@ -236,7 +236,7 @@ internal fun rememberFreestyleScope(
                 val dropY = dragCanvasPos?.y ?: (clampedDropdownY + (currentIdx + 0.5f) * optRowHeightPx)
                 val fracX = (dropX / widthPx).coerceIn(0.06f, 0.94f)
                 val fracY = (dropY / heightPx).coerceIn(0.06f, 0.94f)
-                FileApexServices.settings.setFreestylePinnedActionOffset(freestyleMode, actionToPin.key, fracX, fracY)
+                FileApexServices.settings.freestyle.setPinnedActionOffset(freestyleMode, actionToPin.key, fracX, fracY)
             }
             draggingOptIndex = null
             dragCanvasPos = null

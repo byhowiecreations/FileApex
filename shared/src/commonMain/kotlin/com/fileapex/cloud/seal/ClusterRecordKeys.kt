@@ -15,8 +15,8 @@ object ClusterRecordKeys {
     @Volatile
     var onChanged: () -> Unit = {}
 
-    internal var read: () -> String = { FileApexServices.settings.clusterRecordKeyJson() }
-    internal var write: (String) -> Unit = { FileApexServices.settings.setClusterRecordKeyJson(it) }
+    internal var read: () -> String = { FileApexServices.settings.cluster.recordKeyJson() }
+    internal var write: (String) -> Unit = { FileApexServices.settings.cluster.setRecordKeyJson(it) }
 
     fun current(): ClusterRecordKey? = synchronized(lock) {
         if (!loaded) {

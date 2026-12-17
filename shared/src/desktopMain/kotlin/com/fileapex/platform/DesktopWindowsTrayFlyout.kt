@@ -1,17 +1,40 @@
 package com.fileapex.platform
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposePanel
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntSize
+import java.awt.Dimension
+import kotlin.math.ceil
 import java.awt.Color
 import java.awt.Point
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
+import com.fileapex.di.FileApexServices
 import javax.swing.JDialog
+import javax.swing.SwingUtilities
 import javax.swing.Timer
 
 private const val SCREEN_MARGIN_DP = 16
+
+/**
+ * Reports the menu's own drawn size, measured without the window's height limit, so the window can both shrink to
+ * the Simple menu and grow for the device list. The window's preferred size is not used: it is measured before the
+ * menu redraws, so a menu switched from Full to Simple while hidden kept Full's height.
+ */
+internal fun Modifier.reportsTrayContentSize(onSize: (IntSize) -> Unit): Modifier =
+    wrapContentSize(Alignment.TopStart, unbounded = true).onSizeChanged(onSize)
+
+/** The window size in screen units for a menu drawn at [sizePx] with [density] pixels per unit, rounded up so nothing is cut. */
+internal fun trayWindowSize(sizePx: IntSize, density: Float): Dimension =
+    Dimension(ceil(sizePx.width / density).toInt(), ceil(sizePx.height / density).toInt())
 
 /** Undecorated floating JDialog hosting [DesktopWindowsTrayMenu] on Windows. */
 internal class DesktopWindowsTrayFlyout(
@@ -28,7 +51,10 @@ internal class DesktopWindowsTrayFlyout(
     private var selectedIdsState by mutableStateOf<Set<String>>(emptySet())
     private var columnsState by mutableStateOf(1)
     private var checkingBatteriesState by mutableStateOf(false)
+    private var pickState by mutableStateOf<TrayPick?>(null)
     private var availableHeightDp = 0
+    private var lastAnchor: Point? = null
+    private var contentSize: Dimension? = null
 
     private var hasGainedFocus = false
     private var isSettling = false
@@ -37,11 +63,21 @@ internal class DesktopWindowsTrayFlyout(
     private val composePanel = ComposePanel().apply {
         background = Color(DesktopTrayStyle.BACKGROUND_RGB)
         setContent {
+            val style by FileApexServices.settings.dropFiles.trayMenuStyle.collectAsState()
+            val density = LocalDensity.current.density
             DesktopWindowsTrayMenu(
+                modifier = Modifier.reportsTrayContentSize { size -> SwingUtilities.invokeLater { fitTo(trayWindowSize(size, density)) } },
                 devices = devicesState,
                 selectedDeviceIds = selectedIdsState,
                 columns = columnsState,
                 checkingBatteries = checkingBatteriesState,
+                style = style,
+                pick = pickState,
+                onPick = { pickState = it },
+                onOpenDropFiles = {
+                    dismissFlyout()
+                    onOpenDropBox(emptyList())
+                },
                 onDeviceClick = { device ->
                     dismissFlyout()
                     onOpenDropBox(listOf(device.id))
@@ -134,15 +170,17 @@ internal class DesktopWindowsTrayFlyout(
         devicesState = devices
         selectedIdsState = emptySet()
         checkingBatteriesState = false
+        pickState = null
         columnsState = columnsFor(devices)
         hasGainedFocus = false
         isSettling = true
+        lastAnchor = anchor
 
-        dialog.pack()
-        val preferred = dialog.preferredSize
-        val bounds = DesktopTrayPositioning.calculateBounds(anchor, preferred, workArea)
-
-        dialog.bounds = bounds
+        val size = contentSize ?: dialog.run {
+            pack()
+            preferredSize
+        }
+        dialog.bounds = DesktopTrayPositioning.calculateBounds(anchor, size, workArea)
         dialog.isVisible = true
         dialog.toFront()
         dialog.requestFocus()
@@ -155,9 +193,19 @@ internal class DesktopWindowsTrayFlyout(
         settleTimer.start()
     }
 
+    /** Fits the flyout to the menu as last drawn, still anchored at the tray icon. */
+    private fun fitTo(size: Dimension) {
+        if (size == contentSize) return
+        contentSize = size
+        val anchor = lastAnchor ?: return
+        if (!dialog.isVisible) return
+        dialog.bounds = DesktopTrayPositioning.calculateBounds(anchor, size, DesktopTrayPositioning.resolveWorkArea(anchor))
+    }
+
     fun dismissFlyout() {
         if (!dialog.isVisible) return
         dialog.isVisible = false
+        pickState = null
         selectedIdsState = emptySet()
         hasGainedFocus = false
         isSettling = false
@@ -169,9 +217,6 @@ internal class DesktopWindowsTrayFlyout(
         columnsState = columnsFor(devices)
         if (devices.any { it.batteryText.isNotEmpty() }) {
             checkingBatteriesState = false
-        }
-        if (dialog.isVisible) {
-            dialog.pack()
         }
     }
 

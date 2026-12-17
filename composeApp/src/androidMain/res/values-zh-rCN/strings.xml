@@ -17,4 +17,8 @@
     <string name="widget_desc_drop_target">一键选择文件并发送到绑定设备或所有在线设备。</string>
     <string name="widget_label_bulletin_board">留言板实时组件 (3x2)</string>
     <string name="widget_desc_bulletin_board">显示最新 5 条留言与可勾选清单，支持桌面快速发布。</string>
+    <string name="shortcut_local_files_short">本地文件</string>
+    <string name="shortcut_local_files_long">打开本地文件</string>
+    <string name="widget_label_local_files">本地文件</string>
+    <string name="widget_desc_local_files">一键打开本地文件。</string>
 </resources>

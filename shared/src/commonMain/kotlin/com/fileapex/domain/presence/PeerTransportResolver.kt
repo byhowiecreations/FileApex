@@ -19,7 +19,7 @@ data class ResolvedPeerEndpoint(
  * Direct versus relay is chosen inside Server.Dial, not by comparing subnets here.
  */
 fun isTailscaleEnabled(): Boolean {
-    if (!FileApexServices.settings.tailscaleEnabled.value) return false
+    if (!FileApexServices.settings.tailscale.enabled.value) return false
     return TailscaleNodeRuntime.state.value.phase == TailscalePhase.Up
 }
 

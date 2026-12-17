@@ -11,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -18,7 +19,11 @@ import kotlinx.coroutines.launch
 
 class BrowserCoordinator(
     private val target: BrowseTarget,
-    private val transfer: FileTransferService
+    private val transfer: FileTransferService,
+    /** Local targets only: the user's Show hidden files choice, read on every listing. */
+    private val includeHidden: () -> Boolean = { false },
+    /** Local targets only: the drives of this device. */
+    private val localDrives: () -> List<com.fileapex.platform.StorageVolume> = { com.fileapex.platform.listStorageVolumes() }
 ) : com.fileapex.platform.Trimmable {
     val browseRoot: String = PathUtils.normalize(target.rootPath)
     val isRemote: Boolean = target is BrowseTarget.Remote
@@ -41,7 +46,50 @@ class BrowserCoordinator(
 
     override fun trimMemory() = invalidateCache()
 
+    @Volatile private var drives: List<com.fileapex.platform.StorageVolume> = emptyList()
+    @Volatile private var drivesLoaded = false
+
+    fun isDriveRoot(path: String): Boolean = drives.any { PathUtils.normalize(it.path) == PathUtils.normalize(path) }
+
+    private fun driveRoots(): List<String> = drives.map { it.path }
+
+    /** The drives of the device, asked once and again on a forced refresh; a peer that cannot be asked shows none for now. */
+    private suspend fun loadDrives(force: Boolean) {
+        if (drivesLoaded && !force) return
+        val loaded = when (val browseTarget = target) {
+            is BrowseTarget.Local -> withContext(Dispatchers.IO) { localDrives() }
+            is BrowseTarget.Remote -> try {
+                transfer.listRemoteVolumes(browseTarget.host, browseTarget.port)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: PinSessionRequiredException) {
+                throw error
+            } catch (error: IllegalStateException) {
+                return
+            }
+            is BrowseTarget.Demo -> emptyList()
+        }
+        drives = loaded
+        drivesLoaded = true
+    }
+
     suspend fun listAt(path: String, forceRefresh: Boolean = false): BrowseListing {
+        val listing = listWithoutDrives(path, forceRefresh)
+        if (normalizePath(path) != browseRoot) return listing
+        loadDrives(forceRefresh)
+        return listing
+    }
+
+    /** The places menu of this device: its drives and usual folders, read from the top of the device. */
+    suspend fun places(): List<BrowsePlace> {
+        loadDrives(true)
+        val top = listWithoutDrives(browseRoot, false).directories
+        val nested = BrowsePlaces.nestedParents.mapNotNull { name -> top.firstOrNull { it.name.equals(name, ignoreCase = true) } }
+            .associate { it.absolutePath to listWithoutDrives(it.absolutePath, false).directories }
+        return BrowsePlaces.of(top, drives, browseRoot, nested)
+    }
+
+    private suspend fun listWithoutDrives(path: String, forceRefresh: Boolean): BrowseListing {
         ensureBrowseAccess()
         val normalized = normalizePath(path)
         val now = com.fileapex.util.TimeUtils.now()
@@ -87,7 +135,7 @@ class BrowserCoordinator(
     private suspend fun fetchAndCache(path: String, normalized: String, now: Long, forceRefresh: Boolean = false): BrowseListing {
         val result = when (val browseTarget = target) {
             is BrowseTarget.Local -> {
-                val listing = transfer.listLocal(path, bypassCache = forceRefresh)
+                val listing = transfer.listLocal(path, bypassCache = forceRefresh, includeHidden = includeHidden())
                 BrowseListing(
                     directories = listing.directories,
                     files = listing.files
@@ -138,13 +186,13 @@ class BrowserCoordinator(
     }
 
     fun resolveWithinRoot(path: String): String =
-        PathUtils.resolveWithinRoot(path, browseRoot)
+        PathUtils.resolveWithinRoots(path, browseRoot, driveRoots())
 
     fun isWithinRoot(path: String): Boolean =
-        PathUtils.isWithinRoot(path, browseRoot)
+        PathUtils.isWithinAnyRoot(path, browseRoot, driveRoots())
 
     fun parentWithinRoot(path: String): String? =
-        PathUtils.parentWithinRoot(path, browseRoot)
+        PathUtils.parentWithinRoots(path, browseRoot, driveRoots())
 
     fun normalizePath(path: String): String =
         PathUtils.normalizeOr(path, browseRoot)

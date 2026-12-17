@@ -162,7 +162,7 @@ internal fun NotesScope.lockTransportTarget(dest: Rect, pending: PendingNotesTra
 
 internal fun NotesScope.doSendNote(text: String) {
     with(frame) { with(live) {
-        if (!FileApexServices.settings.notesNotificationPromptShown.value) {
+        if (!FileApexServices.settings.notifications.notesPromptShownFlow.value) {
             pendingNoteToSend = text
             showNotesPermissionPrompt = true
         } else {
@@ -206,7 +206,7 @@ internal fun NotesScope.startDroppedAttachment(picked: PickedLocalFile, rootOffs
             return
         }
         val captionText = inputContent.trim()
-        if (!FileApexServices.settings.notesNotificationPromptShown.value) {
+        if (!FileApexServices.settings.notifications.notesPromptShownFlow.value) {
             pendingAttachmentName = picked.displayName
             pendingAttachmentPath = picked.absolutePath
             pendingAttachmentSize = picked.sizeBytes

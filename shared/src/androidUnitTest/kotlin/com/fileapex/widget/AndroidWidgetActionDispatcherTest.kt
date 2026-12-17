@@ -54,6 +54,15 @@ class AndroidWidgetActionDispatcherTest {
     }
 
     @Test
+    fun openLocalFilesLaunchesTheFileScreen() = runBlocking {
+        var opened = 0
+        val dispatcher = AndroidWidgetActionDispatcher(deps = FakeDeps(onOpenLocalFiles = { opened++ }))
+        val result = dispatcher.dispatch(WidgetActionTarget.OPEN_LOCAL_FILES, WidgetTargetBinding.AskEachTime)
+        assertEquals(WidgetDispatchResult.LaunchedUi, result)
+        assertEquals(1, opened)
+    }
+
+    @Test
     fun checkBatteryOpensOneTapBatteryPopupAndPollsAllPairedDevicesConcurrently() = runBlocking {
         var popupOpenedPreferred: String? = "unset"
         var refreshCount = 0
@@ -155,6 +164,7 @@ class AndroidWidgetActionDispatcherTest {
         private val remoteClipboardByDevice: Map<String, String?> = emptyMap(),
         private val latestMedia: LatestMediaResult = LatestMediaResult.NotFound,
         private val onOpenBulletin: () -> Unit = {},
+        private val onOpenLocalFiles: () -> Unit = {},
         private val onOpenBatteryPopup: (String?) -> Unit = {},
         private val onRingDevice: suspend (String) -> Boolean = { true },
         private val onSetLocalClipboard: (String) -> Unit = {},
@@ -189,6 +199,7 @@ class AndroidWidgetActionDispatcherTest {
         override fun openDevicePickerForAction(target: WidgetActionTarget) {}
         override fun openBatteryPopup(preferredDeviceId: String?) = onOpenBatteryPopup(preferredDeviceId)
         override fun openFriends() {}
+        override fun openLocalFiles() = onOpenLocalFiles()
         override fun openStoragePermissionPrompt() = onOpenStorageAccess()
         override fun notifyWidgetsChanged() = onRefreshWidgets()
         override fun stringRes(key: String, vararg args: Any): String = key

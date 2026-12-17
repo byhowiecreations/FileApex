@@ -17,4 +17,8 @@
     <string name="widget_desc_drop_target">One-tap file picker to send files directly to a chosen device or all online devices.</string>
     <string name="widget_label_bulletin_board">Bulletin Board (3x2)</string>
     <string name="widget_desc_bulletin_board">Live Bulletin Board notes and interactive checklists with quick post.</string>
+    <string name="shortcut_local_files_short">Local Files</string>
+    <string name="shortcut_local_files_long">Open Local Files</string>
+    <string name="widget_label_local_files">Local Files</string>
+    <string name="widget_desc_local_files">One tap to open Local Files.</string>
 </resources>

@@ -274,10 +274,13 @@ internal fun DirectoryListRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                val folderLabel = stringRes("folder")
                 Text(
-                    text = com.fileapex.i18n.AppI18n.t("folder"),
+                    text = if (details != null) folderLabel else ExplorerItemLabels.subtitle(dir, "", ExplorerItemLabels.modified(dir.lastModified, compact = false), folderLabel, rememberFolderItemCount(dir, isRemoteTarget)),
                     style = MaterialTheme.typography.bodySmall,
-                    color = ink.muted
+                    color = ink.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             if (details != null) ExplorerDetailsCells(dir, details)
@@ -378,9 +381,11 @@ internal fun FileListRow(
                 )
                 if (details == null) {
                     Text(
-                        text = formatBytes(file.sizeBytes),
+                        text = ExplorerItemLabels.subtitle(file, formatBytes(file.sizeBytes), ExplorerItemLabels.modified(file.lastModified, compact = false), ""),
                         style = MaterialTheme.typography.bodySmall,
-                        color = ink.muted
+                        color = ink.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -405,7 +410,7 @@ internal fun FileListRow(
 
 @Composable
 internal fun FavoriteMark(path: String, modifier: Modifier = Modifier) {
-    val favorites by FileApexServices.settings.explorerFavorites.collectAsState()
+    val favorites by FileApexServices.settings.explorerFavoritesStore.favorites.collectAsState()
     if (path in favorites) {
         Icon(
             explorerIcon(ExplorerIcon.FavoriteOn),

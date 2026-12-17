@@ -5,6 +5,9 @@ import kotlin.math.roundToInt
 /** True on macOS/desktop JVM host, used for desktop-only LAN poll loop. */
 expect fun isDesktopHost(): Boolean
 
+/** True on macOS, where Command is the shortcut key. */
+expect fun isMacHost(): Boolean
+
 /** 1000 where the host labels file and disk sizes in decimal MB. 1024 on Windows. */
 expect fun hostFileSizeBase(): Int
 

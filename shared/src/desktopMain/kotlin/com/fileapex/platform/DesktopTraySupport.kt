@@ -5,14 +5,14 @@ import java.awt.Window
 /**
  * Cross-platform desktop tray facade.
  * - macOS: native menu-bar tray ([DesktopMacTrayCoordinator])
- * - Windows: AWT system-tray fallback ([DesktopAwtTrayCoordinator])
- * - Other: no tray; window close exits the app
+ * - Windows: AWT system tray ([DesktopAwtTrayCoordinator])
+ * - Linux: StatusNotifier tray through the same coordinator; without a tray host there is no tray and window close exits the app
  */
 object DesktopTraySupport {
     val isAvailable: Boolean
         get() = when {
             DesktopPlatformPaths.isMacOs() -> DesktopMacTrayCoordinator.isInstalled()
-            DesktopPlatformPaths.isWindows() -> DesktopAwtTrayCoordinator.isInstalled()
+            DesktopPlatformPaths.isWindows() || DesktopPlatformPaths.isLinux() -> DesktopAwtTrayCoordinator.isInstalled()
             else -> false
         }
 
@@ -25,7 +25,7 @@ object DesktopTraySupport {
         when {
             DesktopPlatformPaths.isMacOs() ->
                 DesktopMacTrayCoordinator.attachMainWindow(window, onShowWindow, onHideWindow, onQuit)
-            DesktopPlatformPaths.isWindows() ->
+            DesktopPlatformPaths.isWindows() || DesktopPlatformPaths.isLinux() ->
                 DesktopAwtTrayCoordinator.attachMainWindow(window, onShowWindow, onHideWindow, onQuit)
         }
         com.fileapex.friends.installDesktopFriendsNotifications(onShowWindow)
@@ -35,28 +35,28 @@ object DesktopTraySupport {
     fun hideMainWindow() {
         when {
             DesktopPlatformPaths.isMacOs() -> DesktopMacTrayCoordinator.hideMainWindow()
-            DesktopPlatformPaths.isWindows() -> DesktopAwtTrayCoordinator.hideMainWindow()
+            DesktopPlatformPaths.isWindows() || DesktopPlatformPaths.isLinux() -> DesktopAwtTrayCoordinator.hideMainWindow()
         }
     }
 
     fun showMainWindow() {
         when {
             DesktopPlatformPaths.isMacOs() -> DesktopMacTrayCoordinator.showMainWindow()
-            DesktopPlatformPaths.isWindows() -> DesktopAwtTrayCoordinator.showMainWindow()
+            DesktopPlatformPaths.isWindows() || DesktopPlatformPaths.isLinux() -> DesktopAwtTrayCoordinator.showMainWindow()
         }
     }
 
     /** Returns true when the close request was consumed (hide-to-tray). */
     fun handleCloseRequest(): Boolean = when {
         DesktopPlatformPaths.isMacOs() -> DesktopMacTrayCoordinator.handleCloseRequest()
-        DesktopPlatformPaths.isWindows() -> DesktopAwtTrayCoordinator.handleCloseRequest()
+        DesktopPlatformPaths.isWindows() || DesktopPlatformPaths.isLinux() -> DesktopAwtTrayCoordinator.handleCloseRequest()
         else -> false
     }
 
-    /** Removes AWT tray icons before JVM exit (Windows). macOS native tray needs no teardown. */
+    /** Removes the tray icon before JVM exit (Windows and Linux). macOS native tray needs no teardown. */
     fun dispose() {
         com.fileapex.friends.disposeDesktopFriendsNotifications()
-        if (DesktopPlatformPaths.isWindows()) {
+        if (DesktopPlatformPaths.isWindows() || DesktopPlatformPaths.isLinux()) {
             DesktopAwtTrayCoordinator.dispose()
         }
     }

@@ -39,6 +39,7 @@ class UpdateCheckStore(private val store: SettingsKvStore) {
     }
 
     fun setLastCheck(epochMs: Long) {
+        com.fileapex.util.TimestampDiagnostics.logMutation("AppSettings.lastUpdateCheckEpochMs", epochMs)
         store.putLong(KEY_LAST_CHECK, epochMs)
         lastCheckFlow.value = epochMs
     }

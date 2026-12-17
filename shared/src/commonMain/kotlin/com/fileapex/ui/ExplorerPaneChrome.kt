@@ -1,5 +1,9 @@
 package com.fileapex.ui
 
+import com.fileapex.data.settings.ExplorerSortMode
+import com.fileapex.data.settings.ExplorerViewMode
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -29,8 +33,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.model.RemoteFileItem
-import com.fileapex.presentation.ExplorerSortMode
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.explorer.ExplorerDetails
 import com.fileapex.ui.explorer.ExplorerPaneFit
 
@@ -104,7 +106,7 @@ internal class ExplorerSplit(
     fun takeOverFromAutoFit() {
         if (manual.value) return
         manual.value = true
-        FileApexServices.settings.setExplorerSplitFraction(fraction, persist = false)
+        FileApexServices.settings.explorer.setSplitFraction(fraction, persist = false)
     }
 }
 
@@ -116,9 +118,10 @@ internal fun rememberExplorerSplit(
     totalWidthPx: Float,
     viewMode: ExplorerViewMode,
     sortMode: ExplorerSortMode?,
-    onSortModeChange: (ExplorerSortMode) -> Unit
+    onSortModeChange: (ExplorerSortMode) -> Unit,
+    sortReversed: Boolean
 ): ExplorerSplit {
-    val savedFraction by FileApexServices.settings.explorerSplitFraction.collectAsState()
+    val savedFraction by FileApexServices.settings.explorer.splitFraction.collectAsState()
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val nameStyle = MaterialTheme.typography.bodyLarge
@@ -135,7 +138,16 @@ internal fun rememberExplorerSplit(
     val fraction = if (!freestyle && !manual.value) fitFraction else savedFraction
     val details = if (!freestyle && viewMode == ExplorerViewMode.List && sortMode != null) {
         val contentWidthDp = totalWidthPx * (1f - fraction) / density.density
-        ExplorerDetails(sortMode, onSortModeChange, showModified = contentWidthDp >= MODIFIED_COLUMN_MIN_PANE_DP)
+        ExplorerDetails(sortMode, onSortModeChange, showModified = contentWidthDp >= MODIFIED_COLUMN_MIN_PANE_DP, reversed = sortReversed)
     } else null
+    PublishRightPaneFraction(1f - fraction)
     return ExplorerSplit(fraction, details, manual)
+}
+
+/** Tells the search pill above how much of the width the right pane holds, so it can open to the same width. */
+@Composable
+private fun PublishRightPaneFraction(fraction: Float) {
+    val host = LocalSearchHost.current
+    SideEffect { host?.rightPaneFraction = fraction }
+    DisposableEffect(host) { onDispose { host?.rightPaneFraction = null } }
 }

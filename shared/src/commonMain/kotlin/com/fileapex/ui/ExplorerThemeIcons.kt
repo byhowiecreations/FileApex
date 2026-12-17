@@ -1,5 +1,9 @@
 package com.fileapex.ui
 
+import androidx.compose.material.icons.twotone.History
+import androidx.compose.material.icons.sharp.History
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.automirrored.rounded.*
@@ -20,7 +24,7 @@ import com.fileapex.data.settings.LocalKineticStyle
 internal enum class ExplorerIcon {
     Open, Info, Select, Copy, SendTo, Favorite, FavoriteOn, Rename, Delete, Compress, Uncompress, Download,
     Images, Videos, Audio, Apk, Documents, Trash, Largest, Restore, Folder, File, Back, Close,
-    Duplicates, FolderSizes, Screenshots, OldDownloads, Move,
+    Duplicates, FolderSizes, Screenshots, OldDownloads, Move, Recent,
     GridView, ListView, SplitView, Refresh, Power, CardsVertical, CardsHorizontal
 }
 
@@ -71,6 +75,7 @@ internal fun explorerIcon(icon: ExplorerIcon, family: ExplorerIconFamily): Image
         ExplorerIcon.Screenshots -> Icons.Outlined.Screenshot
         ExplorerIcon.OldDownloads -> Icons.Outlined.Download
         ExplorerIcon.Move -> Icons.AutoMirrored.Outlined.DriveFileMove
+        ExplorerIcon.Recent -> Icons.Outlined.History
         ExplorerIcon.GridView -> Icons.Outlined.GridView
         ExplorerIcon.ListView -> Icons.AutoMirrored.Outlined.ViewList
         ExplorerIcon.SplitView -> Icons.Outlined.VerticalSplit
@@ -109,6 +114,7 @@ internal fun explorerIcon(icon: ExplorerIcon, family: ExplorerIconFamily): Image
         ExplorerIcon.Screenshots -> Icons.Rounded.Screenshot
         ExplorerIcon.OldDownloads -> Icons.Rounded.Download
         ExplorerIcon.Move -> Icons.AutoMirrored.Rounded.DriveFileMove
+        ExplorerIcon.Recent -> Icons.Rounded.History
         ExplorerIcon.GridView -> Icons.Rounded.GridView
         ExplorerIcon.ListView -> Icons.AutoMirrored.Rounded.ViewList
         ExplorerIcon.SplitView -> Icons.Rounded.VerticalSplit
@@ -147,6 +153,7 @@ internal fun explorerIcon(icon: ExplorerIcon, family: ExplorerIconFamily): Image
         ExplorerIcon.Screenshots -> Icons.Sharp.Screenshot
         ExplorerIcon.OldDownloads -> Icons.Sharp.Download
         ExplorerIcon.Move -> Icons.AutoMirrored.Sharp.DriveFileMove
+        ExplorerIcon.Recent -> Icons.Sharp.History
         ExplorerIcon.GridView -> Icons.Sharp.GridView
         ExplorerIcon.ListView -> Icons.AutoMirrored.Sharp.ViewList
         ExplorerIcon.SplitView -> Icons.Sharp.VerticalSplit
@@ -185,6 +192,7 @@ internal fun explorerIcon(icon: ExplorerIcon, family: ExplorerIconFamily): Image
         ExplorerIcon.Screenshots -> Icons.TwoTone.Screenshot
         ExplorerIcon.OldDownloads -> Icons.TwoTone.Download
         ExplorerIcon.Move -> Icons.AutoMirrored.TwoTone.DriveFileMove
+        ExplorerIcon.Recent -> Icons.TwoTone.History
         ExplorerIcon.GridView -> Icons.TwoTone.GridView
         ExplorerIcon.ListView -> Icons.AutoMirrored.TwoTone.ViewList
         ExplorerIcon.SplitView -> Icons.TwoTone.VerticalSplit

@@ -158,7 +158,7 @@ fun App(
     var previouslyWide by remember { mutableStateOf(false) }
     var simpleDestination by remember { mutableStateOf(SimpleDestination.Home) }
     var settingsDeepLink by remember { mutableStateOf<SettingsDeepLink?>(null) }
-    val welcomeTutorialShown by FileApexServices.settings.welcomeTutorialShown.collectAsState()
+    val welcomeTutorialShown by FileApexServices.settings.onboarding.welcomeTutorialShown.collectAsState()
     val clusterWiping by com.fileapex.domain.reset.ClusterResetManager.inProgress.collectAsState()
     var showLocalFilesPermissionDialog by remember { mutableStateOf(false) }
     val requestStoragePermissionOnDemand: () -> Unit = {
@@ -223,8 +223,8 @@ fun App(
 
     val pendingUpdate by AppUpdateCoordinator.pendingUpdate.collectAsState()
     val showUpdateSheet by AppUpdateCoordinator.showUpdateSheet.collectAsState()
-    val explorerViewMode by FileApexServices.settings.explorerViewMode.collectAsState()
-    val devicesViewMode by FileApexServices.settings.devicesViewMode.collectAsState()
+    val explorerViewMode by FileApexServices.settings.explorer.viewMode.collectAsState()
+    val devicesViewMode by FileApexServices.settings.explorer.devicesViewMode.collectAsState()
     val pendingCellularSend by com.fileapex.cloud.drive.DriveRelayCoordinator.pendingSendPrompt.collectAsState()
     val pendingCellularReceive by com.fileapex.cloud.drive.DriveRelayCoordinator.pendingReceivePrompt.collectAsState()
     val driveCancelChoice by com.fileapex.domain.transfer.TransferActivityGuard.driveCancelChoicePending.collectAsState()
@@ -259,25 +259,25 @@ fun App(
 
 
         if (supportsWindowsFluentDesign()) {
-            FileApexServices.settings.desktopUiStyle
+            FileApexServices.settings.desktop.uiStyle
         } else {
             MutableStateFlow(DesktopUiStyle.Standard)
         }
     }
     val desktopUiStyle by desktopUiStyleFlow.collectAsState()
-    val storedTheme by FileApexServices.settings.appTheme.collectAsState()
-    val carouselFallback by FileApexServices.settings.carouselFallbackTheme.collectAsState()
+    val storedTheme by FileApexServices.settings.appearance.theme.collectAsState()
+    val carouselFallback by FileApexServices.settings.appearance.carouselFallbackTheme.collectAsState()
     val appTheme = com.fileapex.data.settings.CarouselGate.effective(
         storedTheme,
         com.fileapex.ui.carousel.rememberCarouselAvailable(),
         carouselFallback
     )
-    val themeIconStyle by FileApexServices.settings.themeIconStyle.collectAsState()
-    val kineticStyle by FileApexServices.settings.kineticStyle.collectAsState()
+    val themeIconStyle by FileApexServices.settings.appearance.iconStyle.collectAsState()
+    val kineticStyle by FileApexServices.settings.kinetic.style.collectAsState()
     val pickedAccent by FileApexServices.settings.accent.choice.collectAsState()
     val windowsFluent = desktopUiStyle == DesktopUiStyle.WindowsFluent
-    val kineticSphereWallpaperOn by FileApexServices.settings.kineticSphereOrbitalRingsEnabled.collectAsState()
-    val kineticSpherePersistentWallpaperOn by FileApexServices.settings.kineticSpherePersistentWallpaperEnabled.collectAsState()
+    val kineticSphereWallpaperOn by FileApexServices.settings.kinetic.sphereOrbitalRingsEnabled.collectAsState()
+    val kineticSpherePersistentWallpaperOn by FileApexServices.settings.kinetic.spherePersistentWallpaperEnabled.collectAsState()
     val isKineticSphere = appTheme.traits.orbitalHome
     val isCustomGlass = appTheme.traits.glassChrome
     val appLocale by AppI18n.localeFlow.collectAsState()
@@ -443,14 +443,16 @@ fun App(
                         }
                     }
                     LaunchedEffect(Unit) {
-                        com.fileapex.presentation.LocalExplorerNavigation.folder.collect { path ->
-                            if (path.isNullOrBlank()) return@collect
+                        com.fileapex.presentation.LocalExplorerNavigation.request.collect { request ->
+                            if (request == null) return@collect
                             route = AppRoute.Explorer(localFilesTarget)
                             wideSelectedTarget = localFilesTarget
                             wideHomeTab = HomeTab.Files
                             simpleDestination = SimpleDestination.LocalFiles
-                            localExplorer.openPath(path)
-                            com.fileapex.presentation.LocalExplorerNavigation.clear(path)
+                            if (request is com.fileapex.presentation.LocalExplorerNavigation.Request.Folder) {
+                                localExplorer.openPath(request.path)
+                            }
+                            com.fileapex.presentation.LocalExplorerNavigation.clear(request)
                         }
                     }
                     LaunchedEffect(Unit) {
@@ -497,7 +499,7 @@ fun App(
                                                 if (target is BrowseTarget.Local) {
                                                     simpleDestination = SimpleDestination.LocalFiles
                                                 } else {
-                                                    FileApexServices.settings.setSimpleActiveDeviceId(target.deviceId)
+                                                    FileApexServices.settings.pairLink.setActiveDeviceId(target.deviceId)
                                                     simpleDestination = SimpleDestination.Browse
                                                 }
                                                 route = AppRoute.Devices
@@ -647,13 +649,13 @@ fun App(
                                         },
                                         devicesViewMode = devicesViewMode,
                                         onToggleDevicesViewMode = {
-                                            FileApexServices.settings.setDevicesViewMode(
+                                            FileApexServices.settings.explorer.setDevicesViewMode(
                                                 devicesViewMode.toggled()
                                             )
                                         },
                                         explorerViewMode = explorerViewMode,
                                         onToggleExplorerViewMode = {
-                                            FileApexServices.settings.setExplorerViewMode(
+                                            FileApexServices.settings.explorer.setViewMode(
                                                 explorerViewMode.cycled()
                                             )
                                         },
@@ -784,7 +786,7 @@ fun App(
                             !shareOverlay &&
                             !clusterWiping
                         ) {
-                            FileApexServices.settings.setWelcomeTutorialShown(true)
+                            FileApexServices.settings.onboarding.setWelcomeTutorialShown(true)
                         }
                     }
                     if (com.fileapex.ui.adaptive.simple.SimpleWelcomeStartupPolicy.shouldAutoShowTutorialModal() &&
@@ -794,7 +796,7 @@ fun App(
                         !clusterWiping
                     ) {
                         com.fileapex.ui.adaptive.simple.SimpleWelcomeTutorialOverlay(
-                            onDismiss = { FileApexServices.settings.setWelcomeTutorialShown(true) }
+                            onDismiss = { FileApexServices.settings.onboarding.setWelcomeTutorialShown(true) }
                         )
                     }
                     if (confirmJoinExistingCluster) {
@@ -837,6 +839,7 @@ fun App(
         UpdateAvailableSheet(offer = offer)
     }
     ClusterResetOutcomeDialog(onNavigateHome = onNavigateHome)
+    com.fileapex.ui.dnd.FlickOverlayHost()
     if (pendingCellularSend) {
         AlertDialog(
             onDismissRequest = { com.fileapex.cloud.drive.DriveRelayCoordinator.dismissSendPrompt() },
@@ -941,8 +944,8 @@ fun App(
         )
     }
 
-    val optInPromptShown by FileApexServices.settings.clipboardOptInPromptShown.collectAsState()
-    val clipboardSharingEnabled by FileApexServices.settings.clipboardSharingEnabled.collectAsState()
+    val optInPromptShown by FileApexServices.settings.clipboard.optInPromptShown.collectAsState()
+    val clipboardSharingEnabled by FileApexServices.settings.clipboard.sharingEnabled.collectAsState()
 
     // Pairing needs both users: the host accepts a joiner, and the joiner confirms the same code before sending anything.
     val pairingBoard = com.fileapex.domain.pairing.PairingConfirmations.board
@@ -1052,7 +1055,7 @@ fun App(
             senderDeviceName = pendingClipboardOptInSender,
             sharingEnabled = clipboardSharingEnabled,
             onToggleSharing = { enabled ->
-                FileApexServices.settings.setClipboardSharingEnabled(enabled)
+                FileApexServices.settings.clipboard.setSharingEnabled(enabled)
                 com.fileapex.platform.ClipboardShareChrome.fire()
                 if (enabled) {
                     com.fileapex.domain.clipboard.ClipboardPendingOptInStore.consume()?.let { pending ->
@@ -1069,7 +1072,7 @@ fun App(
                 }
             },
             onDone = {
-                FileApexServices.settings.setClipboardOptInPromptShown(true)
+                FileApexServices.settings.clipboard.setOptInPromptShown(true)
                 if (clipboardSharingEnabled) {
                     com.fileapex.domain.clipboard.ClipboardPendingOptInStore.consume()?.let { pending ->
                         coroutineScope.launch {
@@ -1133,8 +1136,8 @@ private fun CompactHomeContent(
 ) {
     var confirmExit by remember { mutableStateOf(false) }
     val selectedTab = compactHomeTab(route)
-    val devicesViewMode by FileApexServices.settings.devicesViewMode.collectAsState()
-    val explorerViewMode by FileApexServices.settings.explorerViewMode.collectAsState()
+    val devicesViewMode by FileApexServices.settings.explorer.devicesViewMode.collectAsState()
+    val explorerViewMode by FileApexServices.settings.explorer.viewMode.collectAsState()
     val showDevicesViewToggle = route is AppRoute.Devices
     val showExplorerViewToggle = route is AppRoute.Explorer || selectedTab == HomeTab.Files
     CompactPrimaryShell(
@@ -1150,7 +1153,7 @@ private fun CompactHomeContent(
                     ExplorerViewModeToggle(
                         viewMode = devicesViewMode,
                         onToggle = {
-                            FileApexServices.settings.setDevicesViewMode(devicesViewMode.toggled())
+                            FileApexServices.settings.explorer.setDevicesViewMode(devicesViewMode.toggled())
                         }
                     )
                 }
@@ -1159,7 +1162,7 @@ private fun CompactHomeContent(
                         viewMode = explorerViewMode,
                         includeSplit = true,
                         onToggle = {
-                            FileApexServices.settings.setExplorerViewMode(explorerViewMode.cycled())
+                            FileApexServices.settings.explorer.setViewMode(explorerViewMode.cycled())
                         }
                     )
                 }

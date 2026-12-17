@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -238,10 +239,10 @@ fun PostPairBackgroundSetupBanner(
 ) {
     if (pairedCount <= 0) return
     val settings = FileApexServices.settings
-    val updateAnswered by settings.updateCheckPromptShown.collectAsState()
-    val updatesEnabled by settings.checkForUpdatesEnabled.collectAsState()
+    val updateAnswered by settings.updateCheck.promptShown.collectAsState()
+    val updatesEnabled by settings.updateCheck.enabled.collectAsState()
     val noticeChoiceMade by settings.noticeSettings.choiceMade.collectAsState()
-    val dismissed by settings.postPairSetupBannerDismissed.collectAsState()
+    val dismissed by settings.onboarding.postPairSetupBannerDismissed.collectAsState()
     val updateCheckPending = StartupPromptGate.isUpdatePromptPending(
         managedByStore = FileApexServices.managedByStore,
         answered = updateAnswered,
@@ -263,44 +264,71 @@ fun PostPairBackgroundSetupBanner(
         color = Color(0xFF172F35),
         border = BorderStroke(1.dp, Color(0xFF2B525A))
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringRes("post_pair_setup_title"),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFEDF6F6)
-                )
-                Text(
-                    text = stringRes(if (hasPermissionSteps) "post_pair_setup_body" else "post_pair_setup_updates_body"),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFFAEC7CA)
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onReviewSetup) {
+        BoxWithConstraints {
+            // Beside the buttons the text gets a few letters per line in a narrow window; there the buttons go under it.
+            if (maxWidth < SETUP_BANNER_MIN_WIDTH) return@BoxWithConstraints
+            val stacked = maxWidth < SETUP_BANNER_SIDE_BY_SIDE_MIN_WIDTH
+            val text: @Composable (Modifier) -> Unit = { textModifier ->
+                Column(modifier = textModifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = stringRes("post_pair_setup_action"),
-                        color = Color(0xFF5EEAD4),
-                        fontWeight = FontWeight.SemiBold
+                        text = stringRes("post_pair_setup_title"),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFEDF6F6)
+                    )
+                    Text(
+                        text = stringRes(if (hasPermissionSteps) "post_pair_setup_body" else "post_pair_setup_updates_body"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFAEC7CA)
                     )
                 }
-                IconButton(onClick = {
-                    settings.setPostPairSetupBannerDismissed(true)
-                    onDismiss()
-                }) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringRes("close"),
-                        tint = Color(0xFF9EB9BD),
-                        modifier = Modifier.size(18.dp)
-                    )
+            }
+            val actions: @Composable () -> Unit = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onReviewSetup) {
+                        Text(
+                            text = stringRes("post_pair_setup_action"),
+                            color = Color(0xFF5EEAD4),
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    IconButton(onClick = {
+                        settings.onboarding.setPostPairSetupBannerDismissed(true)
+                        onDismiss()
+                    }) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringRes("close"),
+                            tint = Color(0xFF9EB9BD),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+            if (stacked) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalAlignment = Alignment.End
+                ) {
+                    text(Modifier.fillMaxWidth())
+                    actions()
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    text(Modifier.weight(1f))
+                    actions()
                 }
             }
         }
     }
 }
+
+private val SETUP_BANNER_SIDE_BY_SIDE_MIN_WIDTH = 360.dp
+
+/** A sliver beside an open side panel cannot hold the text; the card is left out until there is room. */
+private val SETUP_BANNER_MIN_WIDTH = 220.dp

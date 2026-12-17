@@ -35,6 +35,10 @@ class DesktopWindowsTrayLanguageTest {
                 selectedDeviceIds = emptySet(),
                 columns = 1,
                 checkingBatteries = false,
+                style = com.fileapex.data.settings.TrayMenuStyle.Full,
+                pick = null,
+                onPick = {},
+                onOpenDropFiles = {},
                 onDeviceClick = {},
                 onDeviceCtrlClick = {},
                 onSendClipboard = {},
@@ -52,18 +56,21 @@ class DesktopWindowsTrayLanguageTest {
     @Test
     fun theDropBoxRedrawsInTheNewLanguage() {
         val redrawn = drawsAgainAfterTheLanguageChanges {
-            DropBoxContent(
-                stagedEntries = emptyList(),
-                isSending = false,
-                isPinned = false,
-                isDragOver = false,
-                destinationText = "Ursula-Ubuntu",
-                onTogglePin = {},
-                onDragOverChange = {},
-                onFilesDropped = {},
-                onRemovePath = {},
-                onCancel = {},
-                onSend = {}
+            DropFilesBoxContent(
+                ui = DropFilesBoxUi(
+                    entries = emptyList(),
+                    selectedPaths = emptySet(),
+                    destinationText = "Ursula-Ubuntu",
+                    hasTargets = true,
+                    devices = emptyList(),
+                    targetIds = listOf("a"),
+                    isPickerOpen = false,
+                    isSending = false,
+                    isPinned = false,
+                    isDragOver = false,
+                    dragOutMoves = false
+                ),
+                actions = DropFilesBoxActions({}, {}, {}, {}, {}, {}, { _, _, _ -> }, { listOf(it) }, {}, {}, {}, {})
             )
         }
         assertFalse("the drop box kept the old language after a language change", !redrawn)

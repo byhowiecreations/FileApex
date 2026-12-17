@@ -64,6 +64,13 @@ internal fun ExplorerScope.ExplorerEffects() {
     LaunchedEffect(state.statusMessage, state.errorMessage) {
         state.statusMessage?.let { message ->
             val downloaded = state.lastDownloadedPaths
+            val undo = state.undoableMove
+            if (undo != null) {
+                val result = snackbarHostState.showSnackbar(message, actionLabel = undoLabel, duration = SnackbarDuration.Long)
+                viewModel.dismissMessages()
+                if (result == SnackbarResult.ActionPerformed) viewModel.mutations.undoMove(undo)
+                return@let
+            }
             if (downloaded.isEmpty()) {
                 snackbarHostState.showSnackbar(message)
                 viewModel.dismissMessages()
@@ -87,6 +94,9 @@ internal fun ExplorerScope.ExplorerEffects() {
             snackbarHostState.showSnackbar(it)
             viewModel.dismissMessages()
         }
+    }
+    state.permanentDeleteOffer?.let { offer ->
+        PermanentDeleteConfirm(offer, onDismiss = viewModel.mutations::dismissPermanentDeleteOffer, onConfirm = viewModel.mutations::deletePermanently)
     }
     } } }
 }

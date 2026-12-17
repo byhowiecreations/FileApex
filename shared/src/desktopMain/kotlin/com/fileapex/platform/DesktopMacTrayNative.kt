@@ -55,24 +55,24 @@ internal interface FileApexTrayNative : Library {
     fun fileapex_tray_set_app_icon_path(path: String)
     fun fileapex_tray_bind_main_window(nsWindowPtr: Long)
     fun fileapex_tray_register_callbacks(
-        send: SendCallback?,
         popoverVisible: PopoverCallback?,
         quit: QuitCallback?,
         showMainWindow: ShowMainWindowCallback?
     )
-    fun fileapex_tray_set_dropbox_frame_callback(saveDropBoxFrame: SaveDropBoxFrameCallback?)
-    fun fileapex_tray_set_dropbox_visibility_callback(visible: PopoverCallback?)
     fun fileapex_tray_set_refresh_devices_callback(refreshDevices: VoidTrayCallback?)
-    fun fileapex_tray_set_prepare_dropbox_callback(prepareDropBox: VoidTrayCallback?)
-    fun fileapex_tray_set_cancel_send_callback(cancelSend: VoidTrayCallback?)
+    fun fileapex_tray_set_open_dropbox_callback(openDropBox: TextTrayCallback?)
     fun fileapex_tray_set_send_clipboard_callback(sendClipboard: TextTrayCallback?)
     fun fileapex_tray_set_check_batteries_callback(checkBatteries: VoidTrayCallback?)
     fun fileapex_tray_set_browse_device_callback(browseDevice: TextTrayCallback?)
     fun fileapex_tray_set_post_note_callback(postNote: TextTrayCallback?)
-    fun fileapex_tray_set_checking_batteries(checking: Boolean)
+    fun fileapex_tray_set_checking_batteries(checking: Int)
     fun fileapex_tray_hide_main_window()
-    fun fileapex_tray_close_dropbox()
-    fun fileapex_tray_dropbox_seed_frame(x: Double, y: Double, width: Double, height: Double)
+    fun fileapex_tray_set_file_drag_callback(callback: FileDragCallback?)
+    fun fileapex_tray_set_file_drag_watch(enabled: Int)
+    fun fileapex_tray_float_window(nsWindowPtr: Long)
+    fun fileapex_tray_order_window(nsWindowPtr: Long, front: Int, activate: Int)
+    fun fileapex_tray_set_menu_style(simple: Int)
+    fun fileapex_drop_promises_attach(nsWindowPtr: Long, holdingRoot: String, callback: DropPromiseCallback?)
     fun fileapex_tray_update_devices(json: String)
     fun fileapex_tray_set_copy(json: String)
     fun fileapex_tray_show_main_window()
@@ -91,14 +91,11 @@ internal interface FileApexTrayNative : Library {
     fun fileapex_clipboard_note_applied()
     fun fileapex_clipboard_read_text(outText: PointerByReference): Int
     fun fileapex_clipboard_read_types(outText: PointerByReference): Int
+    fun fileapex_file_path_by_id(device: Long, fileNumber: Long, outPath: PointerByReference): Int
 }
 
 internal fun interface UploadProgressCallback : Callback {
     fun invoke(sentBytes: Long, totalBytes: Long)
-}
-
-internal fun interface SendCallback : Callback {
-    fun invoke(deviceIdsJson: Pointer?, filePathsJson: Pointer?)
 }
 
 internal fun interface PopoverCallback : Callback {
@@ -113,8 +110,14 @@ internal fun interface ShowMainWindowCallback : Callback {
     fun invoke()
 }
 
-internal fun interface SaveDropBoxFrameCallback : Callback {
-    fun invoke(x: Double, y: Double, width: Double, height: Double)
+/** One movement of a file drag in another app: phase 0 started, 1 moved, 2 released; screen points; shiftHeld 1 or 0. */
+internal fun interface FileDragCallback : Callback {
+    fun invoke(phase: Int, x: Double, y: Double, shiftHeld: Int)
+}
+
+/** From the Drop Files window: 0 a promised-file drag entered, 1 it left, 2 a file landed at [path], 3 one failed. */
+internal fun interface DropPromiseCallback : Callback {
+    fun invoke(event: Int, path: Pointer?)
 }
 
 internal fun interface VoidTrayCallback : Callback {
@@ -132,3 +135,9 @@ internal fun interface LanPeerCallback : Callback {
 internal fun interface ClipboardTextCallback : Callback {
     fun invoke(text: Pointer?)
 }
+
+/**
+ * A flag for a Swift call: JNA passes Java true as -1, and a Swift Bool parameter that receives -1 reads as true or
+ * false depending on how the compiler wrote that function, so flags cross as Int32 0 or 1.
+ */
+internal fun Boolean.toNativeFlag(): Int = if (this) 1 else 0

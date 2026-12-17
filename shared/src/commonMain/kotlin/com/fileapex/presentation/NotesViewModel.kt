@@ -107,7 +107,7 @@ class NotesViewModel(
 
     private val rawNotesFlow = FileApexServices.noteRepository.notes
     private val downloadingFlow = FileApexServices.noteRepository.downloadingAttachmentIds
-    private val styleFlow = FileApexServices.settings.bulletinBoardStyle
+    private val styleFlow = FileApexServices.settings.appearance.bulletinBoardStyle
 
     val uiState: StateFlow<NotesUiState> = combine(
         rawNotesFlow,

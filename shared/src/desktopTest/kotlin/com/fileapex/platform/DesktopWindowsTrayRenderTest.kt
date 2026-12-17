@@ -11,6 +11,7 @@ import org.jetbrains.skia.EncodedImageFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.fileapex.data.settings.TrayMenuStyle
 
 /** Draws the Windows tray menu with 3, 9 and 30 devices. Pictures go to the system temp folder for a look. */
 class DesktopWindowsTrayRenderTest {
@@ -42,6 +43,10 @@ class DesktopWindowsTrayRenderTest {
                 selectedDeviceIds = selected,
                 columns = columns,
                 checkingBatteries = false,
+                style = TrayMenuStyle.Full,
+                pick = null,
+                onPick = {},
+                onOpenDropFiles = {},
                 onDeviceClick = {},
                 onDeviceCtrlClick = {},
                 onSendClipboard = {},
@@ -90,6 +95,7 @@ class DesktopWindowsTrayRenderTest {
         val scene = ImageComposeScene(width = trayMenuWidthDp(1) * 2, height = 900, density = Density(2f)) {
             DesktopWindowsTrayMenu(
                 devices = list, selectedDeviceIds = emptySet(), columns = 1, checkingBatteries = false,
+                style = TrayMenuStyle.Full, pick = null, onPick = {}, onOpenDropFiles = {},
                 onDeviceClick = {}, onDeviceCtrlClick = {}, onSendClipboard = {}, onBrowse = {}, onPostNote = {},
                 onCheckBatteries = {}, onSendMulti = {}, onLaunchApp = {}, onQuitApp = {}
             )
@@ -112,5 +118,34 @@ class DesktopWindowsTrayRenderTest {
         val x = (trayMenuWidthDp(1) - 12 - 48 - 24) * 2f
         val (before, after) = pixelsAfterHover(Offset(x, 27 * 2f))
         assertTrue("no tooltip appeared after hovering Quit", !before.contentEquals(after))
+    }
+
+    private fun renderSimple(count: Int, pick: TrayPick?, name: String): Int {
+        val list = orderTrayDevices(devices(count))
+        val scene = ImageComposeScene(width = trayMenuWidthDp(1) * 2, height = 1600, density = Density(2f)) {
+            DesktopWindowsTrayMenu(
+                devices = list, selectedDeviceIds = emptySet(), columns = 1, checkingBatteries = false,
+                style = TrayMenuStyle.Simple, pick = pick, onPick = {}, onOpenDropFiles = {},
+                onDeviceClick = {}, onDeviceCtrlClick = {}, onSendClipboard = {}, onBrowse = {}, onPostNote = {},
+                onCheckBatteries = {}, onSendMulti = {}, onLaunchApp = {}, onQuitApp = {}
+            )
+        }
+        val image = scene.render()
+        scene.close()
+        File(System.getProperty("java.io.tmpdir"), "tray-windows-simple-$name.png").writeBytes(image.encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        return image.width
+    }
+
+    @Test
+    fun theSimpleMenuIsOneColumnWideWhateverTheDeviceCount() {
+        assertEquals(trayMenuWidthDp(1) * 2, renderSimple(30, null, "home-30"))
+        renderSimple(1, null, "home-1")
+        renderSimple(9, TrayPick.Clipboard, "clipboard-9")
+        renderSimple(3, TrayPick.Browse, "browse-3")
+    }
+
+    @Test
+    fun theFullMenuHasADropFilesButtonBesideCheckBatteries() {
+        render(3, emptySet(), "full-drop-files")
     }
 }

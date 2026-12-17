@@ -78,7 +78,7 @@ object IrohRuntime {
         }
         scope.launch {
             val settings = FileApexServices.settings
-            combine(settings.irohEnabled, settings.irohRelayEnabled, settings.irohRelayUrl, settings.irohRestWhenIdle) { on, _, _, _ -> on }
+            combine(settings.irohSwitches.enabled, settings.irohRelay.enabled, settings.irohRelay.url, settings.irohSwitches.restWhenIdle) { on, _, _, _ -> on }
                 .collect { enabled ->
                     if (!enabled) {
                         reconcileJob?.cancel()
@@ -99,12 +99,12 @@ object IrohRuntime {
     /** The relay to use: the saved self-hosted one when switched on, else null for n0's public relays. */
     private fun currentRelay(): IrohRelayConfig? {
         val settings = FileApexServices.settings
-        if (!settings.irohRelayEnabled.value) return null
-        val checked = IrohRelayUrl.check(settings.irohRelayUrl.value) as? IrohRelayUrlCheck.Valid ?: return null
-        return IrohRelayConfig(checked.url, settings.irohRelayToken())
+        if (!settings.irohRelay.enabled.value) return null
+        val checked = IrohRelayUrl.check(settings.irohRelay.url.value) as? IrohRelayUrlCheck.Valid ?: return null
+        return IrohRelayConfig(checked.url, settings.irohRelay.token())
     }
 
-    fun isEnabled(): Boolean = FileApexServices.settings.irohEnabled.value
+    fun isEnabled(): Boolean = FileApexServices.settings.irohSwitches.enabled.value
 
     /** Called when the device moves between networks, so a lost LAN wakes the endpoint at once. */
     fun onNetworkChanged() {
@@ -140,7 +140,7 @@ object IrohRuntime {
             return
         }
         if (state.value.phase == IrohPhase.NoNetwork) mutableState.value = IrohState(IrohPhase.Idle)
-        if (!FileApexServices.settings.irohRestWhenIdle.value || needed()) {
+        if (!FileApexServices.settings.irohSwitches.restWhenIdle.value || needed()) {
             notNeededSince = 0L
             if (link == null && state.value.phase != IrohPhase.Unavailable) start() else retryCustomRelayIfDue()
             return
@@ -277,15 +277,15 @@ object IrohRuntime {
     }
 
     private fun loadOrCreateSecret(): ByteArray {
-        val stored = cancellableCatching("IrohRuntime: Base64.getDecoder") { Base64.getDecoder().decode(FileApexServices.settings.irohSecretKeyBase64()) }.getOrNull()
+        val stored = cancellableCatching("IrohRuntime: Base64.getDecoder") { Base64.getDecoder().decode(FileApexServices.settings.irohSwitches.secretKeyBase64()) }.getOrNull()
         if (stored != null && stored.size == SECRET_BYTES) return stored
         com.fileapex.data.settings.SecretAvailability.requireAvailable(com.fileapex.data.settings.BaseAppSettings.KEY_IROH_SECRET_KEY)
         val fresh = ByteArray(SECRET_BYTES).also { SecureRandom().nextBytes(it) }
-        FileApexServices.settings.setIrohSecretKeyBase64(Base64.getEncoder().encodeToString(fresh))
+        FileApexServices.settings.irohSwitches.setSecretKeyBase64(Base64.getEncoder().encodeToString(fresh))
         return fresh
     }
 
-    private fun peerBook(): IrohPeerBook = IrohPeerBook.parse(FileApexServices.settings.irohPeersJson())
+    private fun peerBook(): IrohPeerBook = IrohPeerBook.parse(FileApexServices.settings.irohSwitches.peersJson())
 
     private fun restorePeers(started: IrohLinkHandle) {
         val book = peerBook()
@@ -331,7 +331,7 @@ object IrohRuntime {
 
     private fun remember(deviceId: String, address: String) {
         val updated = peerBook().with(deviceId, address)
-        FileApexServices.settings.setIrohPeersJson(updated.toJson())
+        FileApexServices.settings.irohSwitches.setPeersJson(updated.toJson())
         link?.let { cancellableCatching("IrohRuntime: it.addPeer") { it.addPeer(address) } }
         reachability.forget(deviceId)
         scope.launch { cancellableCatching("IrohRuntime: FileApexServices.deviceRepository.getDevice") { FileApexServices.deviceRepository.getDevice(deviceId)?.let { d -> peerBook().endpointId(deviceId)?.let { names[it] = d.deviceName }; names[d.deviceId] = d.deviceName } } }
@@ -340,7 +340,7 @@ object IrohRuntime {
     /** The device was removed from the cluster: its Iroh address is forgotten and every stream with it is dropped. */
     suspend fun forgetPeer(deviceId: String) {
         val book = peerBook()
-        FileApexServices.settings.setIrohPeersJson(book.without(deviceId).toJson())
+        FileApexServices.settings.irohSwitches.setPeersJson(book.without(deviceId).toJson())
         reachability.forget(deviceId)
         listOf(lastExchangeAttempt, exchangeAt, contactOkAt, servedViaIroh).forEach { it.remove(deviceId) }
         book.endpointId(deviceId)?.let { names.remove(it); bridge?.revoke(it) }

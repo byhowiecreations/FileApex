@@ -13,6 +13,10 @@ import kotlinx.coroutines.flow.asStateFlow
 object TransferClipboard {
     private val _payloads = MutableStateFlow<List<ClipboardPayload>>(emptyList())
     val payloads: StateFlow<List<ClipboardPayload>> = _payloads.asStateFlow()
+    private val _moveOnPaste = MutableStateFlow(false)
+
+    /** True after Cut: paste moves the items (this device only) and empties the clipboard. */
+    val moveOnPaste: StateFlow<Boolean> = _moveOnPaste.asStateFlow()
 
     fun copy(payload: ClipboardPayload) {
         copyAll(listOf(payload))
@@ -20,10 +24,18 @@ object TransferClipboard {
 
     fun copyAll(items: List<ClipboardPayload>) {
         require(items.isNotEmpty()) { "Clipboard copy requires at least one file" }
+        if (_moveOnPaste.value) clear()
         val additions = items.distinctBy { it.clipKey() }
         val additionKeys = additions.map { it.clipKey() }.toSet()
         val kept = _payloads.value.filter { it.clipKey() !in additionKeys }
         _payloads.value = kept + additions
+    }
+
+    /** A cut set never mixes with copies: it replaces what was there. */
+    fun cutAll(items: List<ClipboardPayload>) {
+        require(items.isNotEmpty()) { "Clipboard cut requires at least one file" }
+        _payloads.value = items.distinctBy { it.clipKey() }
+        _moveOnPaste.value = true
     }
 
     fun dropPaths(paths: Set<String>) {
@@ -35,6 +47,7 @@ object TransferClipboard {
 
     fun clear() {
         _payloads.value = emptyList()
+        _moveOnPaste.value = false
     }
 
     fun hasContent(): Boolean = _payloads.value.isNotEmpty()

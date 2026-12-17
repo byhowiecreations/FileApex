@@ -13,74 +13,74 @@ class UpdateAndGoogleSettingsTest {
     @Test
     fun updateChecksStartOffDailyWithNothingSkipped() {
         val s = settings()
-        assertFalse(s.checkForUpdatesEnabled.value)
-        assertEquals(UpdateCheckUnit.Days, s.checkForUpdatesIntervalUnit.value)
-        assertEquals(1, s.checkForUpdatesIntervalAmount.value)
-        assertEquals(0L, s.lastUpdateCheckEpochMs.value)
-        assertEquals("", s.skippedUpdateVersion.value)
-        assertFalse(s.updateCheckPromptShown.value)
+        assertFalse(s.updateCheck.enabled.value)
+        assertEquals(UpdateCheckUnit.Days, s.updateCheck.intervalUnit.value)
+        assertEquals(1, s.updateCheck.intervalAmount.value)
+        assertEquals(0L, s.updateCheck.lastCheckEpochMs.value)
+        assertEquals("", s.updateCheck.skippedVersion.value)
+        assertFalse(s.updateCheck.promptShown.value)
     }
 
     @Test
     fun updateChoicesSurviveARestartAndTheIntervalIsSanitized() {
         val first = settings()
-        first.setCheckForUpdatesEnabled(true)
-        first.setCheckForUpdatesInterval(UpdateCheckUnit.Days, 0)
-        first.setLastUpdateCheckEpochMs(123L)
-        first.setSkippedUpdateVersion("  0.22.0 ")
-        first.setUpdateCheckPromptShown(true)
+        first.updateCheck.setEnabled(true)
+        first.updateCheck.setInterval(UpdateCheckUnit.Days, 0)
+        first.updateCheck.setLastCheck(123L)
+        first.updateCheck.setSkippedVersion("  0.22.0 ")
+        first.updateCheck.setPromptShown(true)
         val second = settings()
-        assertTrue(second.checkForUpdatesEnabled.value)
-        assertEquals(UpdateCheckFrequency.sanitizeAmount(UpdateCheckUnit.Days, 0), second.checkForUpdatesIntervalAmount.value)
-        assertEquals(123L, second.lastUpdateCheckEpochMs.value)
-        assertEquals("0.22.0", second.skippedUpdateVersion.value)
-        assertTrue(second.updateCheckPromptShown.value)
+        assertTrue(second.updateCheck.enabled.value)
+        assertEquals(UpdateCheckFrequency.sanitizeAmount(UpdateCheckUnit.Days, 0), second.updateCheck.intervalAmount.value)
+        assertEquals(123L, second.updateCheck.lastCheckEpochMs.value)
+        assertEquals("0.22.0", second.updateCheck.skippedVersion.value)
+        assertTrue(second.updateCheck.promptShown.value)
     }
 
     @Test
     fun googleFieldsAreTrimmedAndSurviveARestart() {
         val first = settings()
-        first.setGoogleAccountLinkEnabled(true)
-        first.setGoogleAccountEmail(" a@example.com ")
-        first.setGoogleAccountUid(" uid-1 ")
-        first.setGoogleRestorePending(true)
-        first.setGoogleBackupEmailHint(" b@example.com ")
+        first.googleAccount.setLinked(true)
+        first.googleAccount.setEmail(" a@example.com ")
+        first.googleAccount.setUid(" uid-1 ")
+        first.googleAccount.setRestorePending(true)
+        first.googleAccount.setBackupEmailHint(" b@example.com ")
         val second = settings()
-        assertTrue(second.googleAccountLinkEnabled.value)
-        assertEquals("a@example.com", second.googleAccountEmail.value)
-        assertEquals("uid-1", second.googleAccountUid.value)
-        assertTrue(second.googleRestorePending.value)
-        assertEquals("b@example.com", second.googleBackupEmailHint.value)
+        assertTrue(second.googleAccount.linked.value)
+        assertEquals("a@example.com", second.googleAccount.email.value)
+        assertEquals("uid-1", second.googleAccount.uid.value)
+        assertTrue(second.googleAccount.restorePending.value)
+        assertEquals("b@example.com", second.googleAccount.backupEmailHint.value)
     }
 
     @Test
     fun unlinkingGoogleClearsTheAccountFields() {
         val s = settings()
-        s.setGoogleAccountLinkEnabled(true)
-        s.setGoogleAccountEmail("a@example.com")
-        s.setGoogleAccountUid("uid-1")
-        s.setGoogleRestorePending(true)
-        s.setGoogleBackupEmailHint("b@example.com")
-        s.setGoogleAccountLinkEnabled(false)
+        s.googleAccount.setLinked(true)
+        s.googleAccount.setEmail("a@example.com")
+        s.googleAccount.setUid("uid-1")
+        s.googleAccount.setRestorePending(true)
+        s.googleAccount.setBackupEmailHint("b@example.com")
+        s.googleAccount.setLinked(false)
         val again = settings()
         listOf(s, again).forEach {
-            assertFalse(it.googleAccountLinkEnabled.value)
-            assertEquals("", it.googleAccountEmail.value)
-            assertEquals("", it.googleAccountUid.value)
-            assertFalse(it.googleRestorePending.value)
-            assertEquals("", it.googleBackupEmailHint.value)
+            assertFalse(it.googleAccount.linked.value)
+            assertEquals("", it.googleAccount.email.value)
+            assertEquals("", it.googleAccount.uid.value)
+            assertFalse(it.googleAccount.restorePending.value)
+            assertEquals("", it.googleAccount.backupEmailHint.value)
         }
     }
 
     @Test
     fun resetToDefaultsClearsBoth() {
         val s = settings()
-        s.setCheckForUpdatesEnabled(true)
-        s.setGoogleAccountLinkEnabled(true)
-        s.setGoogleAccountEmail("a@example.com")
+        s.updateCheck.setEnabled(true)
+        s.googleAccount.setLinked(true)
+        s.googleAccount.setEmail("a@example.com")
         s.resetToDefaults()
-        assertFalse(s.checkForUpdatesEnabled.value)
-        assertFalse(s.googleAccountLinkEnabled.value)
-        assertEquals("", s.googleAccountEmail.value)
+        assertFalse(s.updateCheck.enabled.value)
+        assertFalse(s.googleAccount.linked.value)
+        assertEquals("", s.googleAccount.email.value)
     }
 }

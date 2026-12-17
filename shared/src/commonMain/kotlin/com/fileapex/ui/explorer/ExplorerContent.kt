@@ -1,5 +1,14 @@
 package com.fileapex.ui.explorer
 
+import com.fileapex.data.settings.ExplorerViewMode
+import com.fileapex.presentation.explorer.ExplorerScrollMemory
+import com.fileapex.di.FileApexServices
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.i18n.stringRes
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.JadedFolderGlyph
 import com.fileapex.ui.dnd.LocalDropParentPath
 import com.fileapex.ui.dnd.dropParentOf
@@ -80,8 +88,9 @@ internal fun ExplorerContentPane(
     onDownloadItem: (RemoteFileItem) -> Unit,
     details: ExplorerDetails? = null
 ) {
+    val scrollMemory = remember { ExplorerScrollMemory() }
     when (viewMode) {
-        ExplorerViewMode.List -> ExplorerListContent(
+        ExplorerViewMode.List, ExplorerViewMode.Split -> ExplorerListContent(
             canNavigateUp = canNavigateUp,
             directories = directories,
             files = files,
@@ -95,34 +104,7 @@ internal fun ExplorerContentPane(
             isLoading = isLoading,
             loadingFolderPath = loadingFolderPath,
             listPadding = listPadding,
-            modifier = modifier,
-            onNavigateUp = onNavigateUp,
-            onDirectoryClick = onDirectoryClick,
-            onFileOpen = onFileOpen,
-            onFileLongPress = onFileLongPress,
-            onFileSelectExclusive = onFileSelectExclusive,
-            onFileToggleSelect = onFileToggleSelect,
-            onFileExtendSelect = onFileExtendSelect,
-            onFileActivate = onFileActivate,
-            onCopyItem = onCopyItem,
-            onSendItemToDevice = onSendItemToDevice,
-            onDownloadItem = onDownloadItem,
-            details = details
-        )
-        ExplorerViewMode.Split -> ExplorerListContent(
-            canNavigateUp = canNavigateUp,
-            directories = directories,
-            files = files,
-            isEmpty = isEmpty,
-            emptyHint = emptyHint,
-            isSelectionMode = isSelectionMode,
-            selectedFileIds = selectedFileIds,
-            desktopSelection = desktopSelection,
-            isRemoteTarget = isRemoteTarget,
-            sourceDeviceId = sourceDeviceId,
-            isLoading = isLoading,
-            loadingFolderPath = loadingFolderPath,
-            listPadding = listPadding,
+            scrollMemory = scrollMemory,
             modifier = modifier,
             onNavigateUp = onNavigateUp,
             onDirectoryClick = onDirectoryClick,
@@ -151,6 +133,7 @@ internal fun ExplorerContentPane(
             isLoading = isLoading,
             loadingFolderPath = loadingFolderPath,
             listPadding = listPadding,
+            scrollMemory = scrollMemory,
             modifier = modifier,
             onNavigateUp = onNavigateUp,
             onDirectoryClick = onDirectoryClick,
@@ -182,6 +165,7 @@ private fun ExplorerListContent(
     sourceDeviceId: String? = null,
     isLoading: Boolean = false,
     loadingFolderPath: String? = null,
+    scrollMemory: ExplorerScrollMemory,
     listPadding: PaddingValues,
     modifier: Modifier,
     onNavigateUp: () -> Unit,
@@ -199,6 +183,7 @@ private fun ExplorerListContent(
 ) {
     LazyColumn(
         modifier = modifier.listingDropChrome(),
+        state = rememberFolderListState(scrollMemory),
         contentPadding = listPadding
     ) {
         if (details != null) {
@@ -279,6 +264,7 @@ private fun ExplorerGridContent(
     sourceDeviceId: String? = null,
     isLoading: Boolean = false,
     loadingFolderPath: String? = null,
+    scrollMemory: ExplorerScrollMemory,
     listPadding: PaddingValues,
     modifier: Modifier,
     onNavigateUp: () -> Unit,
@@ -295,8 +281,10 @@ private fun ExplorerGridContent(
 ) {
     val jadedGrid = explorerInk().jadedGlyphs
     val gridGap = if (jadedGrid) 12.dp else 8.dp
+    val gridSize by FileApexServices.settings.explorer.gridSize.collectAsState()
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 108.dp),
+        columns = GridCells.Adaptive(minSize = gridSize.minCellDp.dp),
+        state = rememberFolderGridState(scrollMemory),
         modifier = modifier.listingDropChrome(),
         contentPadding = if (jadedGrid) {
             PaddingValues(
@@ -327,7 +315,7 @@ private fun ExplorerGridContent(
         items(directories, key = { "gdir-${it.id}" }) { dir ->
             ExplorerGridCell(
                 item = dir,
-                subtitle = com.fileapex.i18n.AppI18n.t("folder"),
+                subtitle = ExplorerItemLabels.subtitle(dir, "", ExplorerItemLabels.modified(dir.lastModified, compact = true), com.fileapex.i18n.AppI18n.t("folder"), rememberFolderItemCount(dir, isRemoteTarget)),
                 isLoading = isLoading,
                 loadingFolderPath = loadingFolderPath,
                 isSelectionMode = isSelectionMode,
@@ -349,7 +337,7 @@ private fun ExplorerGridContent(
         items(files, key = { "gfile-${it.id}" }) { file ->
             ExplorerGridCell(
                 item = file,
-                subtitle = formatBytes(file.sizeBytes),
+                subtitle = ExplorerItemLabels.subtitle(file, formatBytes(file.sizeBytes), ExplorerItemLabels.modified(file.lastModified, compact = true), ""),
                 isSelectionMode = isSelectionMode,
                 isSelected = file.id in selectedFileIds,
                 desktopSelection = desktopSelection,
@@ -426,4 +414,26 @@ internal fun ParentRow(onClick: () -> Unit, isLoading: Boolean = false) {
 @Composable
 internal fun EmptyHint(text: String) {
     EmptyState(icon = Icons.Filled.FolderOpen, title = text, modifier = Modifier.padding(vertical = 24.dp))
+}
+
+/** Starts where the shown folder was left and records the place when the listing moves to another folder. */
+@Composable
+private fun rememberFolderListState(memory: ExplorerScrollMemory): LazyListState {
+    // The drop parent is the folder this listing shows.
+    val path = LocalDropParentPath.current
+    val state = remember(path) { memory.restore(path).let { LazyListState(it.index, it.offset) } }
+    DisposableEffect(state) {
+        onDispose { memory.save(path, ExplorerScrollMemory.Position(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)) }
+    }
+    return state
+}
+
+@Composable
+private fun rememberFolderGridState(memory: ExplorerScrollMemory): LazyGridState {
+    val path = LocalDropParentPath.current
+    val state = remember(path) { memory.restore(path).let { LazyGridState(it.index, it.offset) } }
+    DisposableEffect(state) {
+        onDispose { memory.save(path, ExplorerScrollMemory.Position(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)) }
+    }
+    return state
 }

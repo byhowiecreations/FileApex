@@ -26,7 +26,7 @@ object IrohActivity {
             p == "/files/list" || p == "/files/capabilities" -> "file browsing"
             p == "/files/stream" -> "file download"
             p.startsWith("/files/upload") || p == "/files/resume" || p == "/files/segments" -> "file transfer"
-            p == "/files/delete" || p == "/files/mkdir" -> "file change"
+            p == "/files/delete" || p == "/files/mkdir" || p == "/files/rename" || p == "/files/move" -> "file change"
             p == "/bulletin/file" -> "Bulletin Board file"
             p.startsWith("/bulletin/") || p.startsWith("/notes/") -> "Bulletin Board message"
             p.startsWith("/clipboard/") -> "clipboard"

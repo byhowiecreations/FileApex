@@ -66,9 +66,9 @@ fun GroupsSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Unit)
     val scope = rememberCoroutineScope()
     val shape = settingsCardShape()
     val friends by FriendsHub.friends.collectAsState()
-    var hideIp by remember { mutableStateOf(FileApexServices.settings.friendsHideIp()) }
+    var hideIp by remember { mutableStateOf(FileApexServices.settings.friends.hideIp()) }
     var removeOf by remember { mutableStateOf<FriendLinkEntity?>(null) }
-    var maxMb by remember { mutableStateOf(FileApexServices.settings.friendsMaxFileMb()) }
+    var maxMb by remember { mutableStateOf(FileApexServices.settings.friends.maxFileMb()) }
 
     SettingsPageShell(title = stringRes("groups_title"), layoutMode = layoutMode, onBack = onBack) { contentModifier ->
         Column(
@@ -94,7 +94,7 @@ fun GroupsSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Unit)
                     }
                     Switch(checked = hideIp, onCheckedChange = {
                         hideIp = it
-                        FileApexServices.settings.setFriendsHideIp(it)
+                        FileApexServices.settings.friends.setHideIp(it)
                         FriendsHub.hideIpChanged()
                     })
                 }
@@ -108,7 +108,7 @@ fun GroupsSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Unit)
                         FriendsLimits.choicesMb.forEach { mb ->
                             FilterChip(
                                 selected = maxMb == mb,
-                                onClick = { maxMb = mb; FileApexServices.settings.setFriendsMaxFileMb(mb) },
+                                onClick = { maxMb = mb; FileApexServices.settings.friends.setMaxFileMb(mb) },
                                 label = { Text(if (mb == 0) stringRes("groups_max_file_unlimited") else "$mb MB") },
                                 colors = FilterChipDefaults.filterChipColors(labelColor = MaterialTheme.colorScheme.onSurface, selectedContainerColor = MaterialTheme.colorScheme.primary, selectedLabelColor = MaterialTheme.colorScheme.onPrimary)
                             )

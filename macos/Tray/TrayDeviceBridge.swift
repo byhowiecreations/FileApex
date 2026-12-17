@@ -43,11 +43,22 @@ public final class TrayDeviceBridge: ObservableObject {
     @Published public private(set) var devices: [TrayDeviceItem] = []
     /// True while Kotlin is asking the devices for their battery. Kotlin owns this state.
     @Published public private(set) var checkingBatteries = false
+    /// The Simple menu (Clipboard, Browse and Drop Files buttons) instead of the device list. Kotlin owns this choice.
+    @Published public private(set) var simpleMenu = false
 
     private init() {}
 
     public func setCheckingBatteries(_ value: Bool) {
         let apply = { self.checkingBatteries = value }
+        if Thread.isMainThread {
+            apply()
+        } else {
+            DispatchQueue.main.async(execute: apply)
+        }
+    }
+
+    public func setSimpleMenu(_ value: Bool) {
+        let apply = { self.simpleMenu = value }
         if Thread.isMainThread {
             apply()
         } else {

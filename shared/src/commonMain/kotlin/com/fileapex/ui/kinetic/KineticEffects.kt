@@ -25,7 +25,7 @@ internal fun KineticScope.KineticEffects() {
             val canvasW = widthForBucket
             val canvasH = heightForBucket
             if (canvasW < 200f || canvasH < 200f) return@LaunchedEffect
-            val current = FileApexServices.settings.kineticNodeOffsets.value
+            val current = FileApexServices.settings.kinetic.nodeOffsets.value
             val marginPx = with(density) { 70.dp.toPx() }
             val topMarginPx = with(density) { 55.dp.toPx() }
             val fractional = mutableMapOf<String, Pair<Float, Float>>()
@@ -50,7 +50,7 @@ internal fun KineticScope.KineticEffects() {
                 }
                 fractional[key] = Pair((pos.x / canvasW).coerceIn(0f, 1f), (pos.y / canvasH).coerceIn(0f, 1f))
             }
-            FileApexServices.settings.setKineticNodeOffsets(fractional)
+            FileApexServices.settings.kinetic.setNodeOffsets(fractional)
         }
 
     } } }

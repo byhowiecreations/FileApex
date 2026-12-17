@@ -44,13 +44,13 @@ internal object DiagnosticsCloudRelayJvm {
 
     suspend fun fetchPeerDiagnostics(peerDeviceId: String): PeerDeviceDiagnostics {
         val settings = FileApexServices.settings
-        if (!settings.deviceDetailsAllowOverCellular.value) {
+        if (!settings.cellular.deviceDetailsAllowOverCellular.value) {
             error(DiagnosticsRelayErrors.localOptInRequired())
         }
-        if (!settings.googleAccountLinkEnabled.value) {
+        if (!settings.googleAccount.linked.value) {
             error(DiagnosticsRelayErrors.googleLinkRequired())
         }
-        val uid = settings.googleAccountUid.value.trim()
+        val uid = settings.googleAccount.uid.value.trim()
         if (uid.isBlank()) {
             error(DiagnosticsRelayErrors.googleLinkRequired())
         }
@@ -169,7 +169,7 @@ internal object DiagnosticsCloudRelayJvm {
 
     fun startInbox(uid: String, selfDeviceId: String) {
         if (uid.isBlank() || selfDeviceId.isBlank()) return
-        if (!FileApexServices.settings.deviceDetailsAllowOverCellular.value) {
+        if (!FileApexServices.settings.cellular.deviceDetailsAllowOverCellular.value) {
             stopInbox()
             return
         }
@@ -204,10 +204,10 @@ internal object DiagnosticsCloudRelayJvm {
     fun onDiagnosticsWake(sessionId: String) {
         val trimmed = sessionId.trim()
         if (trimmed.isEmpty()) return
-        val uid = FileApexServices.settings.googleAccountUid.value.trim()
+        val uid = FileApexServices.settings.googleAccount.uid.value.trim()
         if (uid.isBlank()) return
         val selfId = loadLocalIdentity().deviceId
-        if (inboxHandle == null && FileApexServices.settings.deviceDetailsAllowOverCellular.value) {
+        if (inboxHandle == null && FileApexServices.settings.cellular.deviceDetailsAllowOverCellular.value) {
             startInbox(uid, selfId)
         }
         scope.launch {
@@ -228,7 +228,7 @@ internal object DiagnosticsCloudRelayJvm {
             cancellableCatching("deleting the diagnostics relay session") { CloudAuthBackend.deleteDiagnosticsRelaySession(uid, session.sessionId) }
             return
         }
-        if (!FileApexServices.settings.deviceDetailsAllowOverCellular.value) return
+        if (!FileApexServices.settings.cellular.deviceDetailsAllowOverCellular.value) return
         val selfId = loadLocalIdentity().deviceId
         if (session.responderDeviceId != selfId) return
         if (!inFlightSessionIds.add(session.sessionId)) return

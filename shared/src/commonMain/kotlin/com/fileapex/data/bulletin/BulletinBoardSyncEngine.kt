@@ -115,10 +115,10 @@ class BulletinBoardSyncEngine(
     /** A health answer showed [peerVersion]; pull the difference when it is ahead of what we have from that peer. */
     fun onPeerBulletinVersion(peer: PairedDeviceEntity, peerVersion: Long) {
         if (!BulletinDelta.supportedBy(peer.clientVersion, peer.clientVersionCode)) return
-        val cursor = FileApexServices.settings.bulletinDeltaCursor(peer.deviceId)
-        when (BulletinDelta.pullAction(peerVersion, cursor, FileApexServices.settings.hasBackfilledBulletin())) {
+        val cursor = FileApexServices.settings.bulletin.deltaCursor(peer.deviceId)
+        when (BulletinDelta.pullAction(peerVersion, cursor, FileApexServices.settings.bulletin.hasBackfilled())) {
             BulletinDelta.PullAction.Skip -> return
-            BulletinDelta.PullAction.Adopt -> { FileApexServices.settings.setBulletinDeltaCursor(peer.deviceId, peerVersion); return }
+            BulletinDelta.PullAction.Adopt -> { FileApexServices.settings.bulletin.setDeltaCursor(peer.deviceId, peerVersion); return }
             BulletinDelta.PullAction.Pull -> Unit
         }
         val now = TimeUtils.now()
@@ -133,12 +133,12 @@ class BulletinBoardSyncEngine(
 
     private suspend fun pullFrom(peer: PairedDeviceEntity) {
         val route = FileApexServices.presenceMonitor.endpointIfOnline(peer, RouteUse.Bulk) ?: return
-        var cursor = FileApexServices.settings.bulletinDeltaCursor(peer.deviceId)
+        var cursor = FileApexServices.settings.bulletin.deltaCursor(peer.deviceId)
         repeat(MAX_DELTA_PAGES) {
             val response = FileApexServices.client.bulletin.fetchBulletinDelta(route.host, route.port, cursor)
             processIncomingBatch(response.batch)
             cursor = response.cursor
-            FileApexServices.settings.setBulletinDeltaCursor(peer.deviceId, cursor)
+            FileApexServices.settings.bulletin.setDeltaCursor(peer.deviceId, cursor)
             if (!response.more) return
         }
     }

@@ -34,7 +34,7 @@ import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Browse folders on this device and pick one. Never goes above the storage root. */
+/** Browse folders on this device and pick one. Never goes above the storage root; drives sit beside it at the top. */
 @Composable
 internal fun FolderPickerDialog(
     startPath: String,
@@ -46,6 +46,9 @@ internal fun FolderPickerDialog(
     val root = remember { defaultStorageRoot().trimEnd('/') }
     var path by remember { mutableStateOf(startPath.ifBlank { root }) }
     var folders by remember { mutableStateOf<List<RemoteFileItem>>(emptyList()) }
+    var drives by remember { mutableStateOf<List<com.fileapex.platform.StorageVolume>>(emptyList()) }
+    LaunchedEffect(Unit) { drives = withContext(Dispatchers.IO) { com.fileapex.platform.listStorageVolumes() } }
+    val parent = com.fileapex.util.PathUtils.parentWithinRoots(path, root, drives.map { it.path })
     LaunchedEffect(path) {
         folders = withContext(Dispatchers.IO) {
             cancellableCatching("FolderPickerDialog FolderPickerDialog") { fastScanDirectory(path).first.sortedBy { it.name.lowercase() } }.getOrDefault(emptyList())
@@ -58,13 +61,18 @@ internal fun FolderPickerDialog(
             Column {
                 Text(path, style = MaterialTheme.typography.labelMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp)) {
-                    if (path.trimEnd('/') != root) {
+                    if (parent != null) {
                         item {
-                            PickerRow(stringRes("up")) { path = path.trimEnd('/').substringBeforeLast('/').ifBlank { root } }
+                            PickerRow(stringRes("up")) { path = parent }
                         }
                     }
                     items(folders, key = { it.absolutePath }) { folder ->
                         PickerRow(folder.name) { path = folder.absolutePath }
+                    }
+                    if (path.trimEnd('/') == root) {
+                        items(drives, key = { "drive:" + it.path }) { drive ->
+                            PickerRow(drive.label) { path = drive.path }
+                        }
                     }
                 }
             }

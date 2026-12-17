@@ -15,13 +15,13 @@ class DesktopDropBoxDropGuardTest {
 
     @Test
     fun theDropBoxFrameInstallsNoAwtDropTarget() {
-        val frame = source("DesktopWindowsDropBox.kt")
+        val frame = source("DesktopDropFilesBox.kt")
         assertFalse("an AWT DropTarget on the panel never gets a drop", Regex("\\bDropTarget\\(").containsMatchIn(frame))
     }
 
     @Test
     fun theDropZoneTakesDropsThroughTheSharedComposeModifier() {
-        val content = source("DesktopWindowsDropBoxContent.kt")
+        val content = source("DesktopDropFilesBoxContent.kt")
         assertTrue(content.contains(".deviceFileDropTarget("))
     }
 }

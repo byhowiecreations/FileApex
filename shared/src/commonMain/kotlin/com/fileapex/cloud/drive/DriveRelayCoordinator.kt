@@ -79,8 +79,8 @@ object DriveRelayCoordinator {
         cancellableCatching {
             GoogleDriveClient.verifyRelayAccess()
             GoogleDriveAuth.markAccessVerified()
-            if (!FileApexServices.settings.googleDriveRelayEnabled.value) {
-                FileApexServices.settings.setGoogleDriveRelayEnabled(true)
+            if (!FileApexServices.settings.driveRelay.enabled.value) {
+                FileApexServices.settings.driveRelay.setEnabled(true)
             }
             DriveRelayNotifier.onDriveEnabledAndGranted()
         }.onFailure { error ->
@@ -95,8 +95,8 @@ object DriveRelayCoordinator {
     }
 
     fun applySchedulerFromSettings() {
-        if (FileApexServices.settings.googleDriveRelayEnabled.value &&
-            FileApexServices.settings.googleAccountLinkEnabled.value &&
+        if (FileApexServices.settings.driveRelay.enabled.value &&
+            FileApexServices.settings.googleAccount.linked.value &&
             GoogleDriveAuth.hasGrant()
         ) {
             DriveSyncScheduler.ensureScheduled()
@@ -118,7 +118,7 @@ object DriveRelayCoordinator {
     }
 
     fun acknowledgeReceivePrompt() {
-        FileApexServices.settings.setCellularReceivePromptAcknowledged(true)
+        FileApexServices.settings.cellular.setReceivePromptAcknowledged(true)
         _pendingReceivePrompt.value = false
         DriveSyncScheduler.enqueueImmediateSweep()
     }
@@ -134,7 +134,7 @@ object DriveRelayCoordinator {
     }
 
     fun acknowledgeSendPrompt() {
-        FileApexServices.settings.setCellularSendPromptAcknowledged(true)
+        FileApexServices.settings.cellular.setSendPromptAcknowledged(true)
         _pendingSendPrompt.value = false
         val sources = pendingSendSources
         val deviceIds = pendingSendDeviceIds
@@ -218,7 +218,7 @@ object DriveRelayCoordinator {
         require(!DriveRelayPolicy.payloadExceedsRelayLimit(sources.map { it.sizeBytes })) {
             DriveRelayPolicy.relayLimitExceededMessage(sources.map { it.sizeBytes })
         }
-        val encrypt = FileApexServices.settings.driveRelayEncryptionEnabled.value
+        val encrypt = FileApexServices.settings.driveRelay.encryptionEnabled.value
         // Fail closed: with encryption on, a target that has no key yet must not get a plaintext copy.
         val targetKeys = if (encrypt) {
             targetDeviceIds.associateWith { id ->
@@ -396,7 +396,7 @@ object DriveRelayCoordinator {
             var ledger = loaded
             var dirty = false
             val now = TimeUtils.now()
-            val purgeEnabled = FileApexServices.settings.drivePurgeAfter72Hours.value
+            val purgeEnabled = FileApexServices.settings.driveRelay.purgeAfter72Hours.value
             val inbound = ledger.entries.filter { entry ->
                 entry.sourceDeviceId != selfId &&
                     (entry.targetScope == DriveLedgerScope.BROADCAST || entry.targetScope == selfId) &&

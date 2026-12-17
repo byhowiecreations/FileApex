@@ -82,16 +82,17 @@ object CliClusterEngine {
         val presence = FileApexServices.presenceMonitor
         val onlineIds = presence.onlineDeviceIds.value
 
-        val sharingEnabled = settings.clipboardSharingEnabled.value
-        val mode = settings.clipboardShareMode.value
-        val targetIds = settings.clipboardTargetDeviceIds.value
+        val sharingEnabled = settings.clipboard.sharingEnabled.value
+        val mode = settings.clipboard.shareMode.value
+        val targetIds = settings.clipboard.targetDeviceIds.value
         val localClipTargets = if (!sharingEnabled) {
             emptySet()
         } else {
             ClipboardSharePolicy.resolveTargetIds(
                 mode = mode,
                 pairedDeviceIds = devices.map { it.deviceId },
-                selectedDeviceIds = targetIds
+                selectedDeviceIds = targetIds,
+                companionDeviceId = settings.companion.deviceId.value
             )
         }
 
@@ -373,8 +374,8 @@ object CliClusterEngine {
 
     suspend fun sendClipboard(deviceId: String): CliIpcPacket.DashActionResult = withContext(Dispatchers.IO) {
         val settings = FileApexServices.settings
-        if (!settings.clipboardSharingEnabled.value) {
-            settings.setClipboardSharingEnabled(true)
+        if (!settings.clipboard.sharingEnabled.value) {
+            settings.clipboard.setSharingEnabled(true)
         }
         return@withContext cancellableCatching("CliClusterEngine sendClipboard") {
             ClipboardShareCoordinator.sendToDevice(deviceId)

@@ -41,5 +41,7 @@ expect fun applyPlatformLocale(locale: AppLocale)
 expect fun formatLocalizedDateTime(epochMs: Long, zoneId: String): String
 expect fun formatLocalizedDate(epochMs: Long, zoneId: String): String
 expect fun formatLocalizedTime(epochMs: Long, zoneId: String): String
+/** The modified label on file rows, judged against [nowMs] in [zoneId]. */
+expect fun formatFileModified(epochMs: Long, nowMs: Long, zoneId: String, compact: Boolean): String
 expect fun formatLocalizedNumber(value: Number): String
 internal expect fun onAppLocaleChanged()

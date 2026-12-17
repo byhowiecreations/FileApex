@@ -179,7 +179,7 @@ internal object MembershipWiring {
     /** A device the chain removed: its session ends, presence is recounted and the cloud link learns of it. */
     private fun tearDownRemoved(deviceId: String) {
         com.fileapex.session.DeviceSessionManager.clearSession(deviceId)
-        FileApexServices.settings.markIrohRelayTokenReview()
+        FileApexServices.settings.irohRelay.markTokenReview()
         teardownScope.launch {
             cancellableCatching {
                 com.fileapex.iroh.IrohRuntime.forgetPeer(deviceId)

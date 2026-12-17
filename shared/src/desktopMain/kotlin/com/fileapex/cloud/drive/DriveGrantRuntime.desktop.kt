@@ -37,14 +37,14 @@ object DesktopDriveGrantRuntime {
 
     fun startBrowser(force: Boolean = false): Boolean {
         if (!force && GoogleDriveAuth.hasGrant()) return false
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return false
+        if (!FileApexServices.settings.googleAccount.linked.value) return false
         if (!browserInFlight.compareAndSet(false, true)) return true
         return cancellableCatching {
             DesktopAuthCoordinator.macGoogleSignInSetupError()?.let { error(it) }
             val clientId = desktopOAuthClientId()
             if (clientId.isBlank()) error("Google OAuth client ID is missing")
             DesktopAuthCoordinator.cancelPending()
-            val hint = FileApexServices.settings.googleAccountEmail.value
+            val hint = FileApexServices.settings.googleAccount.email.value
             val url = DesktopAuthCoordinator.beginDriveAuthorizationUrl(clientId, hint)
             if (!Desktop.isDesktopSupported() ||
                 !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)
@@ -75,7 +75,7 @@ object DesktopDriveGrantRuntime {
             DesktopAuthCoordinator.exchangeCodeForDriveTokens(code, result.state)
         }.onSuccess {
             val settings = FileApexServices.settings
-            settings.setGoogleDriveRelayEnabled(true)
+            settings.driveRelay.setEnabled(true)
             DriveRelayNotifier.onDriveEnabledAndGranted()
             DriveRelayCoordinator.applySchedulerFromSettings()
             cancellableCatching("scheduling a transfer drain after the Drive grant") { FileApexServices.transferQueue.scheduleDrain() }

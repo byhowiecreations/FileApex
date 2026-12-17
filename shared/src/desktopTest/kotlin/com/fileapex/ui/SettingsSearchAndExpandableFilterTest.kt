@@ -1,5 +1,6 @@
 package com.fileapex.ui
 
+import com.fileapex.data.settings.ExplorerSortMode
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerButtons
@@ -10,14 +11,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Density
 import com.fileapex.data.settings.AppTheme
 import com.fileapex.data.settings.KineticStyle
-import com.fileapex.presentation.ExplorerSortMode
 import com.fileapex.presentation.SettingsUiState
 import com.fileapex.ui.adaptive.FileApexPaneSectionHeader
 import com.fileapex.ui.explorer.ExplorerFilterBar
 import com.fileapex.ui.explorer.ExplorerFilterBarPolicy
 import com.fileapex.ui.settings.SettingsSearchEngine
 import com.fileapex.ui.settings.SettingsSearchIds
-import com.fileapex.ui.settings.SettingsSearchOptions
 import com.fileapex.ui.theme.FileApexTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,7 +30,7 @@ class SettingsSearchAndExpandableFilterTest {
         showAdvanced: Boolean = true,
         backupSync: Boolean = true,
         windowsFluent: Boolean = true
-    ) = SettingsSearchOptions(
+    ) = SettingsMenuOptions(
         playStoreBuild = false,
         desktopFileSelection = true,
         deviceNamePage = true,

@@ -163,7 +163,7 @@ fun FluxGlassHeader(
                 }
 
                 if (showLayoutView && onToggleLayoutView != null) {
-                    val freestyleMode by FileApexServices.settings.freestyleLayoutMode.collectAsState()
+                    val freestyleMode by FileApexServices.settings.freestyle.layoutModeFlow.collectAsState()
                     val icon = if (currentTheme.traits.canvasHome) {
                         when (freestyleMode) {
                             FreestyleLayoutMode.CARDS_VERTICAL -> explorerIcon(ExplorerIcon.CardsVertical)

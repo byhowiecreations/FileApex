@@ -19,7 +19,7 @@ internal class SettingsClipboardActions(
     private val settings = FileApexServices.settings
 
     fun setClipboardSharing(enabled: Boolean) {
-        settings.setClipboardSharingEnabled(enabled)
+        settings.clipboard.setSharingEnabled(enabled)
         _uiState.update { it.copy(clipboardSharingEnabled = enabled) }
         com.fileapex.platform.ClipboardShareChrome.fire()
         if (enabled) {
@@ -32,7 +32,7 @@ internal class SettingsClipboardActions(
                     )
                 }
                 val selfIsAndroid = currentPlatformLabel() == "Android"
-                val isConfigured = settings.clipboardTargetConfigured.value
+                val isConfigured = settings.clipboard.targetConfigured.value
 
                 if (!isConfigured) {
                     settings.applyAutoDefaultClipboardTarget(selfIsAndroid, peers)?.let { defaultTargetId ->
@@ -64,9 +64,9 @@ internal class SettingsClipboardActions(
     }
 
     fun confirmClipboardConfig(mode: ClipboardShareMode, targetIds: Set<String>) {
-        settings.setClipboardShareMode(mode)
-        settings.setClipboardTargetDeviceIds(targetIds)
-        settings.setClipboardTargetConfigured(true)
+        settings.clipboard.setShareMode(mode)
+        settings.clipboard.setTargetDeviceIds(targetIds)
+        settings.clipboard.setTargetConfigured(true)
         _uiState.update {
             it.copy(
                 showClipboardConfigDialog = false,
@@ -78,52 +78,52 @@ internal class SettingsClipboardActions(
     }
 
     fun setClipboardDisclosureAcknowledged(acknowledged: Boolean) {
-        settings.setClipboardDisclosureAcknowledged(acknowledged)
+        settings.clipboard.setDisclosureAcknowledged(acknowledged)
         _uiState.update { it.copy(clipboardDisclosureAcknowledged = acknowledged) }
     }
 
     fun setAccessibilityDisclosureAcknowledged(acknowledged: Boolean) {
-        settings.setAccessibilityDisclosureAcknowledged(acknowledged)
+        settings.clipboard.setAccessibilityDisclosureAcknowledged(acknowledged)
         _uiState.update { it.copy(accessibilityDisclosureAcknowledged = acknowledged) }
     }
 
     fun setInstallPackagesDisclosureAcknowledged(acknowledged: Boolean) {
-        settings.setInstallPackagesDisclosureAcknowledged(acknowledged)
+        settings.clipboard.setInstallPackagesDisclosureAcknowledged(acknowledged)
         _uiState.update { it.copy(installPackagesDisclosureAcknowledged = acknowledged) }
     }
 
     fun setClipboardShareMode(mode: ClipboardShareMode) {
-        settings.setClipboardShareMode(mode)
+        settings.clipboard.setShareMode(mode)
         _uiState.update { it.copy(clipboardShareMode = mode) }
         com.fileapex.domain.clipboard.ClipboardShareCoordinator.pushCurrentClipboard()
     }
 
     fun setClipboardTargetDevice(deviceId: String, selected: Boolean) {
-        settings.setClipboardTargetDevice(deviceId, selected)
-        _uiState.update { it.copy(clipboardTargetDeviceIds = settings.clipboardTargetDeviceIds.value) }
+        settings.clipboard.setTargetDevice(deviceId, selected)
+        _uiState.update { it.copy(clipboardTargetDeviceIds = settings.clipboard.targetDeviceIds.value) }
         if (selected) {
             com.fileapex.domain.clipboard.ClipboardShareCoordinator.pushCurrentClipboard()
         }
     }
 
     fun setClipboardViaCellular(enabled: Boolean) {
-        if (enabled && !settings.googleAccountLinkEnabled.value) return
-        settings.setClipboardViaCellularEnabled(enabled)
+        if (enabled && !settings.googleAccount.linked.value) return
+        settings.clipboard.setViaCellularEnabled(enabled)
         _uiState.update { it.copy(clipboardViaCellularEnabled = enabled) }
     }
 
     fun setClipboardAutoSend(enabled: Boolean) {
-        settings.setClipboardAutoSendEnabled(enabled)
+        settings.clipboard.setAutoSendEnabled(enabled)
         _uiState.update { it.copy(clipboardAutoSendEnabled = enabled) }
     }
 
     fun setClipboardImages(enabled: Boolean) {
-        settings.setClipboardImagesEnabled(enabled)
+        settings.clipboard.setImagesEnabled(enabled)
         _uiState.update { it.copy(clipboardImagesEnabled = enabled) }
     }
 
     fun setClipboardAccessibility(enabled: Boolean) {
-        settings.setClipboardAccessibilityEnabled(enabled)
+        settings.clipboard.setAccessibilityEnabled(enabled)
         val restricted = enabled &&
             com.fileapex.platform.ClipboardAccessibilitySettings.isRestrictedSettingsBlocked()
         _uiState.update {
@@ -138,7 +138,7 @@ internal class SettingsClipboardActions(
     }
 
     fun setClipboardSendNotification(enabled: Boolean) {
-        settings.setClipboardSendNotificationEnabled(enabled)
+        settings.clipboard.setSendNotificationEnabled(enabled)
         _uiState.update { it.copy(clipboardSendNotificationEnabled = enabled) }
     }
 
@@ -146,7 +146,7 @@ internal class SettingsClipboardActions(
         if (enabled) {
             com.fileapex.platform.ClipboardRuntimeDiagnostics.activateShizuku()
         } else {
-            settings.setClipboardShizukuEnabled(false)
+            settings.clipboard.setShizukuEnabled(false)
         }
         _uiState.update { it.copy(clipboardShizukuEnabled = enabled) }
     }

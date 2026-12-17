@@ -129,18 +129,18 @@ class Phase5BackupAndClipboardImageTest {
     fun clipboardImagesEnabledSettingDefaultsTruePersistsAndResets() {
         val store = LocalMemoryKvStore()
         val settings = BaseAppSettings(store)
-        assertTrue(settings.clipboardImagesEnabled.value)
+        assertTrue(settings.clipboard.imagesEnabled.value)
 
         val sample = byteArrayOf(10, 20, 30)
-        assertNotNull(ClipboardImageEnvelope.encodeIfEnabled(sample, settings.clipboardImagesEnabled.value))
+        assertNotNull(ClipboardImageEnvelope.encodeIfEnabled(sample, settings.clipboard.imagesEnabled.value))
 
-        settings.setClipboardImagesEnabled(false)
-        assertFalse(settings.clipboardImagesEnabled.value)
-        assertFalse(BaseAppSettings(store, existingInstall = true).clipboardImagesEnabled.value)
-        assertNull(ClipboardImageEnvelope.encodeIfEnabled(sample, settings.clipboardImagesEnabled.value))
+        settings.clipboard.setImagesEnabled(false)
+        assertFalse(settings.clipboard.imagesEnabled.value)
+        assertFalse(BaseAppSettings(store, existingInstall = true).clipboard.imagesEnabled.value)
+        assertNull(ClipboardImageEnvelope.encodeIfEnabled(sample, settings.clipboard.imagesEnabled.value))
 
         settings.resetToDefaults()
-        assertTrue(settings.clipboardImagesEnabled.value)
+        assertTrue(settings.clipboard.imagesEnabled.value)
     }
 
     @Test

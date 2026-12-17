@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal class ExplorerCopyActions(
     private val _uiState: MutableStateFlow<ExplorerUiState>,
@@ -23,17 +24,18 @@ internal class ExplorerCopyActions(
     private val settings: AppSettings,
     private val transfers: ExplorerTransferManager,
     private val refresh: () -> Unit,
-    private val selectedItems: () -> List<RemoteFileItem>
+    private val selectedItems: () -> List<RemoteFileItem>,
+    private val conflicts: NameConflictPrompt
 ) {
     fun clearPendingCopy() {
         TransferClipboard.clear()
         _uiState.update { it.copy(canPaste = false, clipboardLabel = null) }
     }
 
-    fun copySelected() {
+    fun copySelected(cut: Boolean = false) {
         val items = selectedItems()
         cancellableCatching("ExplorerCopyActions copySelected") {
-            val message = transfers.copySelected(items)
+            val message = transfers.copySelected(items, cut)
             _uiState.update {
                 it.copy(
                     isSelectionMode = false,
@@ -77,7 +79,7 @@ internal class ExplorerCopyActions(
             _uiState.update { it.copy(errorMessage = ExplorerActionCopy.ERROR_SELECT_FILES) }
             return
         }
-        if (!settings.multiCopyIntroAcknowledged.value) {
+        if (!settings.clipboard.multiCopyIntroAcknowledged.value) {
             _uiState.update { it.copy(showMultiCopyIntro = true) }
             return
         }
@@ -93,7 +95,7 @@ internal class ExplorerCopyActions(
                 )
             }
         }
-        if (!settings.multiCopyIntroAcknowledged.value) {
+        if (!settings.clipboard.multiCopyIntroAcknowledged.value) {
             _uiState.update { it.copy(showMultiCopyIntro = true) }
             return
         }
@@ -101,7 +103,7 @@ internal class ExplorerCopyActions(
     }
 
     fun acknowledgeMultiCopyIntro() {
-        settings.setMultiCopyIntroAcknowledged(true)
+        settings.clipboard.setMultiCopyIntroAcknowledged(true)
         _uiState.update { it.copy(showMultiCopyIntro = false) }
         openMultiCopyPicker()
     }
@@ -302,8 +304,12 @@ internal class ExplorerCopyActions(
 
     fun pasteHere() {
         viewModelScope.launch {
+            val folder = _uiState.value.currentPath
+            val clashes = withContext(Dispatchers.IO) { transfers.pasteClashes(folder) }
+            val choices = if (clashes.isEmpty()) emptyMap() else conflicts.choose(clashes) ?: return@launch
             cancellableCatching("ExplorerCopyActions pasteHere") {
-                val paths = transfers.pasteInto(_uiState.value.currentPath)
+                val paths = transfers.pasteInto(folder, choices)
+                if (paths.isEmpty()) return@cancellableCatching
                 _uiState.update {
                     it.copy(
                         statusMessage = if (paths.size == 1) {

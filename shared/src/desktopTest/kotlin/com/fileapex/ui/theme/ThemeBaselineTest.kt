@@ -1,5 +1,6 @@
 package com.fileapex.ui.theme
 
+import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,7 +47,6 @@ import com.fileapex.data.settings.supportedIconStyles
 import com.fileapex.data.settings.traits
 import com.fileapex.presentation.DeviceHardwareProfile
 import com.fileapex.presentation.DeviceIconProfile
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.DeviceEntryIcon
 import com.fileapex.ui.NoteHeaderButton
 import com.fileapex.ui.adaptive.FileApexPaneSectionHeader

@@ -1,5 +1,6 @@
 package com.fileapex.domain.transfer
 
+import com.fileapex.data.files.NameConflictChoice
 import com.fileapex.di.FileApexServices
 import com.fileapex.i18n.AppI18n
 import com.fileapex.data.device.DeviceRepository
@@ -252,9 +253,10 @@ class TransferManager(
     fun copyLocalFiles(
         localIdentity: LocalIdentity,
         items: List<RemoteFileItem>,
-        hostForPeers: String
+        hostForPeers: String,
+        cut: Boolean = false
     ) {
-        transferService.copyLocalFiles(localIdentity, items, hostForPeers)
+        transferService.copyLocalFiles(localIdentity, items, hostForPeers, cut)
     }
 
     fun copyRemoteFiles(
@@ -262,13 +264,14 @@ class TransferManager(
         sourceDeviceName: String,
         host: String,
         port: Int,
-        items: List<RemoteFileItem>
+        items: List<RemoteFileItem>,
+        cut: Boolean = false
     ) {
-        transferService.copyRemoteFiles(sourceDeviceId, sourceDeviceName, host, port, items)
+        transferService.copyRemoteFiles(sourceDeviceId, sourceDeviceName, host, port, items, cut)
     }
 
-    suspend fun pasteIntoLocal(targetDirectory: String): List<String> =
-        transferService.pasteIntoLocal(targetDirectory)
+    suspend fun pasteIntoLocal(targetDirectory: String, choices: Map<String, NameConflictChoice>): List<String> =
+        transferService.pasteIntoLocal(targetDirectory, choices)
 
     suspend fun pasteIntoRemote(host: String, port: Int, targetDirectory: String): List<String> =
         transferService.pasteIntoRemote(host, port, targetDirectory)

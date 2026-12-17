@@ -1,5 +1,6 @@
 package com.fileapex.ui
 
+import com.fileapex.data.settings.ExplorerViewMode
 import com.fileapex.ui.theme.fileApexTileTint
 import com.fileapex.ui.theme.isFileApexTiledChrome
 import androidx.compose.foundation.Image
@@ -32,7 +33,6 @@ import com.fileapex.ui.adaptive.JadedRaisedTile
 import com.fileapex.ui.theme.isFileApexJadedSteel
 import com.fileapex.data.settings.AppTheme
 import com.fileapex.di.FileApexServices
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.data.settings.LocalAppTheme
 import com.fileapex.data.settings.traits
 import com.fileapex.i18n.stringRes
@@ -42,7 +42,7 @@ import com.fileapex.ui.theme.isFileApexCleanModern
 @Composable
 fun NoteHeaderButton(
     onOpenNotes: () -> Unit,
-    viewMode: ExplorerViewMode = FileApexServices.settings.devicesViewMode.collectAsState().value,
+    viewMode: ExplorerViewMode = FileApexServices.settings.explorer.devicesViewMode.collectAsState().value,
     iconKind: NoteIconKind? = null,
     modifier: Modifier = Modifier
 ) {

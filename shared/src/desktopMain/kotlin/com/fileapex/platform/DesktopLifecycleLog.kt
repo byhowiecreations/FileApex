@@ -5,7 +5,7 @@ import java.time.Instant
 import java.util.concurrent.atomic.AtomicLong
 
 object DesktopLifecycleLog {
-    private const val LOG_NAME = "desktop-lifecycle.log"
+    const val LOG_NAME = "desktop-lifecycle.log"
     private const val MAX_BYTES = 512 * 1024
     private const val MAX_DETAIL = 160
     private val processStartNs = AtomicLong(0L)

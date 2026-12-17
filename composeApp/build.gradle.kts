@@ -61,6 +61,7 @@ private val fileapexJlinkModules = listOf(
     "jdk.localedata",
     "jdk.management",
     "jdk.net",
+    "jdk.security.auth",
     "jdk.unsupported",
     "jdk.unsupported.desktop",
     "jdk.zipfs",
@@ -763,7 +764,7 @@ tasks.register("buildNativeHost") {
                 goBuildHost("darwin", "amd64", intel)
                 check(ProcessBuilder("lipo", "-create", "-output", out.absolutePath, arm.absolutePath, intel.absolutePath).inheritIO().start().waitFor() == 0) { "lipo of fileapex-host failed" }
                 arm.delete(); intel.delete()
-                check(ProcessBuilder("codesign", "--force", "--sign", "-", out.absolutePath).inheritIO().start().waitFor() == 0) { "codesign of fileapex-host failed" }
+                check(ProcessBuilder(listOf("/usr/bin/codesign", "--force") + macSignArgs() + out.absolutePath).inheritIO().start().waitFor() == 0) { "codesign of fileapex-host failed" }
             }
             isWindowsHost() -> goBuildHost("windows", "amd64", out)
             else -> goBuildHost("linux", if (System.getProperty("os.arch") == "aarch64") "arm64" else "amd64", out)
@@ -2142,15 +2143,21 @@ fun registerLinuxPackage(name: String, type: String) {
 registerLinuxPackage("packageLinuxDeb", "deb")
 registerLinuxPackage("packageLinuxRpm", "rpm")
 
+/** -PlinuxParts=deb,rpm,appimage picks what shipLinuxPackages builds and moves; all three when it is not given. */
+val linuxParts: Set<String> = (findProperty("linuxParts") as String?)
+    ?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet()?.takeIf { it.isNotEmpty() }
+    ?: setOf("deb", "rpm", "appimage")
+
 tasks.register("shipLinuxPackages") {
     group = "distribution"
-    description = "Build release .deb, .rpm and AppImage and move them to current/ (Linux host only)"
-    dependsOn("packageLinuxDeb", "packageLinuxRpm", "packageLinuxAppImage")
+    description = "Build release .deb, .rpm and AppImage (or the -PlinuxParts chosen) and move them to current/ (Linux host only)"
+    require(linuxParts.all { it in setOf("deb", "rpm", "appimage") }) { "linuxParts takes deb, rpm and appimage: $linuxParts" }
+    dependsOn(listOfNotNull("packageLinuxDeb".takeIf { "deb" in linuxParts }, "packageLinuxRpm".takeIf { "rpm" in linuxParts }, "packageLinuxAppImage".takeIf { "appimage" in linuxParts }))
     onlyIf { isLinuxHost() }
 
     doLast {
         val debDir = layout.buildDirectory.dir("compose/binaries/main-release/deb").get().asFile
-        debDir.listFiles().orEmpty().filter { it.extension == "deb" }.maxByOrNull { it.lastModified() }?.let { deb ->
+        if ("deb" in linuxParts) debDir.listFiles().orEmpty().filter { it.extension == "deb" }.maxByOrNull { it.lastModified() }?.let { deb ->
             val p = ProcessBuilder("dpkg-deb", "-f", deb.absolutePath, "Depends").redirectErrorStream(true).start()
             val depends = p.inputStream.bufferedReader().readText()
             p.waitFor()
@@ -2163,14 +2170,16 @@ tasks.register("shipLinuxPackages") {
             .filter { it.isFile && it.extension == ext }
             .maxByOrNull { it.lastModified() }
             ?: error("No .$ext found in ${packages.resolve(ext)}")
-        moveToCurrent(dest, newest("deb"), "FileApex-v$fileapexVersionName-${linuxDebArch()}.deb", logger)
-        moveToCurrent(dest, newest("rpm"), "FileApex-v$fileapexVersionName-${linuxRpmArch()}.rpm", logger)
-        val appImage = layout.buildDirectory.dir("linux-appimage").get().asFile
-            .resolve("FileApex-v$fileapexVersionName-${linuxRpmArch()}.AppImage")
-        moveToCurrent(dest, appImage, appImage.name, logger)
-        val zsync = layout.buildDirectory.dir("linux-appimage").get().asFile
-            .resolve("FileApex-v$fileapexVersionName-${linuxRpmArch()}.AppImage.zsync")
-        moveToCurrent(dest, zsync, zsync.name, logger)
+        if ("deb" in linuxParts) moveToCurrent(dest, newest("deb"), "FileApex-v$fileapexVersionName-${linuxDebArch()}.deb", logger)
+        if ("rpm" in linuxParts) moveToCurrent(dest, newest("rpm"), "FileApex-v$fileapexVersionName-${linuxRpmArch()}.rpm", logger)
+        if ("appimage" in linuxParts) {
+            val appImage = layout.buildDirectory.dir("linux-appimage").get().asFile
+                .resolve("FileApex-v$fileapexVersionName-${linuxRpmArch()}.AppImage")
+            moveToCurrent(dest, appImage, appImage.name, logger)
+            val zsync = layout.buildDirectory.dir("linux-appimage").get().asFile
+                .resolve("FileApex-v$fileapexVersionName-${linuxRpmArch()}.AppImage.zsync")
+            moveToCurrent(dest, zsync, zsync.name, logger)
+        }
     }
 }
 

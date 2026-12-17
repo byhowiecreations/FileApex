@@ -13,6 +13,12 @@ import com.fileapex.i18n.AppI18n
 import com.fileapex.util.cancellableCatching
 
 private lateinit var notifierContext: Context
+private val androidBatchLock = Any()
+private val androidArrivalBatcher = com.fileapex.ui.arrival.ArrivalBatcher()
+private val androidBatchScheduler = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { task ->
+    Thread(task, "fileapex-android-arrival-batch").apply { isDaemon = true }
+}
+private var pendingAndroidFlush: java.util.concurrent.ScheduledFuture<*>? = null
 
 fun initAndroidTransferReceiveNotifier(context: Context) {
     notifierContext = context.applicationContext
@@ -30,7 +36,21 @@ internal fun packageToInstallFromNotification(
 
 actual fun notifyFilesReceived(fileNames: List<String>, localPaths: List<String>) {
     if (fileNames.isEmpty()) return
-    if (!FileApexServices.settings.fileTransferNotificationsEnabled.value) {
+    synchronized(androidBatchLock) {
+        val now = System.currentTimeMillis()
+        androidArrivalBatcher.add(fileNames, localPaths, null, now)
+        pendingAndroidFlush?.cancel(false)
+        val delayMs = (androidArrivalBatcher.nextDueMs() - now).coerceAtLeast(0L)
+        pendingAndroidFlush = androidBatchScheduler.schedule({
+            val batch = synchronized(androidBatchLock) { androidArrivalBatcher.flushIfDue(System.currentTimeMillis()) }
+                ?: return@schedule
+            val label = if (batch.fileNames.size == 1) batch.fileNames.first() else "${batch.fileNames.size} files"
+            com.fileapex.ui.dnd.FlickBus.postArrival(
+                com.fileapex.ui.dnd.ForegroundArrival(label, batch.localPaths.firstOrNull(), batch.fileNames.size)
+            )
+        }, delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+    if (!FileApexServices.settings.notifications.fileTransferEnabled.value) {
         println("TransferReceiveNotifier: skipped - notifications disabled in Settings")
         return
     }

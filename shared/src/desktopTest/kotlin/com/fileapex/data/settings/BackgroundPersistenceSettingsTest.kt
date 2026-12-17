@@ -11,17 +11,17 @@ class BackgroundPersistenceSettingsTest {
     @Test
     fun backgroundPersistenceAndRebootLaunchStartOnAndDesktopAutostartStartsOff() {
         val s = BaseAppSettings(kv)
-        assertTrue(s.enableServiceWatchdog.value)
-        assertTrue(s.autoLaunchOnReboot.value)
-        assertFalse(s.desktopAutostart.value)
+        assertTrue(s.background.serviceWatchdog.value)
+        assertTrue(s.background.autoLaunchOnReboot.value)
+        assertFalse(s.desktop.autostart.value)
     }
 
     @Test
     fun theRebootLaunchChoiceIsItsOwnAndNoLongerFollowsTheWatchdog() {
-        BaseAppSettings(kv).setEnableServiceWatchdog(false)
-        assertTrue(BaseAppSettings(kv).autoLaunchOnReboot.value)
-        BaseAppSettings(kv).setAutoLaunchOnReboot(false)
-        assertFalse(BaseAppSettings(kv).autoLaunchOnReboot.value)
-        assertFalse(BaseAppSettings(kv).enableServiceWatchdog.value)
+        BaseAppSettings(kv).background.setServiceWatchdog(false)
+        assertTrue(BaseAppSettings(kv).background.autoLaunchOnReboot.value)
+        BaseAppSettings(kv).background.setAutoLaunchOnReboot(false)
+        assertFalse(BaseAppSettings(kv).background.autoLaunchOnReboot.value)
+        assertFalse(BaseAppSettings(kv).background.serviceWatchdog.value)
     }
 }

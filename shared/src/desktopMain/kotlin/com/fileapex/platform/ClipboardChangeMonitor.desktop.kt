@@ -27,6 +27,7 @@ actual object ClipboardChangeMonitor {
 
     actual fun start(onTextChanged: (String) -> Unit) {
         stop()
+        if (!DesktopDisplayEnv.awtUsable()) return
         callback.set(onTextChanged)
         lastSeen.set(PlatformClipboard.getSystemClipboardText())
         if (DesktopPlatformPaths.isMacOs() && DesktopMacTrayBridge.startClipboardWatch { text ->

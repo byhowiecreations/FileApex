@@ -28,25 +28,25 @@ class OnboardingAndPopupGateTest {
     fun `welcomeTutorialShown defaults to false and survives resetToDefaults once seen`() {
         val store = MemoryKvStore()
         val settings = BaseAppSettings(store)
-        assertFalse(settings.welcomeTutorialShown.value)
+        assertFalse(settings.onboarding.welcomeTutorialShown.value)
 
-        settings.setWelcomeTutorialShown(true)
-        assertTrue(settings.welcomeTutorialShown.value)
+        settings.onboarding.setWelcomeTutorialShown(true)
+        assertTrue(settings.onboarding.welcomeTutorialShown.value)
 
         settings.resetToDefaults()
-        assertTrue("Welcome tutorial dismissal must survive Leave Cluster wipe", settings.welcomeTutorialShown.value)
+        assertTrue("Welcome tutorial dismissal must survive Leave Cluster wipe", settings.onboarding.welcomeTutorialShown.value)
 
         val reloaded = BaseAppSettings(store, existingInstall = true)
-        assertTrue("Welcome tutorial dismissal must remain persisted in store", reloaded.welcomeTutorialShown.value)
+        assertTrue("Welcome tutorial dismissal must remain persisted in store", reloaded.onboarding.welcomeTutorialShown.value)
     }
 
     @Test
     fun `fresh install that has not seen tutorial keeps false across reset`() {
         val store = MemoryKvStore()
         val settings = BaseAppSettings(store)
-        assertFalse(settings.welcomeTutorialShown.value)
+        assertFalse(settings.onboarding.welcomeTutorialShown.value)
         settings.resetToDefaults()
-        assertFalse(settings.welcomeTutorialShown.value)
+        assertFalse(settings.onboarding.welcomeTutorialShown.value)
     }
 
     @Test
@@ -111,15 +111,15 @@ class OnboardingAndPopupGateTest {
     fun `postPairSetupBannerDismissed persists across screen reloads and clears on resetToDefaults`() {
         val store = MemoryKvStore()
         val settings = BaseAppSettings(store)
-        assertFalse(settings.postPairSetupBannerDismissed.value)
+        assertFalse(settings.onboarding.postPairSetupBannerDismissed.value)
 
-        settings.setPostPairSetupBannerDismissed(true)
-        assertTrue(settings.postPairSetupBannerDismissed.value)
+        settings.onboarding.setPostPairSetupBannerDismissed(true)
+        assertTrue(settings.onboarding.postPairSetupBannerDismissed.value)
 
         val reloaded = BaseAppSettings(store, existingInstall = true)
-        assertTrue(reloaded.postPairSetupBannerDismissed.value)
+        assertTrue(reloaded.onboarding.postPairSetupBannerDismissed.value)
 
         reloaded.resetToDefaults()
-        assertFalse(reloaded.postPairSetupBannerDismissed.value)
+        assertFalse(reloaded.onboarding.postPairSetupBannerDismissed.value)
     }
 }

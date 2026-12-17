@@ -70,7 +70,7 @@ class ClipboardAccessibilityService : AccessibilityService() {
         if (!FileApexServices.isDatabaseReady()) return
         val settings = FileApexServices.settings
         scope.launch {
-            combine(settings.clipboardSharingEnabled, settings.clipboardAccessibilityEnabled) { sharing, accessibility ->
+            combine(settings.clipboard.sharingEnabled, settings.clipboard.accessibilityEnabled) { sharing, accessibility ->
                 sharing && accessibility
             }.distinctUntilChanged().collect { capture ->
                 cancellableCatching("ClipboardAccessibilityService followCaptureSetting") {
@@ -303,7 +303,7 @@ class ClipboardAccessibilityService : AccessibilityService() {
     private fun isCaptureEnabled(): Boolean {
         if (!FileApexServices.isDatabaseReady()) return false
         val settings = FileApexServices.settings
-        return settings.clipboardSharingEnabled.value && settings.clipboardAccessibilityEnabled.value
+        return settings.clipboard.sharingEnabled.value && settings.clipboard.accessibilityEnabled.value
     }
 
     private fun recycleNode(node: AccessibilityNodeInfo) {

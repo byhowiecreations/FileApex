@@ -53,11 +53,27 @@ object PathUtils {
     fun isConfinedOnDisk(absolutePath: String, rootPath: String): Boolean {
         if (absolutePath.isBlank() || rootPath.isBlank() || hasParentSegment(absolutePath)) return false
         return try {
-            val root = java.io.File(rootPath).canonicalFile.toPath()
-            java.io.File(absolutePath).canonicalFile.toPath().startsWith(root)
+            resolveOnDisk(absolutePath).startsWith(resolveOnDisk(rootPath))
         } catch (_: java.io.IOException) {
             false
         }
+    }
+
+    /**
+     * The real location of [path] with every link followed, also for a file that does not exist yet (the nearest existing
+     * parent is resolved and the rest appended). A link that leads nowhere fails instead of being treated as missing.
+     * Windows does not resolve directory links in `File.canonicalFile`, `toRealPath` does on every platform.
+     */
+    private fun resolveOnDisk(path: String): java.nio.file.Path {
+        val noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+        var existing = java.io.File(path).absoluteFile.toPath().normalize()
+        var rest = java.nio.file.Paths.get("")
+        while (!java.nio.file.Files.exists(existing, noFollow)) {
+            val parent = existing.parent ?: break
+            rest = existing.fileName.resolve(rest)
+            existing = parent
+        }
+        return existing.toRealPath().resolve(rest).normalize()
     }
 
     /** The last segment of [name] when it is a usable file name, otherwise null (blank, `.` or `..`). */
@@ -79,5 +95,25 @@ object PathUtils {
         val parent = if (slash == 0) "/" else current.substring(0, slash)
         val normalizedParent = normalize(parent)
         return if (isWithinRoot(normalizedParent, root)) normalizedParent else null
+    }
+
+    fun isWithinAnyRoot(absolutePath: String, browseRoot: String, driveRoots: List<String>): Boolean =
+        isWithinRoot(absolutePath, browseRoot) || driveRoots.any { isWithinRoot(absolutePath, it) }
+
+    /** Like [resolveWithinRoot], with every drive root also a place to stand. */
+    fun resolveWithinRoots(path: String, browseRoot: String, driveRoots: List<String>): String {
+        val root = normalize(browseRoot)
+        val normalized = normalizeOr(path, root)
+        return if (isWithinAnyRoot(normalized, root, driveRoots)) normalized else root
+    }
+
+    /** Up one level; a drive root goes up to the home folder, which has nothing above it. */
+    fun parentWithinRoots(path: String, browseRoot: String, driveRoots: List<String>): String? {
+        val root = normalize(browseRoot)
+        val current = normalize(path)
+        if (current == root) return null
+        if (driveRoots.any { normalize(it) == current }) return root
+        val drive = driveRoots.firstOrNull { isWithinRoot(current, it) && !isWithinRoot(current, root) }
+        return parentWithinRoot(current, drive ?: root)
     }
 }

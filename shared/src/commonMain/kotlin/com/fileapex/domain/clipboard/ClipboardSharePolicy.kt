@@ -69,7 +69,8 @@ object ClipboardSharePolicy {
         mode: ClipboardShareMode,
         pairedDeviceIds: Collection<String>,
         selectedDeviceIds: Set<String>,
-        explicitDeviceId: String? = null
+        explicitDeviceId: String? = null,
+        companionDeviceId: String = ""
     ): Set<String> {
         val explicit = explicitDeviceId?.trim().orEmpty()
         if (explicit.isNotEmpty()) {
@@ -79,7 +80,10 @@ object ClipboardSharePolicy {
         return when (mode) {
             ClipboardShareMode.UNSET -> emptySet()
             ClipboardShareMode.ALL -> paired
-            ClipboardShareMode.SPECIFIC -> paired.intersect(selectedDeviceIds.map { it.trim() }.toSet())
+            ClipboardShareMode.SPECIFIC -> {
+                val picked = selectedDeviceIds.map { it.trim() }.toSet()
+                paired.intersect(picked.ifEmpty { setOf(companionDeviceId.trim()) })
+            }
         }
     }
 
@@ -87,7 +91,8 @@ object ClipboardSharePolicy {
         mode: ClipboardShareMode,
         peers: Collection<PeerRef>,
         selectedDeviceIds: Set<String>,
-        desktopPeersOnly: Boolean
+        desktopPeersOnly: Boolean,
+        companionDeviceId: String = ""
     ): Set<String> {
         val eligible = peers
             .filter { !desktopPeersOnly || it.isDesktop }
@@ -96,7 +101,8 @@ object ClipboardSharePolicy {
         return resolveTargetIds(
             mode = mode,
             pairedDeviceIds = eligible,
-            selectedDeviceIds = selectedDeviceIds
+            selectedDeviceIds = selectedDeviceIds,
+            companionDeviceId = companionDeviceId
         )
     }
 

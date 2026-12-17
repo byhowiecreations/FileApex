@@ -17,6 +17,7 @@ object CliRunner {
         }
 
         val cwd = System.getProperty("user.dir") ?: "."
+        if (first == "service") exitProcess(CliServiceCommand.forThisUser(cwd).run(normalizedArgs.drop(1)))
         if (first == "dash" || first == "dashboard") {
             when (CliIpcClient.appStatus()) {
                 CliAppStatus.Running -> Unit
@@ -33,14 +34,14 @@ object CliRunner {
 
     fun runHeadless(args: List<String>, cwd: String, forward: (List<String>, String) -> Int? = { input, directory -> CliIpcClient.forwardCommand(input, directory) }): Int {
         return forward(args, cwd) ?: run {
-            System.err.println("Open FileApex before using the CLI. No standalone app was started.")
+            System.err.println("FileApex is not running. Start the app, or the background service with: fileapex service start. No standalone app was started.")
             1
         }
     }
 
     val HELP_TEXT = """
 FileApex CLI - Local-First P2P File Explorer & Transfer
-The FileApex app must be running. Commands use its database and transfer engine.
+FileApex must be running, as the app or as the background service. Commands use its database and transfer engine.
 
 Usage:
   fileapex <command> [options] [arguments]
@@ -101,5 +102,24 @@ Commands:
 
   queue rem <index> or <range> (e.g. 2-4)
       Does the same thing.
+
+  pair
+      Open this device so another one can pair with it: prints a link for the other device
+      and shows the number both users compare.
+
+  pair join <link or device name> [--pin <pin>]
+      Pair this device with one that has pairing open. Compare the check code, then run
+      accept <code>.
+
+  pending, accept <check code>, decline
+      Answer a device that asked to pair, from the terminal. Accepting needs the code
+      shown on the joining device.
+
+  service enable | disable
+      Run FileApex as a background service for your user (systemd user unit, or an
+      autostart entry without systemd) so it receives files with no window open.
+
+  service start | stop | status | logs
+      Start or stop the background service, see how FileApex is running, or read its log.
 """.trimIndent()
 }

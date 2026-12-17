@@ -74,7 +74,7 @@ object GuestDropHub {
     fun stopAll(): Job = scope.launch { service.revokeAll() }
 
     /** The owner's current answer about relay use; the action and every link depend on it. */
-    fun consent(): GuestLinkConsent = GuestLinkConsent.fromStored(FileApexServices.settings.guestLinkConsent.value)
+    fun consent(): GuestLinkConsent = GuestLinkConsent.fromStored(FileApexServices.settings.friends.guestLinkConsent.value)
 
     /** False in builds without Iroh, which hide the action. */
     val available: Boolean get() = embeddedGuestDropEngine() != null

@@ -46,8 +46,8 @@ object TransferProgressNotifier {
             val settings = FileApexServices.settings
             combine(
                 TransferActivityGuard.statsFlow,
-                settings.liveTransferCapsuleEnabled,
-                settings.fileTransferNotificationsEnabled,
+                settings.notifications.liveTransferCapsuleEnabled,
+                settings.notifications.fileTransferEnabled,
                 FileApexServices.transferQueue.pendingItems
             ) { stats, capsule, notifications, pending -> Snapshot(stats, capsule && notifications, pending.size) }
                 .collectLatest { snapshot ->

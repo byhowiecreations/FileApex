@@ -1,10 +1,10 @@
 package com.fileapex.ui.adaptive.simple
 
+import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.ui.graphics.Color
 import com.fileapex.data.settings.AppTheme
 import com.fileapex.data.settings.DesktopNavPosition
 import com.fileapex.data.settings.DesktopNavPositionPolicy
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.adaptive.SimpleDestination
 import com.fileapex.ui.adaptive.SimpleRailEntry
 

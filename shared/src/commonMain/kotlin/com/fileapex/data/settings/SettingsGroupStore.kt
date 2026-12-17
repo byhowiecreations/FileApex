@@ -17,7 +17,16 @@ class SettingsGroupStore(private val store: SettingsKvStore) {
         collapsedFlow.value = if (expanded) collapsedFlow.value - sectionId else collapsedFlow.value + sectionId
     }
 
+    private val advancedFlow = MutableStateFlow(store.getBoolean(BaseAppSettings.KEY_SHOW_ADVANCED_SETTINGS, false))
+    val showAdvanced: StateFlow<Boolean> = advancedFlow.asStateFlow()
+
+    fun setShowAdvanced(show: Boolean) {
+        store.putBoolean(BaseAppSettings.KEY_SHOW_ADVANCED_SETTINGS, show)
+        advancedFlow.value = show
+    }
+
     fun reset() {
+        advancedFlow.value = false
         store.keys(PREFIX).forEach(store::remove)
         collapsedFlow.value = emptySet()
     }

@@ -42,6 +42,8 @@ import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.i18n.UserFacingErrors
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.CleanupKind
+import com.fileapex.platform.currentTimeMillis
+import com.fileapex.platform.recentFiles
 import com.fileapex.platform.DuplicateGroup
 import com.fileapex.platform.FileApexBackHandler
 import com.fileapex.platform.StorageCategory
@@ -82,6 +84,7 @@ private val ListMaxWidth = 840.dp
 internal sealed interface ToolsPage {
     data object Home : ToolsPage
     data object Largest : ToolsPage
+    data object Recent : ToolsPage
     data class Category(val category: StorageCategory) : ToolsPage
     data object Duplicates : ToolsPage
     data object Folders : ToolsPage
@@ -200,6 +203,7 @@ internal fun StorageToolsScreen(
             val title = when (val p = page) {
                 ToolsPage.Home -> stringRes("tools")
                 ToolsPage.Largest -> stringRes("storage_largest_files")
+                ToolsPage.Recent -> stringRes("recent_files")
                 is ToolsPage.Category -> p.category.label()
                 ToolsPage.Duplicates -> stringRes("storage_duplicates")
                 ToolsPage.Folders -> stringRes("storage_folder_sizes")
@@ -237,6 +241,9 @@ internal fun StorageToolsScreen(
                         when (val p = page) {
                             ToolsPage.Home -> ToolsHome(current, trash, wide, columns) { page = it }
                             ToolsPage.Largest -> FileListPage(current.largest, scope, ::reload, onError = { error = it })
+                            ToolsPage.Recent -> FileListPage(
+                                remember(current) { recentFiles(current.everything, currentTimeMillis()) }, scope, ::reload, onError = { error = it }
+                            )
                             is ToolsPage.Category -> FileListPage(
                                 current.byCategory[p.category].orEmpty(), scope, ::reload, onError = { error = it }
                             )

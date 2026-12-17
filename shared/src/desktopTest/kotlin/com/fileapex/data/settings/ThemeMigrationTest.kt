@@ -26,17 +26,17 @@ class ThemeMigrationTest {
     @Test
     fun freshInstallStartsOnSimpleAndStillGetsTheHint() {
         val settings = BaseAppSettings(MapStore(), existingInstall = false)
-        assertEquals(AppTheme.SIMPLE, settings.appTheme.value)
-        assertFalse(settings.otherThemesHintShown.value)
+        assertEquals(AppTheme.SIMPLE, settings.appearance.theme.value)
+        assertFalse(settings.onboarding.otherThemesHintShown.value)
     }
 
     @Test
     fun existingInstallWithNoStoredThemeSavesCurrentDefaultNeverClean() {
         val store = MapStore()
         val settings = BaseAppSettings(store, existingInstall = true)
-        assertEquals(AppTheme.SIMPLE, settings.appTheme.value)
+        assertEquals(AppTheme.SIMPLE, settings.appearance.theme.value)
         assertEquals(AppTheme.SIMPLE.name, store.getString(BaseAppSettings.KEY_APP_THEME, ""))
-        assertTrue(settings.otherThemesHintShown.value)
+        assertTrue(settings.onboarding.otherThemesHintShown.value)
     }
 
     @Test
@@ -45,9 +45,9 @@ class ThemeMigrationTest {
             val store = MapStore()
             store.putString(BaseAppSettings.KEY_APP_THEME, selected.name)
             val settings = BaseAppSettings(store, existingInstall = true)
-            assertEquals(selected, settings.appTheme.value)
+            assertEquals(selected, settings.appearance.theme.value)
             assertEquals(selected.name, store.getString(BaseAppSettings.KEY_APP_THEME, ""))
-            assertTrue(settings.otherThemesHintShown.value)
+            assertTrue(settings.onboarding.otherThemesHintShown.value)
         }
     }
 
@@ -56,8 +56,8 @@ class ThemeMigrationTest {
         val store = MapStore()
         store.putString(BaseAppSettings.KEY_APP_THEME, AppTheme.FREESTYLE.name)
         val settings = BaseAppSettings(store, existingInstall = true)
-        assertEquals(AppTheme.FREESTYLE, settings.appTheme.value)
-        assertTrue(settings.otherThemesHintShown.value)
+        assertEquals(AppTheme.FREESTYLE, settings.appearance.theme.value)
+        assertTrue(settings.onboarding.otherThemesHintShown.value)
     }
 
     @Test
@@ -65,7 +65,7 @@ class ThemeMigrationTest {
         val store = MapStore()
         BaseAppSettings(store, existingInstall = false)
         val second = BaseAppSettings(store, existingInstall = true)
-        assertEquals(AppTheme.SIMPLE, second.appTheme.value)
+        assertEquals(AppTheme.SIMPLE, second.appearance.theme.value)
     }
 
     @Test
@@ -73,20 +73,20 @@ class ThemeMigrationTest {
         val store = MapStore()
         val settings = BaseAppSettings(store, existingInstall = true)
         settings.resetToDefaults()
-        settings.markThemeDefaultDecided()
+        settings.appearance.markThemeDefaultDecided()
         val afterRestart = BaseAppSettings(store, existingInstall = true)
-        assertEquals(AppTheme.SIMPLE, afterRestart.appTheme.value)
+        assertEquals(AppTheme.SIMPLE, afterRestart.appearance.theme.value)
     }
 
     @Test
     fun switchingThemesLeavesPerThemeStateAlone() {
         val settings = BaseAppSettings(MapStore())
-        settings.setAppTheme(AppTheme.KINETIC_SPHERE)
-        settings.setThemeIconStyle(AppTheme.KINETIC_SPHERE, ThemeIconStyle.FREESTYLE)
-        settings.setKineticStyle(KineticStyle.JADED_STEEL)
-        settings.setAppTheme(AppTheme.SIMPLE)
-        settings.setAppTheme(AppTheme.KINETIC_SPHERE)
-        assertEquals(ThemeIconStyle.FREESTYLE, settings.themeIconStyleFor(AppTheme.KINETIC_SPHERE))
-        assertEquals(KineticStyle.JADED_STEEL, settings.kineticStyle.value)
+        settings.appearance.setTheme(AppTheme.KINETIC_SPHERE)
+        settings.appearance.setIconStyle(AppTheme.KINETIC_SPHERE, ThemeIconStyle.FREESTYLE)
+        settings.kinetic.setStyle(KineticStyle.JADED_STEEL)
+        settings.appearance.setTheme(AppTheme.SIMPLE)
+        settings.appearance.setTheme(AppTheme.KINETIC_SPHERE)
+        assertEquals(ThemeIconStyle.FREESTYLE, settings.appearance.iconStyleFor(AppTheme.KINETIC_SPHERE))
+        assertEquals(KineticStyle.JADED_STEEL, settings.kinetic.style.value)
     }
 }

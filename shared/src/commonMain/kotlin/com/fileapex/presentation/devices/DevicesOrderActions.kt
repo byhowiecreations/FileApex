@@ -25,41 +25,41 @@ internal class DevicesOrderActions(
         val settings = FileApexServices.settings
         val currentRows = deviceRows.value
         val cardOffsets = currentRows.associate { row ->
-            val cached = settings.freestyleCardNodeOffsets.value[row.deviceId]
+            val cached = settings.freestyle.nodeOffsets(FreestyleLayoutMode.CARDS_HORIZONTAL).value[row.deviceId]
             row.deviceId to Pair(cached?.first ?: row.cardPosX, cached?.second ?: row.cardPosY)
         }
         val tileOffsets = currentRows.associate { row ->
-            val cached = settings.freestyleTileNodeOffsets.value[row.deviceId]
+            val cached = settings.freestyle.nodeOffsets(FreestyleLayoutMode.TILES).value[row.deviceId]
             row.deviceId to Pair(cached?.first ?: row.tilePosX, cached?.second ?: row.tilePosY)
         }
         val cardVerticalOffsets = currentRows.associate { row ->
-            val cached = settings.freestyleCardVerticalNodeOffsets.value[row.deviceId]
+            val cached = settings.freestyle.nodeOffsets(FreestyleLayoutMode.CARDS_VERTICAL).value[row.deviceId]
             row.deviceId to Pair(cached?.first ?: row.cardPosX, cached?.second ?: row.cardPosY)
         }
         val cardMenus = currentRows.associate { row ->
-            val cached = settings.freestyleCardMenuOrders.value[row.deviceId]
+            val cached = settings.freestyle.menuOrders(FreestyleLayoutMode.CARDS_HORIZONTAL).value[row.deviceId]
             row.deviceId to (cached ?: row.cardMenuOrder)
         }
         val cardVerticalMenus = currentRows.associate { row ->
-            val cached = settings.freestyleCardVerticalMenuOrders.value[row.deviceId]
+            val cached = settings.freestyle.menuOrders(FreestyleLayoutMode.CARDS_VERTICAL).value[row.deviceId]
             row.deviceId to (cached ?: row.cardMenuOrder)
         }
         val tileMenus = currentRows.associate { row ->
-            val cached = settings.freestyleTileMenuOrders.value[row.deviceId]
+            val cached = settings.freestyle.menuOrders(FreestyleLayoutMode.TILES).value[row.deviceId]
             row.deviceId to (cached ?: row.tileMenuOrder)
         }
         freestyleEditSnapshot = FreestyleEditSnapshot(
-            cardOptionsPos = Pair(settings.freestyleCardOptionsPosX.value, settings.freestyleCardOptionsPosY.value),
-            cardVerticalOptionsPos = Pair(settings.freestyleCardVerticalOptionsPosX.value, settings.freestyleCardVerticalOptionsPosY.value),
-            tileOptionsPos = Pair(settings.freestyleTileOptionsPosX.value, settings.freestyleTileOptionsPosY.value),
-            optionsMenuOrder = settings.freestyleOptionsMenuOrder.value,
+            cardOptionsPos = Pair(settings.freestyle.optionsPosX(FreestyleLayoutMode.CARDS_HORIZONTAL).value, settings.freestyle.optionsPosY(FreestyleLayoutMode.CARDS_HORIZONTAL).value),
+            cardVerticalOptionsPos = Pair(settings.freestyle.optionsPosX(FreestyleLayoutMode.CARDS_VERTICAL).value, settings.freestyle.optionsPosY(FreestyleLayoutMode.CARDS_VERTICAL).value),
+            tileOptionsPos = Pair(settings.freestyle.optionsPosX(FreestyleLayoutMode.TILES).value, settings.freestyle.optionsPosY(FreestyleLayoutMode.TILES).value),
+            optionsMenuOrder = settings.freestyle.optionsMenuOrderFlow.value,
             cardNodeOffsets = cardOffsets,
             cardVerticalNodeOffsets = cardVerticalOffsets,
             tileNodeOffsets = tileOffsets,
             cardMenuOrders = cardMenus,
             cardVerticalMenuOrders = cardVerticalMenus,
             tileMenuOrders = tileMenus,
-            freestyleLayoutMode = settings.freestyleLayoutMode.value
+            freestyleLayoutMode = settings.freestyle.layoutModeFlow.value
         )
         _uiState.update {
             it.copy(
@@ -92,38 +92,38 @@ internal class DevicesOrderActions(
         val snapshot = freestyleEditSnapshot
         if (snapshot != null) {
             val settings = FileApexServices.settings
-            settings.setFreestyleOptionsPosition(FreestyleLayoutMode.CARDS_HORIZONTAL, snapshot.cardOptionsPos.first, snapshot.cardOptionsPos.second)
-            settings.setFreestyleOptionsPosition(FreestyleLayoutMode.CARDS_VERTICAL, snapshot.cardVerticalOptionsPos.first, snapshot.cardVerticalOptionsPos.second)
-            settings.setFreestyleOptionsPosition(FreestyleLayoutMode.TILES, snapshot.tileOptionsPos.first, snapshot.tileOptionsPos.second)
-            settings.setFreestyleOptionsMenuOrder(snapshot.optionsMenuOrder)
-            settings.setFreestyleLayoutMode(snapshot.freestyleLayoutMode)
+            settings.freestyle.setOptionsPosition(FreestyleLayoutMode.CARDS_HORIZONTAL, snapshot.cardOptionsPos.first, snapshot.cardOptionsPos.second)
+            settings.freestyle.setOptionsPosition(FreestyleLayoutMode.CARDS_VERTICAL, snapshot.cardVerticalOptionsPos.first, snapshot.cardVerticalOptionsPos.second)
+            settings.freestyle.setOptionsPosition(FreestyleLayoutMode.TILES, snapshot.tileOptionsPos.first, snapshot.tileOptionsPos.second)
+            settings.freestyle.setOptionsMenuOrder(snapshot.optionsMenuOrder)
+            settings.freestyle.setLayoutMode(snapshot.freestyleLayoutMode)
 
             snapshot.cardNodeOffsets.forEach { (id, offset) ->
                 if (offset.first != null && offset.second != null) {
-                    settings.setFreestyleCardNodeOffset(id, offset.first!!, offset.second!!)
+                    settings.freestyle.setNodeOffset(FreestyleLayoutMode.CARDS_HORIZONTAL, id, offset.first!!, offset.second!!)
                 }
                 saveDeviceCardPosition(id, offset.first, offset.second)
             }
             snapshot.cardVerticalNodeOffsets.forEach { (id, offset) ->
                 if (offset.first != null && offset.second != null) {
-                    settings.setFreestyleCardVerticalNodeOffset(id, offset.first!!, offset.second!!)
+                    settings.freestyle.setNodeOffset(FreestyleLayoutMode.CARDS_VERTICAL, id, offset.first!!, offset.second!!)
                 }
             }
             snapshot.tileNodeOffsets.forEach { (id, offset) ->
                 if (offset.first != null && offset.second != null) {
-                    settings.setFreestyleTileNodeOffset(id, offset.first!!, offset.second!!)
+                    settings.freestyle.setNodeOffset(FreestyleLayoutMode.TILES, id, offset.first!!, offset.second!!)
                 }
                 saveDeviceTilePosition(id, offset.first, offset.second)
             }
             snapshot.cardMenuOrders.forEach { (id, order) ->
-                settings.setFreestyleCardMenuOrder(id, order)
+                settings.freestyle.setMenuOrder(FreestyleLayoutMode.CARDS_HORIZONTAL, id, order)
                 saveDeviceCardMenuOrder(id, order)
             }
             snapshot.cardVerticalMenuOrders.forEach { (id, order) ->
-                settings.setFreestyleCardVerticalMenuOrder(id, order)
+                settings.freestyle.setMenuOrder(FreestyleLayoutMode.CARDS_VERTICAL, id, order)
             }
             snapshot.tileMenuOrders.forEach { (id, order) ->
-                settings.setFreestyleTileMenuOrder(id, order)
+                settings.freestyle.setMenuOrder(FreestyleLayoutMode.TILES, id, order)
                 saveDeviceTileMenuOrder(id, order)
             }
         }

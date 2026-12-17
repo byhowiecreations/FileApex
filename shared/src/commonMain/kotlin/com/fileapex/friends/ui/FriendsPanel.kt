@@ -146,7 +146,7 @@ private fun FriendsListPane(
 
 @Composable
 private fun FriendsHideIpRow() {
-    var hideIp by remember { mutableStateOf(FileApexServices.settings.friendsHideIp()) }
+    var hideIp by remember { mutableStateOf(FileApexServices.settings.friends.hideIp()) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(stringRes("friends_hide_ip"), fontWeight = FontWeight.Medium)
@@ -154,7 +154,7 @@ private fun FriendsHideIpRow() {
         }
         Switch(checked = hideIp, onCheckedChange = {
             hideIp = it
-            FileApexServices.settings.setFriendsHideIp(it)
+            FileApexServices.settings.friends.setHideIp(it)
             FriendsHub.hideIpChanged()
         })
     }

@@ -170,7 +170,7 @@ class DevicesViewModel : ViewModel() {
                                 )
                             }
                     },
-                    FileApexServices.settings.deviceOrderIds,
+                    FileApexServices.settings.cluster.deviceOrderIds,
                     DeviceOrderCoordinator.revisionEpochMs,
                     com.fileapex.domain.demo.DemoModeState.isDemoModeActive,
                     com.fileapex.domain.demo.DemoModeState.demoDeviceRows

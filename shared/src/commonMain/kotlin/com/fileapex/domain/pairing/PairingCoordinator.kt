@@ -116,7 +116,7 @@ class PairingCoordinator(
 
     private fun selfNodeState() = PeerNodeStateMapper.selfState(
         identity = identityProvider(),
-        pinRequired = FileApexServices.settings.pinRequiredEnabled.value
+        pinRequired = FileApexServices.settings.pin.requiredEnabled.value
     )
 
     private companion object {

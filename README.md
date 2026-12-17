@@ -15,10 +15,46 @@ Browse, send and sync between your own devices without a cloud in the middle.**
 Also available on: [**Google Play**](https://play.google.com/store/apps/details?id=com.fileapex)
 </div>
 
-## Featured in
+## 📰 In the press
 
-- [MakeUseOf: There's a better way to share files than messaging yourself](https://www.makeuseof.com/theres-a-better-way-to-share-files-than-messaging-yourself/) (November 2026)
-- [Android MT (Ouest-France): Comment envoyer photos et liens du téléphone au PC sans passer par une messagerie ?](https://android-mt.ouest-france.fr/tutoriel/comment-envoyer-photos-et-liens-du-telephone-au-pc-sans-passer-par-une-messagerie/232996/) (November 2026, French)
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### [XDA Developers](https://www.xda-developers.com/thought-this-another-file-sharing-app-until-discovered-what-else-could-do/)
+
+> *"What makes FileApex interesting is that it challenges what a file-sharing app can become."*
+
+**Yash Patel** · Hands-on · December 13, 2026
+
+</td>
+<td width="50%" valign="top">
+
+### [WindowsForum](https://windowsforum.com/news/fileapex-lets-windows-users-browse-android-files-and-transfer-them-without-a-cloud-account.456799/)
+
+> *"FileApex changes who gets to reach for the file."*
+
+Featured · December 13, 2026
+
+</td>
+</tr>
+</table>
+
+<details>
+<summary><b>🌍 Read about FileApex in 5 languages</b></summary>
+<br>
+
+| | Outlet | Headline |
+| :---: | --- | --- |
+| 🇬🇧 | [XDA Developers](https://www.xda-developers.com/thought-this-another-file-sharing-app-until-discovered-what-else-could-do/) | I thought this was another file-sharing app, until I discovered what else it could do |
+| 🇬🇧 | [WindowsForum](https://windowsforum.com/news/fileapex-lets-windows-users-browse-android-files-and-transfer-them-without-a-cloud-account.456799/) | FileApex Lets Windows Users Browse Android Files and Transfer Them Without a Cloud Account |
+| 🇬🇧 | [MakeUseOf](https://www.makeuseof.com/theres-a-better-way-to-share-files-than-messaging-yourself/) | There's a better way to share files than messaging yourself |
+| 🇫🇷 | [Android MT (Ouest-France)](https://android-mt.ouest-france.fr/tutoriel/comment-envoyer-photos-et-liens-du-telephone-au-pc-sans-passer-par-une-messagerie/232996/) | Comment envoyer photos et liens du téléphone au PC sans passer par une messagerie ? |
+| 🇷🇺 | [bagrov.by](https://bagrov.by/fileapex-predstavlyaet-soboy-bolshe-chem-prosto-utilita-peredachi-faylov/) | Что представляет собой FileApex: больше чем просто утилита для передачи файлов |
+| 🇮🇷 | [Softgozar](https://www.softgozar.com/news/57430/) | <bdi dir="rtl">FileApex؛ ابزار متن‌باز اشتراک فایل با قابلیت‌های فراتر از انتقال داده</bdi> |
+| 🇨🇳 | [pic720](https://www.pic720.com/article/6b1f331c8e9f09337a73f51e) | 超越文件传输：开源工具FileApex打造跨设备管理中心 |
+
+</details>
 
 <p align="center">
   <img height="230" alt="Simple Home as shown on Mac" src="https://github.com/user-attachments/assets/4e71deaf-5f74-487b-ba03-7966780352cc" />

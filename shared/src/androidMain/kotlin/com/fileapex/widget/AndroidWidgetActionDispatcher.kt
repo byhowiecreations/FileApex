@@ -68,6 +68,7 @@ interface WidgetActionDeps {
     fun openDevicePickerForAction(target: WidgetActionTarget)
     fun openBatteryPopup(preferredDeviceId: String?)
     fun openFriends()
+    fun openLocalFiles()
     fun openStoragePermissionPrompt()
     fun notifyWidgetsChanged()
     fun stringRes(key: String, vararg args: Any): String
@@ -109,6 +110,10 @@ class AndroidWidgetActionDispatcher(
             }
             WidgetActionTarget.OPEN_FRIENDS -> {
                 deps.openFriends()
+                WidgetDispatchResult.LaunchedUi
+            }
+            WidgetActionTarget.OPEN_LOCAL_FILES -> {
+                deps.openLocalFiles()
                 WidgetDispatchResult.LaunchedUi
             }
             WidgetActionTarget.BACKUP_NOW -> {
@@ -352,7 +357,7 @@ class LiveWidgetActionDeps(
     }
 
     override fun runBackupNow() {
-        BackupScheduler.runNow(FileApexServices.settings.backupConfig.value)
+        BackupScheduler.runNow(FileApexServices.settings.backup.config.value)
     }
 
     override suspend fun toggleQueuePause(): Boolean? =
@@ -391,6 +396,10 @@ class LiveWidgetActionDeps(
 
     override fun openFriends() {
         AndroidWidgetBridge.onOpenMainActivityDestination(appContext, WidgetDeepLinks.MainDestination.Friends)
+    }
+
+    override fun openLocalFiles() {
+        AndroidWidgetBridge.onOpenMainActivityDestination(appContext, WidgetDeepLinks.MainDestination.LocalFiles)
     }
 
     override fun openStoragePermissionPrompt() {

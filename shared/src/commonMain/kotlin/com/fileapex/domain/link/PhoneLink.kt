@@ -67,7 +67,7 @@ object PhoneLink {
         val current = shown.get()
         val settings = FileApexServices.settings
         return sweepSignal(peer.deviceId, current.id, current.chosenAtEpochMs)
-            ?: releaseSignal(peer.deviceId, settings.simpleActiveDeviceId.value, settings.pairLink.chosenAt.value)
+            ?: releaseSignal(peer.deviceId, settings.pairLink.activeDeviceId.value, settings.pairLink.chosenAt.value)
     }
 
     private suspend fun announce(peerId: String, signal: HealthSignal) {

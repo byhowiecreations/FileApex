@@ -2,26 +2,23 @@ import AppKit
 import Foundation
 import UniformTypeIdentifiers
 
-public typealias FileApexSendCallback = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Void
 public typealias FileApexBoolCallback = @convention(c) (Bool) -> Void
 public typealias FileApexVoidCallback = @convention(c) () -> Void
-public typealias FileApexSaveDropBoxFrameCallback = @convention(c) (Double, Double, Double, Double) -> Void
 public typealias FileApexClipboardCallback = @convention(c) (UnsafePointer<CChar>?) -> Void
 public typealias FileApexTextCallback = @convention(c) (UnsafePointer<CChar>?) -> Void
+public typealias FileApexFileDragCallback = @convention(c) (Int32, Double, Double, Int32) -> Void
+public typealias FileApexDropEventCallback = @convention(c) (Int32, UnsafePointer<CChar>?) -> Void
 
-private var sendCallback: FileApexSendCallback?
 private var popoverCallback: FileApexBoolCallback?
 private var quitCallback: FileApexVoidCallback?
 private var showMainWindowCallback: FileApexVoidCallback?
-private var dropBoxVisibilityCallback: FileApexBoolCallback?
-private var saveDropBoxFrameCallback: FileApexSaveDropBoxFrameCallback?
 private var refreshDevicesCallback: FileApexVoidCallback?
-private var prepareDropBoxCallback: FileApexVoidCallback?
-private var cancelSendCallback: FileApexVoidCallback?
+private var openDropBoxCallback: FileApexTextCallback?
 private var sendClipboardCallback: FileApexTextCallback?
 private var checkBatteriesCallback: FileApexVoidCallback?
 private var browseDeviceCallback: FileApexTextCallback?
 private var postNoteCallback: FileApexTextCallback?
+private var fileDragCallback: FileApexFileDragCallback?
 private var backgroundActivityToken: NSObjectProtocol?
 private var clipboardCallback: FileApexClipboardCallback?
 private var clipboardTimer: Timer?
@@ -72,8 +69,9 @@ private func wireTrayManagerCallbacks() {
     MacTrayManager.shared.onRefreshDevices = {
         refreshDevicesCallback?()
     }
-    MacTrayManager.shared.onPrepareDropBox = {
-        prepareDropBoxCallback?()
+    MacTrayManager.shared.onOpenDropBox = { deviceIds in
+        let json = (try? JSONEncoder().encode(deviceIds)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        json.withCString { openDropBoxCallback?($0) }
     }
     MacTrayManager.shared.onSendClipboard = { deviceId in
         deviceId.withCString { sendClipboardCallback?($0) }
@@ -91,42 +89,16 @@ private func wireTrayManagerCallbacks() {
 
 @_cdecl("fileapex_tray_register_callbacks")
 public func fileapex_tray_register_callbacks(
-    send: FileApexSendCallback?,
     popoverVisible: FileApexBoolCallback?,
     quit: FileApexVoidCallback?,
     showMainWindow: FileApexVoidCallback?
 ) {
-    sendCallback = send
     popoverCallback = popoverVisible
     quitCallback = quit
     showMainWindowCallback = showMainWindow
 
-    DropBoxWindowManager.shared.onSend = { deviceIdsJson, filePathsJson in
-        deviceIdsJson.withCString { devicePtr in
-            filePathsJson.withCString { pathsPtr in
-                sendCallback?(devicePtr, pathsPtr)
-            }
-        }
-    }
-
     onMainThread {
         wireTrayManagerCallbacks()
-    }
-}
-
-@_cdecl("fileapex_tray_set_dropbox_frame_callback")
-public func fileapex_tray_set_dropbox_frame_callback(_ callback: FileApexSaveDropBoxFrameCallback?) {
-    saveDropBoxFrameCallback = callback
-    DropBoxWindowManager.shared.onFrameChanged = { x, y, width, height in
-        saveDropBoxFrameCallback?(x, y, width, height)
-    }
-}
-
-@_cdecl("fileapex_tray_set_dropbox_visibility_callback")
-public func fileapex_tray_set_dropbox_visibility_callback(_ callback: FileApexBoolCallback?) {
-    dropBoxVisibilityCallback = callback
-    DropBoxWindowManager.shared.onVisibilityChanged = { visible in
-        dropBoxVisibilityCallback?(visible)
     }
 }
 
@@ -160,34 +132,20 @@ public func fileapex_tray_set_post_note_callback(_ callback: FileApexTextCallbac
     postNoteCallback = callback
 }
 
+@_cdecl("fileapex_tray_set_menu_style")
+public func fileapex_tray_set_menu_style(_ simple: Int32) {
+    TrayDeviceBridge.shared.setSimpleMenu(simple != 0)
+}
+
 @_cdecl("fileapex_tray_set_checking_batteries")
-public func fileapex_tray_set_checking_batteries(_ checking: Bool) {
-    TrayDeviceBridge.shared.setCheckingBatteries(checking)
+public func fileapex_tray_set_checking_batteries(_ checking: Int32) {
+    TrayDeviceBridge.shared.setCheckingBatteries(checking != 0)
 }
 
-@_cdecl("fileapex_tray_set_cancel_send_callback")
-public func fileapex_tray_set_cancel_send_callback(_ callback: FileApexVoidCallback?) {
-    cancelSendCallback = callback
-    DropBoxWindowManager.shared.onCancelSend = {
-        cancelSendCallback?()
-    }
-}
-
-@_cdecl("fileapex_tray_set_prepare_dropbox_callback")
-public func fileapex_tray_set_prepare_dropbox_callback(_ callback: FileApexVoidCallback?) {
-    prepareDropBoxCallback = callback
-    onMainThread {
-        MacTrayManager.shared.onPrepareDropBox = {
-            prepareDropBoxCallback?()
-        }
-    }
-}
-
-@_cdecl("fileapex_tray_close_dropbox")
-public func fileapex_tray_close_dropbox() {
-    DispatchQueue.main.async {
-        DropBoxWindowManager.shared.closeDropBox()
-    }
+/// The menu bar's Drop Files button: Kotlin opens the one Drop Files box with the chosen device ids (a JSON array).
+@_cdecl("fileapex_tray_set_open_dropbox_callback")
+public func fileapex_tray_set_open_dropbox_callback(_ callback: FileApexTextCallback?) {
+    openDropBoxCallback = callback
 }
 
 @_cdecl("fileapex_tray_hide_main_window")
@@ -235,13 +193,6 @@ public func fileapex_tray_set_app_icon_path(_ path: UnsafePointer<CChar>?) {
     }
 }
 
-@_cdecl("fileapex_tray_dropbox_seed_frame")
-public func fileapex_tray_dropbox_seed_frame(_ x: Double, _ y: Double, _ width: Double, _ height: Double) {
-    DispatchQueue.main.async {
-        DropBoxWindowManager.shared.seedSavedFrame(x: x, y: y, width: width, height: height)
-    }
-}
-
 @_cdecl("fileapex_tray_bind_main_window")
 public func fileapex_tray_bind_main_window(nsWindowPtr: Int64) {
     guard nsWindowPtr != 0,
@@ -268,9 +219,6 @@ public func fileapex_tray_set_copy(_ json: UnsafePointer<CChar>?) {
     guard let json else { return }
     let payload = String(cString: json)
     AppCopy.shared.apply(json: payload)
-    DispatchQueue.main.async {
-        DropBoxWindowManager.shared.relocalize()
-    }
 }
 
 @_cdecl("fileapex_tray_show_main_window")
@@ -467,4 +415,95 @@ public func fileapex_clipboard_read_text(
     }
     outText.pointee = strdupClipboard(text)
     return 1
+}
+
+/// Where a Drop Files item's file is now, found by its device and file number through /.vol, so a rename or a move
+/// on the same volume is followed even when another file took the old name. Opened for events only: never blocks an
+/// unmount and reads no content.
+@_cdecl("fileapex_file_path_by_id")
+public func fileapex_file_path_by_id(
+    _ device: Int64,
+    _ fileNumber: Int64,
+    _ outPath: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>
+) -> Int32 {
+    outPath.pointee = nil
+    let fd = open("/.vol/\(device)/\(fileNumber)", O_EVTONLY)
+    guard fd >= 0 else { return 0 }
+    defer { close(fd) }
+    var buffer = [CChar](repeating: 0, count: Int(MAXPATHLEN))
+    guard fcntl(fd, F_GETPATH, &buffer) != -1 else { return 0 }
+    outPath.pointee = strdup(buffer)
+    return 1
+}
+
+@_cdecl("fileapex_tray_set_file_drag_callback")
+public func fileapex_tray_set_file_drag_callback(_ callback: FileApexFileDragCallback?) {
+    fileDragCallback = callback
+    onMainThread {
+        FileDragMonitor.shared.onFileDrag = { phase, pointer, shiftHeld in
+            fileDragCallback?(phase.rawValue, pointer.x, pointer.y, shiftHeld ? 1 : 0)
+        }
+    }
+}
+
+/// Watches for file drags only while drag opening is on, so nothing listens when it is off.
+@_cdecl("fileapex_tray_set_file_drag_watch")
+public func fileapex_tray_set_file_drag_watch(_ enabled: Int32) {
+    onMainThread {
+        if enabled != 0 {
+            FileDragMonitor.shared.start()
+        } else {
+            FileDragMonitor.shared.stop()
+        }
+    }
+}
+
+private func appKitWindow(_ pointer: Int64) -> NSWindow? {
+    guard pointer != 0, let raw = UnsafeRawPointer(bitPattern: UInt(truncatingIfNeeded: pointer)) else { return nil }
+    return Unmanaged<NSWindow>.fromOpaque(raw).takeUnretainedValue()
+}
+
+/// Makes the Drop Files window float over other apps' windows on every Space and beside full-screen apps.
+/// AWT's always-on-top alone stays on one Space and hides with the app.
+@_cdecl("fileapex_tray_float_window")
+public func fileapex_tray_float_window(_ nsWindowPtr: Int64) {
+    guard let window = appKitWindow(nsWindowPtr) else { return }
+    onMainThread {
+        window.level = .floating
+        window.hidesOnDeactivate = false
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    }
+}
+
+/// Lets the Drop Files window take promised files (Photos, Mail) into [holdingRoot]. Adding it twice does nothing.
+@_cdecl("fileapex_drop_promises_attach")
+public func fileapex_drop_promises_attach(
+    _ nsWindowPtr: Int64,
+    _ holdingRoot: UnsafePointer<CChar>?,
+    _ callback: FileApexDropEventCallback?
+) {
+    guard let window = appKitWindow(nsWindowPtr), let holdingRoot, let callback else { return }
+    let root = URL(fileURLWithPath: String(cString: holdingRoot), isDirectory: true)
+    onMainThread {
+        guard let content = window.contentView, !content.subviews.contains(where: { $0 is DropPromiseView }) else { return }
+        let view = DropPromiseView(holdingRoot: root, onEvent: callback)
+        view.frame = content.bounds
+        content.addSubview(view, positioned: .above, relativeTo: nil)
+    }
+}
+
+/// Shows the Drop Files window, taking focus only when [activate] (opened from the menu bar), or hides it.
+@_cdecl("fileapex_tray_order_window")
+public func fileapex_tray_order_window(_ nsWindowPtr: Int64, _ front: Int32, _ activate: Int32) {
+    guard let window = appKitWindow(nsWindowPtr) else { return }
+    onMainThread {
+        if front == 0 {
+            window.orderOut(nil)
+        } else if activate != 0 {
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            window.orderFrontRegardless()
+        }
+    }
 }

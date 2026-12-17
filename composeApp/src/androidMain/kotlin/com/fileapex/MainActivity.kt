@@ -177,8 +177,8 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            val appTheme by com.fileapex.di.FileApexServices.settings.appTheme.collectAsState()
-            val kineticStyle by com.fileapex.di.FileApexServices.settings.kineticStyle.collectAsState()
+            val appTheme by com.fileapex.di.FileApexServices.settings.appearance.theme.collectAsState()
+            val kineticStyle by com.fileapex.di.FileApexServices.settings.kinetic.style.collectAsState()
             LaunchedEffect(appTheme, kineticStyle) { applySystemBars(appTheme, kineticStyle) }
             Box(modifier = Modifier.fillMaxSize()) {
 
@@ -274,7 +274,7 @@ class MainActivity : ComponentActivity() {
     private fun startDeferredHomeServices() {
         if (homeServicesStarted) return
         homeServicesStarted = true
-        if (com.fileapex.di.FileApexServices.settings.googleRestorePending.value) {
+        if (com.fileapex.di.FileApexServices.settings.googleAccount.restorePending.value) {
             promptReinstallGoogleAccount()
         }
         startShareServer()
@@ -314,8 +314,8 @@ class MainActivity : ComponentActivity() {
             val result = com.fileapex.cloud.reinstallGoogleAccountPicker(this@MainActivity)
             if (result != null) {
                 val settings = com.fileapex.di.FileApexServices.settings
-                settings.setGoogleRestorePending(false)
-                settings.setGoogleBackupEmailHint("")
+                settings.googleAccount.setRestorePending(false)
+                settings.googleAccount.setBackupEmailHint("")
                 com.fileapex.cloud.GoogleLinkCoordinator.linkWithGoogleIdToken(result.first, result.second)
             } else {
                 com.fileapex.cloud.GoogleLinkCoordinator.dismissPendingRestore()
@@ -515,6 +515,7 @@ class MainActivity : ComponentActivity() {
                     pendingOpenDeviceId = null
                     pendingOpenFriends = true
                 }
+                com.fileapex.widget.WidgetDeepLinks.MainDestination.LocalFiles -> openLocalFilesFromLauncher()
             }
             return true
         }
@@ -529,8 +530,16 @@ class MainActivity : ComponentActivity() {
                 pendingOpenBulletinBoard = false
                 pendingOpenDeviceId = destination.deviceId
             }
+            DirectShareShortcutIds.LauncherDestination.LocalFiles -> openLocalFilesFromLauncher()
         }
         return true
+    }
+
+    private fun openLocalFilesFromLauncher() {
+        pendingOpenBulletinBoard = false
+        pendingOpenDeviceId = null
+        pendingOpenFriends = false
+        com.fileapex.presentation.LocalExplorerNavigation.showFiles()
     }
 
     private fun onShareFlowFinished() {

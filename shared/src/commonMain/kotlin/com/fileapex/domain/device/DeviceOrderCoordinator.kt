@@ -37,13 +37,13 @@ object DeviceOrderCoordinator {
         val settings = FileApexServices.settings
         val encoded = DeviceOrderCodec.encode(deviceIds)
         val epochMs = TimestampDiagnostics.mutatingNow("DeviceOrderCoordinator.updatedAtEpochMs")
-        settings.setDeviceOrderIds(encoded)
-        settings.setDeviceOrderUpdatedAtEpochMs(epochMs)
+        settings.cluster.setDeviceOrderIds(encoded)
+        settings.cluster.setDeviceOrderUpdatedAtEpochMs(epochMs)
         bumpRevision()
     }
 
     private fun readSavedOrderIds(rows: List<DeviceListRow>): List<String> {
-        val decoded = DeviceOrderCodec.decode(FileApexServices.settings.deviceOrderIds.value)
+        val decoded = DeviceOrderCodec.decode(FileApexServices.settings.cluster.deviceOrderIds.value)
         if (decoded.isEmpty()) return emptyList()
         val validIds = rows.map { it.deviceId }.toSet()
         return decoded.filter { it in validIds }

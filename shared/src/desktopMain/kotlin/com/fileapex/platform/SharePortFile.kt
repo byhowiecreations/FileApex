@@ -1,5 +1,6 @@
 package com.fileapex.platform
 
+import com.fileapex.util.cancellableCatching
 import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
@@ -18,8 +19,8 @@ object SharePortFile {
     internal fun publish(file: File, port: Int) = LocalApiFile.publish(file, payload(port))
 
     internal fun read(file: File): Int? {
-        val text = runCatching { file.readText() }.getOrNull() ?: return null
-        val port = runCatching { Json.parseToJsonElement(text).jsonObject["port"]?.jsonPrimitive?.int }.getOrNull()
+        val text = cancellableCatching("SharePortFile: reading the port file") { file.readText() }.getOrNull() ?: return null
+        val port = cancellableCatching("SharePortFile: parsing the port file") { Json.parseToJsonElement(text).jsonObject["port"]?.jsonPrimitive?.int }.getOrNull()
         return port?.takeIf(DesktopSharePort::isValid)
     }
 }

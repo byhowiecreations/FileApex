@@ -1,6 +1,6 @@
 package com.fileapex.ui.explorer
 
-import com.fileapex.presentation.ExplorerSortMode
+import com.fileapex.data.settings.ExplorerSortMode
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

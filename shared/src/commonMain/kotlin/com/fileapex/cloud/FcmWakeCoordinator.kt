@@ -51,7 +51,7 @@ object FcmWakeCoordinator {
 
     fun dispatchPresenceWakeToDevice(deviceId: String) {
         if (deviceId.isBlank()) return
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         if (!FcmWakeBackend.isConfigured()) return
         if (!allowWakeToDevice(deviceId)) return
         val selfId = loadLocalIdentity().deviceId
@@ -68,7 +68,7 @@ object FcmWakeCoordinator {
     }
 
     fun dispatchPresenceWakeToLinkedPeers() {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         if (!FcmWakeBackend.isConfigured()) return
         if (!allowWakeToAll()) return
         val selfId = loadLocalIdentity().deviceId
@@ -95,7 +95,7 @@ object FcmWakeCoordinator {
         attachmentName: String? = null,
         attachmentSizeBytes: Long = 0L
     ) {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         if (!FcmWakeBackend.isConfigured()) return
         val selfId = loadLocalIdentity().deviceId
         scope.launch {
@@ -164,7 +164,7 @@ object FcmWakeCoordinator {
         capturedAtEpochMs: Long,
         senderDeviceName: String
     ): Boolean {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return false
+        if (!FileApexServices.settings.googleAccount.linked.value) return false
         if (!FcmWakeBackend.isConfigured()) return false
         val selfId = loadLocalIdentity().deviceId
         return cancellableCatching {
@@ -186,7 +186,7 @@ object FcmWakeCoordinator {
 
     /** The cached form of [canReceiveCloudMessages], for a screen that must answer without waiting on the cloud. */
     fun cachedCloudReachable(targetDeviceId: String): Boolean {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return false
+        if (!FileApexServices.settings.googleAccount.linked.value) return false
         val selfId = loadLocalIdentity().deviceId
         val target = GoogleLinkCoordinator.linkedPeerFcmTargets(selfId).firstOrNull { it.deviceId == targetDeviceId } ?: return false
         return !CloudTargetFreshness.isStale(target.recordUpdatedAtEpochMs, com.fileapex.util.TimeUtils.now())
@@ -194,7 +194,7 @@ object FcmWakeCoordinator {
 
     /** True when the device has a recent cloud record with a push address, so a cloud message can reach it. */
     suspend fun canReceiveCloudMessages(targetDeviceId: String): Boolean {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return false
+        if (!FileApexServices.settings.googleAccount.linked.value) return false
         val selfId = loadLocalIdentity().deviceId
         val target = cancellableCatching("looking up push targets for a wake") {
             GoogleLinkCoordinator.fcmTargetsForDevices(selfId, listOf(targetDeviceId))
@@ -204,7 +204,7 @@ object FcmWakeCoordinator {
 
     /** Tells the sender of a pushed clipboard text that it was applied here, so it can show a real confirmation. */
     suspend fun dispatchClipboardAck(senderDeviceId: String, capturedAtEpochMs: Long): Boolean {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return false
+        if (!FileApexServices.settings.googleAccount.linked.value) return false
         if (!FcmWakeBackend.isConfigured()) return false
         val selfId = loadLocalIdentity().deviceId
         return cancellableCatching {
@@ -222,7 +222,7 @@ object FcmWakeCoordinator {
         senderDeviceName: String,
         pendingPayload: com.fileapex.domain.clipboard.ClipboardSendRequest? = null
     ): Boolean {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return false
+        if (!FileApexServices.settings.googleAccount.linked.value) return false
         if (!FcmWakeBackend.isConfigured()) return false
         val selfId = loadLocalIdentity().deviceId
         return cancellableCatching {
@@ -241,7 +241,7 @@ object FcmWakeCoordinator {
     }
 
     suspend fun dispatchDriveRelayPointer(entryId: String, targetDeviceIds: List<String> = emptyList()) {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) {
+        if (!FileApexServices.settings.googleAccount.linked.value) {
             println("FcmWakeCoordinator: Drive FCM skipped - Google Account not linked")
             return
         }
@@ -281,7 +281,7 @@ object FcmWakeCoordinator {
         checksum: String? = null,
         attachmentName: String? = null
     ) {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         if (!FcmWakeBackend.isConfigured()) return
         val selfId = loadLocalIdentity().deviceId
         scope.launch {

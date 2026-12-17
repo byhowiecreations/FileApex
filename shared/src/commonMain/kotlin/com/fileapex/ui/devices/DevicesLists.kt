@@ -1,5 +1,6 @@
 package com.fileapex.ui.devices
 
+import com.fileapex.data.settings.ExplorerViewMode
 import com.fileapex.ui.motion.LocalReducedMotion
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +40,6 @@ import com.fileapex.data.settings.LocalAppTheme
 import com.fileapex.data.settings.traits
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.DeviceListRow
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.DeviceOrderDragHandle
 import com.fileapex.ui.DeviceOrderEdgeAutoScrollEffect
 import com.fileapex.ui.deviceOrderPlacementSpec

@@ -1,9 +1,9 @@
 package com.fileapex.ui
 
+import com.fileapex.data.settings.ExplorerViewMode
 import com.fileapex.data.settings.AppTheme
 import com.fileapex.data.settings.DesktopNavPosition
 import com.fileapex.presentation.BrowseTarget
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.adaptive.SimpleDestination
 import com.fileapex.ui.adaptive.simple.SimpleHomeSplitState
 import com.fileapex.ui.adaptive.simple.SimpleSplitViewPolicy

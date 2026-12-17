@@ -63,7 +63,7 @@ object BackupEngine {
     }
 
     private suspend fun runLocked(timeBudgetMs: Long): BackupRunResult {
-        val config = FileApexServices.settings.backupConfig.value
+        val config = FileApexServices.settings.backup.config.value
         if (!config.isRunnable) return BackupRunResult()
         val device = FileApexServices.deviceRepository.getDevice(config.destinationDeviceId)
             ?: return BackupRunResult(unavailable = true)

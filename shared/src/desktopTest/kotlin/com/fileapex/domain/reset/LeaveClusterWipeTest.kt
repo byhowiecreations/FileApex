@@ -1,5 +1,6 @@
 package com.fileapex.domain.reset
 
+import com.fileapex.data.settings.ExplorerViewMode
 import com.fileapex.data.settings.AppTheme
 import com.fileapex.data.settings.BaseAppSettings
 import com.fileapex.data.settings.BulletinBoardStyle
@@ -14,7 +15,6 @@ import com.fileapex.domain.diagnostics.DeviceDiagnosticsFormatter
 import com.fileapex.domain.pairing.RemovedDeviceRecord
 import com.fileapex.domain.presence.RouteKind
 import com.fileapex.platform.formatHostFileSize
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.update.currentAppVersionCode
 import com.fileapex.update.currentAppVersionName
 import kotlinx.serialization.json.Json
@@ -53,27 +53,27 @@ class LeaveClusterWipeTest {
         val settings = BaseAppSettings(store)
 
         // Modify some settings to non-default state
-        settings.setGoogleAccountLinkEnabled(true)
-        settings.setGoogleAccountEmail("user@example.com")
-        settings.setClipboardSharingEnabled(true)
-        settings.setClipboardShareMode(ClipboardShareMode.ALL)
-        settings.setPinRequiredEnabled(true)
-        settings.setDevicePin("1234")
-        settings.setAppTheme(AppTheme.FLUX_GLASS)
-        settings.setBulletinBoardStyle(BulletinBoardStyle.IOS_MODERN)
-        settings.setCellularEnabled(true)
-        settings.setGoogleDriveRelayEnabled(true)
+        settings.googleAccount.setLinked(true)
+        settings.googleAccount.setEmail("user@example.com")
+        settings.clipboard.setSharingEnabled(true)
+        settings.clipboard.setShareMode(ClipboardShareMode.ALL)
+        settings.pin.setRequiredEnabled(true)
+        settings.pin.setDevicePin("1234")
+        settings.appearance.setTheme(AppTheme.FLUX_GLASS)
+        settings.appearance.setBulletinBoardStyle(BulletinBoardStyle.IOS_MODERN)
+        settings.cellular.setEnabled(true)
+        settings.driveRelay.setEnabled(true)
 
-        assertTrue(settings.googleAccountLinkEnabled.value)
-        assertEquals("user@example.com", settings.googleAccountEmail.value)
-        assertTrue(settings.clipboardSharingEnabled.value)
-        assertEquals(ClipboardShareMode.ALL, settings.clipboardShareMode.value)
-        assertTrue(settings.pinRequiredEnabled.value)
-        assertEquals("1234", settings.devicePin.value)
-        assertEquals(AppTheme.FLUX_GLASS, settings.appTheme.value)
-        assertEquals(BulletinBoardStyle.IOS_MODERN, settings.bulletinBoardStyle.value)
-        assertTrue(settings.cellularEnabled.value)
-        assertTrue(settings.googleDriveRelayEnabled.value)
+        assertTrue(settings.googleAccount.linked.value)
+        assertEquals("user@example.com", settings.googleAccount.email.value)
+        assertTrue(settings.clipboard.sharingEnabled.value)
+        assertEquals(ClipboardShareMode.ALL, settings.clipboard.shareMode.value)
+        assertTrue(settings.pin.requiredEnabled.value)
+        assertEquals("1234", settings.pin.devicePin.value)
+        assertEquals(AppTheme.FLUX_GLASS, settings.appearance.theme.value)
+        assertEquals(BulletinBoardStyle.IOS_MODERN, settings.appearance.bulletinBoardStyle.value)
+        assertTrue(settings.cellular.enabled.value)
+        assertTrue(settings.driveRelay.enabled.value)
 
         // Execute resetToDefaults
         settings.resetToDefaults()
@@ -83,23 +83,23 @@ class LeaveClusterWipeTest {
         assertTrue(store.map.isEmpty())
 
         // Verify flows are reset to pristine defaults
-        assertFalse(settings.googleAccountLinkEnabled.value)
-        assertEquals("", settings.googleAccountEmail.value)
-        assertFalse(settings.clipboardSharingEnabled.value)
-        assertEquals(ClipboardShareMode.UNSET, settings.clipboardShareMode.value)
-        assertFalse(settings.pinRequiredEnabled.value)
-        assertEquals("", settings.devicePin.value)
-        assertEquals(PinIdleTimeout.DEFAULT, settings.pinIdleTimeout.value)
-        assertEquals(AppTheme.DEFAULT, settings.appTheme.value)
-        assertEquals(BulletinBoardStyle.DEFAULT, settings.bulletinBoardStyle.value)
-        assertFalse(settings.cellularEnabled.value)
-        assertFalse(settings.googleDriveRelayEnabled.value)
-        assertEquals(DriveRelayMaxMb.DEFAULT, settings.driveRelayMaxMb.value)
-        assertEquals(DesktopLayoutMode.DEFAULT, settings.desktopLayoutMode.value)
-        assertEquals(DesktopUiStyle.DEFAULT, settings.desktopUiStyle.value)
-        assertEquals(ExplorerViewMode.List, settings.explorerViewMode.value)
-        assertEquals(ExplorerViewMode.List, settings.devicesViewMode.value)
-        assertEquals(BulletinRemoteFilePurgePreference.UNCONFIGURED, settings.bulletinRemoteFilePurgePreference.value)
+        assertFalse(settings.googleAccount.linked.value)
+        assertEquals("", settings.googleAccount.email.value)
+        assertFalse(settings.clipboard.sharingEnabled.value)
+        assertEquals(ClipboardShareMode.UNSET, settings.clipboard.shareMode.value)
+        assertFalse(settings.pin.requiredEnabled.value)
+        assertEquals("", settings.pin.devicePin.value)
+        assertEquals(PinIdleTimeout.DEFAULT, settings.pin.idleTimeout.value)
+        assertEquals(AppTheme.DEFAULT, settings.appearance.theme.value)
+        assertEquals(BulletinBoardStyle.DEFAULT, settings.appearance.bulletinBoardStyle.value)
+        assertFalse(settings.cellular.enabled.value)
+        assertFalse(settings.driveRelay.enabled.value)
+        assertEquals(DriveRelayMaxMb.DEFAULT, settings.driveRelay.maxMb.value)
+        assertEquals(DesktopLayoutMode.DEFAULT, settings.desktop.layoutMode.value)
+        assertEquals(DesktopUiStyle.DEFAULT, settings.desktop.uiStyle.value)
+        assertEquals(ExplorerViewMode.List, settings.explorer.viewMode.value)
+        assertEquals(ExplorerViewMode.List, settings.explorer.devicesViewMode.value)
+        assertEquals(BulletinRemoteFilePurgePreference.UNCONFIGURED, settings.bulletin.remoteFilePurgePreference.value)
     }
 
     @Test

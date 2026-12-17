@@ -10,7 +10,7 @@ class NoPrePairingIdentityFetchGuardTest {
 
     @Test
     fun theJoinerAsksForNoIdentityBeforeTheSecureExchange() {
-        val text = File(root, "shared/src/commonMain/kotlin/com/fileapex/presentation/devices/DevicesPairingActions.kt").readText()
+        val text = File(root, "shared/src/commonMain/kotlin/com/fileapex/domain/pairing/OutboundPairing.kt").readText()
         val exchange = text.indexOf("securePairingQrExchange")
         assertTrue("the secure exchange is not in the file", exchange > 0)
         val firstFetch = text.indexOf("fetchPeerNodeState")

@@ -55,12 +55,12 @@ internal fun BroadcastNotificationsSettingsPage(
     onOpenAppDetailsSettings: () -> Unit
 ) {
     val settings = FileApexServices.settings
-    val accepted by settings.notificationDisclosureAccepted.collectAsState()
-    val enabled by settings.notificationBroadcastEnabled.collectAsState()
-    val targetId by settings.notificationBroadcastTargetDeviceId.collectAsState()
-    val codes by settings.notificationBroadcastVerificationCodes.collectAsState()
-    val dismissal by settings.notificationBroadcastSyncDismissal.collectAsState()
-    val allowedApps by settings.notificationBroadcastApps.collectAsState()
+    val accepted by settings.notifications.disclosureAccepted.collectAsState()
+    val enabled by settings.notifications.broadcastEnabled.collectAsState()
+    val targetId by settings.notifications.broadcastTargetDeviceId.collectAsState()
+    val codes by settings.notifications.broadcastVerificationCodes.collectAsState()
+    val dismissal by settings.notifications.broadcastSyncDismissal.collectAsState()
+    val allowedApps by settings.notifications.broadcastApps.collectAsState()
     val devices by FileApexServices.deviceRepository.observeDevices().collectAsState(emptyList())
     val pairedDevices = remember(devices) {
         val selfId = loadLocalIdentity().deviceId
@@ -94,7 +94,7 @@ internal fun BroadcastNotificationsSettingsPage(
             NotificationDisclosure(
                 modifier = contentModifier,
                 deviceName = pairedDevices.filterNot { it.isDockerNode() }.singleOrNull()?.deviceName,
-                onAccept = { settings.setNotificationDisclosureAccepted(true) },
+                onAccept = { settings.notifications.setDisclosureAccepted(true) },
                 onDecline = onBack
             )
         }
@@ -120,7 +120,7 @@ internal fun BroadcastNotificationsSettingsPage(
                 trailingContent = {
                     Switch(
                         checked = enabled,
-                        onCheckedChange = { settings.setNotificationBroadcastEnabled(it) }
+                        onCheckedChange = { settings.notifications.setBroadcastEnabled(it) }
                     )
                 }
             )
@@ -160,7 +160,7 @@ internal fun BroadcastNotificationsSettingsPage(
                 trailingContent = {
                     Switch(
                         checked = codes,
-                        onCheckedChange = { settings.setNotificationBroadcastVerificationCodes(it) },
+                        onCheckedChange = { settings.notifications.setBroadcastVerificationCodes(it) },
                         enabled = enabled
                     )
                 }
@@ -172,7 +172,7 @@ internal fun BroadcastNotificationsSettingsPage(
                 trailingContent = {
                     Switch(
                         checked = dismissal,
-                        onCheckedChange = { settings.setNotificationBroadcastSyncDismissal(it) },
+                        onCheckedChange = { settings.notifications.setBroadcastSyncDismissal(it) },
                         enabled = enabled
                     )
                 }
@@ -190,12 +190,12 @@ internal fun BroadcastNotificationsSettingsPage(
                 if (devicesExpanded) {
                     pairedDevices.forEach { device ->
                         ListItem(
-                            modifier = Modifier.clickable { settings.setNotificationBroadcastTargetDeviceId(device.deviceId) },
+                            modifier = Modifier.clickable { settings.notifications.setBroadcastTargetDeviceId(device.deviceId) },
                             headlineContent = { Text(device.deviceName) },
                             leadingContent = {
                                 RadioButton(
                                     selected = device.deviceId == effectiveTarget?.deviceId,
-                                    onClick = { settings.setNotificationBroadcastTargetDeviceId(device.deviceId) }
+                                    onClick = { settings.notifications.setBroadcastTargetDeviceId(device.deviceId) }
                                 )
                             }
                         )
@@ -229,7 +229,7 @@ internal fun BroadcastNotificationsSettingsPage(
                             inGroup.forEachIndexed { index, app ->
                                 val on = app.packageName in allowedApps
                                 val setOn: (Boolean) -> Unit = { next ->
-                                    settings.setNotificationBroadcastApps(
+                                    settings.notifications.setBroadcastApps(
                                         if (next) allowedApps + app.packageName else allowedApps - app.packageName
                                     )
                                 }

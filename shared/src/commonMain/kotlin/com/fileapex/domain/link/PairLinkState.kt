@@ -17,7 +17,7 @@ object PairLinkState {
     /** [releaseTimeFor] with the choice this device's user saved with Switch device. */
     fun releaseTimeFor(peerId: String): Long {
         val settings = com.fileapex.di.FileApexServices.settings
-        return releaseTimeFor(peerId, settings.simpleActiveDeviceId.value, settings.pairLink.chosenAt.value)
+        return releaseTimeFor(peerId, settings.pairLink.activeDeviceId.value, settings.pairLink.chosenAt.value)
     }
 
     /** The shown partner's regular check-in carries the link, so a sweep must send it and never skip that peer. */

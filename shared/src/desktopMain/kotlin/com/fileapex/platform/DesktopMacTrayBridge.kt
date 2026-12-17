@@ -8,7 +8,6 @@ import com.sun.jna.ptr.PointerByReference
 import com.fileapex.network.PeerBoundHttpResponse
 import java.io.File
 import java.util.concurrent.Executors
-import kotlin.math.roundToInt
 
 /**
  * JNA loader for `libFileApexTray.dylib` (NSStatusItem + NSPopover + SwiftUI tray).
@@ -20,23 +19,15 @@ object DesktopMacTrayBridge {
 
     // Strong refs, JNA discards unretained callback proxies and native calls become no-ops.
     @Volatile
-    private var sendCallback: SendCallback? = null
-    @Volatile
     private var popoverCallback: PopoverCallback? = null
     @Volatile
     private var quitCallback: QuitCallback? = null
     @Volatile
     private var showMainWindowCallback: ShowMainWindowCallback? = null
     @Volatile
-    private var saveDropBoxFrameCallback: SaveDropBoxFrameCallback? = null
-    @Volatile
-    private var dropBoxVisibilityCallback: PopoverCallback? = null
-    @Volatile
     private var refreshDevicesCallback: VoidTrayCallback? = null
     @Volatile
-    private var prepareDropBoxCallback: VoidTrayCallback? = null
-    @Volatile
-    private var cancelSendCallback: VoidTrayCallback? = null
+    private var openDropBoxCallback: TextTrayCallback? = null
     private var sendClipboardCallback: TextTrayCallback? = null
     private var checkBatteriesCallback: VoidTrayCallback? = null
     private var browseDeviceCallback: TextTrayCallback? = null
@@ -47,6 +38,8 @@ object DesktopMacTrayBridge {
     private var lanPeerListener: ((String, Int, String?) -> Unit)? = null
     @Volatile
     private var clipboardCallback: ClipboardTextCallback? = null
+    @Volatile
+    private var dropPromiseCallback: DropPromiseCallback? = null
     private val clipboardCallbackExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "fileapex-clipboard-native").apply { isDaemon = true }
     }
@@ -324,11 +317,9 @@ object DesktopMacTrayBridge {
     }
 
     fun registerCallbacks(
-        onSend: (deviceIdsJson: String, filePathsJson: String) -> Unit,
         onPopoverVisible: (Boolean) -> Unit,
-        onDropBoxVisible: (Boolean) -> Unit,
         onRefreshDevices: () -> Unit,
-        onPrepareDropBox: () -> Unit,
+        onOpenDropBox: (deviceIdsJson: String) -> Unit,
         onSendClipboard: (deviceId: String) -> Unit,
         onBrowseDevice: (deviceId: String) -> Unit,
         onPostNote: (text: String) -> Unit,
@@ -338,27 +329,11 @@ object DesktopMacTrayBridge {
     ) {
         if (!DesktopPlatformPaths.isMacOs()) return
         val lib = native ?: return
-        sendCallback = SendCallback { deviceIdsJson, filePathsJson ->
-            val deviceIds = deviceIdsJson?.getString(0).orEmpty()
-            val filePaths = filePathsJson?.getString(0).orEmpty()
-            if (deviceIds.isNotBlank() && filePaths.isNotBlank()) {
-                onSend(deviceIds, filePaths)
-            }
-        }
         popoverCallback = PopoverCallback { visible -> onPopoverVisible(visible) }
         quitCallback = QuitCallback { onQuit() }
         showMainWindowCallback = ShowMainWindowCallback { onShowMainWindow() }
-        saveDropBoxFrameCallback = SaveDropBoxFrameCallback { x, y, width, height ->
-            DesktopDropBoxBoundsStore.persistPixels(
-                x = x.roundToInt(),
-                y = y.roundToInt(),
-                width = width.roundToInt(),
-                height = height.roundToInt()
-            )
-        }
-        dropBoxVisibilityCallback = PopoverCallback { visible -> onDropBoxVisible(visible) }
         refreshDevicesCallback = VoidTrayCallback { onRefreshDevices() }
-        prepareDropBoxCallback = VoidTrayCallback { onPrepareDropBox() }
+        openDropBoxCallback = TextTrayCallback { ids -> onOpenDropBox(ids?.getString(0).orEmpty()) }
         sendClipboardCallback = TextTrayCallback { deviceId ->
             val id = deviceId?.getString(0).orEmpty()
             if (id.isNotBlank()) onSendClipboard(id)
@@ -369,42 +344,18 @@ object DesktopMacTrayBridge {
             if (id.isNotBlank()) onBrowseDevice(id)
         }
         postNoteCallback = TextTrayCallback { text -> onPostNote(text?.getString(0).orEmpty()) }
-        cancelSendCallback = VoidTrayCallback {
-            com.fileapex.domain.transfer.TransferActivityGuard.cancelActiveTransfers()
-        }
 
         lib.fileapex_tray_register_callbacks(
-            sendCallback,
             popoverCallback,
             quitCallback,
             showMainWindowCallback
         )
-        lib.fileapex_tray_set_dropbox_frame_callback(saveDropBoxFrameCallback)
-        lib.fileapex_tray_set_dropbox_visibility_callback(dropBoxVisibilityCallback)
         lib.fileapex_tray_set_refresh_devices_callback(refreshDevicesCallback)
-        lib.fileapex_tray_set_prepare_dropbox_callback(prepareDropBoxCallback)
+        lib.fileapex_tray_set_open_dropbox_callback(openDropBoxCallback)
         lib.fileapex_tray_set_send_clipboard_callback(sendClipboardCallback)
         lib.fileapex_tray_set_check_batteries_callback(checkBatteriesCallback)
         lib.fileapex_tray_set_browse_device_callback(browseDeviceCallback)
         lib.fileapex_tray_set_post_note_callback(postNoteCallback)
-        com.fileapex.util.cancellableCatching("DesktopMacTrayBridge registerCallbacks") { lib.fileapex_tray_set_cancel_send_callback(cancelSendCallback) }
-        seedDropBoxFrame()
-    }
-
-    fun resyncDropBoxFrame() {
-        if (!DesktopPlatformPaths.isMacOs()) return
-        seedDropBoxFrame()
-    }
-
-    private fun seedDropBoxFrame() {
-        val lib = native ?: return
-        val bounds = DesktopDropBoxBoundsStore.loadValidated() ?: return
-        lib.fileapex_tray_dropbox_seed_frame(
-            bounds.x.toDouble(),
-            bounds.y.toDouble(),
-            bounds.width.toDouble(),
-            bounds.height.toDouble()
-        )
     }
 
     fun setup() {
@@ -472,7 +423,7 @@ object DesktopMacTrayBridge {
 
     fun setCheckingBatteries(checking: Boolean) {
         if (!DesktopPlatformPaths.isMacOs()) return
-        native?.fileapex_tray_set_checking_batteries(checking)
+        native?.fileapex_tray_set_checking_batteries(checking.toNativeFlag())
     }
 
     fun showToast(message: String) {
@@ -490,9 +441,44 @@ object DesktopMacTrayBridge {
         native?.fileapex_tray_end_background_activity()
     }
 
-    fun closeDropBox() {
-        if (!DesktopPlatformPaths.isMacOs()) return
-        native?.fileapex_tray_close_dropbox()
+    /** Lets the Drop Files window float on every Space; call once after its first show. */
+    fun setTrayMenuStyle(style: com.fileapex.data.settings.TrayMenuStyle) {
+        native?.fileapex_tray_set_menu_style((style == com.fileapex.data.settings.TrayMenuStyle.Simple).toNativeFlag())
+    }
+
+    fun floatDropFilesWindow(window: java.awt.Window) {
+        val pointer = DesktopMacNativeWindow.appKitWindowPointer(window) ?: return
+        native?.fileapex_tray_float_window(pointer)
+    }
+
+    fun orderDropFilesWindow(window: java.awt.Window, front: Boolean, activate: Boolean) {
+        val pointer = DesktopMacNativeWindow.appKitWindowPointer(window) ?: return
+        native?.fileapex_tray_order_window(pointer, front.toNativeFlag(), activate.toNativeFlag())
+    }
+
+    /**
+     * Lets the Drop Files window take promised files (Photos, Mail) into [holdingRoot]: [onDragOver] while such a
+     * drag is over it, [onFile] with each file once it landed, [onFailed] for one that could not be received.
+     * The callbacks run on a native thread.
+     */
+    fun attachDropPromises(
+        window: java.awt.Window,
+        holdingRoot: File,
+        onDragOver: (Boolean) -> Unit,
+        onFile: (String) -> Unit,
+        onFailed: () -> Unit
+    ) {
+        val pointer = DesktopMacNativeWindow.appKitWindowPointer(window) ?: return
+        val lib = native ?: return
+        val callback = dropPromiseCallback ?: DropPromiseCallback { event, path ->
+            when (event) {
+                0 -> onDragOver(true)
+                1 -> onDragOver(false)
+                2 -> path?.getString(0)?.takeIf { it.isNotBlank() }?.let(onFile)
+                3 -> onFailed()
+            }
+        }.also { dropPromiseCallback = it }
+        lib.fileapex_drop_promises_attach(pointer, holdingRoot.path, callback)
     }
 
     fun startClipboardWatch(onText: (String) -> Unit): Boolean {
@@ -533,18 +519,22 @@ object DesktopMacTrayBridge {
         clipboardCallback = null
     }
 
-    fun readClipboardText(): String? {
+    fun readClipboardText(): String? = readNativeText { lib, out -> lib.fileapex_clipboard_read_text(out) }
+
+    /** Where the file with this [device] and [fileNumber] is now, or null when it is gone. Reads the disk: never on the UI thread. */
+    fun filePathById(device: Long, fileNumber: Long): String? =
+        readNativeText { lib, out -> lib.fileapex_file_path_by_id(device, fileNumber, out) }
+
+    /** Runs a native call that answers with text the library allocated, and frees it. */
+    private fun readNativeText(call: (FileApexTrayNative, PointerByReference) -> Int): String? {
         if (!DesktopPlatformPaths.isMacOs()) return null
         if (native == null) load()
         val lib = native ?: return null
         val outText = PointerByReference()
-        val ok = com.fileapex.util.cancellableCatching("DesktopMacTrayBridge readClipboardText") {
-            lib.fileapex_clipboard_read_text(outText)
-        }.getOrDefault(0)
-        if (ok == 0) return null
+        val ok = com.fileapex.util.cancellableCatching("DesktopMacTrayBridge native text") { call(lib, outText) }.getOrDefault(0)
         val pointer = outText.value ?: return null
         return try {
-            pointer.getString(0)?.takeIf { it.isNotBlank() }
+            if (ok == 0) null else pointer.getString(0)?.takeIf { it.isNotBlank() }
         } finally {
             lib.fileapex_lan_http_free(pointer)
         }

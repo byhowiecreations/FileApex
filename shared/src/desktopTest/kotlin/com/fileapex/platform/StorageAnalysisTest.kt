@@ -47,4 +47,18 @@ class StorageAnalysisTest {
         assertEquals(listOf("old.png"), staleFiles(files, CleanupKind.Screenshots, 30, now).map { it.name })
         assertEquals(listOf("old.zip"), staleFiles(files, CleanupKind.Downloads, 90, now).map { it.name })
     }
+
+    @Test fun recentFilesAreTheNewestWithinTheLastMonth() {
+        val day = 86_400_000L
+        val now = 100 * day
+        val files = listOf(
+            file("/s/old.pdf", 1, now - 40 * day),
+            file("/s/b.jpg", 1, now - 2 * day),
+            file("/s/a.jpg", 1, now - day),
+            file("/s/c.mp4", 1, now - 3 * day),
+            file("/s/unknown.bin", 1, 0L)
+        )
+        assertEquals(listOf("a.jpg", "b.jpg", "c.mp4"), recentFiles(files, now).map { it.name })
+        assertEquals(listOf("a.jpg", "b.jpg"), recentFiles(files, now, limit = 2).map { it.name })
+    }
 }

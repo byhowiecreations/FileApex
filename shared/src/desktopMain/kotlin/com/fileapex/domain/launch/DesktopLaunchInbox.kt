@@ -14,10 +14,12 @@ data class DesktopLaunchRequest(
     val id: String = UUID.randomUUID().toString(),
     val args: List<String> = emptyList(),
     val cwd: String,
-    val activate: Boolean = true
+    val activate: Boolean = true,
+    /** The display variables of the launcher, so a window opened inside the background service appears on the launcher's screen. */
+    val display: Map<String, String> = emptyMap()
 ) {
     /** Sizes and flags only, so a refusal can be logged without paths, names or links. */
-    fun shape(): String = "idLength=${id.length}, args=${args.size}, cwdLength=${cwd.length}, cwdAbsolute=${File(cwd).isAbsolute}, activate=$activate"
+    fun shape(): String = "idLength=${id.length}, args=${args.size}, cwdLength=${cwd.length}, cwdAbsolute=${File(cwd).isAbsolute}, activate=$activate, display=${display.size}"
 }
 
 data class DesktopLaunchInput(val id: String, val share: IncomingSharePayload?, val uris: List<String>, val activate: Boolean)

@@ -17,4 +17,8 @@
     <string name="widget_desc_drop_target">Selector de archivos con un toque hacia un dispositivo o todos en línea.</string>
     <string name="widget_label_bulletin_board">Tablón de anuncios (3x2)</string>
     <string name="widget_desc_bulletin_board">Últimas notas y listas interactivas del tablón con publicación rápida.</string>
+    <string name="shortcut_local_files_short">Archivos locales</string>
+    <string name="shortcut_local_files_long">Abrir Archivos locales</string>
+    <string name="widget_label_local_files">Archivos locales</string>
+    <string name="widget_desc_local_files">Abre Archivos locales con un toque.</string>
 </resources>

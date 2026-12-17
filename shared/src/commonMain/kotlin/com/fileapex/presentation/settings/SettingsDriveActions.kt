@@ -18,12 +18,12 @@ internal class SettingsDriveActions(
     private val settings = FileApexServices.settings
 
     fun setGoogleDriveRelayEnabled(enabled: Boolean) {
-        settings.setGoogleDriveRelayEnabled(enabled)
+        settings.driveRelay.setEnabled(enabled)
         _uiState.update { it.copy(googleDriveRelayEnabled = enabled, googleDriveAuthError = null) }
         com.fileapex.cloud.drive.DriveRelayCoordinator.applySchedulerFromSettings()
         if (enabled) {
-            settings.setCellularReceivePromptAcknowledged(true)
-            settings.setCellularSendPromptAcknowledged(true)
+            settings.cellular.setReceivePromptAcknowledged(true)
+            settings.cellular.setSendPromptAcknowledged(true)
             if (com.fileapex.cloud.drive.GoogleDriveAuth.hasGrant()) {
                 com.fileapex.platform.DriveRelayNotifier.onDriveEnabledAndGranted()
             }
@@ -31,17 +31,17 @@ internal class SettingsDriveActions(
     }
 
     fun setDriveRelayMaxMb(limit: DriveRelayMaxMb) {
-        settings.setDriveRelayMaxMb(limit)
+        settings.driveRelay.setMaxMb(limit)
         _uiState.update { it.copy(driveRelayMaxMb = limit) }
     }
 
     fun setDriveRelayEncryptionEnabled(enabled: Boolean) {
-        settings.setDriveRelayEncryptionEnabled(enabled)
+        settings.driveRelay.setEncryptionEnabled(enabled)
         _uiState.update { it.copy(driveRelayEncryptionEnabled = enabled) }
     }
 
     fun setDrivePurgeAfter72Hours(enabled: Boolean) {
-        settings.setDrivePurgeAfter72Hours(enabled)
+        settings.driveRelay.setPurgeAfter72Hours(enabled)
         _uiState.update { it.copy(drivePurgeAfter72Hours = enabled) }
     }
 
@@ -74,7 +74,7 @@ internal class SettingsDriveActions(
         if (granted) {
             setGoogleDriveRelayEnabled(true)
         } else {
-            settings.setGoogleDriveRelayEnabled(false)
+            settings.driveRelay.setEnabled(false)
             _uiState.update {
                 it.copy(
                     googleDriveRelayEnabled = false,

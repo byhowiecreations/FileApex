@@ -185,6 +185,7 @@ object DirectShareShortcutCoordinator {
             peers = peers,
             friendCount = friendsAvailable.size,
             maxDynamicCount = maxCount,
+            manifestShortcutCount = ShortcutManagerCompat.getShortcuts(appContext, ShortcutManagerCompat.FLAG_MATCH_MANIFEST).size,
             usageCountFor = { DirectShareUsageStore.shareCount(appContext, it) }
         )
         val peersToPublish = plan.dynamicPeers
@@ -268,6 +269,7 @@ object DirectShareShortcutCoordinator {
         peers: List<PairedDeviceEntity>,
         friendCount: Int,
         maxDynamicCount: Int,
+        manifestShortcutCount: Int = 0,
         usageCountFor: (String) -> Int = { deviceId ->
             if (this::appContext.isInitialized) DirectShareUsageStore.shareCount(appContext, deviceId) else 0
         }
@@ -278,7 +280,8 @@ object DirectShareShortcutCoordinator {
                 .thenBy { it.deviceName.lowercase() }
                 .thenBy { it.deviceId }
         )
-        val peerBudget = (maxDynamicCount - 1).coerceAtLeast(0)
+        // The per-activity limit counts manifest shortcuts (Local Files) too; the Bulletin Board takes one more slot.
+        val peerBudget = (maxDynamicCount - manifestShortcutCount - 1).coerceAtLeast(0)
         val dynamicPeers = rankedPeers.take(peerBudget)
         val remainingForFriends = (peerBudget - dynamicPeers.size)
             .coerceAtLeast(0)

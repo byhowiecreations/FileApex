@@ -35,12 +35,12 @@ import com.fileapex.ui.theme.settingsCardShape
 @Composable
 fun ShareLinkSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Unit) {
     val shape = settingsCardShape()
-    val consent = GuestLinkConsent.fromStored(FileApexServices.settings.guestLinkConsent.collectAsState().value)
+    val consent = GuestLinkConsent.fromStored(FileApexServices.settings.friends.guestLinkConsent.collectAsState().value)
     var asking by remember { mutableStateOf(false) }
     if (asking) {
         GuestLinkConsentDialog(
             onDecision = { accepted ->
-                FileApexServices.settings.setGuestLinkConsent((if (accepted) GuestLinkConsent.Accepted else GuestLinkConsent.Declined).stored)
+                FileApexServices.settings.friends.setGuestLinkConsent((if (accepted) GuestLinkConsent.Accepted else GuestLinkConsent.Declined).stored)
                 asking = false
             },
             onDismiss = { asking = false }
@@ -64,7 +64,7 @@ fun ShareLinkSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Un
                         if (on) {
                             asking = true
                         } else {
-                            FileApexServices.settings.setGuestLinkConsent(GuestLinkConsent.Declined.stored)
+                            FileApexServices.settings.friends.setGuestLinkConsent(GuestLinkConsent.Declined.stored)
                             GuestDropHub.stopAll()
                         }
                     })

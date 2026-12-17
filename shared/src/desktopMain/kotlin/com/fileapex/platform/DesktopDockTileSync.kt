@@ -52,7 +52,7 @@ internal object DesktopDockTileSync {
             }
         })
         scope.launch {
-            settings.dockIconEnabled.filter { it }.take(1).collect {
+            settings.dockIcon.enabled.filter { it }.take(1).collect {
                 DesktopMacTrayBridge.native?.fileapex_tray_request_dock_badge_permission()
             }
         }
@@ -81,17 +81,17 @@ internal object DesktopDockTileSync {
         val updateToken = AppUpdateCoordinator.pendingUpdate.map { it?.remoteVersion?.takeIf(String::isNotBlank) }
         val transfer = TransferActivityGuard.statsFlow.map { it.isActive to it.progress }.sample(PROGRESS_SAMPLE_MS)
         val switches = combine(
-            settings.fileTransferNotificationsEnabled,
-            settings.notesNotificationsEnabled,
+            settings.notifications.fileTransferEnabled,
+            settings.notifications.notesEnabled,
             settings.noticeSettings.enabled,
-            settings.checkForUpdatesEnabled
+            settings.updateCheck.enabled
         ) { transferOn, notesOn, criticalOn, updatesOn -> listOf(transferOn, notesOn, criticalOn, updatesOn) }
         val pending = combine(unread, criticalToken, updateToken, focusTick) { count, critical, update, _ ->
             latestTokens.value = critical to update
             if (window.isFocused) acknowledgement.onFocus(critical, update)
             Triple(count, critical, update)
         }
-        combine(settings.dockIconEnabled, settings.dockIconStyle, switches, transfer, pending) { on, style, flags, active, items ->
+        combine(settings.dockIcon.enabled, settings.dockIcon.style, switches, transfer, pending) { on, style, flags, active, items ->
             if (!on) {
                 DockTileState.Empty
             } else {

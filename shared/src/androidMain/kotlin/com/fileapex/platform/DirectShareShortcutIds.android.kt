@@ -3,7 +3,7 @@ package com.fileapex.platform
 import android.content.Intent
 import android.net.Uri
 
-/** The ids, extras and `fileapex://open` links that tie a launcher or share-sheet shortcut to a device, friend or the Bulletin Board. */
+/** The ids, extras and `fileapex://open` links that tie a launcher or share-sheet shortcut to a device, friend, the Bulletin Board or the local files. */
 object DirectShareShortcutIds {
     const val CATEGORY_SHARE_TARGET = "com.fileapex.category.SHARE_TARGET"
     const val EXTRA_TARGET_DEVICE_ID = "com.fileapex.extra.TARGET_DEVICE_ID"
@@ -11,12 +11,15 @@ object DirectShareShortcutIds {
     /** Matches [android.content.pm.ShortcutManager.EXTRA_SHORTCUT_ID] on API 29+. */
     const val EXTRA_SHORTCUT_ID = "android.intent.extra.shortcut.ID"
     const val BULLETIN_SHORTCUT_ID = "share-bulletin-board"
+    /** The static launcher shortcut in res/xml/shortcuts.xml. */
+    const val LOCAL_FILES_SHORTCUT_ID = "open-local-files"
     const val OPEN_URI_SCHEME = "fileapex"
     const val OPEN_URI_HOST = "open"
 
     sealed class LauncherDestination {
         data object BulletinBoard : LauncherDestination()
         data class Device(val deviceId: String) : LauncherDestination()
+        data object LocalFiles : LauncherDestination()
     }
 
     internal const val SHORTCUT_PREFIX = "share-device-"
@@ -41,6 +44,13 @@ object DirectShareShortcutIds {
         .appendPath("bulletin")
         .build()
 
+    /** Also written literally in res/xml/shortcuts.xml; DirectShareLauncherDestinationTest keeps the two equal. */
+    fun localFilesOpenUri(): Uri = Uri.Builder()
+        .scheme(OPEN_URI_SCHEME)
+        .authority(OPEN_URI_HOST)
+        .appendPath("files")
+        .build()
+
     fun deviceOpenUri(deviceId: String): Uri = Uri.Builder()
         .scheme(OPEN_URI_SCHEME)
         .authority(OPEN_URI_HOST)
@@ -55,6 +65,7 @@ object DirectShareShortcutIds {
         val segments = uri.pathSegments
         return when (segments.firstOrNull()?.lowercase()) {
             "bulletin" -> LauncherDestination.BulletinBoard
+            "files" -> LauncherDestination.LocalFiles
             "device" -> {
                 val deviceId = segments.getOrNull(1)?.trim().orEmpty()
                 if (deviceId.isEmpty()) null else LauncherDestination.Device(deviceId)

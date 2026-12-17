@@ -31,7 +31,7 @@ fun rememberBatteryLowAlerts(): State<List<BatteryLowAlert>> = remember {
  */
 @Composable
 internal fun rememberUnreadOnEntry(): State<Set<String>> {
-    val seenAtOnEntry = remember { FileApexServices.settings.bulletinSeenAtEpochMs.value }
+    val seenAtOnEntry = remember { FileApexServices.settings.bulletin.seenAtEpochMs.value }
     return produceState(emptySet<String>(), seenAtOnEntry) {
         val tracker = FileApexServices.bulletinUnread.filterNotNull().first()
         value = tracker.unreadSince(seenAtOnEntry).first()

@@ -68,6 +68,19 @@ fun childFolders(usages: Map<String, FolderUsage>, parent: String): List<FolderU
 enum class CleanupKind { Screenshots, Downloads }
 
 /** Files of [kind] last modified more than [olderThanDays] ago, largest first. */
+/** Files changed in the last [withinDays] days, newest first: the Tools Recent page, built from the scan Tools already ran. */
+fun recentFiles(
+    files: List<StorageFileEntry>,
+    nowMillis: Long,
+    withinDays: Int = 30,
+    limit: Int = 200,
+): List<StorageFileEntry> {
+    val cutoff = nowMillis - withinDays * 86_400_000L
+    return files.filter { it.modifiedMillis >= cutoff && it.modifiedMillis > 0L }
+        .sortedByDescending { it.modifiedMillis }
+        .take(limit)
+}
+
 fun staleFiles(
     files: List<StorageFileEntry>,
     kind: CleanupKind,

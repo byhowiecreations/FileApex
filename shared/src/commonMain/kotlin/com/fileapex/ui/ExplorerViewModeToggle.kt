@@ -1,5 +1,6 @@
 package com.fileapex.ui
 
+import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -10,7 +11,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.i18n.stringRes
 import com.fileapex.ui.adaptive.JadedRaisedTile
 import com.fileapex.ui.theme.fileApexHeaderActionTint

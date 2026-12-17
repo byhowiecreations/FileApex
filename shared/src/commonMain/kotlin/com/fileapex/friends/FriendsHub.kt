@@ -98,7 +98,7 @@ object FriendsHub {
     fun setPinned(friendKey: String, on: Boolean) {
         val next = if (on) pinnedInternal.value + friendKey else pinnedInternal.value - friendKey
         pinnedInternal.value = next
-        settingsProvider().setFriendsPinnedKeys(next.joinToString(","))
+        settingsProvider().friends.setPinnedKeys(next.joinToString(","))
     }
 
     val available: Boolean get() = engineProvider() != null
@@ -106,7 +106,7 @@ object FriendsHub {
     fun attach(database: FileApexDatabase) {
         if (dao != null) return
         dao = database.friendsDao()
-        pinnedInternal.value = settingsProvider().friendsPinnedKeys().split(',').filter { it.isNotBlank() }.toSet()
+        pinnedInternal.value = settingsProvider().friends.pinnedKeys().split(',').filter { it.isNotBlank() }.toSet()
         scope.launch { dao?.observeLinks()?.byLabel()?.collect { friendsInternal.value = it } }
         maintainListener(FileApexServices.presenceMonitor.onlineSnapshotEpochMs)
         scope.launch(Dispatchers.IO) { com.fileapex.util.cancellableCatching("purging old Friends part files") { purgeOldParts() } }
@@ -124,16 +124,16 @@ object FriendsHub {
 
     private fun friendsKey(): ByteArray {
         val settings = settingsProvider()
-        val stored = com.fileapex.util.cancellableCatching("reading the stored Friends key") { Base64.getDecoder().decode(settings.friendsSecretKeyBase64()) }.getOrNull()
+        val stored = com.fileapex.util.cancellableCatching("reading the stored Friends key") { Base64.getDecoder().decode(settings.friends.secretKeyBase64()) }.getOrNull()
         if (stored != null && stored.size == 32) return stored
         SecretAvailability.requireAvailable(BaseAppSettings.KEY_FRIENDS_SECRET_KEY)
         val fresh = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        settings.setFriendsSecretKeyBase64(Base64.getEncoder().encodeToString(fresh))
+        settings.friends.setSecretKeyBase64(Base64.getEncoder().encodeToString(fresh))
         return fresh
     }
 
     private suspend fun ensureEndpoint(): FriendsEndpoint = lock.withLock {
-        val hide = settingsProvider().friendsHideIp()
+        val hide = settingsProvider().friends.hideIp()
         endpoint?.let { if (endpointHideIp == hide && it.isAlive) return@withLock it; it.close(); endpoint = null }
         val engine = engineProvider() ?: throw IOException("Friends is not available in this build")
         val started = engine.start(friendsKey(), hide, ::admit)
@@ -313,7 +313,7 @@ object FriendsHub {
         var completed = false
         val receiver = FriendsReceiver(
             dir,
-            FriendsLimits.maxBytes(settingsProvider().friendsMaxFileMb()),
+            FriendsLimits.maxBytes(settingsProvider().friends.maxFileMb()),
             onEvent = { event ->
                 when (event) {
                     is FriendReceiveEvent.Started -> {

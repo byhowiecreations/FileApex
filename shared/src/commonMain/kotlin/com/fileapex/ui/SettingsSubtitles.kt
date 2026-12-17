@@ -36,6 +36,11 @@ internal fun backgroundPersistenceSubtitle(
     }
 }
 
+internal fun companionSettingsSubtitle(state: SettingsUiState): String {
+    val name = state.clipboardPeers.firstOrNull { it.deviceId == state.companionDeviceId && !it.isRemoved }?.deviceName
+    return if (name.isNullOrBlank()) AppI18n.t("companion_follows_simple_home") else name
+}
+
 internal fun clipboardSettingsSubtitle(state: SettingsUiState): String {
     if (!state.clipboardSharingEnabled) return AppI18n.t("off")
     val mode = clipboardShareTargetsSubtitle(state)

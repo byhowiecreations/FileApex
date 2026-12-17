@@ -46,6 +46,15 @@ class PathConfinementTest {
     }
 
     @Test
+    fun aLinkItselfDoesNotLeadOutAndNeitherDoesAFolderBelowIt() = withTree { root, outside ->
+        File(outside, "deeper").mkdirs()
+        val link = File(root, "docs/link")
+        Files.createSymbolicLink(link.toPath(), outside.toPath())
+        assertFalse(PathUtils.isConfinedOnDisk(link.absolutePath, root.absolutePath))
+        assertFalse(PathUtils.isConfinedOnDisk(File(link, "deeper").absolutePath, root.absolutePath))
+    }
+
+    @Test
     fun theRootCanItselfBeReachedThroughALink() = withTree { root, _ ->
         val alias = File(root.parentFile, "alias")
         Files.createSymbolicLink(alias.toPath(), root.toPath())

@@ -112,11 +112,11 @@ internal actual object RestoreCredentials {
         if (!supported()) return null
         val context = androidAppContextOrNull() ?: return null
         val settings = FileApexServices.settings
-        if (!settings.googleAccountLinkEnabled.value) {
+        if (!settings.googleAccount.linked.value) {
             Log.i(TAG, "Google link not enabled in settings - skipping silent Google ID restore")
             return null
         }
-        val expectedEmail = settings.googleAccountEmail.value.trim().ifBlank { null }
+        val expectedEmail = settings.googleAccount.email.value.trim().ifBlank { null }
         if (expectedEmail == null) {
             Log.i(TAG, "No linked email configured - skipping silent Google ID restore")
             return null

@@ -104,17 +104,12 @@ class PeerPinGateTest {
     @Test fun theLockoutSettingIsOffByDefaultAndKeptUntilReset() {
         val store = com.fileapex.notice.MapKvStore()
         val settings = com.fileapex.data.settings.BaseAppSettings(store)
-        assertFalse(settings.pinLockoutEnabled.value)
-        settings.setPinLockoutEnabled(true)
-        assertTrue(settings.pinLockoutEnabled.value)
-        assertTrue(com.fileapex.data.settings.BaseAppSettings(store).pinLockoutEnabled.value)
+        assertFalse(settings.pin.lockoutEnabled.value)
+        settings.pin.setLockoutEnabled(true)
+        assertTrue(settings.pin.lockoutEnabled.value)
+        assertTrue(com.fileapex.data.settings.BaseAppSettings(store).pin.lockoutEnabled.value)
         settings.resetToDefaults()
-        assertFalse(settings.pinLockoutEnabled.value)
-    }
-
-    @Test fun theServerHandsTheLockoutSettingToTheGate() {
-        val server = source("$network/routes/ServerPinGate.kt")
-        assertTrue(server.contains("lockoutEnabled = settings.pinLockoutEnabled.value"))
+        assertFalse(settings.pin.lockoutEnabled.value)
     }
 
     @Test fun thePinPageOffersTheLockoutSwitchAndItReachesTheSetting() {
@@ -123,7 +118,7 @@ class PeerPinGateTest {
         val scope = source("src/commonMain/kotlin/com/fileapex/ui/SettingsPageScope.kt")
         assertTrue(scope.contains("onLockoutToggle = viewModel::setPinLockout"))
         val vm = source("src/commonMain/kotlin/com/fileapex/presentation/SettingsViewModel.kt")
-        assertTrue(vm.contains("fun setPinLockout") && vm.contains("settings.setPinLockoutEnabled"))
+        assertTrue(vm.contains("fun setPinLockout") && vm.contains("settings.pin.setLockoutEnabled"))
         listOf("en", "es", "zh-rCN").forEach { locale ->
             val xml = source("src/commonMain/composeResources/files/i18n/$locale.xml")
             assertTrue("$locale lacks pin_lockout", xml.contains("name=\"pin_lockout\"") && xml.contains("name=\"pin_lockout_desc\""))

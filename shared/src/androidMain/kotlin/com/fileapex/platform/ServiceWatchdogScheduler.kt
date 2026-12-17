@@ -180,7 +180,7 @@ object ServiceWatchdogScheduler {
     /** Mirror settings into device-protected storage for [LOCKED_BOOT_COMPLETED]. */
     fun syncWatchdogEnabledFromSettings(context: Context) {
         val enabled = cancellableCatching("ServiceWatchdogScheduler syncWatchdogEnabledFromSettings") {
-            FileApexServices.settings.enableServiceWatchdog.value
+            FileApexServices.settings.background.serviceWatchdog.value
         }.getOrDefault(true)
         syncWatchdogEnabledMirror(context, enabled)
     }
@@ -194,7 +194,7 @@ object ServiceWatchdogScheduler {
     /** Mirror settings into device-protected storage for [LOCKED_BOOT_COMPLETED]. */
     fun syncAutoLaunchOnRebootFromSettings(context: Context) {
         val enabled = cancellableCatching("ServiceWatchdogScheduler syncAutoLaunchOnRebootFromSettings") {
-            FileApexServices.settings.autoLaunchOnReboot.value
+            FileApexServices.settings.background.autoLaunchOnReboot.value
         }.getOrDefault(true)
         syncAutoLaunchOnRebootMirror(context, enabled)
     }

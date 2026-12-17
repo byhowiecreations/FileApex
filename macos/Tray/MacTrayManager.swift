@@ -16,7 +16,7 @@ import SwiftUI
     public var onQuitRequested: (() -> Void)?
     public var onShowMainWindow: (() -> Void)?
     public var onRefreshDevices: (() -> Void)?
-    public var onPrepareDropBox: (() -> Void)?
+    public var onOpenDropBox: (([String]) -> Void)?
     public var onSendClipboard: ((String) -> Void)?
     public var onCheckBatteries: (() -> Void)?
     public var onBrowseDevice: ((String) -> Void)?
@@ -72,8 +72,7 @@ import SwiftUI
             },
             onOpenDropBox: { [weak self] deviceIds in
                 self?.closePopover()
-                self?.onPrepareDropBox?()
-                DropBoxWindowManager.shared.showDropBox(for: deviceIds)
+                self?.onOpenDropBox?(deviceIds)
             },
             onRefreshDevices: { [weak self] in
                 self?.onRefreshDevices?()

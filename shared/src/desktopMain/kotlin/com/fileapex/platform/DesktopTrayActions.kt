@@ -57,3 +57,16 @@ suspend fun postTrayNote(
         TrayActionMessage(result.exceptionOrNull()?.message.orEmpty().ifBlank { AppI18n.t("tray_post_unavailable") }, true)
     }
 }
+
+/** Sends the Drop Files box's files to the chosen devices and friends, the same way on every desktop. */
+suspend fun sendTrayDropFiles(deviceIds: List<String>, paths: List<String>): TrayActionMessage {
+    val sentText = AppI18n.plural("n_files_sent_short", paths.size, paths.size.toString())
+    val result = cancellableCatching("DesktopTrayActions sendTrayDropFiles") {
+        val ids = sendTrayFriends(deviceIds, paths)
+        if (ids.isEmpty()) return@cancellableCatching TrayActionMessage(sentText, false)
+        val outcome = FileApexServices.transferQueue.sendLocalPathsOrQueue(absolutePaths = paths, deviceIds = ids)
+        val failed = outcome.batch?.allFailed == true
+        if (outcome.hadQueue || failed) TrayActionMessage(outcome.message, failed) else TrayActionMessage(sentText, false)
+    }
+    return result.getOrElse { TrayActionMessage(it.message.orEmpty().ifBlank { AppI18n.t("send_failed") }, true) }
+}

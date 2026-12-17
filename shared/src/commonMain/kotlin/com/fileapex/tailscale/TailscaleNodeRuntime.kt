@@ -57,11 +57,11 @@ object TailscaleNodeRuntime {
                 return@launch
             }
             val settings = FileApexServices.settings
-            val authKey = settings.tailscaleAuthKey.value.trim()
+            val authKey = settings.tailscale.authKey.value.trim()
             if (tailscaleReadyWithoutLogin(authKey, readTailscaleNodeState(tailscaleNodeStateFile()))) {
                 return@launch
             }
-            settings.setTailscaleEnabled(true)
+            settings.tailscale.setEnabled(true)
             _state.value = reconcileTailscale(enabled = true, authKey = authKey, engine = null)
             wake.trySend(Unit)
         }
@@ -90,11 +90,11 @@ object TailscaleNodeRuntime {
             val snapshot = engine.poll()
             if (snapshot.phase == TailscalePhase.Down || snapshot.phase == TailscalePhase.Failed) return@launch
             val settings = FileApexServices.settings
-            val authKey = settings.tailscaleAuthKey.value.trim()
+            val authKey = settings.tailscale.authKey.value.trim()
             val url = tailscaleLoginUrl(snapshot.authUrl)
             val next = tailscaleAfterBringUp(authKey, snapshot).copy(authUrl = url.orEmpty())
             if (next.phase == TailscalePhase.Up && isTailscaleAuthKey(authKey)) {
-                settings.setTailscaleAuthKeyFingerprint(tailscaleAuthKeyFingerprint(authKey))
+                settings.tailscale.setAuthKeyFingerprint(tailscaleAuthKeyFingerprint(authKey))
             }
             _state.value = next
         }
@@ -109,7 +109,7 @@ object TailscaleNodeRuntime {
                 return@launch
             }
             val settings = FileApexServices.settings
-            val authKey = settings.tailscaleAuthKey.value.trim()
+            val authKey = settings.tailscale.authKey.value.trim()
             showLoginPage = true
             val url = tailscaleLoginUrl(current.authUrl)
                 ?: tailscaleLoginUrl(cancellableCatching("TailscaleNodeRuntime: engine.poll") { engine.poll().authUrl }.getOrDefault(""))
@@ -117,11 +117,11 @@ object TailscaleNodeRuntime {
                 phase == TailscalePhase.KeyExpired ||
                 phase == TailscalePhase.Starting
             if (url != null && waiting) {
-                if (!settings.tailscaleEnabled.value) settings.setTailscaleEnabled(true)
+                if (!settings.tailscale.enabled.value) settings.tailscale.setEnabled(true)
                 openLoginPage(url)
                 return@launch
             }
-            if (!settings.tailscaleEnabled.value) settings.setTailscaleEnabled(true)
+            if (!settings.tailscale.enabled.value) settings.tailscale.setEnabled(true)
             if (waiting) return@launch
             _state.value = reconcileTailscale(enabled = true, authKey = authKey, engine = null)
             wake.trySend(Unit)
@@ -130,7 +130,7 @@ object TailscaleNodeRuntime {
 
     fun setEnabled(enabled: Boolean) {
         scope.launch(Dispatchers.IO) {
-            FileApexServices.settings.setTailscaleEnabled(enabled)
+            FileApexServices.settings.tailscale.setEnabled(enabled)
             wake.trySend(Unit)
         }
     }
@@ -143,9 +143,9 @@ object TailscaleNodeRuntime {
                 _state.value = _state.value.copy(saveDetail = "invalid_auth_key")
                 return@launch
             }
-            val previous = settings.tailscaleAuthKey.value.trim()
-            settings.setTailscaleAuthKey(trimmed)
-            settings.setTailscaleEnabled(false)
+            val previous = settings.tailscale.authKey.value.trim()
+            settings.tailscale.setAuthKey(trimmed)
+            settings.tailscale.setEnabled(false)
             if (previous.isNotEmpty() && previous != trimmed) {
                 forceReset = true
             }
@@ -230,11 +230,11 @@ object TailscaleNodeRuntime {
 
     private suspend fun clearLocalNode() {
         val settings = FileApexServices.settings
-        settings.setTailscaleEnabled(false)
+        settings.tailscale.setEnabled(false)
         engine.stop()
         engine.clearState()
-        settings.setTailscaleAuthKey("")
-        settings.setTailscaleAuthKeyFingerprint("")
+        settings.tailscale.setAuthKey("")
+        settings.tailscale.setAuthKeyFingerprint("")
         forceReset = false
         _state.value = TailscaleUiState()
     }
@@ -296,10 +296,10 @@ object TailscaleNodeRuntime {
             loginWatch?.cancel()
             loginWatch = null
             val settings = FileApexServices.settings
-            val enabled = settings.tailscaleEnabled.value
-            val authKey = settings.tailscaleAuthKey.value.trim()
+            val enabled = settings.tailscale.enabled.value
+            val authKey = settings.tailscale.authKey.value.trim()
             val reset = tailscaleEnrollmentReset(
-                savedFingerprint = settings.tailscaleAuthKeyFingerprint.value,
+                savedFingerprint = settings.tailscale.authKeyFingerprint.value,
                 authKey = authKey,
                 force = forceReset
             )
@@ -307,7 +307,7 @@ object TailscaleNodeRuntime {
             engine.stop()
             if (reset) {
                 engine.clearState()
-                settings.setTailscaleAuthKeyFingerprint("")
+                settings.tailscale.setAuthKeyFingerprint("")
             }
             if (!enabled) {
                 _state.value = reconcileTailscale(enabled = false, authKey = authKey, engine = null)
@@ -330,13 +330,13 @@ object TailscaleNodeRuntime {
                 logFailureOnce("TailscaleNodeRuntime: starting the tailnet node", error)
                 tailscaleStartFailure(error.message ?: "start_failed")
             }
-            val stillRequested = settings.tailscaleEnabled.value &&
-                settings.tailscaleAuthKey.value.trim() == authKey
+            val stillRequested = settings.tailscale.enabled.value &&
+                settings.tailscale.authKey.value.trim() == authKey
             if (!stillRequested) {
                 engine.stop()
                 _state.value = reconcileTailscale(
-                    enabled = settings.tailscaleEnabled.value,
-                    authKey = settings.tailscaleAuthKey.value,
+                    enabled = settings.tailscale.enabled.value,
+                    authKey = settings.tailscale.authKey.value,
                     engine = null
                 )
                 return
@@ -347,11 +347,11 @@ object TailscaleNodeRuntime {
                 next = next.copy(detail = "already_connected")
             }
             if (!next.enabled) {
-                settings.setTailscaleEnabled(false)
+                settings.tailscale.setEnabled(false)
                 engine.stop()
             } else if (snapshot.phase == TailscalePhase.Up) {
                 if (isTailscaleAuthKey(authKey)) {
-                    settings.setTailscaleAuthKeyFingerprint(tailscaleAuthKeyFingerprint(authKey))
+                    settings.tailscale.setAuthKeyFingerprint(tailscaleAuthKeyFingerprint(authKey))
                 }
                 holdTailscaleProcess()
             } else if (snapshot.phase == TailscalePhase.NeedsLogin ||
@@ -380,9 +380,9 @@ object TailscaleNodeRuntime {
         loginWatch = scope.launch(Dispatchers.IO) {
             while (isActive && !signingOut) {
                 delay(250)
-                if (signingOut || !isActive || !FileApexServices.settings.tailscaleEnabled.value) return@launch
+                if (signingOut || !isActive || !FileApexServices.settings.tailscale.enabled.value) return@launch
                 val snapshot = engine.poll()
-                if (signingOut || !isActive || !FileApexServices.settings.tailscaleEnabled.value) return@launch
+                if (signingOut || !isActive || !FileApexServices.settings.tailscale.enabled.value) return@launch
                 val url = tailscaleLoginUrl(snapshot.authUrl)
                 if (url != null &&
                     (snapshot.phase == TailscalePhase.NeedsLogin || snapshot.phase == TailscalePhase.KeyExpired)
@@ -391,13 +391,13 @@ object TailscaleNodeRuntime {
                 }
                 val next = tailscaleAfterBringUp(authKey, snapshot).copy(authUrl = url.orEmpty())
                 if (!next.enabled) {
-                    FileApexServices.settings.setTailscaleEnabled(false)
+                    FileApexServices.settings.tailscale.setEnabled(false)
                     engine.stop()
                     _state.value = next
                     return@launch
                 }
                 if (next.phase == TailscalePhase.Up && isTailscaleAuthKey(authKey)) {
-                    FileApexServices.settings.setTailscaleAuthKeyFingerprint(tailscaleAuthKeyFingerprint(authKey))
+                    FileApexServices.settings.tailscale.setAuthKeyFingerprint(tailscaleAuthKeyFingerprint(authKey))
                 }
                 _state.value = next
                 if (next.phase == TailscalePhase.Up && showLoginPage) {

@@ -1,6 +1,7 @@
 package com.fileapex.network.routes
 
 import com.fileapex.network.FileApexServer
+import com.fileapex.network.isPathAllowed
 import com.fileapex.network.TransferRuntime
 import com.fileapex.util.cancellableCatching
 import io.ktor.http.ContentType

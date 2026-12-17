@@ -2,12 +2,14 @@ package com.fileapex.platform
 
 import com.fileapex.data.files.guessMimeType
 import com.fileapex.data.files.isHiddenDotName
+import com.fileapex.data.files.isHiddenEntry
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.util.cancellableCatching
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Paths
 import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.DosFileAttributes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -19,7 +21,10 @@ actual suspend fun prepareLocalDirectoryAccess(absolutePath: String) {
     }
 }
 
-actual fun fastScanDirectory(absolutePath: String): Pair<List<RemoteFileItem>, List<RemoteFileItem>> {
+private val attributeView: Class<out BasicFileAttributes> =
+    if (DesktopPlatformPaths.isWindows()) DosFileAttributes::class.java else BasicFileAttributes::class.java
+
+actual fun fastScanDirectory(absolutePath: String, includeHidden: Boolean): Pair<List<RemoteFileItem>, List<RemoteFileItem>> {
     val dirPath = Paths.get(absolutePath)
     if (!Files.exists(dirPath)) error("Path does not exist: $absolutePath")
     if (!Files.isDirectory(dirPath)) error("Not a directory: $absolutePath")
@@ -30,11 +35,13 @@ actual fun fastScanDirectory(absolutePath: String): Pair<List<RemoteFileItem>, L
     Files.newDirectoryStream(dirPath).use { stream ->
         for (entry in stream) {
             val fileName = entry.fileName?.toString() ?: continue
-            if (isHiddenDotName(fileName)) continue
+            if (!includeHidden && isHiddenDotName(fileName)) continue
 
+            // One stat per entry; on Windows the DOS view also carries the hidden attribute.
             val attrs = cancellableCatching("FastDirectoryScanner fastScanDirectory") {
-                Files.readAttributes(entry, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                Files.readAttributes(entry, attributeView, LinkOption.NOFOLLOW_LINKS)
             }.getOrNull()
+            if (!includeHidden && isHiddenEntry(fileName, dosHidden = (attrs as? DosFileAttributes)?.isHidden == true)) continue
 
             val isDir = attrs?.isDirectory ?: Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)
             val size = if (isDir) 0L else (attrs?.size() ?: cancellableCatching("FastDirectoryScanner fastScanDirectory 2") { Files.size(entry) }.getOrDefault(0L)).coerceAtLeast(0L)

@@ -54,7 +54,7 @@ internal fun pickActiveDevice(
 @Composable
 internal fun rememberSimpleActiveDevice(rows: List<DeviceListRow>): DeviceListRow? {
     val settings = FileApexServices.settings
-    val storedActiveId by settings.simpleActiveDeviceId.collectAsState()
+    val storedActiveId by settings.pairLink.activeDeviceId.collectAsState()
     val chosenAt by settings.pairLink.chosenAt.collectAsState()
     val companionGrant by settings.pairLink.grant.collectAsState()
     val phoneClaim by settings.pairLink.phoneClaim.collectAsState()

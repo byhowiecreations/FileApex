@@ -23,6 +23,16 @@ class PairLinkSettings(private val store: SettingsKvStore) {
         store.putLong(KEY_CHOSEN_AT, at)
     }
 
+    private val activeDeviceFlow = MutableStateFlow(store.getString(BaseAppSettings.KEY_SIMPLE_ACTIVE_DEVICE_ID, ""))
+    val activeDeviceId: StateFlow<String> = activeDeviceFlow.asStateFlow()
+
+    /** The device Switch device selected; remembers when, and an empty id clears both. */
+    fun setActiveDeviceId(deviceId: String) {
+        markChosen(deviceId, com.fileapex.util.TimeUtils.now())
+        activeDeviceFlow.value = deviceId
+        store.putString(BaseAppSettings.KEY_SIMPLE_ACTIVE_DEVICE_ID, deviceId)
+    }
+
     fun setGrant(json: String) {
         grantFlow.value = json
         store.putString(KEY_GRANT, json)
@@ -35,6 +45,7 @@ class PairLinkSettings(private val store: SettingsKvStore) {
 
     fun clear() {
         chosenAtFlow.value = 0L
+        activeDeviceFlow.value = ""
         grantFlow.value = ""
         phoneClaimFlow.value = ""
     }

@@ -68,8 +68,9 @@ class MemoryIrohLink(private val id: String) : IrohLink {
         override fun abort() {
             read.aborted.set(true)
             write.aborted.set(true)
-            read.chunks.close()
-            write.chunks.close()
+            val aborted = CancellationException("stream aborted")
+            read.chunks.cancel(aborted)
+            write.chunks.cancel(aborted)
         }
     }
 }

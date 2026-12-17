@@ -11,9 +11,9 @@ internal fun AppSettings.applyAutoDefaultClipboardTarget(
     peers: List<ClipboardSharePolicy.PeerRef>
 ): String? {
     val defaultTargetId = ClipboardSharePolicy.resolveAutoDefaultTargetId(selfIsAndroid, peers) ?: return null
-    val mode = clipboardShareMode.value
+    val mode = clipboard.shareMode.value
     if (mode != ClipboardShareMode.UNSET && mode != ClipboardShareMode.SPECIFIC) return null
-    setClipboardShareMode(ClipboardShareMode.SPECIFIC)
-    setClipboardTargetDeviceIds(setOf(defaultTargetId))
+    clipboard.setShareMode(ClipboardShareMode.SPECIFIC)
+    clipboard.setTargetDeviceIds(setOf(defaultTargetId))
     return defaultTargetId
 }

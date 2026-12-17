@@ -4,23 +4,33 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** Asks the local file screen to open a folder. The app shell switches to that screen and the explorer reads the path. */
+/** Asks the app shell to switch to the local file screen, optionally at a folder. The shell clears the request once handled. */
 object LocalExplorerNavigation {
-    private val _folder = MutableStateFlow<String?>(null)
-    val folder: StateFlow<String?> = _folder.asStateFlow()
+    sealed interface Request {
+        /** The file screen as the user left it (launcher shortcut, widget). */
+        data object Files : Request
+        data class Folder(val path: String) : Request
+    }
+
+    private val _request = MutableStateFlow<Request?>(null)
+    val request: StateFlow<Request?> = _request.asStateFlow()
+
+    fun showFiles() {
+        _request.value = Request.Files
+    }
 
     fun showFile(absolutePath: String) {
         val folder = parentOf(absolutePath)
-        if (folder.isNotEmpty()) _folder.value = folder
+        if (folder.isNotEmpty()) _request.value = Request.Folder(folder)
     }
 
     fun showFolder(absolutePath: String) {
         val folder = absolutePath.trim().trimEnd('/', '\\')
-        if (folder.isNotEmpty()) _folder.value = folder
+        if (folder.isNotEmpty()) _request.value = Request.Folder(folder)
     }
 
-    fun clear(path: String) {
-        if (_folder.value == path) _folder.value = null
+    fun clear(handled: Request) {
+        _request.compareAndSet(handled, null)
     }
 
     private fun parentOf(absolutePath: String): String {

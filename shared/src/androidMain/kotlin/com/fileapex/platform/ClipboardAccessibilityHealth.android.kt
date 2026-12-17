@@ -82,7 +82,7 @@ actual object ClipboardAccessibilityHealth {
         if (FileApexServices.isDatabaseReady()) {
             val settings = FileApexServices.settings
             val summary =
-                "sharing=${settings.clipboardSharingEnabled.value} setting=${settings.clipboardAccessibilityEnabled.value} listed=${isServiceListedEnabled()} bound=${bound.get()}"
+                "sharing=${settings.clipboard.sharingEnabled.value} setting=${settings.clipboard.accessibilityEnabled.value} listed=${isServiceListedEnabled()} bound=${bound.get()}"
             if (summary != lastHealthLog) {
                 lastHealthLog = summary
                 Log.i(TAG, "clipboard a11y $summary")
@@ -118,8 +118,8 @@ actual object ClipboardAccessibilityHealth {
         val settings = FileApexServices.settings
         val elapsed = TimeUtils.now() - graceAnchorEpochMs
         return ClipboardAccessibilityHealthPolicy.needsReenablePrompt(
-            sharingEnabled = settings.clipboardSharingEnabled.value,
-            accessibilitySettingEnabled = settings.clipboardAccessibilityEnabled.value,
+            sharingEnabled = settings.clipboard.sharingEnabled.value,
+            accessibilitySettingEnabled = settings.clipboard.accessibilityEnabled.value,
             serviceListedEnabled = isServiceListedEnabled(),
             serviceBound = bound.get(),
             elapsedSinceProcessOrUnbindMs = elapsed

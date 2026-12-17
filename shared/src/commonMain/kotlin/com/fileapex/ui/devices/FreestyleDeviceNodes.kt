@@ -160,7 +160,7 @@ internal fun FreestyleScope.FreestyleDeviceNode(
                                 val centerY = finalPos.y + (deviceButtonSizePx / 2f)
                                 val fracX = (centerX / widthPx).coerceIn(0f, 1f)
                                 val fracY = (centerY / heightPx).coerceIn(0f, 1f)
-                                FileApexServices.settings.setFreestyleNodeOffset(freestyleMode, scopedDeviceId, fracX, fracY)
+                                FileApexServices.settings.freestyle.setNodeOffset(freestyleMode, scopedDeviceId, fracX, fracY)
                             }
                         )
                     }

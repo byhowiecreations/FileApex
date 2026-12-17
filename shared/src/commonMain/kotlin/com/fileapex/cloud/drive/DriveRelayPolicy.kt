@@ -18,7 +18,7 @@ object DriveRelayPolicy {
 
     fun receiveRetryDelayMs(): Long = 3_000L + Random.nextLong(15_001L)
 
-    fun relayMaxMb(): DriveRelayMaxMb = FileApexServices.settings.driveRelayMaxMb.value
+    fun relayMaxMb(): DriveRelayMaxMb = FileApexServices.settings.driveRelay.maxMb.value
 
     fun relayMaxBytes(): Long = relayMaxMb().bytes
 
@@ -56,9 +56,9 @@ object DriveRelayPolicy {
 
     fun isRelayEnabled(): Boolean {
         val settings = FileApexServices.settings
-        if (!settings.googleAccountLinkEnabled.value) return false
+        if (!settings.googleAccount.linked.value) return false
         if (!GoogleDriveAuth.hasGrant()) return false
-        if (settings.googleDriveRelayEnabled.value) return true
+        if (settings.driveRelay.enabled.value) return true
         // Desktop is never "on cellular" but still originates Drive + FCM to phones that are.
         return currentPlatformLabel() != "Android"
     }
@@ -70,16 +70,16 @@ object DriveRelayPolicy {
     suspend fun ensureReadyForSend(): Boolean {
         val settings = FileApexServices.settings
         if (currentPlatformLabel() != "Android" &&
-            settings.googleAccountLinkEnabled.value &&
+            settings.googleAccount.linked.value &&
             GoogleDriveAuth.hasGrant()
         ) {
-            if (!settings.googleDriveRelayEnabled.value) {
-                settings.setGoogleDriveRelayEnabled(true)
+            if (!settings.driveRelay.enabled.value) {
+                settings.driveRelay.setEnabled(true)
             }
             return true
         }
         if (isRelayEnabled()) return true
-        if (!settings.googleAccountLinkEnabled.value) {
+        if (!settings.googleAccount.linked.value) {
             driveLog("relay send blocked - Google Account not linked")
             return false
         }
@@ -87,8 +87,8 @@ object DriveRelayPolicy {
             cancellableCatching {
                 GoogleDriveClient.verifyRelayAccess()
                 GoogleDriveAuth.markAccessVerified()
-                if (!settings.googleDriveRelayEnabled.value) {
-                    settings.setGoogleDriveRelayEnabled(true)
+                if (!settings.driveRelay.enabled.value) {
+                    settings.driveRelay.setEnabled(true)
                 }
                 DriveRelayNotifier.onDriveEnabledAndGranted()
             }.onFailure { error ->
@@ -98,8 +98,8 @@ object DriveRelayPolicy {
         val ready = isRelayEnabled()
         if (!ready) {
             driveLog(
-                "relay send blocked - cellular=${settings.cellularEnabled.value} " +
-                    "drive=${settings.googleDriveRelayEnabled.value} " +
+                "relay send blocked - cellular=${settings.cellular.enabled.value} " +
+                    "drive=${settings.driveRelay.enabled.value} " +
                     "grant=${GoogleDriveAuth.hasGrant()} platform=${currentPlatformLabel()}"
             )
         }

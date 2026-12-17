@@ -1,5 +1,6 @@
 package com.fileapex.tailscale
 
+import com.fileapex.util.cancellableCatching
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CompletableFuture
@@ -84,7 +85,7 @@ internal class TsnetHelperClient(
 
     fun shutdown() {
         val target = synchronized(lock) { live.also { live = null } } ?: return
-        runCatching { target.process.output.close() }
+        cancellableCatching("TsnetHelperClient: closing the helper input") { target.process.output.close() }
         val code = waitBriefly(target)
         exitCode = code
         target.dead = true
@@ -118,7 +119,7 @@ internal class TsnetHelperClient(
         if (!ready) {
             note("tsnet: helper not ready")
             fresh.dead = true
-            runCatching { process.destroy() }
+            cancellableCatching("TsnetHelperClient: stopping a helper that was not ready") { process.destroy() }
             live = null
             return null
         }
@@ -157,7 +158,7 @@ internal class TsnetHelperClient(
             note("tsnet: helper output closed")
         }
         target.dead = true
-        val code = runCatching { target.process.waitFor() }.getOrDefault(-1)
+        val code = cancellableCatching("TsnetHelperClient: waiting for the helper to exit") { target.process.waitFor() }.getOrDefault(-1)
         if (live === target) {
             exitCode = code
             note("tsnet: helper exited, code $code")

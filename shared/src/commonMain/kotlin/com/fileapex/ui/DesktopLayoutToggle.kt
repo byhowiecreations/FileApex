@@ -25,7 +25,7 @@ fun DesktopLayoutToggle(
     modifier: Modifier = Modifier,
     iconTint: Color = fileApexHeaderActionTint()
 ) {
-    val layoutMode by FileApexServices.settings.desktopLayoutMode.collectAsState()
+    val layoutMode by FileApexServices.settings.desktop.layoutMode.collectAsState()
     val isExpanded = layoutMode == DesktopLayoutMode.Expanded
     val icon = if (isExpanded) FileApexIcons.RightPanelClose else FileApexIcons.RightPanelOpen
     val desc = if (isExpanded) {
@@ -35,7 +35,7 @@ fun DesktopLayoutToggle(
     }
     val onToggle = {
         val next = if (isExpanded) DesktopLayoutMode.Compact else DesktopLayoutMode.Expanded
-        FileApexServices.settings.setDesktopLayoutMode(next)
+        FileApexServices.settings.desktop.setLayoutMode(next)
     }
 
     val jaded = isFileApexTiledChrome()

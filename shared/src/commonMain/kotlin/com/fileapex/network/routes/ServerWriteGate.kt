@@ -1,10 +1,14 @@
 package com.fileapex.network.routes
 
 import com.fileapex.network.FileApexServer
+import com.fileapex.network.forgetListings
+import com.fileapex.network.isDeletablePath
+import com.fileapex.network.RemoteDeletePolicy
 import com.fileapex.network.RenameDeviceRequest
 import com.fileapex.network.SocketFileStreamer
+import com.fileapex.platform.trashLocalEntriesQuietly
 import com.fileapex.util.PathUtils
-import com.fileapex.di.FileApexServices
+import com.fileapex.util.PermanentDelete
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
@@ -12,6 +16,8 @@ import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.fileapex.util.cancellableCatching
 
 /**
@@ -19,9 +25,9 @@ import com.fileapex.util.cancellableCatching
  * (backup) and deleting need the PIN, because a paired device is not the same as someone who knows the PIN.
  */
 private fun FileApexServer.writeNeedsPin(absolutePath: String, backup: Boolean): Boolean {
-    if (!FileApexServices.settings.pinRequiredEnabled.value) return false
+    if (!pinSettings().requiredEnabled.value) return false
     if (backup) return true
-    val inbox = com.fileapex.platform.defaultDownloadsDir()
+    val inbox = receiveFolder()
     if (inbox.isBlank() || PathUtils.normalize(inbox) == "/") return true
     return !PathUtils.isWithinRoot(PathUtils.normalize(absolutePath), inbox)
 }
@@ -35,7 +41,9 @@ internal suspend fun FileApexServer.denyWrite(call: ApplicationCall, absolutePat
     return true
 }
 
-internal fun Route.registerFileDeleteRoute(server: FileApexServer) {
+/** Delete, rename and move: the routes that change files already on the device. */
+internal fun Route.registerFileMutationRoutes(server: FileApexServer) {
+    registerFileManageRoutes(server)
     post("/api/v1/files/delete") {
         cancellableCatching {
             val path = call.request.queryParameters["targetPath"]
@@ -45,7 +53,14 @@ internal fun Route.registerFileDeleteRoute(server: FileApexServer) {
                 return@cancellableCatching
             }
             if (server.denyPin(call)) return@cancellableCatching
-            com.fileapex.platform.trashLocalEntriesQuietly(listOf(path))
+            val permanent = call.request.queryParameters["permanent"] == "true"
+            val outcome = withContext(Dispatchers.IO) {
+                RemoteDeletePolicy.delete(path, permanent, ::trashLocalEntriesQuietly, PermanentDelete::run, server::forgetListings)
+            }
+            if (outcome == RemoteDeletePolicy.Outcome.TrashUnavailable) {
+                call.respond(HttpStatusCode.Conflict, RemoteDeletePolicy.TRASH_UNAVAILABLE)
+                return@cancellableCatching
+            }
             server.onLog("Remote delete: 1 item", null)
             call.respondText("ok", io.ktor.http.ContentType.Text.Plain, HttpStatusCode.OK)
         }.onFailure { error ->

@@ -1,5 +1,6 @@
 package com.fileapex.ui.explorer
 
+import com.fileapex.ui.closeSearchOnOutsidePress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,7 +28,11 @@ internal fun ExplorerScope.ExplorerScaffoldContent(padding: PaddingValues) {
                 viewModel.importDropped(files, destination)
             }
         }
-        val explorerBody: @Composable () -> Unit = { ExplorerBody(dropHighlight, openFolder, acceptDrop) }
+        val explorerBody: @Composable () -> Unit = {
+            androidx.compose.runtime.CompositionLocalProvider(com.fileapex.ui.LocalSearchHost provides frame.searchHost) {
+                Box(Modifier.fillMaxSize().closeSearchOnOutsidePress(frame.searchHost)) { ExplorerBody(dropHighlight, openFolder, acceptDrop) }
+            }
+        }
         if (isDesktopHost()) {
             Box(Modifier.fillMaxSize().padding(padding)) { explorerBody() }
         } else {

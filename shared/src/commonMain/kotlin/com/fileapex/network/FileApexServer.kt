@@ -5,12 +5,11 @@ import com.fileapex.data.files.LocalFileRepository
 import com.fileapex.data.identity.LocalIdentity
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.di.FileApexServices
+import com.fileapex.network.routes.*
 import com.fileapex.domain.peer.PeerNodeState
 import com.fileapex.domain.peer.PeerNodeStateMapper
 import com.fileapex.i18n.AppI18n
 import com.fileapex.i18n.AppLocale
-import com.fileapex.network.routes.*
-import com.fileapex.security.tls.TlsTransportPolicy
 import com.fileapex.util.NetworkUtils
 import com.fileapex.util.PathUtils
 import com.fileapex.util.TimeUtils
@@ -77,6 +76,9 @@ class FileApexServer(
         { id -> FileApexServices.presenceMonitor.onPeerGoodbye(id) },
     /** What the macOS Finder extensions ask of this app over 127.0.0.1; null where there are none. */
     internal val localExtension: LocalExtensionApi? = null,
+    internal val receiveFolder: () -> String = { com.fileapex.platform.defaultDownloadsDir() },
+    internal val pinSettings: () -> com.fileapex.data.settings.PinSettings = { FileApexServices.settings.pin },
+    internal val sharedVolumes: () -> List<com.fileapex.platform.StorageVolume> = { SharedDrives.current() },
     internal val deviceIconHost: DeviceIconSyncHost = DeviceIconSyncHost.Default,
     internal val isDeviceRevoked: suspend (deviceId: String, membershipVersion: Long) -> Boolean = { id, version ->
         FileApexServices.deviceRepository.isDeviceIdRevoked(id, version)
@@ -91,9 +93,9 @@ class FileApexServer(
     }
 ) {
     internal val pairingThrottle = AuthFailureThrottle(limit = 10, windowMs = 60_000L)
-    private val unauthenticatedThrottle = AuthFailureThrottle(limit = 30, windowMs = 60_000L)
-    private val webIntakeThrottle = AuthFailureThrottle(limit = 60, windowMs = 60_000L)
-    private val rejectionLogged = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    internal val unauthenticatedThrottle = AuthFailureThrottle(limit = 30, windowMs = 60_000L)
+    internal val webIntakeThrottle = AuthFailureThrottle(limit = 60, windowMs = 60_000L)
+    internal val rejectionLogged = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
     private val engineLock = Any()
     private var serverEngine: EmbeddedServer<*, *>? = null
@@ -158,98 +160,14 @@ class FileApexServer(
                     }
 
                     intercept(ApplicationCallPipeline.Call) {
-                        val path = call.request.local.uri
-                        val bridged = bridgedPeer(call)
-                        if (bridged?.revokedOnly == true && !RevokedAccess.allows(call.request.local.method.value, path)) {
-                            answerRevoked(call, bridged.deviceId, identityProvider().deviceId)
-                            finish()
-                            return@intercept
-                        }
-                        if (isBridgeConnection(call) && rejectBridgedRequest(call, bridged, path)) {
-                            finish()
-                            return@intercept
-                        }
-                        if (bridged == null && !isBridgeConnection(call) && TlsTransportPolicy.requiresTls(path)) {
-                            val claimed = requesterDeviceId(call)
-                            val claimedDevice = claimed.takeIf { it.isNotEmpty() }
-                                ?.let { com.fileapex.util.cancellableCatching("FileApexServer: FileApexServices.deviceRepository.getDevice") { FileApexServices.deviceRepository.getDevice(it) }.getOrNull() }
-                            if (claimedDevice != null && !claimedDevice.isRemoved && claimedDevice.tlsPin.isNotEmpty()) {
-                                onLog("Rejected plain HTTP from pinned peer $claimed for ${path.substringBefore('?')} from ${com.fileapex.util.NetworkUtils.lastOctetLabel(call.request.local.remoteAddress.trim())}", null)
-                                call.respond(HttpStatusCode.Forbidden, "tls_required")
-                                finish()
-                                return@intercept
-                            }
-                        }
-                        // Default deny: apart from the few open routes (RouteAuthPolicy), a caller has to be a paired device
-                        // that proved who it is. `from` is only a claim; the identity comes from the pinned TLS certificate
-                        // (the TLS front, which the LAN and the tailnet both reach) or the Iroh bridge.
-                        val remoteSource = call.request.local.remoteAddress.trim()
-                        if (RouteAuthPolicy.accessFor(path) == RouteAccess.Peer) {
-                            val authenticatedId = authenticatedPeerId(call)
-                            if (authenticatedId != null && PeerVersionGate.requiresUpdate(peerAppVersion(authenticatedId))) {
-                                call.respond(HttpStatusCode.UpgradeRequired, "peer_update_required")
-                                finish()
-                                return@intercept
-                            }
-                            if (authenticatedId == null && bridged?.revokedOnly != true) {
-                                val tooMany = unauthenticatedThrottle.hitAndCheck(remoteSource, com.fileapex.util.TimeUtils.now())
-                                if (!tooMany && rejectionLogged.putIfAbsent(remoteSource, true) == null) {
-                                    onLog(
-                                        "Rejected unauthenticated ${call.request.local.method.value} ${path.substringBefore('?')} from " +
-                                            com.fileapex.util.NetworkUtils.lastOctetLabel(remoteSource),
-                                        null
-                                    )
-                                }
-                                call.respond(
-                                    if (tooMany) HttpStatusCode.TooManyRequests else HttpStatusCode.Unauthorized,
-                                    "authentication_required"
-                                )
-                                finish()
-                                return@intercept
-                            }
-                        } else if (path.startsWith("/api/v1/web/") &&
-                            webIntakeThrottle.hitAndCheck(remoteSource, com.fileapex.util.TimeUtils.now())
-                        ) {
-                            call.respond(HttpStatusCode.TooManyRequests, "slow_down")
-                            finish()
-                            return@intercept
-                        }
-                        if (!path.startsWith("/api/v1/pairing") && !path.startsWith("/api/v2/pairing") && !path.startsWith("/api/v1/auth") &&
-                            RevokedAccess.gatedAsRevoked(call.request.local.method.value, path)
-                        ) {
-                            val from = bridged?.deviceId ?: call.request.queryParameters["from"]?.trim().orEmpty().ifEmpty {
-                                call.request.headers["X-FileApex-Device-Id"]?.trim().orEmpty()
-                            }
-                            val membershipVersion = call.request.queryParameters["mv"]?.toLongOrNull()
-                                ?: call.request.headers["X-FileApex-Membership-Version"]?.toLongOrNull()
-                                ?: 0L
-                            if (from.isNotEmpty()) {
-                                val isRevoked = try {
-                                    isDeviceRevoked(from, membershipVersion)
-                                } catch (cancelled: CancellationException) {
-                                    throw cancelled
-                                } catch (error: Exception) {
-                                    // Not a "revoked" answer: that tells the caller it was removed and can make it wipe itself.
-                                    onLog("Revocation gate failed for $from", error)
-                                    call.respond(HttpStatusCode.ServiceUnavailable, "revocation_check_failed")
-                                    finish()
-                                    return@intercept
-                                }
-                                if (isRevoked) {
-                                    answerRevoked(call, from, identityProvider().deviceId)
-                                    finish()
-                                    return@intercept
-                                }
-                            }
-                        }
-                        recordPairLink(call)
-                        rememberInboundPeer(call)
+                        if (gateCall(call)) finish()
                     }
 
                     routing {
                         registerIdentityRoutes(this@FileApexServer)
                         registerIrohRoutes(this@FileApexServer)
                         registerFileRoutes(this@FileApexServer)
+                        registerBrowseRoutes(this@FileApexServer)
                         registerFileThumbnailRoute(this@FileApexServer)
                         registerDeviceIconRoutes(this@FileApexServer)
                         registerClipboardRoutes(this@FileApexServer)
@@ -319,7 +237,7 @@ class FileApexServer(
         val settings = FileApexServices.settings
         val full = PeerNodeStateMapper.selfState(
             identity = identity,
-            pinRequired = settings.pinRequiredEnabled.value
+            pinRequired = settings.pin.requiredEnabled.value
         )
         // A stranger learns who answers and how to reach it; the shared folder's location is for paired devices only.
         val state = if (authenticatedPeerId(call) != null) full else PeerNodeStateMapper.forStranger(full)
@@ -329,39 +247,12 @@ class FileApexServer(
         )
     }
 
-    /**
-     * The `targetPath` of an upload-style request. `@inbox/<name>` means "your own receive folder" and is expanded here,
-     * so the sender never needs to know this device's folders; null when missing or when it climbs out of the folder.
-     */
-    internal fun targetPathParam(call: ApplicationCall): String? {
-        val raw = call.request.queryParameters["targetPath"] ?: return null
-        return InboxTarget.resolve(raw.trim(), com.fileapex.platform.defaultDownloadsDir())
-    }
-
-    internal fun isPathAllowed(absolutePath: String): Boolean {
-        val root = identityProvider().rootPath
-        val normalized = PathUtils.normalize(absolutePath)
-        if (normalized == PathUtils.normalize(root)) return true
-        if (normalized == "/" || PathUtils.hasParentSegment(absolutePath)) return false
-        // Resolved on disk, so a link must not lead out. The receive folder is this device's own choice and is always allowed.
-        val inbox = com.fileapex.platform.defaultDownloadsDir()
-        return PathUtils.isConfinedOnDisk(absolutePath, root) ||
-            (inbox.isNotBlank() && PathUtils.normalize(inbox) != "/" && PathUtils.isConfinedOnDisk(absolutePath, inbox))
-    }
-
-    /** Strictly inside the shared root: the root itself, blank and "/" are never deletable. */
-    internal fun isDeletablePath(absolutePath: String): Boolean {
-        val root = identityProvider().rootPath
-        if (PathUtils.normalize(absolutePath).let { it == "/" || it == PathUtils.normalize(root) }) return false
-        return PathUtils.isConfinedOnDisk(absolutePath, root) && java.io.File(absolutePath).canonicalPath != java.io.File(root).canonicalPath
-    }
-
     internal fun providedPin(call: ApplicationCall): String = call.request.headers[PeerPinHeader.NAME].orEmpty().trim()
 
     /**
      * TCP source IP is the route we can actually reply on, overwrite advertised lastKnownIp.
      */
-    private fun rememberInboundPeer(call: ApplicationCall) {
+    internal fun rememberInboundPeer(call: ApplicationCall) {
         val from = call.request.queryParameters["from"]?.trim().orEmpty().ifEmpty {
             call.request.headers["X-FileApex-Device-Id"]?.trim().orEmpty()
         }
@@ -417,7 +308,7 @@ class FileApexServer(
                 call.request.headers["X-FileApex-Device-Id"]?.trim().orEmpty()
             }
 
-    private fun isBridgeConnection(call: ApplicationCall): Boolean =
+    internal fun isBridgeConnection(call: ApplicationCall): Boolean =
         boundBridgePort > 0 && call.request.local.localPort == boundBridgePort
 
     /** The peer authenticated by the TLS front for this connection, or null for plain HTTP. */

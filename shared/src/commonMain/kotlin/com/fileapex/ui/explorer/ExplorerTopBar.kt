@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.CopyAll
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
@@ -15,6 +16,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.fileapex.i18n.AppI18n
+import com.fileapex.ui.ExplorerIcon
+import com.fileapex.ui.explorerIcon
 import com.fileapex.i18n.stringRes
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
@@ -96,10 +104,38 @@ internal fun ExplorerScope.ExplorerCopyButtons() {
                 contentColor = MaterialTheme.colorScheme.onPrimary
             )
         } else if (showCopyFabs) {
+            var remoteDeleteOpen by remember { mutableStateOf(false) }
+            val selectedCount = state.selectedFileIds.size
+            if (remoteDeleteOpen) {
+                RemoteDeleteConfirm(
+                    name = AppI18n.plural("items_count", selectedCount),
+                    onDismiss = { remoteDeleteOpen = false },
+                    onConfirm = { remoteDeleteOpen = false; viewModel.mutations.deleteSelected() }
+                )
+            }
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                if (ExplorerSelectionBarPolicy.showDelete(selectedCount, isPicker = false, isDemo = target is BrowseTarget.Demo)) {
+                    ExtendedFloatingActionButton(
+                        // Local items go to the trash and can be restored; a remote delete is confirmed first.
+                        onClick = { if (state.isRemoteTarget) remoteDeleteOpen = true else viewModel.mutations.deleteSelected() },
+                        icon = { Icon(imageVector = explorerIcon(ExplorerIcon.Delete), contentDescription = null) },
+                        text = { Text(stringRes("delete")) },
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                }
+                if (ExplorerSelectionBarPolicy.showCut(selectedCount, state.isRemoteTarget, isPicker = false)) {
+                    ExtendedFloatingActionButton(
+                        onClick = { viewModel.copySelected(cut = true) },
+                        icon = { Icon(imageVector = Icons.Filled.ContentCut, contentDescription = null) },
+                        text = { Text(stringRes("cut_action")) },
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
                 ExtendedFloatingActionButton(
                     onClick = viewModel::copySelected,
                     icon = {

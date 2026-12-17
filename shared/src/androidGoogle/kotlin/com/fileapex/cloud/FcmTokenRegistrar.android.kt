@@ -14,14 +14,14 @@ actual object FcmTokenRegistrar {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     actual fun start() {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         scope.launch { publishCurrentToken() }
     }
 
     actual fun stop() = Unit
 
     fun onTokenRefreshed(token: String) {
-        if (!FileApexServices.settings.googleAccountLinkEnabled.value) return
+        if (!FileApexServices.settings.googleAccount.linked.value) return
         scope.launch { publishToken(token) }
     }
 

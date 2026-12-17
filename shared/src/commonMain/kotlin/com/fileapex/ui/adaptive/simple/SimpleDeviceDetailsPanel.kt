@@ -65,7 +65,7 @@ internal fun SimpleDeviceDetailsPanel(
     modifier: Modifier = Modifier
 ) {
     val state by devicesViewModel.uiState.collectAsState()
-    val preferences by FileApexServices.settings.deviceDetailsDisplayPreferences.collectAsState(
+    val preferences by FileApexServices.settings.deviceDetails.displayPreferences.collectAsState(
         DeviceDetailsDisplayPreferences.defaults()
     )
     val reachedVia by FileApexServices.presenceMonitor.reachedVia.collectAsState()

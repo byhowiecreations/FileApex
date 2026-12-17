@@ -2,6 +2,8 @@ package com.fileapex.data.transfer
 
 import com.fileapex.data.clipboard.TransferClipboard
 import com.fileapex.data.files.DirectoryListing
+import com.fileapex.data.files.NameConflictChoice
+import com.fileapex.data.files.NameConflicts
 import com.fileapex.data.files.LocalFileRepository
 import com.fileapex.data.identity.LocalIdentity
 import com.fileapex.domain.model.ClipboardPayload
@@ -22,7 +24,9 @@ import com.fileapex.network.TransferRuntime
 import com.fileapex.network.transferCatching
 import com.fileapex.platform.prepareLocalDirectoryAccess
 import com.fileapex.platform.UniqueFileNames
+import com.fileapex.platform.trashLocalEntriesQuietly
 import com.fileapex.platform.defaultDownloadsDir
+import com.fileapex.network.listVolumes
 import com.fileapex.platform.generateDeviceId
 import com.fileapex.util.PathUtils
 import com.fileapex.util.TimeUtils
@@ -42,10 +46,10 @@ class FileTransferService(
 ) {
     private val multiCopyEngine = MultiCopyBroadcastEngine(client)
 
-    suspend fun listLocal(path: String, bypassCache: Boolean = false): DirectoryListing {
+    suspend fun listLocal(path: String, bypassCache: Boolean = false, includeHidden: Boolean = false): DirectoryListing {
         prepareLocalDirectoryAccess(path)
         return withContext(Dispatchers.IO) {
-            localFiles.listDirectory(path, bypassCache = bypassCache).getOrThrow()
+            localFiles.listDirectory(path, bypassCache = bypassCache, includeHidden = includeHidden).getOrThrow()
         }
     }
 
@@ -54,28 +58,34 @@ class FileTransferService(
             client.listFiles(host, port, path)
         }
 
+    suspend fun listRemoteVolumes(host: String, port: Int): List<com.fileapex.platform.StorageVolume> =
+        withContext(Dispatchers.IO) {
+            client.listVolumes(host, port)
+        }
+
+    /** [cut] marks the set to move on paste ([TransferClipboard.cutAll]). */
     fun copyLocalFiles(
         localIdentity: LocalIdentity,
         items: List<RemoteFileItem>,
-        hostForPeers: String
+        hostForPeers: String,
+        cut: Boolean = false
     ) {
         require(items.isNotEmpty()) { AppI18n.t("select_at_least_one_file_to_copy") }
-        TransferClipboard.copyAll(
-            items.map { item ->
-                ClipboardPayload(
-                    sourceDeviceId = localIdentity.deviceId,
-                    sourceDeviceName = localIdentity.deviceName,
-                    sourceHost = hostForPeers,
-                    sourcePort = localIdentity.sharePort,
-                    remoteAbsolutePath = item.absolutePath,
-                    fileName = item.name,
-                    sizeBytes = item.sizeBytes,
-                    mimeType = item.mimeType,
-                    isLocalSource = true,
-                    isDirectory = item.isDirectory
-                )
-            }
-        )
+        val payloads = items.map { item ->
+            ClipboardPayload(
+                sourceDeviceId = localIdentity.deviceId,
+                sourceDeviceName = localIdentity.deviceName,
+                sourceHost = hostForPeers,
+                sourcePort = localIdentity.sharePort,
+                remoteAbsolutePath = item.absolutePath,
+                fileName = item.name,
+                sizeBytes = item.sizeBytes,
+                mimeType = item.mimeType,
+                isLocalSource = true,
+                isDirectory = item.isDirectory
+            )
+        }
+        if (cut) TransferClipboard.cutAll(payloads) else TransferClipboard.copyAll(payloads)
     }
 
     fun copyRemoteFiles(
@@ -83,25 +93,25 @@ class FileTransferService(
         sourceDeviceName: String,
         host: String,
         port: Int,
-        items: List<RemoteFileItem>
+        items: List<RemoteFileItem>,
+        cut: Boolean = false
     ) {
         require(items.isNotEmpty()) { AppI18n.t("select_at_least_one_file_to_copy") }
-        TransferClipboard.copyAll(
-            items.map { item ->
-                ClipboardPayload(
-                    sourceDeviceId = sourceDeviceId,
-                    sourceDeviceName = sourceDeviceName,
-                    sourceHost = host,
-                    sourcePort = port,
-                    remoteAbsolutePath = item.absolutePath,
-                    fileName = item.name,
-                    sizeBytes = item.sizeBytes,
-                    mimeType = item.mimeType,
-                    isLocalSource = false,
-                    isDirectory = item.isDirectory
-                )
-            }
-        )
+        val payloads = items.map { item ->
+            ClipboardPayload(
+                sourceDeviceId = sourceDeviceId,
+                sourceDeviceName = sourceDeviceName,
+                sourceHost = host,
+                sourcePort = port,
+                remoteAbsolutePath = item.absolutePath,
+                fileName = item.name,
+                sizeBytes = item.sizeBytes,
+                mimeType = item.mimeType,
+                isLocalSource = false,
+                isDirectory = item.isDirectory
+            )
+        }
+        if (cut) TransferClipboard.cutAll(payloads) else TransferClipboard.copyAll(payloads)
     }
 
     /**
@@ -230,14 +240,22 @@ class FileTransferService(
         out
     }
 
-    suspend fun pasteIntoLocal(targetDirectory: String): List<String> = withContext(TransferRuntime.outbound) {
+    /** [choices] answers each clashing name ([NameConflicts]); a name with no answer keeps both. */
+    suspend fun pasteIntoLocal(
+        targetDirectory: String,
+        choices: Map<String, NameConflictChoice> = emptyMap(),
+        replaceTrash: (List<String>) -> Unit = ::trashLocalEntriesQuietly
+    ): List<String> = withContext(TransferRuntime.outbound) {
         val payloads = TransferClipboard.peekAll()
         check(payloads.isNotEmpty()) { AppI18n.t("clipboard_empty") }
         val targetPaths = mutableListOf<String>()
+        val replacing = mutableListOf<Pair<String, String>>()
         val jobs = mutableListOf<TransferJob<JobOutcome>>()
         for (payload in payloads) {
-            val targetPath = UniqueFileNames.resolveInDirectory(targetDirectory, payload.fileName, targetPaths.toSet())
+            val choice = choices[payload.fileName]
+            val targetPath = NameConflicts.landingPath(targetDirectory, payload.fileName, choice, targetPaths.toSet()) ?: continue
             targetPaths += targetPath
+            if (choice == NameConflictChoice.Replace) replacing += targetPath to PathUtils.join(targetDirectory, payload.fileName)
             if (!payload.isDirectory) {
                 jobs += fileJob(payload.fileName, payload.sizeBytes, payload.fileName) {
                     copyIntoLocal(payload, payload.remoteAbsolutePath, targetPath, payload.sizeBytes)
@@ -257,7 +275,8 @@ class FileTransferService(
             }
         }
         runOrThrow(jobs, "paste_failed")
-        targetPaths
+        replacing.forEach { (landed, finalPath) -> NameConflicts.finishReplace(landed, finalPath, replaceTrash) }
+        targetPaths.map { landed -> replacing.firstOrNull { it.first == landed }?.second ?: landed }
     }
 
     suspend fun pasteIntoRemote(

@@ -25,31 +25,31 @@ class BulletinDeltaCursorResetTest {
     fun clearingTheClusterForgetsHowFarEveryPeerWasPulledSoARejoinPullsTheHistoryAgain() {
         val store = MapStore()
         val settings = BaseAppSettings(store)
-        settings.setBulletinDeltaCursor("mac", 5_000L)
-        settings.setBulletinDeltaCursor("fold", 7_000L)
-        settings.setBulletinSeenAtEpochMs(9_000L)
+        settings.bulletin.setDeltaCursor("mac", 5_000L)
+        settings.bulletin.setDeltaCursor("fold", 7_000L)
+        settings.bulletin.setSeenAt(9_000L)
 
-        settings.clearBulletinDeltaCursors()
+        settings.bulletin.clearDeltaCursors()
 
-        assertEquals(0L, settings.bulletinDeltaCursor("mac"))
-        assertEquals(0L, settings.bulletinDeltaCursor("fold"))
-        assertEquals(9_000L, settings.bulletinSeenAtEpochMs.value)
+        assertEquals(0L, settings.bulletin.deltaCursor("mac"))
+        assertEquals(0L, settings.bulletin.deltaCursor("fold"))
+        assertEquals(9_000L, settings.bulletin.seenAtEpochMs.value)
     }
 
     @Test
     fun aDeviceCountsAsBackfilledOnceAnyPeerWasPulledAndNotAfterTheReset() {
         val settings = BaseAppSettings(MapStore())
-        assertEquals(false, settings.hasBackfilledBulletin())
-        settings.setBulletinDeltaCursor("mac", 5_000L)
-        assertEquals(true, settings.hasBackfilledBulletin())
-        settings.clearBulletinDeltaCursors()
-        assertEquals(false, settings.hasBackfilledBulletin())
+        assertEquals(false, settings.bulletin.hasBackfilled())
+        settings.bulletin.setDeltaCursor("mac", 5_000L)
+        assertEquals(true, settings.bulletin.hasBackfilled())
+        settings.bulletin.clearDeltaCursors()
+        assertEquals(false, settings.bulletin.hasBackfilled())
     }
 
     @Test
     fun aPeerWhoseBoardWasEmptyLeavesTheDeviceNotBackfilled() {
         val settings = BaseAppSettings(MapStore())
-        settings.setBulletinDeltaCursor("mac", 0L)
-        assertEquals(false, settings.hasBackfilledBulletin())
+        settings.bulletin.setDeltaCursor("mac", 0L)
+        assertEquals(false, settings.bulletin.hasBackfilled())
     }
 }

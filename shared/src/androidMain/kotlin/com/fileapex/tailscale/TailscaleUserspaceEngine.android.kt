@@ -130,7 +130,7 @@ internal fun tailscaleLoopbackOrNull(host: String, port: Int): TailscaleLoopback
 actual fun tailscaleNodeStateFile(): File = File(tailscaleUserspaceStateDir(), "tailscaled.state")
 
 actual fun holdTailscaleProcess() {
-    if (!FileApexServices.settings.tailscaleEnabled.value) return
+    if (!FileApexServices.settings.tailscale.enabled.value) return
     val context = androidAppContextOrNull() ?: return
     ShareServerRestartCoordinator.restoreFromExternalWake(context, "tailscale")
 }

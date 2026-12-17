@@ -1,5 +1,18 @@
 package com.fileapex.ui
 
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.composed
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import com.fileapex.ui.motion.FileApexMotion
 import com.fileapex.ui.motion.LocalReducedMotion
 import com.fileapex.ui.motion.MotionKind
@@ -58,6 +71,32 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 
 internal val ExpandableSearchRowHeight = 44.dp
+internal val ChipSearchRowHeight = 36.dp
+private val MinOpenSearchWidth = 220.dp
+private val PlacesChipRoom = 100.dp
+
+/** Lets the screen around a search pill close it, with the pill's place on screen so a press inside it is not "outside". */
+internal class SearchHost {
+    var open by mutableStateOf(false)
+    var bounds: Rect? = null
+    /** The share of the explorer's width held by the right pane while two panes show, null otherwise; the divider moves it. */
+    var rightPaneFraction by mutableStateOf<Float?>(null)
+    var closeIfEmpty: () -> Unit = {}
+}
+
+internal val LocalSearchHost = androidx.compose.runtime.staticCompositionLocalOf<SearchHost?> { null }
+
+/** A press anywhere outside the open search pill closes it, when it holds no text. Nothing is consumed. */
+internal fun Modifier.closeSearchOnOutsidePress(host: SearchHost): Modifier = composed {
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    onGloballyPositioned { origin = it.positionInWindow() }.pointerInput(host) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val inside = host.bounds?.contains(origin + down.position) == true
+            if (host.open && !inside) host.closeIfEmpty()
+        }
+    }
+}
 
 /**
  * Shared sliding search pill that starts as a circular magnifying-glass icon alongside [leading]
@@ -74,8 +113,12 @@ internal fun ExpandableSearchPillRow(
     constrainHeight: Boolean = true,
     useJadedStyle: Boolean = false,
     useLightChrome: Boolean = false,
-    searchPillModifier: Modifier = Modifier
+    searchPillModifier: Modifier = Modifier,
+    /** Replaces [leading]: chips that stay beside the search, which opens to at most half the row. Told when the field is open. */
+    chipsLeading: (@Composable () -> Unit)? = null,
+    searchHost: SearchHost? = null
 ) {
+    val rowHeight = if (chipsLeading != null) ChipSearchRowHeight else ExpandableSearchRowHeight
     var open by remember { mutableStateOf(false) }
     var wasFocused by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
@@ -84,6 +127,19 @@ internal fun ExpandableSearchPillRow(
         targetValue = if (showField) 1f else 0f,
         animationSpec = if (showField) FileApexMotion.enter(MotionKind.Move, LocalReducedMotion.current) else FileApexMotion.exit(MotionKind.Move, LocalReducedMotion.current)
     )
+    val queryNow by rememberUpdatedState(query)
+    if (searchHost != null) {
+        SideEffect {
+            searchHost.open = open || query.isNotEmpty()
+            searchHost.closeIfEmpty = {
+                if (queryNow.isEmpty()) {
+                    wasFocused = false
+                    open = false
+                }
+            }
+        }
+        DisposableEffect(searchHost) { onDispose { searchHost.open = false } }
+    }
     LaunchedEffect(open) {
         if (open) {
             withFrameNanos { }
@@ -110,11 +166,15 @@ internal fun ExpandableSearchPillRow(
         else -> MaterialTheme.colorScheme.onSurface
     }
 
-    BoxWithConstraints(modifier = if (constrainHeight) modifier.height(ExpandableSearchRowHeight) else modifier) {
+    BoxWithConstraints(modifier = if (constrainHeight) modifier.height(rowHeight) else modifier) {
         val baseGap = 8.dp
-        val collapsedWidth = ExpandableSearchRowHeight.coerceAtMost(maxWidth)
+        val collapsedWidth = rowHeight.coerceAtMost(maxWidth)
         val expandedWidth = if (collapseLeadingCompletely) {
             maxWidth
+        } else if (chipsLeading != null) {
+            val wanted = searchHost?.rightPaneFraction?.let { maxWidth * it } ?: (maxWidth / 2)
+            val room = (maxWidth - collapsedWidth - baseGap - PlacesChipRoom).coerceAtLeast(collapsedWidth)
+            wanted.coerceAtLeast(MinOpenSearchWidth).coerceAtMost(room)
         } else {
             (maxWidth - collapsedWidth - baseGap).coerceAtLeast(collapsedWidth)
         }
@@ -127,9 +187,9 @@ internal fun ExpandableSearchPillRow(
                 Box(
                     modifier = Modifier
                         .width(leadingWidth)
-                        .then(if (constrainHeight) Modifier.height(ExpandableSearchRowHeight) else Modifier)
+                        .then(if (constrainHeight) Modifier.height(rowHeight) else Modifier)
                         .then(
-                            if (!collapseLeadingCompletely) {
+                            if (!collapseLeadingCompletely && chipsLeading == null) {
                                 Modifier.clip(pill).clickable(enabled = showField) {
                                     onQueryChange("")
                                     wasFocused = false
@@ -141,7 +201,7 @@ internal fun ExpandableSearchPillRow(
                         ),
                     contentAlignment = Alignment.CenterStart
                 ) {
-                    leading(if (constrainHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), leadingWidth < 170.dp)
+                    if (chipsLeading != null) chipsLeading() else leading(if (constrainHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(), leadingWidth < 170.dp)
                 }
             }
             if (gap > 0.dp) {
@@ -153,7 +213,8 @@ internal fun ExpandableSearchPillRow(
             Row(
                 modifier = searchPillModifier
                     .width(searchWidth)
-                    .height(ExpandableSearchRowHeight)
+                    .height(rowHeight)
+                    .onGloballyPositioned { searchHost?.bounds = it.boundsInWindow() }
                     .clip(pill)
                     .then(pillVisualModifier)
                     .clickable(enabled = !showField) { open = true }
@@ -211,7 +272,7 @@ internal fun ExpandableSearchPillRow(
                             }
                         }
                     )
-                    if ((query.isNotEmpty() || collapseLeadingCompletely) && fraction > 0.2f) {
+                    if ((query.isNotEmpty() || collapseLeadingCompletely || chipsLeading != null) && fraction > 0.2f) {
                         IconButton(
                             onClick = {
                                 if (query.isNotEmpty()) {

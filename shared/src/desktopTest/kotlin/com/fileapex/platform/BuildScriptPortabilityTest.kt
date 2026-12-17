@@ -248,8 +248,11 @@ dest="${'$'}{@: -1}"
 case "${'$'}*" in
   *.exe*) printf x > "${'$'}dest/FileApex-v1.0.exe" ;;
   *FileApex-v1.0-\**)
-    for n in amd64.deb x86_64.rpm x86_64.AppImage; do printf x > "${'$'}dest/FileApex-v1.0-${'$'}n"; done
-    [ -n "${'$'}FAKE_SCP_SKIP_ZSYNC" ] || printf x > "${'$'}dest/FileApex-v1.0-x86_64.AppImage.zsync"
+    only="${'$'}{FAKE_SCP_ONLY:-deb rpm appimage}"
+    case " ${'$'}only " in *" deb "*) printf x > "${'$'}dest/FileApex-v1.0-amd64.deb";; esac
+    case " ${'$'}only " in *" rpm "*) printf x > "${'$'}dest/FileApex-v1.0-x86_64.rpm";; esac
+    case " ${'$'}only " in *" appimage "*) printf x > "${'$'}dest/FileApex-v1.0-x86_64.AppImage"
+      [ -n "${'$'}FAKE_SCP_SKIP_ZSYNC" ] || printf x > "${'$'}dest/FileApex-v1.0-x86_64.AppImage.zsync";; esac
     ;;
   *current/FileApex-v1.0*) src="${'$'}{@: -2:1}"; printf x > "${'$'}dest/${'$'}(basename "${'$'}{src#*:}")" ;;
 esac
@@ -308,6 +311,42 @@ exit 0
             mapOf("PATH" to "${bin.absolutePath}:${System.getenv("PATH")}", "FAKE_SCP_SKIP_ZSYNC" to "1")
         )
         assertTrue("missing .AppImage.zsync must fail run_remote_linux:\n${missing.out}", missing.code != 0)
+    }
+
+    private fun linuxBox(): Triple<Box, File, String> {
+        val b = box(); repoWithHead(b); val bin = fakeBin(b)
+        b.config.parentFile.mkdirs()
+        b.config.writeText("LIN_MODE=ssh\nLIN_HOST=dev@linbox\nLIN_DIR=~/src/FileApex\nREMOTE=mirror\n")
+        return Triple(b, bin, "${bin.absolutePath}:${System.getenv("PATH")}")
+    }
+
+    @Test fun aTargetedLinuxBuildNamesOnlyThePartsAskedForAndChecksOnlyThose() {
+        val (b, _, path) = linuxBox()
+        val r = call(b, "run_remote_linux 1.0 work", mapOf("PATH" to path, "LINUX_PARTS" to "appimage", "FAKE_SCP_ONLY" to "appimage"))
+        assertEquals(r.out, 0, r.code)
+        assertTrue(File(b.root, "calls.log").readText().contains("'work'") && File(b.root, "calls.log").readText().contains(" 'appimage'"))
+        assertTrue(File(b.project, "current/FileApex-v1.0-x86_64.AppImage.zsync").isFile)
+        assertFalse(File(b.project, "current/FileApex-v1.0-amd64.deb").exists())
+    }
+
+    @Test fun aTargetedBuildStillFailsWhenAPartItWasAskedForIsMissing() {
+        val (b, _, path) = linuxBox()
+        val r = call(b, "run_remote_linux 1.0 work", mapOf("PATH" to path, "LINUX_PARTS" to "deb,rpm", "FAKE_SCP_ONLY" to "deb"))
+        assertTrue(r.out, r.code != 0)
+    }
+
+    @Test fun anUnknownLinuxPartIsRefusedBeforeAnythingRuns() {
+        val (b, _, path) = linuxBox()
+        val r = call(b, "run_remote_linux 1.0 work", mapOf("PATH" to path, "LINUX_PARTS" to "deb,exe"))
+        assertTrue(r.out, r.code != 0 && r.out.contains("exe"))
+        assertFalse(File(b.root, "calls.log").exists() && File(b.root, "calls.log").readText().contains("build_full_linux"))
+    }
+
+    @Test fun theLinuxFlagsCollectPartsAndLinuxMeansAllThree() {
+        val b = box()
+        assertEquals("deb,appimage", call(b, "add_linux_part -deb; add_linux_part appimage; echo \"\$LINUX_PARTS\"").out.trim())
+        assertEquals("deb,rpm,appimage", call(b, "add_linux_part -linux; echo \"\$LINUX_PARTS\"").out.trim())
+        assertEquals("deb", call(b, "add_linux_part -deb; add_linux_part -deb; echo \"\$LINUX_PARTS\"").out.trim())
     }
 
     @Test fun linuxDoctorChecksZsyncmakeLocallyAndOverSsh() {

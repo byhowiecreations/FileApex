@@ -22,8 +22,8 @@ fun initAndroidClipboardOptInNotifier(context: Context) {
 }
 
 actual fun notifyClipboardOptInRequested(senderDeviceName: String) {
-    if (FileApexServices.settings.clipboardOptInPromptShown.value) return
-    if (FileApexServices.settings.clipboardSharingEnabled.value) return
+    if (FileApexServices.settings.clipboard.optInPromptShown.value) return
+    if (FileApexServices.settings.clipboard.sharingEnabled.value) return
     if (!::clipboardOptInContext.isInitialized) return
 
     val manager = NotificationManagerCompat.from(clipboardOptInContext)

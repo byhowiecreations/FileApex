@@ -65,7 +65,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun backupSummary(): String {
-    val config by FileApexServices.settings.backupConfig.collectAsState()
+    val config by FileApexServices.settings.backup.config.collectAsState()
     val devices by FileApexServices.deviceRepository.observeDevices().collectAsState(initial = emptyList())
     if (!config.enabled) return stringRes("off")
     val destination = devices.firstOrNull { it.deviceId == config.destinationDeviceId }?.deviceName
@@ -119,7 +119,7 @@ private fun HubRow(title: String, subtitle: String, onClick: () -> Unit) {
 @Composable
 internal fun BackupSyncSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Unit) {
     val settings = FileApexServices.settings
-    val config by settings.backupConfig.collectAsState()
+    val config by settings.backup.config.collectAsState()
     val devices by FileApexServices.deviceRepository.observeDevices().collectAsState(initial = emptyList())
     val status by BackupEngine.status.collectAsState()
     val visibility = BackupPageVisibility.from(config)
@@ -133,7 +133,7 @@ internal fun BackupSyncSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack
         }
     }
     val lastRun = liveSummary ?: savedSummary
-    val update = settings::updateBackupConfig
+    val update = settings.backup::updateConfig
 
     SettingsPageShell(title = stringRes("backup_sync"), layoutMode = layoutMode, onBack = onBack) { contentModifier ->
         CompositionLocalProvider(LocalContentColor provides themedContentColor()) {

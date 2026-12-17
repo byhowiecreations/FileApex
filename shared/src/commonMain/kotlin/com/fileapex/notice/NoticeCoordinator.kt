@@ -34,9 +34,9 @@ object NoticeCoordinator {
         combine(
             store.enabled,
             store.revision,
-            settings.googleAccountLinkEnabled,
-            settings.tailscaleEnabled,
-            settings.irohEnabled
+            settings.googleAccount.linked,
+            settings.tailscale.enabled,
+            settings.irohSwitches.enabled
         ) { enabled, _, google, tailscale, iroh ->
             if (!enabled) emptyList() else visibleNow(featuresOf(google, tailscale, iroh))
         }.stateIn(scope, SharingStarted.Eagerly, emptyList())

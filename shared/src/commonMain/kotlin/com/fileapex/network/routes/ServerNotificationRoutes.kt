@@ -60,7 +60,7 @@ internal fun Route.registerNotificationRoutes(server: FileApexServer) {
     get("/api/v1/notifications/status") {
         val status = NotificationSyncStatus(
             supported = NotificationSyncFeature.ENABLED && currentPlatformLabel() == "Android",
-            enabled = FileApexServices.settings.notificationBroadcastEnabled.value,
+            enabled = FileApexServices.settings.notifications.broadcastEnabled.value,
             accessGranted = isNotificationAccessGranted()
         )
         call.respondText(
@@ -105,7 +105,7 @@ internal fun Route.registerNotificationRoutes(server: FileApexServer) {
             }
             val payload = server.json.decodeFromString(NotificationPayload.serializer(), plaintext)
             NotificationInbox.apply(payload.sanitized().copy(sourceDeviceId = request.senderDeviceId.trim()))
-            if (!payload.remove && supportsDevicePopups() && FileApexServices.settings.deviceNotificationPopups.value) {
+            if (!payload.remove && supportsDevicePopups() && FileApexServices.settings.notifications.devicePopups.value) {
                 showDevicePopup(
                     title = payload.conversation.ifBlank { payload.title }.ifBlank { payload.appLabel },
                     text = payload.lines.lastOrNull() ?: payload.text
@@ -143,7 +143,7 @@ internal fun Route.registerNotificationRoutes(server: FileApexServer) {
                 return@post
             }
             val settings = FileApexServices.settings
-            if (!settings.notificationBroadcastEnabled.value) {
+            if (!settings.notifications.broadcastEnabled.value) {
                 call.respond(HttpStatusCode.Conflict, "broadcast_off")
                 return@post
             }
@@ -156,11 +156,11 @@ internal fun Route.registerNotificationRoutes(server: FileApexServer) {
                 ).decodeToString()
             }
             val command = server.json.decodeFromString(NotificationCommand.serializer(), plaintext)
-            val allowed = settings.notificationBroadcastApps.value
+            val allowed = settings.notifications.broadcastApps.value
             val keys = command.keys.take(MAX_COMMAND_KEYS).map { it.take(MAX_FIELD_CHARS) }
             when (command.action) {
                 NotificationAction.DISMISS -> {
-                    if (!settings.notificationBroadcastSyncDismissal.value) {
+                    if (!settings.notifications.broadcastSyncDismissal.value) {
                         call.respond(HttpStatusCode.Conflict, "dismissal_off")
                     } else {
                         dismissPhoneNotifications(keys, allowed)
@@ -208,7 +208,7 @@ internal fun Route.registerNotificationRoutes(server: FileApexServer) {
                 return@post
             }
             val settings = FileApexServices.settings
-            if (!settings.notificationBroadcastEnabled.value || !isNotificationAccessGranted()) {
+            if (!settings.notifications.broadcastEnabled.value || !isNotificationAccessGranted()) {
                 call.respond(HttpStatusCode.Conflict, "broadcast_off")
                 return@post
             }
@@ -217,7 +217,7 @@ internal fun Route.registerNotificationRoutes(server: FileApexServer) {
                 return@post
             }
             val items = withContext(Dispatchers.Default) {
-                snapshotPhoneNotifications(settings.notificationBroadcastApps.value)
+                snapshotPhoneNotifications(settings.notifications.broadcastApps.value)
             }
             val plaintext = server.json.encodeToString(NotificationSnapshot.serializer(), NotificationSnapshot(items))
             val ciphertext = withContext(Dispatchers.Default) {

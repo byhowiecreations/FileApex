@@ -43,8 +43,8 @@ import com.fileapex.update.AppUpdateCoordinator
 @Composable
 internal fun shouldShowOnboardingSetupCard(onboardingSteps: List<OnboardingPermissionStep>): Boolean {
     val settings = FileApexServices.settings
-    val updateAnswered by settings.updateCheckPromptShown.collectAsState()
-    val updatesEnabled by settings.checkForUpdatesEnabled.collectAsState()
+    val updateAnswered by settings.updateCheck.promptShown.collectAsState()
+    val updatesEnabled by settings.updateCheck.enabled.collectAsState()
     val noticeChoiceMade by settings.noticeSettings.choiceMade.collectAsState()
     return onboardingSteps.any { !it.granted } ||
         StartupPromptGate.isUpdatePromptPending(
@@ -71,8 +71,8 @@ internal fun OnboardingPermissionsSettingsPage(
     ) { contentModifier ->
         val settings = FileApexServices.settings
         val notices = settings.noticeSettings
-        val updateAnswered by settings.updateCheckPromptShown.collectAsState()
-        val updatesEnabled by settings.checkForUpdatesEnabled.collectAsState()
+        val updateAnswered by settings.updateCheck.promptShown.collectAsState()
+        val updatesEnabled by settings.updateCheck.enabled.collectAsState()
         val noticeChoiceMade by notices.choiceMade.collectAsState()
         val updatePending = StartupPromptGate.isUpdatePromptPending(
             managedByStore = FileApexServices.managedByStore,
@@ -143,12 +143,12 @@ internal fun OnboardingPermissionsSettingsPage(
                         acceptLabel = stringRes("update_prompt_yes"),
                         declineLabel = stringRes("update_prompt_no"),
                         onAccept = {
-                            settings.setCheckForUpdatesEnabled(true)
-                            settings.setUpdateCheckPromptShown(true)
+                            settings.updateCheck.setEnabled(true)
+                            settings.updateCheck.setPromptShown(true)
                             AppUpdateCoordinator.onCheckForUpdatesEnabled()
                         },
                         onDecline = {
-                            settings.setUpdateCheckPromptShown(true)
+                            settings.updateCheck.setPromptShown(true)
                         }
                     )
                 }

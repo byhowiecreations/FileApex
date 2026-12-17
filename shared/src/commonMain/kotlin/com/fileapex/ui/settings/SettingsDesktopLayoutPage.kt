@@ -46,7 +46,7 @@ internal fun DesktopLayoutSettingsPage(
     onBack: () -> Unit,
     onExpanded: (Boolean) -> Unit
 ) {
-    val currentPosition by FileApexServices.settings.desktopNavPosition.collectAsState()
+    val currentPosition by FileApexServices.settings.desktop.navPosition.collectAsState()
     SettingsPageShell(
         title = stringRes("nav_position_title"),
         layoutMode = layoutMode,
@@ -85,7 +85,7 @@ internal fun DesktopLayoutSettingsPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .clickable { FileApexServices.settings.setDesktopNavPosition(position) },
+                        .clickable { FileApexServices.settings.desktop.setNavPosition(position) },
                     shape = RoundedCornerShape(14.dp),
                     color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
                     else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
@@ -114,7 +114,7 @@ internal fun DesktopLayoutSettingsPage(
                         }
                         RadioButton(
                             selected = selected,
-                            onClick = { FileApexServices.settings.setDesktopNavPosition(position) }
+                            onClick = { FileApexServices.settings.desktop.setNavPosition(position) }
                         )
                     }
                 }

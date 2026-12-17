@@ -30,6 +30,8 @@ import com.fileapex.ui.settings.ClipboardAccessibilityPage
 import com.fileapex.ui.settings.ClipboardDiagnosticsSettingsPage
 import com.fileapex.ui.settings.ClipboardSettingsPage
 import com.fileapex.ui.settings.ClipboardShareTargetsPage
+import com.fileapex.ui.settings.CompanionSettingsPage
+import com.fileapex.ui.settings.TransferAnimationsSettingsPage
 import com.fileapex.ui.settings.DesktopLayoutSettingsPage
 import com.fileapex.ui.settings.DeviceDetailsSettingsPage
 import com.fileapex.ui.settings.DeviceNameSettingsPage
@@ -282,6 +284,16 @@ internal fun SettingsPageScope.PagesClipboard() {
                 )
             }
         }
+        SettingsPage.Companion -> CompanionSettingsPage(
+            state = state,
+            layoutMode = layoutMode,
+            onBack = goUp,
+            onChoose = viewModel::setCompanionDevice
+        )
+        SettingsPage.TransferAnimations -> TransferAnimationsSettingsPage(
+            layoutMode = layoutMode,
+            onBack = goUp
+        )
         SettingsPage.ClipboardShareTargets -> ClipboardShareTargetsPage(
             state = state,
             layoutMode = layoutMode,
@@ -387,7 +399,10 @@ internal fun SettingsPageScope.PagesDevice() {
             onToggle = viewModel::setDockIconEnabled,
             onStyle = viewModel::setDockIconStyle
         )
+        SettingsPage.DropFiles -> com.fileapex.ui.settings.DropFilesSettingsPage(layoutMode, goUp)
         SettingsPage.SharePort -> com.fileapex.ui.settings.SharePortSettingsPage(layoutMode, goUp)
+        SettingsPage.SharedDrives -> com.fileapex.ui.settings.SharedDrivesSettingsPage(layoutMode, goUp)
+        SettingsPage.BackgroundService -> com.fileapex.ui.settings.BackgroundServiceSettingsPage(layoutMode, goUp)
         SettingsPage.LeaveClusterWipe -> LeaveClusterWipeSettingsPage(layoutMode, goUp)
         SettingsPage.About -> AboutSettingsPage(layoutMode, goUp)
             else -> Unit

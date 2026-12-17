@@ -63,20 +63,25 @@ object DesktopMacTrayCoordinator {
             DesktopMacTrayBridge.installAppLifecycle()
             DesktopLifecycleLog.log("DesktopMacTrayCoordinator: lifecycle ${ms()}ms")
             DesktopMacTrayBridge.startLocalNetworkProbe()
+            DesktopDropFilesBox.install(
+                onMessage = { DesktopMacTrayBridge.showToast(it.text) },
+                aroundSend = { send ->
+                    DesktopMacTrayBridge.beginBackgroundActivity()
+                    try {
+                        send()
+                    } finally {
+                        DesktopMacTrayBridge.endBackgroundActivity()
+                    }
+                }
+            )
             DesktopMacTrayBridge.registerCallbacks(
-                onSend = { deviceIdsJson, filePathsJson -> handleSend(deviceIdsJson, filePathsJson) },
                 onPopoverVisible = { visible ->
                     if (visible) {
                         refreshDeviceSnapshotFromTray()
                     }
                 },
-                onDropBoxVisible = { visible ->
-                    if (visible) {
-                        refreshDeviceSnapshotFromTray()
-                    }
-                },
                 onRefreshDevices = { refreshDeviceSnapshotFromTray() },
-                onPrepareDropBox = { DesktopMacTrayBridge.resyncDropBoxFrame() },
+                onOpenDropBox = { deviceIdsJson -> openDropFiles(deviceIdsJson) },
                 onSendClipboard = { deviceId -> sendClipboardFromTray(deviceId) },
                 onBrowseDevice = { deviceId -> browseFromTray(deviceId) },
                 onPostNote = { text -> postNoteFromTray(text) },
@@ -93,6 +98,8 @@ object DesktopMacTrayCoordinator {
             scheduleMainWindowBinding(window)
             startDeviceSync()
             DesktopDockTileSync.start(window)
+            DesktopMacDragSummon.start()
+            scope.launch { FileApexServices.settings.dropFiles.trayMenuStyle.collect(DesktopMacTrayBridge::setTrayMenuStyle) }
             refreshDeviceSnapshotFromTray()
             DesktopLifecycleLog.log("DesktopMacTrayCoordinator: native tray installed ${ms()}ms")
             println("DesktopMacTrayCoordinator: native tray installed")
@@ -187,8 +194,7 @@ object DesktopMacTrayCoordinator {
                 DesktopTrayBatteries.readings
             ) { devices, readings -> snapshotsOf(devices, readings) }.collect { snapshots ->
                 publishLocalApi()
-                lastSnapshots = snapshots
-                DesktopMacTrayBridge.updateDevices(json.encodeToString(snapshots))
+                publishSnapshots(snapshots)
             }
         }
     }
@@ -206,9 +212,20 @@ object DesktopMacTrayCoordinator {
 
     private suspend fun pushDeviceSnapshot() {
         val devices = FileApexServices.deviceRepository.listDevices()
-        val snapshots = snapshotsOf(devices, DesktopTrayBatteries.readings.value)
+        publishSnapshots(snapshotsOf(devices, DesktopTrayBatteries.readings.value))
+    }
+
+    private fun publishSnapshots(snapshots: List<DesktopTrayDeviceSnapshot>) {
         lastSnapshots = snapshots
         DesktopMacTrayBridge.updateDevices(json.encodeToString(snapshots))
+        DesktopDropFilesBox.updateDevices(snapshots)
+    }
+
+    private fun openDropFiles(deviceIdsJson: String) {
+        val ids = cancellableCatching("DesktopMacTrayCoordinator openDropFiles") { json.decodeFromString<List<String>>(deviceIdsJson) }
+            .getOrDefault(emptyList())
+        refreshDeviceSnapshotFromTray()
+        DesktopDropFilesBox.open(ids)
     }
 
     private fun sendClipboardFromTray(deviceId: String) {
@@ -241,52 +258,5 @@ object DesktopMacTrayCoordinator {
 
     private fun publishLocalApi() {
         cancellableCatching("DesktopMacTrayCoordinator publishLocalApi") { LocalApiFile.publish(LocalApiInfo.payload(com.fileapex.data.identity.loadLocalIdentity().sharePort)) }
-    }
-
-    private fun handleSend(deviceIdsJson: String, filePathsJson: String) {
-        if (!DesktopPlatformPaths.isMacOs()) return
-        scope.launch {
-            val allIds = cancellableCatching("DesktopMacTrayCoordinator handleSend") {
-                json.decodeFromString<List<String>>(deviceIdsJson)
-            }.getOrDefault(emptyList())
-            val filePaths = cancellableCatching("DesktopMacTrayCoordinator handleSend 2") {
-                json.decodeFromString<List<String>>(filePathsJson)
-            }.getOrDefault(emptyList())
-            if (allIds.isEmpty() || filePaths.isEmpty()) return@launch
-            val deviceIds = sendTrayFriends(allIds, filePaths)
-            if (deviceIds.isEmpty()) {
-                DesktopMacTrayBridge.showToast(com.fileapex.i18n.AppI18n.plural("n_files_sent_short", filePaths.size, filePaths.size.toString()))
-                DesktopMacTrayBridge.closeDropBox()
-                return@launch
-            }
-
-            DesktopMacTrayBridge.beginBackgroundActivity()
-            try {
-                val outcome = FileApexServices.transferQueue.sendLocalPathsOrQueue(
-                    absolutePaths = filePaths,
-                    deviceIds = deviceIds
-                )
-                val batch = outcome.batch
-                val toastMessage = when {
-                    outcome.hadQueue && (batch == null || batch.allFailed) -> outcome.message
-                    batch?.allFailed == true -> outcome.message
-                    outcome.hadQueue -> outcome.message
-                    else -> com.fileapex.i18n.AppI18n.plural(
-                        "n_files_sent_short",
-                        filePaths.size,
-                        filePaths.size.toString()
-                    )
-                }
-                DesktopMacTrayBridge.showToast(toastMessage)
-            } catch (error: kotlin.coroutines.cancellation.CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                com.fileapex.util.logFailureOnce("DesktopMacTrayCoordinator send", error)
-                DesktopMacTrayBridge.showToast(error.message ?: com.fileapex.i18n.AppI18n.t("send_failed"))
-            } finally {
-                DesktopMacTrayBridge.endBackgroundActivity()
-                DesktopMacTrayBridge.closeDropBox()
-            }
-        }
     }
 }

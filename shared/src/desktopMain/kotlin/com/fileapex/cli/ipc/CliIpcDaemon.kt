@@ -7,6 +7,7 @@ import java.io.PrintWriter
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.io.File
 import java.io.IOException
 import com.fileapex.platform.DesktopInstanceWire
 import com.fileapex.platform.DesktopPlatformPaths
@@ -23,17 +24,20 @@ object CliIpcDaemon {
     private val scope = CoroutineScope(Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
     private var serverSocket: ServerSocket? = null
+    private var publishedTo: File? = null
     private val clients = ConcurrentHashMap.newKeySet<Socket>()
     private val slots = Semaphore(8)
     private const val REQUEST_TIMEOUT_MS = 10_000
     private const val PROMPT_TIMEOUT_MS = 10 * 60_000
 
-    @Synchronized fun start(port: Int = CLI_IPC_PORT, credential: ByteArray? = null, requestTimeoutMs: Int = REQUEST_TIMEOUT_MS): Int? {
+    /** Binds a free loopback port and, when [publishTo] is set, tells this user's CLI which one in [CliIpcPort.file]. */
+    @Synchronized fun start(port: Int = 0, credential: ByteArray? = null, requestTimeoutMs: Int = REQUEST_TIMEOUT_MS, publishTo: File? = DesktopPlatformPaths.applicationSupportDirectory()): Int? {
         serverSocket?.let { return it.localPort }
         return cancellableCatching {
             val key = credential?.copyOf() ?: DesktopInstanceWire.readDescriptor(DesktopPlatformPaths.applicationSupportDirectory()).key()
             val listener = ServerSocket(port, 8, InetAddress.getLoopbackAddress())
             serverSocket = listener
+            publishTo?.let { CliIpcPort.publish(it, listener.localPort); publishedTo = it }
             scope.launch {
                 try {
                     while (!listener.isClosed) {
@@ -63,6 +67,8 @@ object CliIpcDaemon {
 
     fun stop() {
         cancellableCatching("CliIpcDaemon stop") {
+            publishedTo?.let { CliIpcPort.remove(it) }
+            publishedTo = null
             serverSocket?.close()
             serverSocket = null
             clients.forEach { it.close() }

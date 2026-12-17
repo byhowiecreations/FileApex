@@ -45,14 +45,14 @@ class SimpleNavPositionAndOverviewTest {
 
         val store = MemoryKvStore()
         val settings = BaseAppSettings(store)
-        assertEquals(DesktopNavPosition.Left, settings.desktopNavPosition.value)
+        assertEquals(DesktopNavPosition.Left, settings.desktop.navPosition.value)
 
-        settings.setDesktopNavPosition(DesktopNavPosition.Bottom)
-        assertEquals(DesktopNavPosition.Bottom, settings.desktopNavPosition.value)
-        assertEquals(DesktopNavPosition.Bottom, BaseAppSettings(store, existingInstall = true).desktopNavPosition.value)
+        settings.desktop.setNavPosition(DesktopNavPosition.Bottom)
+        assertEquals(DesktopNavPosition.Bottom, settings.desktop.navPosition.value)
+        assertEquals(DesktopNavPosition.Bottom, BaseAppSettings(store, existingInstall = true).desktop.navPosition.value)
 
         settings.resetToDefaults()
-        assertEquals(DesktopNavPosition.Left, settings.desktopNavPosition.value)
+        assertEquals(DesktopNavPosition.Left, settings.desktop.navPosition.value)
     }
 
     @Test

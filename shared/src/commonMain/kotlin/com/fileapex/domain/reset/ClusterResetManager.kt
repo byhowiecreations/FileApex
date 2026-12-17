@@ -79,8 +79,8 @@ object ClusterResetManager {
         cancellableCatching("ClusterResetManager: FileApexServices.deviceRepository.listDevices") { FileApexServices.deviceRepository.listDevices().isEmpty() }.getOrDefault(false)
 
     private fun eraseCryptographicKeys() {
-        cancellableCatching("ClusterResetManager: FileApexServices.settings.setClipboardPrivateKeyB") { FileApexServices.settings.setClipboardPrivateKeyBase64("") }
-        cancellableCatching("ClusterResetManager: FileApexServices.settings.setDiagnosticsPrivateKe") { FileApexServices.settings.setDiagnosticsPrivateKeyBase64("") }
+        cancellableCatching("ClusterResetManager: FileApexServices.settings.setClipboardPrivateKeyB") { FileApexServices.settings.clipboard.setPrivateKeyBase64("") }
+        cancellableCatching("ClusterResetManager: FileApexServices.settings.setDiagnosticsPrivateKe") { FileApexServices.settings.localKeys.setDiagnosticsPrivateKeyBase64("") }
         ClusterResetPlatform.eraseKeystoreAndSecureStorage()
         forgetHeldKeys()
     }
@@ -98,7 +98,7 @@ object ClusterResetManager {
 
     private fun resetStateAndRestart() {
         cancellableCatching("ClusterResetManager: FileApexServices.settings.resetToDefaults") { FileApexServices.settings.resetToDefaults() }
-        cancellableCatching("ClusterResetManager: FileApexServices.settings.markThemeDefaultDecided") { FileApexServices.settings.markThemeDefaultDecided() }
+        cancellableCatching("ClusterResetManager: FileApexServices.settings.markThemeDefaultDecided") { FileApexServices.settings.appearance.markThemeDefaultDecided() }
         cancellableCatching("ClusterResetManager: ServerLifecycleManager.stop") { ServerLifecycleManager.stop() }
         ClusterResetPlatform.stateResetAndRestart()
     }

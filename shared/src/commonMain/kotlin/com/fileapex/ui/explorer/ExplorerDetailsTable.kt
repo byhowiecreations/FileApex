@@ -1,5 +1,6 @@
 package com.fileapex.ui.explorer
 
+import com.fileapex.data.settings.ExplorerSortMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -19,13 +20,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.fileapex.domain.model.RemoteFileItem
-import com.fileapex.i18n.formatLocalizedDate
-import com.fileapex.i18n.formatLocalizedTime
 import com.fileapex.i18n.stringRes
-import com.fileapex.presentation.ExplorerSortMode
 import com.fileapex.ui.explorerInk
 import com.fileapex.ui.formatBytes
-import com.fileapex.util.systemZoneId
 
 /** Left pane width that fits the longest folder name, clamped so one long name cannot take over the window. */
 object ExplorerPaneFit {
@@ -45,12 +42,16 @@ enum class ExplorerDetailsColumn(val sortMode: ExplorerSortMode, val labelKey: S
     Modified(ExplorerSortMode.Date, "sort_date")
 }
 
-/** Column setup for the wide-display details table; [showModified] drops the date column in narrow panes. */
+/** Column setup for the wide-display details table; [showModified] drops the date column in narrow panes. Clicking the active column flips its direction. */
 data class ExplorerDetails(
     val sortMode: ExplorerSortMode,
     val onSort: (ExplorerSortMode) -> Unit,
-    val showModified: Boolean
-)
+    val showModified: Boolean,
+    val reversed: Boolean = false
+) {
+    /** Name and type run A to Z, date and size largest first, before [reversed]. */
+    val descending: Boolean get() = (sortMode == ExplorerSortMode.Date || sortMode == ExplorerSortMode.Size) != reversed
+}
 
 internal val DetailsSizeWidth: Dp = 80.dp
 internal val DetailsModifiedWidth: Dp = 170.dp
@@ -67,7 +68,11 @@ internal fun ExplorerDetailsHeader(details: ExplorerDetails, leadingInset: Dp) {
         ExplorerDetailsColumn.entries.forEach { column ->
             if (column == ExplorerDetailsColumn.Modified && !details.showModified) return@forEach
             val active = details.sortMode == column.sortMode
-            val label = stringRes(column.labelKey) + if (active && column != ExplorerDetailsColumn.Name) " ↓" else ""
+            val label = stringRes(column.labelKey) + when {
+                !active -> ""
+                details.descending -> " ↓"
+                else -> " ↑"
+            }
             val cell = when (column) {
                 ExplorerDetailsColumn.Name -> Modifier.weight(1f)
                 ExplorerDetailsColumn.Size -> Modifier.width(DetailsSizeWidth)
@@ -103,7 +108,7 @@ internal fun ExplorerDetailsCells(item: RemoteFileItem, details: ExplorerDetails
     if (details.showModified) {
         Spacer(Modifier.width(DetailsColumnGap))
         Text(
-            text = modifiedLabel(item.lastModified),
+            text = ExplorerItemLabels.modified(item.lastModified, compact = false),
             modifier = Modifier.width(DetailsModifiedWidth),
             style = MaterialTheme.typography.bodySmall,
             color = ink.muted,
@@ -111,10 +116,4 @@ internal fun ExplorerDetailsCells(item: RemoteFileItem, details: ExplorerDetails
             overflow = TextOverflow.Ellipsis
         )
     }
-}
-
-private fun modifiedLabel(epochMs: Long): String {
-    if (epochMs <= 0L) return ""
-    val zone = systemZoneId()
-    return formatLocalizedDate(epochMs, zone) + " " + formatLocalizedTime(epochMs, zone)
 }

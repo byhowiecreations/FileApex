@@ -1,15 +1,18 @@
 package com.fileapex.ui.explorer
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
@@ -20,9 +23,12 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.fileapex.data.files.NameConflictChoice
 import com.fileapex.domain.model.RemoteFileItem
+import com.fileapex.presentation.explorer.NameConflictPrompt
 import com.fileapex.i18n.stringRes
 import com.fileapex.util.sha256HexFileStreaming
 import java.io.IOException
@@ -66,16 +72,19 @@ internal fun ItemChecksumDialog(item: RemoteFileItem, onClose: () -> Unit) {
     )
 }
 
+/** Name entry for Rename and New folder; the confirm button repeats the title unless [confirmKey] names another. */
 @Composable
-internal fun ItemRenameDialog(
+internal fun ItemNameDialog(
+    titleKey: String,
     text: TextFieldValue,
     onTextChange: (TextFieldValue) -> Unit,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit
+    onConfirm: () -> Unit,
+    confirmKey: String = titleKey
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringRes("rename")) },
+        title = { Text(stringRes(titleKey)) },
         text = {
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { focus.requestFocus() }
@@ -88,7 +97,40 @@ internal fun ItemRenameDialog(
                 modifier = Modifier.fillMaxWidth().focusRequester(focus)
             )
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringRes("rename")) } },
+        confirmButton = {
+            TextButton(onClick = onConfirm, enabled = text.text.isNotBlank()) { Text(stringRes(confirmKey)) }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringRes("cancel")) } }
+    )
+}
+
+/** One clashing name at a time: Replace, Keep both or Skip, optionally for every clash left. Dismissing cancels the whole operation. */
+@Composable
+internal fun NameConflictDialog(prompt: NameConflictPrompt) {
+    val ask by prompt.ask.collectAsState()
+    val current = ask ?: return
+    var applyToAll by remember(current) { mutableStateOf(false) }
+    fun choose(choice: NameConflictChoice) = prompt.answer(choice, applyToAll)
+    AlertDialog(
+        onDismissRequest = prompt::cancel,
+        title = { Text(stringRes("name_conflict_title", current.name)) },
+        text = {
+            Column {
+                Text(stringRes("name_conflict_body"))
+                if (current.remaining > 1) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                        Checkbox(checked = applyToAll, onCheckedChange = { applyToAll = it })
+                        Text(stringRes("apply_to_all_remaining", current.remaining))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row {
+                TextButton(onClick = { choose(NameConflictChoice.Skip) }) { Text(stringRes("skip_action")) }
+                TextButton(onClick = { choose(NameConflictChoice.KeepBoth) }) { Text(stringRes("keep_both")) }
+                TextButton(onClick = { choose(NameConflictChoice.Replace) }) { Text(stringRes("replace_action")) }
+            }
+        }
     )
 }

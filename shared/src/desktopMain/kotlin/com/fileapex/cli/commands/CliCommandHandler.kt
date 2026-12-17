@@ -47,6 +47,9 @@ class CliCommandHandler(
             "send" -> handleSend(tokens.drop(1), cwd)
             "clip" -> handleClip(tokens.drop(1))
             "queue" -> handleQueue(tokens.drop(1))
+            "pair" -> com.fileapex.cli.CliPairCommand(com.fileapex.domain.pairing.PairingConfirmations.board, out).run(tokens)
+            "pending", "accept", "decline" -> com.fileapex.cli.CliPairingOwner.run(tokens, com.fileapex.domain.pairing.PairingConfirmations.board, out)
+            "service" -> com.fileapex.cli.CliServiceOwner.run(tokens.drop(1), com.fileapex.platform.DesktopHeadless.active, out = out)
             else -> {
                 err("Unknown command: $cmd")
                 printHelp()
@@ -55,73 +58,7 @@ class CliCommandHandler(
         }
     }
 
-    private fun printHelp() {
-        out(
-            """
-            |FileApex CLI - Local-First P2P File Explorer & Transfer
-            |
-            |Usage:
-            |  fileapex <command> [options] [arguments]
-            |
-            |Commands:
-            |  help, -h
-            |      Display this overview of all available commands and options.
-            |
-            |  dash, dashboard
-            |      Launch interactive Terminal User Interface (TUI) dashboard to monitor cluster,
-            |      manage peers, track streaming transfers, browse remote files, and control queue.
-            |
-            |  devices
-            |      Output formatted table of authenticated paired devices, including
-            |      generated slugs/aliases, online status, and battery percentage.
-            |
-            |  alias [full_name] [short_slug]
-            |      Map a user-defined short slug to a paired device.
-            |
-            |  send <file path> [alias] OR send [alias] <file path>
-            |      Send a file to destination, or if you use 'bb' for [alias] it will go to the Bulletin Board on all devices. The app will understand it in any order the same way (send local to destination).
-            |
-            |  send "message in quotes" [alias] OR send [alias] "message in quotes"
-            |      Send a message to the destination device, or to 'bb' for Bulletin Board.
-            |
-            |  send clip [alias] OR send [alias] clip
-            |      Send current local clipboard content to destination device.
-            |
-            |  send beep [alias] OR send [alias] beep
-            |      FileApex will send an audible 'beep' to the destination if you need to locate it.
-            |
-            |  clip [device/alias]
-            |      Interactive prompt to send or retrieve clipboard with target device.
-            |
-            |  clip send [device/alias]
-            |      Sends current clipboard content to destination device.
-            |
-            |  clip push [device/alias]
-            |      Does the same thing.
-            |
-            |  clip pull [device/alias]
-            |      Retrieves remote clipboard content from destination device (if Android, keep FileApex in foreground).
-            |
-            |  clip rec [device/alias]
-            |      Does the same thing.
-            |
-            |  clip receive [device/alias]
-            |      Does the same thing.
-            |
-            |  clip retrieve [device/alias]
-            |      Does the same thing.
-            |
-            |  queue
-            |      Output formatted list of all pending transfers in the queue.
-            |
-            |  queue remove <index> or <range> (e.g. 2-4)
-            |      Remove single transfer by index or a range of items from the queue.
-            |
-            |  queue rem <index> or <range> (e.g. 2-4)
-            |      Does the same thing.
-            """.trimMargin()
-        )
-    }
+    private fun printHelp() = out(com.fileapex.cli.CliRunner.HELP_TEXT)
 
     private suspend fun handleDevices(): Int {
         val repo = FileApexServices.deviceRepository
@@ -448,11 +385,11 @@ class CliCommandHandler(
 
     private suspend fun sendClipboardToDevice(device: PairedDeviceEntity): Int {
         val settings = FileApexServices.settings
-        if (!settings.clipboardSharingEnabled.value) {
+        if (!settings.clipboard.sharingEnabled.value) {
             val answer = prompt("Local clipboard sharing is currently disabled. Enable it now? (y/n): ")
                 ?.trim()?.lowercase()
             if (answer == "y" || answer == "yes") {
-                settings.setClipboardSharingEnabled(true)
+                settings.clipboard.setSharingEnabled(true)
             } else {
                 err("Clipboard sharing cancelled: local sharing is disabled.")
                 return 1

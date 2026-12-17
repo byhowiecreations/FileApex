@@ -150,9 +150,9 @@ class FileApexNotificationListenerService : NotificationListenerService() {
     private suspend fun process(sbn: StatusBarNotification, removed: Boolean) {
         if (!FileApexAndroidBootstrap.ensureInitialized(applicationContext)) return
         val settings = FileApexServices.settings
-        if (!settings.notificationBroadcastEnabled.value) return
-        val allowedPackages = settings.notificationBroadcastApps.value
-        val payload = buildPayload(sbn, removed, allowedPackages, settings.notificationBroadcastVerificationCodes.value)
+        if (!settings.notifications.broadcastEnabled.value) return
+        val allowedPackages = settings.notifications.broadcastApps.value
+        val payload = buildPayload(sbn, removed, allowedPackages, settings.notifications.broadcastVerificationCodes.value)
         if (payload == null) {
             println("NotificationListener: skipped ${sbn.packageName}, not allowed or filtered as silent, ongoing or a summary")
             return
@@ -164,13 +164,13 @@ class FileApexNotificationListenerService : NotificationListenerService() {
     /** What the paired computer should show right now, for a computer that was asleep or offline when these posted. */
     fun snapshot(allowedPackages: Set<String>): List<NotificationPayload> {
         val settings = FileApexServices.settings
-        if (!settings.notificationBroadcastEnabled.value) return emptyList()
+        if (!settings.notifications.broadcastEnabled.value) return emptyList()
         val active = try {
             activeNotifications
         } catch (_: SecurityException) {
             return emptyList()
         } ?: return emptyList()
-        val codes = settings.notificationBroadcastVerificationCodes.value
+        val codes = settings.notifications.broadcastVerificationCodes.value
         return active
             .filter { it.packageName in allowedPackages }
             .sortedByDescending { it.postTime }

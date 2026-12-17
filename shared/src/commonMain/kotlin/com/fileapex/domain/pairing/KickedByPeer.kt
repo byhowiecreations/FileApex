@@ -25,9 +25,9 @@ object KickedByPeer {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     internal var signOut: suspend () -> Unit = { GoogleLinkCoordinator.unlinkAndSignOut() }
-    internal var googleLinked: () -> Boolean = { FileApexServices.settings.googleAccountLinkEnabled.value }
-    internal var handledVersion: () -> Long = { FileApexServices.settings.kickHandledVersion() }
-    internal var markHandled: (Long) -> Unit = { FileApexServices.settings.setKickHandledVersion(it) }
+    internal var googleLinked: () -> Boolean = { FileApexServices.settings.googleAccount.linked.value }
+    internal var handledVersion: () -> Long = { FileApexServices.settings.cluster.kickHandledVersion() }
+    internal var markHandled: (Long) -> Unit = { FileApexServices.settings.cluster.setKickHandledVersion(it) }
     internal var dropClusterKey: () -> Unit = { ClusterRecordKeys.forget() }
     internal var announce: () -> Unit = { BriefToast.show(AppI18n.t("removed_signed_out_google")) }
     internal var forgetCluster: suspend () -> Int = { wipeCluster() }

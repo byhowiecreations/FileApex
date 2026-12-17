@@ -21,7 +21,7 @@ class TlsPinWritersGuardTest {
         "TlsPinAnnouncement.kt" to "pair-key sealed announcements and vouches from members that may command membership, and the user's own confirmation",
         "TlsPinAnnouncer.kt" to "a rotation proven with the old key, or a vouch",
         "PairingCoordinator.kt" to "the pairing QR the user scanned",
-        "DevicesPairingActions.kt" to "the pin proven during pairing",
+        "OutboundPairing.kt" to "the pin proven during pairing",
         "PeerContactRecords.kt" to "the single gate every caller passes",
         "DeviceRepository.kt" to "delegates to the gate",
         "TlsPinTables.kt" to "the store behind the gate"

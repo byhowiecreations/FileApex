@@ -66,7 +66,7 @@ private fun notificationId(offerId: String) = 4400 + (offerId.hashCode() and 0xF
 private fun flags() = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
 
 actual object FriendsNotifier {
-    private var completionEnabled: () -> Boolean = { com.fileapex.di.FileApexServices.settings.fileTransferNotificationsEnabled.value }
+    private var completionEnabled: () -> Boolean = { com.fileapex.di.FileApexServices.settings.notifications.fileTransferEnabled.value }
     actual val canRequestPermission: Boolean = false
     actual fun requestPermission() = Unit
     actual fun offerPending(offer: PendingFriendOffer) {

@@ -20,7 +20,7 @@ object DeviceSessionManager {
     fun isSessionValid(deviceId: String): Boolean {
         synchronized(lock) {
             val lastAccessed = lastAccessedByDeviceId[deviceId] ?: return false
-            val timeoutMs = FileApexServices.settings.pinIdleTimeout.value.toMillis()
+            val timeoutMs = FileApexServices.settings.pin.idleTimeout.value.toMillis()
             if (timeoutMs <= 0L) {
                 // Immediate: valid until explicitly cleared (return Home).
                 return true

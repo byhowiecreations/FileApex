@@ -37,7 +37,7 @@ internal fun ThemeCompactNavScaffold(
 ) {
     val currentTheme = LocalAppTheme.current
     val isCustomGlass = currentTheme.traits.glassChrome
-    val navPositionPref by FileApexServices.settings.desktopNavPosition.collectAsState()
+    val navPositionPref by FileApexServices.settings.desktop.navPosition.collectAsState()
     val navPosition = DesktopNavPositionPolicy.resolve(
         theme = currentTheme,
         isDesktop = isDesktopHost(),

@@ -1,5 +1,6 @@
 package com.fileapex.ui.adaptive.simple
 
+import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,7 +39,6 @@ import com.fileapex.di.FileApexServices
 import com.fileapex.domain.transfer.TransferActivityGuard
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.isDesktopHost
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.DesktopHoverTooltip
 import com.fileapex.ui.ExplorerHeaderCommands
 import com.fileapex.ui.ExplorerIcon
@@ -75,7 +75,7 @@ internal fun SimpleTopBar(
     onRefreshExplorer: (() -> Unit)?,
     explorerRefreshing: Boolean
 ) {
-    val explorerViewMode by FileApexServices.settings.explorerViewMode.collectAsState()
+    val explorerViewMode by FileApexServices.settings.explorer.viewMode.collectAsState()
     val tint = fileApexHeaderActionTint(onChromeBar = true)
     Row(
         modifier = Modifier
@@ -174,7 +174,7 @@ internal fun SimpleTopBar(
                     ExplorerViewModeToggle(
                         viewMode = explorerViewMode,
                         onToggle = {
-                            FileApexServices.settings.setExplorerViewMode(explorerViewMode.toggled())
+                            FileApexServices.settings.explorer.setViewMode(explorerViewMode.toggled())
                         },
                         includeSplit = false,
                         iconTint = tint,

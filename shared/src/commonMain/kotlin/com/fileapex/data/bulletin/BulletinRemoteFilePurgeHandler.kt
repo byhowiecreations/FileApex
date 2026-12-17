@@ -60,7 +60,7 @@ object BulletinRemoteFilePurgeHandler {
         val localPath = BulletinRemoteFilePurgeResolver.resolve(meta, downloadsDir)
 
         val isAutoUpdateApk = BulletinApkUpdatePolicy.matchesAutoUpdateApk(meta.fileName) &&
-            FileApexServices.settings.bulletinRemoteFilePurgePreference.value != BulletinRemoteFilePurgePreference.DISABLED
+            FileApexServices.settings.bulletin.remoteFilePurgePreference.value != BulletinRemoteFilePurgePreference.DISABLED
         if (isAutoUpdateApk) {
             if (!localPath.isNullOrBlank()) {
                 if (scrubLocalFile(localPath, downloadsDir)) {
@@ -86,7 +86,7 @@ object BulletinRemoteFilePurgeHandler {
             return
         }
 
-        when (FileApexServices.settings.bulletinRemoteFilePurgePreference.value) {
+        when (FileApexServices.settings.bulletin.remoteFilePurgePreference.value) {
             BulletinRemoteFilePurgePreference.ENABLED -> {
                 if (scrubLocalFile(localPath, downloadsDir)) {
                     println("BulletinRemoteFilePurge: deleted file for $messageId")
@@ -115,7 +115,7 @@ object BulletinRemoteFilePurgeHandler {
         } else {
             BulletinRemoteFilePurgePreference.DISABLED
         }
-        FileApexServices.settings.setBulletinRemoteFilePurgePreference(preference)
+        FileApexServices.settings.bulletin.setRemoteFilePurgePreference(preference)
         BulletinRemoteFilePurgeCoordinator.clearPrompts()
         if (deleteFiles) {
             scrubLocalFile(localPath, defaultDownloadsDir())

@@ -58,7 +58,7 @@ internal class SettingsDeviceNameActions(
     }
 
     fun refreshDeviceNameClusterSync() {
-        if (!settings.googleAccountLinkEnabled.value) {
+        if (!settings.googleAccount.linked.value) {
             _uiState.update { it.copy(deviceNameClusterSync = "") }
             return
         }

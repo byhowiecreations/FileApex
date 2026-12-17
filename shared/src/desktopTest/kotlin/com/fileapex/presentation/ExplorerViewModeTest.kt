@@ -1,5 +1,6 @@
 package com.fileapex.presentation
 
+import com.fileapex.data.settings.ExplorerViewMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test

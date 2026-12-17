@@ -8,6 +8,7 @@ import androidx.compose.ui.draganddrop.DragAndDropTransferData
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.draganddrop.DragAndDropTransferAction
 import androidx.compose.ui.draganddrop.DragAndDropTransferable
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.Transferable
 import java.awt.datatransfer.UnsupportedFlavorException
@@ -15,13 +16,12 @@ import java.io.File
 
 private class FileApexTransferable(
     private val localFiles: List<File>,
-    private val payloadUri: String
+    private val payloadUri: String?
 ) : Transferable {
-    private val flavors: Array<DataFlavor> = if (localFiles.isNotEmpty()) {
-        arrayOf(DataFlavor.javaFileListFlavor, DataFlavor.stringFlavor)
-    } else {
-        arrayOf(DataFlavor.stringFlavor)
-    }
+    private val flavors: Array<DataFlavor> = listOfNotNull(
+        DataFlavor.javaFileListFlavor.takeIf { localFiles.isNotEmpty() },
+        DataFlavor.stringFlavor.takeIf { payloadUri != null }
+    ).toTypedArray()
 
     override fun getTransferDataFlavors(): Array<DataFlavor> = flavors
 
@@ -32,7 +32,7 @@ private class FileApexTransferable(
         if (flavor == DataFlavor.javaFileListFlavor && localFiles.isNotEmpty()) {
             return localFiles
         }
-        if (flavor == DataFlavor.stringFlavor) {
+        if (flavor == DataFlavor.stringFlavor && payloadUri != null) {
             return payloadUri
         }
         throw UnsupportedFlavorException(flavor)
@@ -88,3 +88,24 @@ actual fun Modifier.deviceFileDragSource(
         )
     }
 }
+
+/**
+ * Drags staged Drop Files items out to a file manager: [files] is read when the drag starts, so it carries whatever is
+ * selected then. The drag offers only Move or only Copy, so the file manager
+ * does what the box's Copy or Move button says whatever keys are held; it writes the file itself. [drawDecoration]
+ * draws the picture under the pointer; [onFinished] runs when the drag ends, so the box can let go of a moved file.
+ */
+@OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
+internal fun Modifier.dropFilesDragOutSource(
+    files: () -> List<File>,
+    moves: Boolean,
+    drawDecoration: DrawScope.() -> Unit,
+    onFinished: () -> Unit
+): Modifier =
+    dragAndDropSource(drawDragDecoration = drawDecoration) { _ ->
+        DragAndDropTransferData(
+            transferable = DragAndDropTransferable(FileApexTransferable(localFiles = files(), payloadUri = null)),
+            supportedActions = listOf(if (moves) DragAndDropTransferAction.Move else DragAndDropTransferAction.Copy),
+            onTransferCompleted = { onFinished() }
+        )
+    }

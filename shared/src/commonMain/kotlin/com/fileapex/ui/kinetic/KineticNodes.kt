@@ -225,7 +225,7 @@ internal fun KineticScope.KineticNode(index: Int, row: DeviceListRow) {
                         val maxY = (heightPx - bottom).coerceAtLeast(top)
                         val px = dragX.coerceIn(edge, maxX).roundToInt().toFloat().coerceIn(edge, maxX)
                         val py = dragY.coerceIn(top, maxY).roundToInt().toFloat().coerceIn(top, maxY)
-                        FileApexServices.settings.setKineticNodeOffsets(
+                        FileApexServices.settings.kinetic.setNodeOffsets(
                             mapOf(
                                 kineticFractionKey(layoutBucket, row.deviceId) to
                                     Pair((px / widthPx).coerceIn(0f, 1f), (py / heightPx).coerceIn(0f, 1f))

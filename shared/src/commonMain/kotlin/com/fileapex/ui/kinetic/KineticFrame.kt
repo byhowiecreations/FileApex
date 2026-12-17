@@ -69,7 +69,7 @@ internal fun rememberKineticFrame(inputs: KineticInputs, density: Density, maxWi
         }
 
         val layoutBucket = deviceLayoutBucket(maxWidth, maxHeight)
-        val persistedNodeOffsets by FileApexServices.settings.kineticNodeOffsets.collectAsState()
+        val persistedNodeOffsets by FileApexServices.settings.kinetic.nodeOffsets.collectAsState()
 
         val effectiveNodePositions = remember(
             staticNodePositions,
@@ -90,7 +90,7 @@ internal fun rememberKineticFrame(inputs: KineticInputs, density: Density, maxWi
             )
         }
 
-        val showConnectedLines by FileApexServices.settings.kineticSphereConnectedLinesEnabled.collectAsState()
+        val showConnectedLines by FileApexServices.settings.kinetic.sphereConnectedLinesEnabled.collectAsState()
         val kineticStyle = LocalKineticStyle.current
         val hubSizeDp = 110.dp
         val hubPx = with(density) { hubSizeDp.toPx() }

@@ -31,7 +31,7 @@ import kotlin.coroutines.cancellation.CancellationException
 class ExplorerViewModel(
     private val target: BrowseTarget
 ) : ViewModel() {
-    private val browser = BrowserCoordinator(target, FileApexServices.transferService)
+    internal val browser = BrowserCoordinator(target, FileApexServices.transferService, includeHidden = { FileApexServices.settings.explorer.showHidden.value })
     private val preview = FilePreviewManager(target)
     private val transfers = ExplorerTransferManager(
         target = target,
@@ -64,9 +64,9 @@ class ExplorerViewModel(
         downloadRemote = { item, onProgress -> transfers.downloadRemote(listOf(item), onProgress) },
         isRemote = isRemote
     )
-    private val mutations = ExplorerMutationActions(_uiState, viewModelScope, target, browser, browseRoot, remoteDeviceId, { refresh() }, { selection.selectedItems() })
-    private val copying = ExplorerCopyActions(_uiState, viewModelScope, settings, transfers, { refresh() }, { selection.selectedItems() })
-    private val selection = ExplorerSelectionActions(
+    internal val mutations = ExplorerMutationActions(_uiState, viewModelScope, target, browser, browseRoot, remoteDeviceId, { refresh() }, { selection.selectedItems() })
+    private val copying = ExplorerCopyActions(_uiState, viewModelScope, settings, transfers, { refresh() }, { selection.selectedItems() }, mutations.conflicts)
+    internal val selection = ExplorerSelectionActions(
         _uiState,
         viewModelScope,
         target,
@@ -91,7 +91,7 @@ class ExplorerViewModel(
             }
         }
         viewModelScope.launch {
-            settings.explorerViewMode.collect { mode ->
+            settings.explorer.viewMode.collect { mode ->
                 _uiState.update { it.copy(viewMode = mode) }
             }
         }
@@ -418,7 +418,7 @@ class ExplorerViewModel(
     }
 
     fun toggleViewMode(includeSplit: Boolean = true) {
-        settings.setExplorerViewMode(_uiState.value.viewMode.next(includeSplit))
+        settings.explorer.setViewMode(_uiState.value.viewMode.next(includeSplit))
     }
 
     fun refresh() {
@@ -485,7 +485,7 @@ class ExplorerViewModel(
     }
 
     fun dismissMessages() {
-        _uiState.update { it.copy(statusMessage = null, errorMessage = null, lastDownloadedPaths = emptyList()) }
+        _uiState.update { it.copy(statusMessage = null, errorMessage = null, lastDownloadedPaths = emptyList(), undoableMove = null) }
     }
 
     override fun onCleared() {
@@ -505,7 +505,7 @@ class ExplorerViewModel(
     fun deleteItem(item: RemoteFileItem) = mutations.deleteItem(item)
     fun importDropped(paths: List<String>, destinationDirectory: String? = null) = mutations.importDropped(paths, destinationDirectory)
     fun clearPendingCopy() = copying.clearPendingCopy()
-    fun copySelected() = copying.copySelected()
+    fun copySelected(cut: Boolean = false) = copying.copySelected(cut)
     fun copyItem(item: RemoteFileItem) = copying.copyItem(item)
     fun onMultiCopyFabClick() = copying.onMultiCopyFabClick()
     fun sendItemToDevices(item: RemoteFileItem) = copying.sendItemToDevices(item)
@@ -517,7 +517,7 @@ class ExplorerViewModel(
     fun confirmMultiCopy() = copying.confirmMultiCopy()
     fun downloadItem(item: RemoteFileItem) = copying.downloadItem(item)
     fun downloadSelected() = copying.downloadSelected()
-    fun pasteHere() = copying.pasteHere()
+    fun pasteHere() = if (TransferClipboard.moveOnPaste.value) mutations.pasteCut() else copying.pasteHere()
     fun onFileClick(item: RemoteFileItem) = selection.onFileClick(item)
     fun onFileLongClick(item: RemoteFileItem) = selection.onFileLongClick(item)
     fun selectFileExclusive(item: RemoteFileItem) = selection.selectFileExclusive(item)

@@ -17,62 +17,67 @@ internal class SettingsStateMirror(
 
     fun start() {
         viewModelScope.launch {
-            settings.clipboardSharingEnabled.collect { enabled ->
+            settings.clipboard.sharingEnabled.collect { enabled ->
                 _uiState.update { it.copy(clipboardSharingEnabled = enabled) }
             }
         }
         viewModelScope.launch {
-            settings.clipboardDisclosureAcknowledged.collect { ack ->
+            settings.clipboard.disclosureAcknowledged.collect { ack ->
                 _uiState.update { it.copy(clipboardDisclosureAcknowledged = ack) }
             }
         }
         viewModelScope.launch {
-            settings.accessibilityDisclosureAcknowledged.collect { ack ->
+            settings.clipboard.accessibilityDisclosureAcknowledged.collect { ack ->
                 _uiState.update { it.copy(accessibilityDisclosureAcknowledged = ack) }
             }
         }
         viewModelScope.launch {
-            settings.installPackagesDisclosureAcknowledged.collect { ack ->
+            settings.clipboard.installPackagesDisclosureAcknowledged.collect { ack ->
                 _uiState.update { it.copy(installPackagesDisclosureAcknowledged = ack) }
             }
         }
         viewModelScope.launch {
-            settings.clipboardShareMode.collect { mode ->
+            settings.companion.deviceId.collect { id ->
+                _uiState.update { it.copy(companionDeviceId = id) }
+            }
+        }
+        viewModelScope.launch {
+            settings.clipboard.shareMode.collect { mode ->
                 _uiState.update { it.copy(clipboardShareMode = mode) }
             }
         }
         viewModelScope.launch {
-            settings.clipboardTargetDeviceIds.collect { ids ->
+            settings.clipboard.targetDeviceIds.collect { ids ->
                 _uiState.update { it.copy(clipboardTargetDeviceIds = ids) }
             }
         }
         viewModelScope.launch {
-            settings.clipboardViaCellularEnabled.collect { enabled ->
+            settings.clipboard.viaCellularEnabled.collect { enabled ->
                 _uiState.update { it.copy(clipboardViaCellularEnabled = enabled) }
             }
         }
         viewModelScope.launch {
-            settings.clipboardAccessibilityEnabled.collect { enabled ->
+            settings.clipboard.accessibilityEnabled.collect { enabled ->
                 _uiState.update { it.copy(clipboardAccessibilityEnabled = enabled) }
             }
         }
         viewModelScope.launch {
-            settings.clipboardSendNotificationEnabled.collect { enabled ->
+            settings.clipboard.sendNotificationEnabled.collect { enabled ->
                 _uiState.update { it.copy(clipboardSendNotificationEnabled = enabled) }
             }
         }
         viewModelScope.launch {
-            settings.clipboardShizukuEnabled.collect { enabled ->
+            settings.clipboard.shizukuEnabled.collect { enabled ->
                 _uiState.update { it.copy(clipboardShizukuEnabled = enabled) }
             }
         }
         viewModelScope.launch {
-            settings.clipboardAutoSendEnabled.collect { enabled ->
+            settings.clipboard.autoSendEnabled.collect { enabled ->
                 _uiState.update { it.copy(clipboardAutoSendEnabled = enabled) }
             }
         }
         viewModelScope.launch {
-            settings.clipboardImagesEnabled.collect { enabled ->
+            settings.clipboard.imagesEnabled.collect { enabled ->
                 _uiState.update { it.copy(clipboardImagesEnabled = enabled) }
             }
         }
@@ -82,32 +87,32 @@ internal class SettingsStateMirror(
             }
         }
         viewModelScope.launch {
-            settings.notesNotificationsEnabled.collect { enabled ->
+            settings.notifications.notesEnabled.collect { enabled ->
                 _uiState.update { it.copy(notesNotificationsEnabled = enabled) }
             }
         }
         viewModelScope.launch {
-            settings.driveRelayNotificationsEnabled.collect { enabled ->
+            settings.notifications.driveRelayEnabled.collect { enabled ->
                 _uiState.update { it.copy(driveRelayNotificationsEnabled = enabled) }
             }
         }
         viewModelScope.launch {
-            settings.kineticSphereCleanMode.collect { mode ->
+            settings.kinetic.sphereCleanMode.collect { mode ->
                 _uiState.update { it.copy(kineticSphereCleanMode = mode) }
             }
         }
         viewModelScope.launch {
-            settings.kineticSphereConnectedLinesEnabled.collect { enabled ->
+            settings.kinetic.sphereConnectedLinesEnabled.collect { enabled ->
                 _uiState.update { it.copy(kineticSphereConnectedLinesEnabled = enabled) }
             }
         }
         viewModelScope.launch {
-            settings.kineticSphereOrbitalRingsEnabled.collect { enabled ->
+            settings.kinetic.sphereOrbitalRingsEnabled.collect { enabled ->
                 _uiState.update { it.copy(kineticSphereOrbitalRingsEnabled = enabled) }
             }
         }
         viewModelScope.launch {
-            settings.kineticSpherePersistentWallpaperEnabled.collect { enabled ->
+            settings.kinetic.spherePersistentWallpaperEnabled.collect { enabled ->
                 _uiState.update { it.copy(kineticSpherePersistentWallpaperEnabled = enabled) }
             }
         }
@@ -117,17 +122,17 @@ internal class SettingsStateMirror(
             }
         }
         viewModelScope.launch {
-            settings.showAdvancedSettings.collect { show ->
+            settings.settingsGroups.showAdvanced.collect { show ->
                 _uiState.update { it.copy(showAdvancedSettings = show) }
             }
         }
         viewModelScope.launch {
-            settings.tailscaleSetupExpanded.collect { expanded ->
+            settings.tailscale.setupExpanded.collect { expanded ->
                 _uiState.update { it.copy(tailscaleSetupExpanded = expanded) }
             }
         }
         viewModelScope.launch {
-            settings.bulletinRemoteFilePurgePreference.collect { preference ->
+            settings.bulletin.remoteFilePurgePreference.collect { preference ->
                 _uiState.update {
                     it.copy(
                         allowRemoteFileDeletion = preference == BulletinRemoteFilePurgePreference.ENABLED
@@ -136,32 +141,32 @@ internal class SettingsStateMirror(
             }
         }
         viewModelScope.launch {
-            settings.bulletinBoardStyle.collect { style ->
+            settings.appearance.bulletinBoardStyle.collect { style ->
                 _uiState.update { it.copy(bulletinBoardStyle = style) }
             }
         }
         viewModelScope.launch {
-            settings.themeIconStyle.collect { style ->
+            settings.appearance.iconStyle.collect { style ->
                 _uiState.update { it.copy(themeIconStyle = style) }
             }
         }
         viewModelScope.launch {
-            settings.kineticStyle.collect { style ->
+            settings.kinetic.style.collect { style ->
                 _uiState.update { it.copy(kineticStyle = style) }
             }
         }
         viewModelScope.launch {
-            settings.desktopLayoutMode.collect { mode ->
+            settings.desktop.layoutMode.collect { mode ->
                 _uiState.update { it.copy(desktopLayoutMode = mode) }
             }
         }
         viewModelScope.launch {
-            settings.desktopUiStyle.collect { style ->
+            settings.desktop.uiStyle.collect { style ->
                 _uiState.update { it.copy(desktopUiStyle = style) }
             }
         }
         viewModelScope.launch {
-            settings.appTheme.collect { theme ->
+            settings.appearance.theme.collect { theme ->
                 _uiState.update { it.copy(appTheme = theme) }
             }
         }

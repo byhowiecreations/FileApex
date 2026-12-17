@@ -14,7 +14,7 @@ internal class SettingsUpdateActions(
     private val settings = FileApexServices.settings
 
     fun setCheckForUpdates(enabled: Boolean) {
-        settings.setCheckForUpdatesEnabled(enabled)
+        settings.updateCheck.setEnabled(enabled)
         _uiState.update { it.copy(checkForUpdatesEnabled = enabled) }
         if (enabled) {
             AppUpdateCoordinator.onCheckForUpdatesEnabled()
@@ -28,7 +28,7 @@ internal class SettingsUpdateActions(
             unit,
             _uiState.value.checkForUpdatesIntervalAmount
         )
-        settings.setCheckForUpdatesInterval(unit, amount)
+        settings.updateCheck.setInterval(unit, amount)
         _uiState.update {
             it.copy(
                 checkForUpdatesIntervalUnit = unit,
@@ -45,7 +45,7 @@ internal class SettingsUpdateActions(
         val parsed = digits.toIntOrNull() ?: return
         val unit = _uiState.value.checkForUpdatesIntervalUnit
         val amount = UpdateCheckFrequency.sanitizeAmount(unit, parsed)
-        settings.setCheckForUpdatesInterval(unit, amount)
+        settings.updateCheck.setInterval(unit, amount)
         _uiState.update {
             it.copy(
                 checkForUpdatesIntervalAmount = amount,
@@ -57,7 +57,7 @@ internal class SettingsUpdateActions(
 
     fun setCheckForUpdatesWeekAmount(amount: Int) {
         val safe = UpdateCheckFrequency.sanitizeAmount(UpdateCheckUnit.Weeks, amount)
-        settings.setCheckForUpdatesInterval(UpdateCheckUnit.Weeks, safe)
+        settings.updateCheck.setInterval(UpdateCheckUnit.Weeks, safe)
         _uiState.update {
             it.copy(
                 checkForUpdatesIntervalUnit = UpdateCheckUnit.Weeks,

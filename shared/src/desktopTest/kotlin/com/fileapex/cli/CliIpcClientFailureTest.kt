@@ -83,7 +83,7 @@ class CliIpcClientFailureTest {
     }
 
     @Test fun aRunningDaemonIsReportedAsRunning() = withApp { key ->
-        val port = checkNotNull(CliIpcDaemon.start(0, key))
+        val port = checkNotNull(CliIpcDaemon.start(0, key, publishTo = null))
         try {
             assertEquals(CliAppStatus.Running, CliIpcClient.appStatus(port, temp.root))
         } finally { CliIpcDaemon.stop() }

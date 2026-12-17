@@ -149,7 +149,7 @@ internal fun RowScope.DevicesSplitPane(
     onboardingSteps: List<com.fileapex.platform.OnboardingPermissionStep> = emptyList(),
     onOpenBackgroundSetup: () -> Unit = {}
 ) {
-        val splitFraction by FileApexServices.settings.desktopSplitFraction.collectAsState()
+        val splitFraction by FileApexServices.settings.desktop.splitFraction.collectAsState()
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxHeight()) {
             val totalWidthPx = constraints.maxWidth.toFloat()
             var isDraggingDivider by remember { mutableStateOf(false) }
@@ -192,18 +192,18 @@ internal fun RowScope.DevicesSplitPane(
                                 onDragStart = { isDraggingDivider = true },
                                 onDragEnd = {
                                     isDraggingDivider = false
-                                    FileApexServices.settings.setDesktopSplitFraction(FileApexServices.settings.desktopSplitFraction.value)
+                                    FileApexServices.settings.desktop.setSplitFraction(FileApexServices.settings.desktop.splitFraction.value)
                                 },
                                 onDragCancel = {
                                     isDraggingDivider = false
-                                    FileApexServices.settings.setDesktopSplitFraction(FileApexServices.settings.desktopSplitFraction.value)
+                                    FileApexServices.settings.desktop.setSplitFraction(FileApexServices.settings.desktop.splitFraction.value)
                                 }
                             ) { change, dragAmount ->
                                 change.consume()
                                 if (totalWidthPx > 0f) {
-                                    val current = FileApexServices.settings.desktopSplitFraction.value
+                                    val current = FileApexServices.settings.desktop.splitFraction.value
                                     val deltaFraction = dragAmount / totalWidthPx
-                                    FileApexServices.settings.setDesktopSplitFraction(current + deltaFraction, persist = false)
+                                    FileApexServices.settings.desktop.setSplitFraction(current + deltaFraction, persist = false)
                                 }
                             }
                         },

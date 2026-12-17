@@ -152,6 +152,30 @@ internal class ExplorerSelectionActions(
         }
     }
 
+    /** Ticks every item in [shown] (what the list shows under the current filter), keeping earlier ticks. */
+    fun selectAll(shown: List<RemoteFileItem>) {
+        applyTicks { it + shown.map(RemoteFileItem::id) }
+    }
+
+    /** Flips the ticks of the items in [shown]; ticks on items not shown stay as they are. */
+    fun invertSelection(shown: List<RemoteFileItem>) {
+        val shownIds = shown.map(RemoteFileItem::id).toSet()
+        applyTicks { ticked -> (ticked - shownIds) + (shownIds - ticked) }
+    }
+
+    private fun applyTicks(next: (Set<String>) -> Set<String>) {
+        _uiState.update { state ->
+            val ticked = next(state.selectedFileIds)
+            state.copy(
+                isSelectionMode = true,
+                selectedFileIds = ticked,
+                canDownloadSelection = isRemote && ticked.isNotEmpty(),
+                canPaste = false,
+                statusMessage = null
+            )
+        }
+    }
+
     /** Hands the ticked files (not folders) to a picker, then clears the ticks so the next pick starts empty. */
     fun pickSelected(send: (List<String>) -> Unit) {
         send(selectedItems().filter { !it.isDirectory }.map { it.absolutePath })

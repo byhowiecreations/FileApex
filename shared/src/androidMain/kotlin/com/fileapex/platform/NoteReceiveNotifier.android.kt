@@ -29,7 +29,7 @@ actual fun notifyNoteReceived(
     critical: Boolean,
 ) {
     if (content.isBlank() || noteId.isBlank()) return
-    if (!FileApexServices.settings.notesNotificationsEnabled.value) {
+    if (!FileApexServices.settings.notifications.notesEnabled.value) {
         println("NoteReceiveNotifier: skipped - note notifications disabled in Settings")
         return
     }

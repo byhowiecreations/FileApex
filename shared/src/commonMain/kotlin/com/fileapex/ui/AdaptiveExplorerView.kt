@@ -1,5 +1,7 @@
 package com.fileapex.ui
 
+import com.fileapex.data.settings.ExplorerSortMode
+import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -54,12 +56,10 @@ import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.horizontalResizePointerIcon
 import com.fileapex.platform.usesDesktopFileSelection
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.dnd.LocalDropParentPath
 import com.fileapex.ui.dnd.LocalExplorerDropHighlight
 import com.fileapex.ui.dnd.reportDropSpot
 import com.fileapex.ui.explorer.EmptyHint
-import com.fileapex.presentation.ExplorerSortMode
 import com.fileapex.ui.explorer.ExplorerContentPane
 import com.fileapex.ui.explorer.PaneDirectoryRow
 import com.fileapex.ui.explorer.ParentRow
@@ -104,7 +104,8 @@ fun AdaptiveExplorerView(
     contentBottomPadding: Dp = 24.dp,
     contentDropPath: String = "",
     sortMode: ExplorerSortMode? = null,
-    onSortModeChange: (ExplorerSortMode) -> Unit = {}
+    onSortModeChange: (ExplorerSortMode) -> Unit = {},
+    sortReversed: Boolean = false
 ) {
     val listPadding = PaddingValues(bottom = contentBottomPadding)
     val contentParent = contentDropPath.ifBlank { selectedFolderPath ?: panePath }
@@ -124,7 +125,7 @@ fun AdaptiveExplorerView(
 
         BoxWithConstraints(modifier = modifier.fillMaxSize()) {
             val totalWidthPx = constraints.maxWidth.toFloat()
-            val split = rememberExplorerSplit(panePath, paneDirectories, totalWidthPx, viewMode, sortMode, onSortModeChange)
+            val split = rememberExplorerSplit(panePath, paneDirectories, totalWidthPx, viewMode, sortMode, onSortModeChange, sortReversed)
             val splitFraction = split.fraction
             val tableDetails = split.details
             var isDraggingDivider by remember { mutableStateOf(false) }
@@ -194,18 +195,18 @@ fun AdaptiveExplorerView(
                                 },
                                 onDragEnd = {
                                     isDraggingDivider = false
-                                    FileApexServices.settings.setExplorerSplitFraction(FileApexServices.settings.explorerSplitFraction.value)
+                                    FileApexServices.settings.explorer.setSplitFraction(FileApexServices.settings.explorer.splitFraction.value)
                                 },
                                 onDragCancel = {
                                     isDraggingDivider = false
-                                    FileApexServices.settings.setExplorerSplitFraction(FileApexServices.settings.explorerSplitFraction.value)
+                                    FileApexServices.settings.explorer.setSplitFraction(FileApexServices.settings.explorer.splitFraction.value)
                                 }
                             ) { change, dragAmount ->
                                 change.consume()
                                 if (totalWidthPx > 0f) {
-                                    val current = FileApexServices.settings.explorerSplitFraction.value
+                                    val current = FileApexServices.settings.explorer.splitFraction.value
                                     val deltaFraction = dragAmount / totalWidthPx
-                                    FileApexServices.settings.setExplorerSplitFraction(current + deltaFraction, persist = false)
+                                    FileApexServices.settings.explorer.setSplitFraction(current + deltaFraction, persist = false)
                                 }
                             }
                         },

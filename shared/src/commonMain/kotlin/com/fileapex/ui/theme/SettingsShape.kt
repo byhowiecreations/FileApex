@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import com.fileapex.data.settings.LocalAppTheme
+import com.fileapex.data.settings.ThemeShapeStyle
 import com.fileapex.data.settings.traits
 import com.fileapex.util.cancellableCatching
 
@@ -28,4 +29,11 @@ fun settingsCardShape(): Shape {
 fun settingsCardColors(): CardColors {
     val container = if (LocalAppTheme.current.traits.dockHome) Color.White.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)
     return CardDefaults.cardColors(containerColor = container)
+}
+
+/** Menus and pills that follow the theme's shape style: a pill, or a 12 dp rounded square. */
+@Composable
+fun themedMenuShape(): Shape = when (LocalAppTheme.current.traits.shapeStyle) {
+    ThemeShapeStyle.Pill -> RoundedCornerShape(percent = 50)
+    ThemeShapeStyle.RoundedSquare -> RoundedCornerShape(12.dp)
 }

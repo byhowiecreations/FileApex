@@ -1,6 +1,5 @@
 package com.fileapex.network.routes
 
-import com.fileapex.di.FileApexServices
 import com.fileapex.network.FileApexServer
 import com.fileapex.network.PeerPinGate
 import com.fileapex.util.TimeUtils
@@ -19,11 +18,11 @@ internal suspend fun FileApexServer.pinKey(call: ApplicationCall): String =
  * lockout on), and returns true when the request must not go ahead. With PIN required off it never refuses.
  */
 internal suspend fun FileApexServer.denyPin(call: ApplicationCall, provided: String = providedPin(call)): Boolean {
-    val settings = FileApexServices.settings
+    val pin = pinSettings()
     val verdict = pinGate.check(
-        required = settings.pinRequiredEnabled.value,
-        lockoutEnabled = settings.pinLockoutEnabled.value,
-        expected = settings.devicePin.value,
+        required = pin.requiredEnabled.value,
+        lockoutEnabled = pin.lockoutEnabled.value,
+        expected = pin.devicePin.value,
         provided = provided,
         peerKey = pinKey(call),
         nowMs = TimeUtils.now()

@@ -84,7 +84,7 @@ internal fun ExplorerFavoritesScreen(onClose: () -> Unit, onOpenFolder: (String)
 
 @Composable
 internal fun FavoritesList(onOpenFolder: (String) -> Unit) {
-    val favorites by FileApexServices.settings.explorerFavorites.collectAsState()
+    val favorites by FileApexServices.settings.explorerFavoritesStore.favorites.collectAsState()
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
             Icon(explorerIcon(ExplorerIcon.FavoriteOn), contentDescription = null, tint = RingUsed, modifier = Modifier.size(20.dp))
@@ -132,7 +132,7 @@ internal fun FavoritesList(onOpenFolder: (String) -> Unit) {
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = { FileApexServices.settings.toggleExplorerFavorite(path) }) {
+                IconButton(onClick = { FileApexServices.settings.explorerFavoritesStore.toggle(path) }) {
                     Icon(explorerIcon(ExplorerIcon.FavoriteOn), contentDescription = stringRes("unfavorite"), tint = RingUsed)
                 }
             }

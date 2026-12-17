@@ -107,7 +107,7 @@ class FriendsHubLifecycleTest {
     }
 
     private fun startFakeEndpoint(dial: suspend (String) -> IrohStream = { throw java.io.IOException("No outbound stream") }): ListenerEndpoint {
-        settings.setFriendsSecretKeyBase64(Base64.getEncoder().encodeToString(ByteArray(32) { 7 }))
+        settings.friends.setSecretKeyBase64(Base64.getEncoder().encodeToString(ByteArray(32) { 7 }))
         val endpoint = ListenerEndpoint().also { endpoints += it }
         endpoint.dial = dial
         replace("engineProvider", { object : FriendsEngine {
@@ -200,7 +200,7 @@ class FriendsHubLifecycleTest {
         try {
             FriendsHub.remove(key)
             assertFalse(FriendsHub.pinned.value.contains(key))
-            assertFalse(settings.friendsPinnedKeys().split(',').contains(key))
+            assertFalse(settings.friends.pinnedKeys().split(',').contains(key))
         } finally {
             val field = FriendsHub::class.java.getDeclaredField("pinnedInternal").apply { isAccessible = true }
             @Suppress("UNCHECKED_CAST") val pins = field.get(FriendsHub) as MutableStateFlow<Set<String>>
@@ -242,7 +242,7 @@ class FriendsHubLifecycleTest {
     }
 
     @Test fun queueingFilesDoesNoFileSystemWorkOnTheCallingThread() = runBlocking {
-        settings.setFriendsSecretKeyBase64(Base64.getEncoder().encodeToString(ByteArray(32) { 7 }))
+        settings.friends.setSecretKeyBase64(Base64.getEncoder().encodeToString(ByteArray(32) { 7 }))
         val endpoint = ListenerEndpoint().also { endpoints += it }
         endpoint.dial = { awaitCancellation() }
         replace("engineProvider", { object : FriendsEngine {
@@ -266,7 +266,7 @@ class FriendsHubLifecycleTest {
     }
 
     @Test fun aSendSurvivesTheScreenThatStartedItClosingAtOnce() = runBlocking {
-        settings.setFriendsSecretKeyBase64(Base64.getEncoder().encodeToString(ByteArray(32) { 7 }))
+        settings.friends.setSecretKeyBase64(Base64.getEncoder().encodeToString(ByteArray(32) { 7 }))
         val endpoint = ListenerEndpoint().also { endpoints += it }
         endpoint.dial = { awaitCancellation() }
         replace("engineProvider", { object : FriendsEngine {
@@ -384,7 +384,7 @@ class FriendsHubLifecycleTest {
     }
 
     @Test fun sendsAcrossFriendsHaveAnEightConnectionLimitAndReleaseOnRemoval() = runBlocking {
-        settings.setFriendsSecretKeyBase64(Base64.getEncoder().encodeToString(ByteArray(32) { 7 }))
+        settings.friends.setSecretKeyBase64(Base64.getEncoder().encodeToString(ByteArray(32) { 7 }))
         // Counts friends dialed, so the goodbye sent to a removed friend does not count as another send.
         val opened = MutableStateFlow(emptySet<String>())
         val endpoint = ListenerEndpoint().also { endpoints += it }
@@ -406,7 +406,7 @@ class FriendsHubLifecycleTest {
     }
 
     @Test fun listenerBackpressuresAfterSixteenActiveHandlers() = runBlocking {
-        settings.setFriendsSecretKeyBase64(Base64.getEncoder().encodeToString(ByteArray(32) { 7 }))
+        settings.friends.setSecretKeyBase64(Base64.getEncoder().encodeToString(ByteArray(32) { 7 }))
         val endpoint = ListenerEndpoint().also { endpoints += it }
         replace("engineProvider", { object : FriendsEngine {
             override suspend fun start(secretKey: ByteArray, hideIp: Boolean, admit: suspend (String) -> Boolean) = endpoint
@@ -430,7 +430,7 @@ class FriendsHubLifecycleTest {
 
     @Test fun serviceMaintenanceRestartsAFailedListenerWithTheSameFriendsKey() = runBlocking {
         seed()
-        settings.setFriendsSecretKeyBase64(Base64.getEncoder().encodeToString(ByteArray(32) { 7 }))
+        settings.friends.setSecretKeyBase64(Base64.getEncoder().encodeToString(ByteArray(32) { 7 }))
         val keys = mutableListOf<ByteArray>()
         val engine = object : FriendsEngine {
             override suspend fun start(secretKey: ByteArray, hideIp: Boolean, admit: suspend (String) -> Boolean): FriendsEndpoint {
@@ -448,6 +448,6 @@ class FriendsHubLifecycleTest {
         withTimeout(5_000L) { FriendsHub.maintainListener(snapshot).join() }
         assertEquals(2, endpoints.size)
         assertArrayEquals(keys[0], keys[1])
-        assertEquals(Base64.getEncoder().encodeToString(keys[0]), settings.friendsSecretKeyBase64())
+        assertEquals(Base64.getEncoder().encodeToString(keys[0]), settings.friends.secretKeyBase64())
     }
 }

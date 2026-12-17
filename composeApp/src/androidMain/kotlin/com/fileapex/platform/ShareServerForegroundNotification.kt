@@ -125,9 +125,9 @@ object ShareServerForegroundNotification {
         if (
             com.fileapex.di.FileApexServices.isDatabaseReady() &&
             com.fileapex.domain.clipboard.ClipboardSharePolicy.showSendClipboardNotificationAction(
-                sharingEnabled = com.fileapex.di.FileApexServices.settings.clipboardSharingEnabled.value,
+                sharingEnabled = com.fileapex.di.FileApexServices.settings.clipboard.sharingEnabled.value,
                 sendClipboardNotificationEnabled =
-                    com.fileapex.di.FileApexServices.settings.clipboardSendNotificationEnabled.value
+                    com.fileapex.di.FileApexServices.settings.clipboard.sendNotificationEnabled.value
             )
         ) {
             val clipIntent = Intent().setClassName(context, "com.fileapex.ClipboardPushActivity").apply {

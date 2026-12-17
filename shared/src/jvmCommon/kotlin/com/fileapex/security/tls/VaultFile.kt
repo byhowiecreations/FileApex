@@ -10,7 +10,7 @@ import com.fileapex.util.cancellableCatching
  * One secret kept in a file sealed by the first vault that works. The scheme of that vault is the first byte, so a later
  * load uses the same one. [write] never falls back to clear text: when vaults are configured and none can seal, it throws.
  * Clear text is written only when no vault is configured at all (tests). [read] reports a file that cannot be opened
- * instead of replacing it, and seals a file that an older version left in clear text.
+ * instead of replacing it, and seals a file that an older version left in clear text, and seals again a blob its vault no longer writes.
  */
 internal class VaultFile(
     private val directory: File,
@@ -56,6 +56,10 @@ internal class VaultFile(
         if (scheme == PlainTlsVault.SCHEME && vaults.isNotEmpty()) {
             cancellableCatching("VaultFile: sealing a clear text $label") { write(plain) }
                 .onFailure { println("$label: could not seal the clear text file yet - ${it.javaClass.simpleName}") }
+        }
+        if (vault.needsReseal(raw.copyOfRange(1, raw.size))) {
+            cancellableCatching("VaultFile: sealing $label again") { write(plain) }
+                .onFailure { println("$label: could not seal it again yet - ${it.javaClass.simpleName}") }
         }
         return plain
     }

@@ -25,7 +25,7 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
     get("/api/v1/clipboard/status") {
         cancellableCatching {
             val settings = FileApexServices.settings
-            val enabled = settings.clipboardSharingEnabled.value
+            val enabled = settings.clipboard.sharingEnabled.value
             val identity = server.identityProvider()
             val response = com.fileapex.domain.clipboard.ClipboardStatusResponse(
                 sharingEnabled = enabled,
@@ -53,7 +53,7 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
                 return@cancellableCatching
             }
             val settings = FileApexServices.settings
-            if (!settings.clipboardSharingEnabled.value && !settings.clipboardOptInPromptShown.value) {
+            if (!settings.clipboard.sharingEnabled.value && !settings.clipboard.optInPromptShown.value) {
                 request.pendingPayload?.let {
                     com.fileapex.domain.clipboard.ClipboardPendingOptInStore.setPending(it)
                 }
@@ -71,7 +71,7 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
     get("/api/v1/clipboard/current") {
         cancellableCatching {
             val settings = FileApexServices.settings
-            if (!settings.clipboardSharingEnabled.value) {
+            if (!settings.clipboard.sharingEnabled.value) {
                 call.respondText("clipboard_disabled", status = HttpStatusCode.Forbidden)
                 return@cancellableCatching
             }
@@ -118,7 +118,7 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
     post("/api/v1/clipboard/send") {
         cancellableCatching {
             val settings = FileApexServices.settings
-            if (!settings.clipboardSharingEnabled.value) {
+            if (!settings.clipboard.sharingEnabled.value) {
                 call.respondText(
                     text = "clipboard_disabled",
                     status = HttpStatusCode.Forbidden

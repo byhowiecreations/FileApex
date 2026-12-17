@@ -19,7 +19,7 @@ object CliIpcClient {
      * Forwards the command to the running app and returns its exit code, or null when no app is reachable.
      * A connection the app refuses, or loses before the command finished, is a failure with its own message.
      */
-    fun forwardCommand(args: List<String>, cwd: String, port: Int = CLI_IPC_PORT, directory: File = DesktopPlatformPaths.applicationSupportDirectory()): Int? {
+    fun forwardCommand(args: List<String>, cwd: String, port: Int? = null, directory: File = DesktopPlatformPaths.applicationSupportDirectory()): Int? {
         val socket = try {
             connectAuthenticated(port, directory, 800)
         } catch (_: AppNotReachable) {
@@ -114,7 +114,7 @@ object CliIpcClient {
         System.out.flush()
     }
 
-    fun appStatus(port: Int = CLI_IPC_PORT, directory: File = DesktopPlatformPaths.applicationSupportDirectory()): CliAppStatus {
+    fun appStatus(port: Int? = null, directory: File = DesktopPlatformPaths.applicationSupportDirectory()): CliAppStatus {
         return try {
             connectAuthenticated(port, directory, 300).use { CliAppStatus.Running }
         } catch (_: AppNotReachable) {
@@ -124,10 +124,10 @@ object CliIpcClient {
         }
     }
 
-    fun isDaemonRunning(port: Int = CLI_IPC_PORT, directory: File = DesktopPlatformPaths.applicationSupportDirectory()): Boolean =
+    fun isDaemonRunning(port: Int? = null, directory: File = DesktopPlatformPaths.applicationSupportDirectory()): Boolean =
         appStatus(port, directory) == CliAppStatus.Running
 
-    fun sendDashboardRequest(request: CliRequest, timeoutMs: Int = 4000, port: Int = CLI_IPC_PORT, directory: File = DesktopPlatformPaths.applicationSupportDirectory()): CliIpcPacket? {
+    fun sendDashboardRequest(request: CliRequest, timeoutMs: Int = 4000, port: Int? = null, directory: File = DesktopPlatformPaths.applicationSupportDirectory()): CliIpcPacket? {
         return cancellableCatching("CliIpcClient sendDashboardRequest") {
             connectAuthenticated(port, directory, 800).use { s ->
                 s.soTimeout = timeoutMs
@@ -147,17 +147,18 @@ object CliIpcClient {
     private const val REFUSED = "FileApex refused the CLI connection. Restart the app so the app and the CLI are the same version."
     private const val LOST = "The connection to FileApex was lost before the command finished."
 
-    private fun connectAuthenticated(port: Int, directory: File, timeout: Int): Socket {
+    private fun connectAuthenticated(port: Int?, directory: File, timeout: Int): Socket {
         val key = try {
             DesktopInstanceWire.readDescriptor(directory).key()
         } catch (e: IOException) {
             throw AppNotReachable(e)
         }
+        val target = port ?: CliIpcPort.read(directory) ?: run { key.fill(0); throw AppNotReachable(IOException("The app has not published its CLI port")) }
         val socket = Socket()
         var connected = false
         try {
             try {
-                socket.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), port), timeout)
+                socket.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), target), timeout)
             } catch (e: IOException) {
                 throw AppNotReachable(e)
             }

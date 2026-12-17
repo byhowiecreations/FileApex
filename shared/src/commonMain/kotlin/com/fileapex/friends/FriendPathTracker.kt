@@ -77,5 +77,5 @@ class FriendPathTracker(
 
 /** The tracker the Groups window uses. */
 internal object FriendPaths {
-    val tracker = FriendPathTracker(FriendsHub::pathInfo, FriendsHub::connect, { FileApexServices.settings.friendsHideIp() }, TimeUtils::now)
+    val tracker = FriendPathTracker(FriendsHub::pathInfo, FriendsHub::connect, { FileApexServices.settings.friends.hideIp() }, TimeUtils::now)
 }

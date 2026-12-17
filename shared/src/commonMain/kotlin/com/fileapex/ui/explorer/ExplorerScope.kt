@@ -1,5 +1,6 @@
 package com.fileapex.ui.explorer
 
+import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,8 +24,8 @@ import com.fileapex.i18n.AppI18n
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.storageToolsSupported
 import com.fileapex.presentation.BrowseTarget
+import com.fileapex.platform.StorageCategory
 import com.fileapex.presentation.ExplorerListOrdering
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.ExplorerPaneFocus
 import com.fileapex.ui.ExplorerPaneId
 import com.fileapex.ui.LocalExplorerPaneFocus
@@ -61,6 +62,10 @@ internal fun rememberExplorerScope(inputs: ExplorerInputs): ExplorerScope {
         !splitOpen && paneId == ExplorerPaneId.Primary -> true
         else -> paneFocus.active == paneId
     }
+        val sort by FileApexServices.settings.explorer.sort.collectAsState()
+        val showHiddenSetting by FileApexServices.settings.explorer.showHidden.collectAsState()
+        val gridSize by FileApexServices.settings.explorer.gridSize.collectAsState()
+        val includeHidden = target is BrowseTarget.Local && showHiddenSetting
         val filterQueryState = remember(state.currentPath) { mutableStateOf("") }
         val filterQuery by filterQueryState
         val canSearchSubfolders = target is BrowseTarget.Local
@@ -72,30 +77,51 @@ internal fun rememberExplorerScope(inputs: ExplorerInputs): ExplorerScope {
             state.currentPath,
             filterQuery,
             searchSubfolders,
-            live.sortMode
+            sort,
+            includeHidden
         ) {
             value = if (canSearchSubfolders && searchSubfolders && filterQuery.isNotBlank()) {
                 withContext(Dispatchers.IO) {
-                    LocalRecursiveSearch.search(state.currentPath, filterQuery, live.sortMode)
+                    LocalRecursiveSearch.search(state.currentPath, filterQuery, sort.mode, sort.reversed, includeHidden)
                 }
             } else {
                 null
             }
         }
-    val visibleDirectories = remember(state.contentDirectories, filterQuery, live.sortMode, recursiveListing) {
-        recursiveListing?.directories ?: ExplorerListOrdering.apply(state.contentDirectories, filterQuery, live.sortMode)
+    val typeFilterState = remember(state.currentPath) { mutableStateOf<StorageCategory?>(null) }
+    val typeFilter by typeFilterState
+    val visibleDirectories = remember(state.contentDirectories, filterQuery, sort, recursiveListing, typeFilter) {
+        if (typeFilter != null) emptyList()
+        else recursiveListing?.directories ?: ExplorerListOrdering.apply(state.contentDirectories, filterQuery, sort.mode, sort.reversed)
     }
-    val visibleFiles = remember(state.contentFiles, filterQuery, live.sortMode, recursiveListing) {
-        recursiveListing?.files ?: ExplorerListOrdering.apply(state.contentFiles, filterQuery, live.sortMode)
+    val visibleFiles = remember(state.contentFiles, filterQuery, sort, recursiveListing, typeFilter) {
+        recursiveListing?.files?.let { found -> typeFilter?.let { kind -> ExplorerListOrdering.apply(found, "", sort.mode, sort.reversed, kind) } ?: found }
+            ?: ExplorerListOrdering.apply(state.contentFiles, filterQuery, sort.mode, sort.reversed, typeFilter)
+    }
+    val typeChips = remember(state.contentDirectories, state.contentFiles, typeFilter) {
+        ExplorerListOrdering.typeChips(state.contentDirectories + state.contentFiles, typeFilter)
     }
     val openActionLabel = stringRes("open")
     val showInFolderLabel = stringRes("show_in_folder")
+    val undoLabel = stringRes("undo")
     val ownedFocus = paneFocus ?: remember { ExplorerPaneFocus() }
     val jadedOrbital = LocalAppTheme.current.traits.orbitalHome &&
         LocalKineticStyle.current == KineticStyle.JADED_STEEL
         val frame = ExplorerFrame(
             state, toolsAvailable, favoritesAvailable, showCopyFabs, topBarTitle, paneFocus, splitOpen, folderPane, backEnabled, visibleDirectories, visibleFiles,
-            openActionLabel, showInFolderLabel, ownedFocus, jadedOrbital, filterQueryState, searchSubfoldersState, canSearchSubfolders
+            openActionLabel, showInFolderLabel, undoLabel, ownedFocus, jadedOrbital, filterQueryState, searchSubfoldersState, canSearchSubfolders,
+            sort = sort,
+            onSortSelect = { mode -> FileApexServices.settings.explorer.setSort(sort.select(mode)) },
+            showHidden = if (target is BrowseTarget.Local) showHiddenSetting else null,
+            onShowHiddenChange = FileApexServices.settings.explorer::setShowHidden,
+            onNewFolder = if (target is BrowseTarget.Local || target is BrowseTarget.Remote) viewModel.mutations::createFolder else null,
+            typeFilterState = typeFilterState,
+            typeChips = typeChips,
+            gridSize = gridSize.takeIf { state.viewMode == ExplorerViewMode.Grid },
+            onGridSizeChange = FileApexServices.settings.explorer::setGridSize,
+            newFolderNameState = remember { mutableStateOf(null) },
+            renameRequestState = remember { mutableStateOf(null) },
+            searchHost = remember { com.fileapex.ui.SearchHost() }
         )
         return ExplorerScope(inputs, live, frame)
     }

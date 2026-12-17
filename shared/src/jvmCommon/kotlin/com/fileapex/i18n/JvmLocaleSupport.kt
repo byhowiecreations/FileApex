@@ -45,6 +45,26 @@ internal object JvmLocaleSupport {
             .format(zoned)
     }
 
+    /** Today and yesterday by time, earlier this year by day, older with the year; [compact] drops the time and shortens old dates for grid cells. */
+    fun fileModified(epochMs: Long, nowMs: Long, zoneId: String, compact: Boolean, locale: AppLocale): String {
+        if (epochMs <= 0L) return ""
+        val zone = ZoneId.of(zoneId)
+        val stamp = Instant.ofEpochMilli(epochMs).atZone(zone)
+        val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val day = stamp.toLocalDate()
+        val clock = time(epochMs, zoneId, locale)
+        return when {
+            day == today -> if (compact) clock else AppI18n.t("file_date_today", clock)
+            day == today.minusDays(1) -> if (compact) AppI18n.t("file_date_yesterday_short") else AppI18n.t("file_date_yesterday", clock)
+            day.year == today.year -> {
+                val monthDay = DateTimeFormatter.ofPattern(AppI18n.t("file_date_month_day_pattern"), javaLocale(locale)).format(stamp)
+                if (compact) monthDay else AppI18n.t("file_date_this_year", monthDay, clock)
+            }
+            compact -> DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT).withLocale(javaLocale(locale)).format(stamp)
+            else -> date(epochMs, zoneId, locale)
+        }
+    }
+
     fun number(value: Number, locale: AppLocale): String =
         NumberFormat.getNumberInstance(javaLocale(locale)).format(value)
 }

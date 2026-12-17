@@ -132,7 +132,7 @@ internal fun NotificationsSettingsPage(
             }
 
             if (supportsDevicePopups() && com.fileapex.domain.notifications.NotificationSyncFeature.ENABLED) {
-                val popups by com.fileapex.di.FileApexServices.settings.deviceNotificationPopups.collectAsState()
+                val popups by com.fileapex.di.FileApexServices.settings.notifications.devicePopups.collectAsState()
                 HorizontalDivider()
                 ListItem(
                     headlineContent = { Text(stringRes("device_popups"), softWrap = true) },
@@ -140,7 +140,7 @@ internal fun NotificationsSettingsPage(
                     trailingContent = {
                         Switch(
                             checked = popups,
-                            onCheckedChange = com.fileapex.di.FileApexServices.settings::setDeviceNotificationPopups
+                            onCheckedChange = com.fileapex.di.FileApexServices.settings.notifications::setDevicePopups
                         )
                     }
                 )

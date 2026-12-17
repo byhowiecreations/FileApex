@@ -69,7 +69,7 @@ fun CarouselDevicesView(
     val n = deviceRows.size
     if (n == 0) return
     val settings = com.fileapex.di.FileApexServices.settings
-    val favoriteId by settings.carouselFavoriteDevice.collectAsState()
+    val favoriteId by settings.appearance.carouselFavoriteDevice.collectAsState()
     var target by remember {
         val wanted = CarouselFocus.lastDeviceId ?: favoriteId
         mutableIntStateOf(deviceRows.indexOfFirst { it.deviceId == wanted }.coerceAtLeast(0))
@@ -160,7 +160,7 @@ fun CarouselDevicesView(
                         row = row,
                         flipped = flippedId == row.deviceId,
                         isFavorite = favoriteId == row.deviceId,
-                        onToggleFavorite = { settings.setCarouselFavoriteDevice(if (favoriteId == row.deviceId) "" else row.deviceId) },
+                        onToggleFavorite = { settings.appearance.setCarouselFavoriteDevice(if (favoriteId == row.deviceId) "" else row.deviceId) },
                         details = details?.takeIf { it.deviceId == row.deviceId },
                         width = cardW,
                         height = cardH,

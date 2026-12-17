@@ -88,4 +88,19 @@ class PairingReadinessTest {
         assertTrue(coordinator.awaitPairingReady(peerId, 2_000L))
         PeerTlsRoutes.update(emptyList())
     }
+
+    @Test
+    fun aPeerThatOnlyAnswersAfterAFewTriesIsReadyOnceItDoes() = runBlocking {
+        repo.adoptFromPairing(row(publicKey = ""))
+        var asked = 0
+        val late = PairingCoordinator(
+            repository = repo,
+            client = FileApexClient(),
+            identityProvider = { LocalIdentity("me", "Me", "/") },
+            fetchNodeState = { _, _ -> if (++asked <= 2) null else answer(tls = false) }
+        )
+        assertTrue(late.awaitPairingReady(peerId, 10_000L))
+        assertEquals(key, repo.getDevice(peerId)?.publicKey)
+        assertTrue("asked $asked times", asked >= 3)
+    }
 }

@@ -1,5 +1,6 @@
 package com.fileapex.ui.tools
 
+import com.fileapex.platform.recentFiles
 import com.fileapex.ui.motion.FileApexMotion
 import com.fileapex.ui.motion.LocalReducedMotion
 import androidx.compose.animation.core.animateFloatAsState
@@ -117,7 +118,8 @@ private fun homeTiles(scan: StorageScan, trash: List<TrashedEntry>): List<Tile> 
             kind.label(), summary(stale), ToolsPage.Cleanup(kind)
         )
     }
-    return categories + Tile(
+    val recent = remember(scan) { recentFiles(scan.everything, now) }
+    return listOf(Tile(ExplorerIcon.Recent, stringRes("recent_files"), summary(recent), ToolsPage.Recent)) + categories + Tile(
         ExplorerIcon.Trash, stringRes("storage_cat_trash"),
         "${trash.size} · ${formatHostFileSize(trash.sumOf { it.sizeBytes })}", ToolsPage.Trash
     ) + Tile(

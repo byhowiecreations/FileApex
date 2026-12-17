@@ -20,7 +20,7 @@ class CliIpcAuthenticationTest {
         val owner = checkNotNull(DesktopSingleInstance.start(temp.root, DesktopLaunchRequest(cwd = temp.root.path), DesktopLaunchInbox()::offer))
         try {
             val key = DesktopInstanceWire.readDescriptor(temp.root).key()
-            val port = checkNotNull(CliIpcDaemon.start(0, key))
+            val port = checkNotNull(CliIpcDaemon.start(0, key, publishTo = null))
             Socket(InetAddress.getLoopbackAddress(), port).use { socket ->
                 socket.soTimeout = 5_000
                 assertFalse(DesktopInstanceWire.clientAuthenticate(socket, key, "launch"))
@@ -34,7 +34,7 @@ class CliIpcAuthenticationTest {
         val owner = checkNotNull(DesktopSingleInstance.start(temp.root, DesktopLaunchRequest(cwd = temp.root.path), DesktopLaunchInbox()::offer))
         try {
             val key = DesktopInstanceWire.readDescriptor(temp.root).key()
-            body(checkNotNull(CliIpcDaemon.start(0, key, requestTimeoutMs)), key)
+            body(checkNotNull(CliIpcDaemon.start(0, key, requestTimeoutMs, publishTo = null)), key)
         } finally { CliIpcDaemon.stop(); owner.close() }
     }
 

@@ -25,7 +25,7 @@ internal fun installDesktopFriendsNotifications(showWindow: () -> Unit) {
     }
     desktopFriendNotifications = DesktopFriendNotifications(
         sink, { PresenceForegroundRefresh.isForeground.value },
-        { FileApexServices.settings.fileTransferNotificationsEnabled.value },
+        { FileApexServices.settings.notifications.fileTransferEnabled.value },
         { id -> FriendsHub.pendingOffers.value.any { it.id == id } },
         { SwingUtilities.invokeLater { FriendsQueueUi.expanded.value = true; showWindow() } },
         { path -> SwingUtilities.invokeLater { revealInFolder(path); showWindow() } }

@@ -1,6 +1,7 @@
 package com.fileapex.network.routes
 
 import com.fileapex.network.FileApexServer
+import com.fileapex.network.isPathAllowed
 import com.fileapex.platform.encodeLocalMediaThumbnailJpeg
 import com.fileapex.domain.preview.RemoteThumbnailPolicy
 import com.fileapex.util.cancellableCatching

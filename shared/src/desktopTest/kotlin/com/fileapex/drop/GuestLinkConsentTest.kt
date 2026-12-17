@@ -35,20 +35,20 @@ class GuestLinkConsentTest {
 
     @Test fun theAnswerSurvivesARestartAndAnUpdate() {
         val store = MapKvStore()
-        assertEquals(GuestLinkConsent.Unasked, GuestLinkConsent.fromStored(BaseAppSettings(store).guestLinkConsent.value))
-        BaseAppSettings(store).setGuestLinkConsent(GuestLinkConsent.Accepted.stored)
-        assertEquals(GuestLinkConsent.Accepted, GuestLinkConsent.fromStored(BaseAppSettings(store).guestLinkConsent.value))
-        BaseAppSettings(store).setGuestLinkConsent(GuestLinkConsent.Declined.stored)
-        assertEquals(GuestLinkConsent.Declined, GuestLinkConsent.fromStored(BaseAppSettings(store).guestLinkConsent.value))
+        assertEquals(GuestLinkConsent.Unasked, GuestLinkConsent.fromStored(BaseAppSettings(store).friends.guestLinkConsent.value))
+        BaseAppSettings(store).friends.setGuestLinkConsent(GuestLinkConsent.Accepted.stored)
+        assertEquals(GuestLinkConsent.Accepted, GuestLinkConsent.fromStored(BaseAppSettings(store).friends.guestLinkConsent.value))
+        BaseAppSettings(store).friends.setGuestLinkConsent(GuestLinkConsent.Declined.stored)
+        assertEquals(GuestLinkConsent.Declined, GuestLinkConsent.fromStored(BaseAppSettings(store).friends.guestLinkConsent.value))
     }
 
     @Test fun theSettingTellsItsListenersWhenTheAnswerChanges() {
         val settings = BaseAppSettings(MapKvStore())
         val seen = mutableListOf<Int>()
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
-        val job = scope.launch { settings.guestLinkConsent.collect { seen += it } }
-        settings.setGuestLinkConsent(GuestLinkConsent.Accepted.stored)
-        settings.setGuestLinkConsent(GuestLinkConsent.Declined.stored)
+        val job = scope.launch { settings.friends.guestLinkConsent.collect { seen += it } }
+        settings.friends.setGuestLinkConsent(GuestLinkConsent.Accepted.stored)
+        settings.friends.setGuestLinkConsent(GuestLinkConsent.Declined.stored)
         job.cancel()
         assertEquals(listOf(0, 1, 2), seen)
     }

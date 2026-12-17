@@ -15,7 +15,7 @@ import com.fileapex.i18n.stringRes
 /** The owner's saved answer, read so the screen follows a change made on the Settings page. */
 @Composable
 private fun guestLinkConsent(): GuestLinkConsent =
-    GuestLinkConsent.fromStored(FileApexServices.settings.guestLinkConsent.collectAsState().value)
+    GuestLinkConsent.fromStored(FileApexServices.settings.friends.guestLinkConsent.collectAsState().value)
 
 /** True while "Share as link" may be shown: in a build that has it, and not after a decline. */
 @Composable

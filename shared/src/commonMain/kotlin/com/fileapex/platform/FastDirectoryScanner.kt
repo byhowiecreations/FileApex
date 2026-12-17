@@ -2,7 +2,8 @@ package com.fileapex.platform
 
 import com.fileapex.domain.model.RemoteFileItem
 
-expect fun fastScanDirectory(absolutePath: String): Pair<List<RemoteFileItem>, List<RemoteFileItem>>
+/** Folders and files of [absolutePath], each sorted by name; hidden entries only when [includeHidden]. */
+expect fun fastScanDirectory(absolutePath: String, includeHidden: Boolean = false): Pair<List<RemoteFileItem>, List<RemoteFileItem>>
 
 /**
  * First touch of a protected folder (Desktop, Documents, Downloads).

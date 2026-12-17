@@ -95,7 +95,7 @@ fun DevicesScreen(
     val state by viewModel.uiState.collectAsState()
     val isInitialLoadComplete by viewModel.isInitialLoadComplete.collectAsState()
     val deviceRows by viewModel.deviceRows.collectAsState()
-    val viewMode by FileApexServices.settings.devicesViewMode.collectAsState()
+    val viewMode by FileApexServices.settings.explorer.devicesViewMode.collectAsState()
     val friendRows = com.fileapex.ui.devices.rememberFriendDeviceRows()
     val friendActions = com.fileapex.ui.devices.rememberFriendDeviceActions { onOpenLocalFiles() }
     val listRows = if (state.deviceOrderEditMode) state.editOrderRows else com.fileapex.ui.devices.rowsWithFriendsLast(deviceRows, friendRows, isInitialLoadComplete)
@@ -180,10 +180,10 @@ fun DevicesScreen(
                     showLayoutView = true,
                     onToggleLayoutView = {
                         if (isFreestyle) {
-                            val current = FileApexServices.settings.freestyleLayoutMode.value
-                            FileApexServices.settings.setFreestyleLayoutMode(current.next())
+                            val current = FileApexServices.settings.freestyle.layoutModeFlow.value
+                            FileApexServices.settings.freestyle.setLayoutMode(current.next())
                         } else {
-                            FileApexServices.settings.setDevicesViewMode(viewMode.toggled())
+                            FileApexServices.settings.explorer.setDevicesViewMode(viewMode.toggled())
                         }
                     },
                     showCloseService = true,

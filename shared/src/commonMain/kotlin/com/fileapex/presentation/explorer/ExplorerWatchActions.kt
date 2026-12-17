@@ -1,6 +1,7 @@
 package com.fileapex.presentation.explorer
 
 import androidx.lifecycle.viewModelScope
+import com.fileapex.di.FileApexServices
 import com.fileapex.domain.browse.BrowserCoordinator
 import com.fileapex.platform.DirectoryWatch
 import com.fileapex.platform.watchLocalDirectory
@@ -11,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -35,6 +37,18 @@ internal class ExplorerWatchActions(
     private var watchedContent: String? = null
 
     private var watchedPane: String? = null
+
+    init {
+        // Show hidden files changes what a local listing holds, so every cached folder is stale.
+        if (target is BrowseTarget.Local) {
+            viewModelScope.launch {
+                FileApexServices.settings.explorer.showHidden.drop(1).collect {
+                    browser.invalidateCache()
+                    reloadListing(true)
+                }
+            }
+        }
+    }
 
     fun syncLocalWatch(contentPath: String, panePath: String) {
         if (target !is BrowseTarget.Local) return

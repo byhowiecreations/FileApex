@@ -36,7 +36,7 @@ object DbFieldKeys {
 
     private fun load(): FieldSealer? {
         val settings = FileApexServices.settings
-        val stored = cancellableCatching("DbFieldKeys load") { Base64.getDecoder().decode(settings.dbFieldKeyBase64()) }.getOrNull()
+        val stored = cancellableCatching("DbFieldKeys load") { Base64.getDecoder().decode(settings.localKeys.dbFieldKeyBase64()) }.getOrNull()
         if (stored != null && stored.size == FieldSealer.KEY_BYTES) return FieldSealer(stored).also { stored.wipe() }
         try {
             SecretAvailability.requireAvailable(BaseAppSettings.KEY_DB_FIELD_KEY)
@@ -45,8 +45,8 @@ object DbFieldKeys {
             return null
         }
         val fresh = ByteArray(FieldSealer.KEY_BYTES).also(SecureRandom()::nextBytes)
-        settings.setDbFieldKeyBase64(Base64.getEncoder().encodeToString(fresh))
-        if (!settings.dbFieldKeyIsStored()) {
+        settings.localKeys.setDbFieldKeyBase64(Base64.getEncoder().encodeToString(fresh))
+        if (!settings.localKeys.dbFieldKeyIsStored()) {
             println("DbFieldKeys: the new key could not be stored yet; the database stays locked")
             return null
         }

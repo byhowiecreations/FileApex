@@ -13,14 +13,24 @@ object DesktopJvmStartup {
     /** [args] are the launch arguments the graphics watcher passes on if it has to start the app again. */
     fun onMainEntry(atSignIn: Boolean = false, args: List<String> = emptyList()) {
         DesktopLifecycleLog.markProcessStart()
-        pinLinuxSwingLookAndFeel(DesktopPlatformPaths.isLinux(), System::getProperty) { key, value -> System.setProperty(key, value) }
         DesktopCrashHandler.install()
         sanitizeTempDirectories()
         configureWindowsSkikoRendering(atSignIn, args)
-        configureLinuxWindowClass()
         if (DesktopPlatformPaths.isMacOs()) {
             DesktopMacTrayBridge.preload()
         }
+        prepareWindow()
+    }
+
+    /** The background service starts no window toolkit; [prepareWindow] runs when a window is first asked for. */
+    fun onHeadlessEntry() {
+        DesktopLifecycleLog.markProcessStart()
+    }
+
+    /** Toolkit settings that must be in place before the first window of the process exists. */
+    fun prepareWindow() {
+        pinLinuxSwingLookAndFeel(DesktopPlatformPaths.isLinux(), System::getProperty) { key, value -> System.setProperty(key, value) }
+        configureLinuxWindowClass()
         DesktopUriHandler.installOpenUriHandler()
     }
 

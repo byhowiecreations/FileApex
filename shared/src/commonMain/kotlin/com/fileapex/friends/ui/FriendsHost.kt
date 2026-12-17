@@ -65,7 +65,7 @@ fun FriendsHost() {
             onDismissRequest = { FriendsUi.stage.value = FriendsUi.Stage.Closed },
             title = { Text(stringRes("friends_intro_title")) },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) { Text(stringRes("friends_intro_body")) } },
-            confirmButton = { Button(onClick = { FileApexServices.settings.setFriendsIntroSeen(true); FriendsUi.stage.value = FriendsUi.Stage.Panel }) { Text(stringRes("friends_continue")) } },
+            confirmButton = { Button(onClick = { FileApexServices.settings.friends.setIntroSeen(true); FriendsUi.stage.value = FriendsUi.Stage.Panel }) { Text(stringRes("friends_continue")) } },
             dismissButton = { TextButton(onClick = { FriendsUi.stage.value = FriendsUi.Stage.Closed }) { Text(stringRes("cancel")) } }
         )
         FriendsUi.Stage.Panel -> Dialog(

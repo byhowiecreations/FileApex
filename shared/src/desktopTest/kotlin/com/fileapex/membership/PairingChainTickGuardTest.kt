@@ -10,8 +10,8 @@ class PairingChainTickGuardTest {
 
     @Test
     fun theJoinerTicksTheChainWhenPairingCompletes() {
-        val text = File(root, "shared/src/commonMain/kotlin/com/fileapex/presentation/devices/DevicesPairingActions.kt").readText()
-        assertTrue("DevicesPairingActions never joins the host's cluster after pairing", "onJoinedHost" in text)
+        val text = File(root, "shared/src/commonMain/kotlin/com/fileapex/domain/pairing/OutboundPairing.kt").readText()
+        assertTrue("OutboundPairing never joins the host's cluster after pairing", "onJoinedHost" in text)
     }
 
     @Test

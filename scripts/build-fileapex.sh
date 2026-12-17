@@ -695,9 +695,31 @@ run_windows_target() {
 }
 
 # Remote Linux build over SSH (LIN_HOST, LIN_DIR, LIN_KEY, LIN_GO, LIN_JDK from the settings file).
+# Linux packages asked for with -deb, -rpm and -appimage (the AppImage brings its .zsync); -linux and an empty choice mean all three.
+LINUX_PARTS="${LINUX_PARTS:-}"
+add_linux_part() {
+    case "${1#-}" in
+        linux) LINUX_PARTS="deb,rpm,appimage" ;;
+        deb|rpm|appimage) case ",$LINUX_PARTS," in *",${1#-},"*) ;; *) LINUX_PARTS="${LINUX_PARTS:+$LINUX_PARTS,}${1#-}" ;; esac ;;
+    esac
+}
+
+# The parts to build as one comma list in a fixed order; anything but deb, rpm and appimage is refused.
+linux_parts_checked() {
+    local want="${LINUX_PARTS:-deb,rpm,appimage}" part out=""
+    for part in ${want//,/ }; do
+        case "$part" in deb|rpm|appimage) ;; *) echo "[Linux] Unknown part '$part': use deb, rpm or appimage." >&2; return 1 ;; esac
+    done
+    for part in deb rpm appimage; do
+        case ",$want," in *",$part,"*) out="${out:+$out,}$part" ;; esac
+    done
+    echo "$out"
+}
+
 run_remote_linux() {
     local version="$1" branch="$2" remote_tmp
-    local host dir dir_rel key go jdk remote expected
+    local host dir dir_rel key go jdk remote expected parts
+    parts="$(linux_parts_checked)" || return 1
     host="$(config_get LIN_HOST)"; dir="$(config_get LIN_DIR)"; dir="${dir:-FileApex}"
     key="$(key_path LIN)"; go="$(config_get LIN_GO)"; jdk="$(config_get LIN_JDK)"
     remote="$(git_remote_name)"
@@ -724,6 +746,7 @@ REMOTE="$3"
 DIR="${4/#\~/$HOME}"
 GO_HOME="${5:-}"
 JDK_HOME="${6:-}"
+export FILEAPEX_LINUX_PARTS="${7:-deb,rpm,appimage}"
 export PATH="/usr/local/bin:$PATH"
 if [ -n "$GO_HOME" ]; then export PATH="${GO_HOME/#\~/$HOME}/bin:$PATH"; fi
 if [ -n "$JDK_HOME" ]; then export FILEAPEX_JDK="${JDK_HOME/#\~/$HOME}"; fi
@@ -733,7 +756,7 @@ if [ -n "$(git status --porcelain)" ]; then
   git status --short
   exit 1
 fi
-rm -rf current
+mkdir -p current && find current -mindepth 1 -delete
 git fetch "$REMOTE"
 git checkout -B "$BRANCH" "$REMOTE/$BRANCH"
 [ "$(git rev-parse HEAD)" = "$EXPECTED" ] || { echo "This host is not on the pushed commit $EXPECTED"; exit 1; }
@@ -745,14 +768,15 @@ EOF
     echo "[Linux] Connecting to $host ($branch)..."
     expected="$(git -C "$PROJECT_DIR" rev-parse HEAD)"
     scp_target "$key" "$remote_tmp/build_full_linux.sh" "$host:build_full_linux.sh"
-    ssh_target "$key" "$host" "bash build_full_linux.sh '$branch' '$expected' '$remote' '$dir' '$go' '$jdk'" || {
+    ssh_target "$key" "$host" "bash build_full_linux.sh '$branch' '$expected' '$remote' '$dir' '$go' '$jdk' '$parts'" || {
         echo "[Linux] The remote build failed; nothing was copied."; return 1; }
     scp_target "$key" "$host:$dir_rel/current/FileApex-v$version-*" "$CURRENT_DIR/" || { echo "[Linux] Copying the packages failed."; return 1; }
     local f local_sha remote_sha
-    for f in "$CURRENT_DIR/FileApex-v$version-amd64.deb" \
-             "$CURRENT_DIR/FileApex-v$version-x86_64.rpm" \
-             "$CURRENT_DIR/FileApex-v$version-x86_64.AppImage" \
-             "$CURRENT_DIR/FileApex-v$version-x86_64.AppImage.zsync"; do
+    local wanted=()
+    case ",$parts," in *,deb,*) wanted+=("$CURRENT_DIR/FileApex-v$version-amd64.deb") ;; esac
+    case ",$parts," in *,rpm,*) wanted+=("$CURRENT_DIR/FileApex-v$version-x86_64.rpm") ;; esac
+    case ",$parts," in *,appimage,*) wanted+=("$CURRENT_DIR/FileApex-v$version-x86_64.AppImage" "$CURRENT_DIR/FileApex-v$version-x86_64.AppImage.zsync") ;; esac
+    for f in "${wanted[@]}"; do
         [[ -f "$f" ]] || { echo "[Linux] Missing $(basename "$f")"; return 1; }
         local_sha="$(sha256_of "$f")"
         remote_sha="$(ssh_target "$key" "$host" "sha256sum '$dir_rel/current/$(basename "$f")'" | cut -d' ' -f1)"
@@ -833,7 +857,7 @@ run_linux_target() {
                 return 1
             fi
             note_working_tree
-            bash "$PROJECT_DIR/scripts/build_linux.sh"
+            FILEAPEX_LINUX_PARTS="$(linux_parts_checked)" bash "$PROJECT_DIR/scripts/build_linux.sh"
             ;;
         *) echo "[Linux] Not configured, skipped (run $(basename "$0") -machines)."; return "$SKIPPED" ;;
     esac
@@ -1117,6 +1141,7 @@ With one or more flags, runs the requested build(s) directly and exits:
   -complete, -all   Build every platform this setup can reach (Mac and Android here or on a Mac over SSH, Windows, Linux)
   -windows, -win    Build Windows .exe (on this machine or over SSH, as set up)
   -linux            Build Linux .deb, .rpm, and .AppImage (on this machine or over SSH, as set up)
+  -deb, -rpm, -appimage  Build only those Linux packages (combine them freely; -appimage includes its .zsync)
   -xpi, -firefox    Build Firefox extension (.xpi)
   -test             Run the desktop and Android unit tests and compile every target (builds never run tests; nothing is packaged)
   -relay           Build the drop relay for the Oracle VM in Docker (Linux aarch64, tests included)
@@ -1861,8 +1886,8 @@ if (($# > 0)); then
             -windows|windows|-win|win)
                 execute_windows_build || exit $?
                 ;;
-            -linux|linux)
-                execute_linux_build || exit $?
+            -linux|linux|-deb|deb|-rpm|rpm|-appimage|appimage)
+                add_linux_part "$arg"
                 ;;
             -xpi|xpi|-firefox|firefox)
                 execute_build "Firefox Extension" ":composeApp:shipFirefoxExtension" || exit $?
@@ -1875,6 +1900,7 @@ if (($# > 0)); then
                 ;;
         esac
     done
+    if [[ -n "$LINUX_PARTS" ]]; then execute_linux_build || exit $?; fi
     exit 0
 fi
 

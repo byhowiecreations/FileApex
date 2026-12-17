@@ -1,5 +1,7 @@
 package com.fileapex.ui.explorer
 
+import com.fileapex.data.settings.ExplorerSortMode
+import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,8 +12,6 @@ import androidx.compose.ui.unit.Density
 import com.fileapex.data.settings.AppTheme
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.presentation.ExplorerListOrdering
-import com.fileapex.presentation.ExplorerSortMode
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.ui.AdaptiveExplorerView
 import com.fileapex.ui.theme.FileApexTheme
 import java.io.File

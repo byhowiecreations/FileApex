@@ -80,6 +80,7 @@ object WidgetUiFormatter {
             WidgetKind.DEVICE_CARD_2X2 -> renderDeviceCard(context, appWidgetId, config, configured, store, ready)
             WidgetKind.DROP_TARGET -> renderDropTarget(context, appWidgetId, config, configured, ready)
             WidgetKind.BULLETIN_BOARD -> renderBulletinBoard(context, appWidgetId, ready)
+            WidgetKind.LOCAL_FILES -> renderLocalFiles(context, appWidgetId, ready)
         }
         manager.updateAppWidget(appWidgetId, views)
     }
@@ -269,6 +270,16 @@ object WidgetUiFormatter {
         return views
     }
 
+    private fun renderLocalFiles(context: Context, appWidgetId: Int, ready: Boolean): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_local_files)
+        views.setTextViewText(R.id.widget_local_files_title, actionLabel(context, WidgetActionTarget.OPEN_LOCAL_FILES, ready))
+        views.setOnClickPendingIntent(
+            R.id.widget_local_files_tap_area,
+            actionPendingIntent(context, appWidgetId, appWidgetId * 10, WidgetActionTarget.OPEN_LOCAL_FILES, WidgetTargetBinding.AskEachTime)
+        )
+        return views
+    }
+
     fun actionLabel(context: Context, target: WidgetActionTarget, ready: Boolean = FileApexAndroidBootstrap.ensureInitialized(context)): String =
         if (ready) AppI18n.t(target.labelKey) else target.wireId.replace('_', ' ')
 
@@ -289,6 +300,7 @@ object WidgetUiFormatter {
         WidgetActionTarget.BACKUP_NOW -> R.drawable.ic_widget_backup
         WidgetActionTarget.TOGGLE_QUEUE_PAUSE -> R.drawable.ic_widget_pause
         WidgetActionTarget.OPEN_FRIENDS -> R.drawable.ic_widget_friends
+        WidgetActionTarget.OPEN_LOCAL_FILES -> R.drawable.ic_widget_local_files
     }
 
     private fun bindingLabel(context: Context, binding: WidgetTargetBinding, ready: Boolean): String = when (binding) {
@@ -347,6 +359,7 @@ object WidgetUiFormatter {
         WidgetKind.QUICK_ACTIONS to QuickActionsWidgetProvider::class.java,
         WidgetKind.DEVICE_CARD_2X2 to DeviceCardWidgetProvider::class.java,
         WidgetKind.DROP_TARGET to DropTargetWidgetProvider::class.java,
-        WidgetKind.BULLETIN_BOARD to BulletinBoardWidgetProvider::class.java
+        WidgetKind.BULLETIN_BOARD to BulletinBoardWidgetProvider::class.java,
+        WidgetKind.LOCAL_FILES to LocalFilesWidgetProvider::class.java
     )
 }

@@ -10,7 +10,8 @@ enum class WidgetKind(
     QUICK_ACTIONS("quick_actions", maxActions = 4, supportsTargetBinding = true),
     DEVICE_CARD_2X2("device_card", maxActions = 0, supportsTargetBinding = true),
     DROP_TARGET("drop_target", maxActions = 0, supportsTargetBinding = true),
-    BULLETIN_BOARD("bulletin_board", maxActions = 0, supportsTargetBinding = false);
+    BULLETIN_BOARD("bulletin_board", maxActions = 0, supportsTargetBinding = false),
+    LOCAL_FILES("local_files", maxActions = 0, supportsTargetBinding = false);
 
     companion object {
         fun fromWireId(raw: String?): WidgetKind? = when (raw) {
@@ -42,7 +43,8 @@ enum class WidgetActionTarget(
     SHARE_AS_LINK("share_as_link", "widget_action_share_as_link", requiresMediaAccess = false, requiresDeviceTarget = false, supportsAllOnline = false),
     BACKUP_NOW("backup_now", "widget_action_backup_now", requiresMediaAccess = false, requiresDeviceTarget = false, supportsAllOnline = false),
     TOGGLE_QUEUE_PAUSE("toggle_queue_pause", "widget_action_toggle_queue_pause", requiresMediaAccess = false, requiresDeviceTarget = false, supportsAllOnline = false),
-    OPEN_FRIENDS("open_friends", "widget_action_open_friends", requiresMediaAccess = false, requiresDeviceTarget = false, supportsAllOnline = false)
+    OPEN_FRIENDS("open_friends", "widget_action_open_friends", requiresMediaAccess = false, requiresDeviceTarget = false, supportsAllOnline = false),
+    OPEN_LOCAL_FILES("open_local_files", "widget_action_open_local_files", requiresMediaAccess = false, requiresDeviceTarget = false, supportsAllOnline = false)
 }
 
 sealed interface WidgetTargetBinding {
@@ -101,7 +103,8 @@ object WidgetActionCatalog {
         WidgetKind.QUICK_ACTIONS -> listOf(WidgetActionTarget.SEND_FILE)
         WidgetKind.DEVICE_CARD_2X2,
         WidgetKind.DROP_TARGET,
-        WidgetKind.BULLETIN_BOARD -> emptyList()
+        WidgetKind.BULLETIN_BOARD,
+        WidgetKind.LOCAL_FILES -> emptyList()
     }
 }
 

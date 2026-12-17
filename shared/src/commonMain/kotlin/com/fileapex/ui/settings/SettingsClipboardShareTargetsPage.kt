@@ -104,7 +104,7 @@ internal fun ClipboardShareTargetsPage(
 }
 
 @Composable
-private fun ClipboardShareModeRow(
+internal fun ClipboardShareModeRow(
     title: String,
     subtitle: String,
     selected: Boolean,

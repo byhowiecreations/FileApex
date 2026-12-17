@@ -29,10 +29,10 @@ class WidgetModelsTest {
     }
 
     @Test
-    fun actionCatalogCoversAllSixteenTargetsAndRoundTripsWireIds() {
+    fun actionCatalogCoversAllSeventeenTargetsAndRoundTripsWireIds() {
         val all = WidgetActionCatalog.allTargets()
-        assertEquals(16, all.size)
-        assertEquals(16, all.map { it.wireId }.toSet().size)
+        assertEquals(17, all.size)
+        assertEquals(17, all.map { it.wireId }.toSet().size)
         all.forEach { target ->
             assertTrue(target.wireId.isNotBlank())
             assertTrue(target.labelKey.isNotBlank())
@@ -58,6 +58,20 @@ class WidgetModelsTest {
         assertFalse(WidgetActionTarget.BROWSE_DEVICE.supportsAllOnline)
         assertTrue(WidgetActionTarget.SEND_FILE.supportsAllOnline)
         assertTrue(WidgetActionTarget.SEND_CLIPBOARD.supportsAllOnline)
+    }
+
+    @Test
+    fun localFilesIsAPlainOpenActionAndItsOwnWidget() {
+        val open = WidgetActionTarget.OPEN_LOCAL_FILES
+        assertEquals("open_local_files", open.wireId)
+        assertFalse(open.requiresDeviceTarget)
+        assertFalse(open.requiresMediaAccess)
+        assertFalse(open.supportsAllOnline)
+
+        assertEquals(WidgetKind.LOCAL_FILES, WidgetKind.fromWireId("local_files"))
+        assertEquals(0, WidgetKind.LOCAL_FILES.maxActions)
+        assertFalse(WidgetKind.LOCAL_FILES.supportsTargetBinding)
+        assertEquals(emptyList<WidgetActionTarget>(), WidgetActionCatalog.defaultActionsFor(WidgetKind.LOCAL_FILES))
     }
 
     @Test

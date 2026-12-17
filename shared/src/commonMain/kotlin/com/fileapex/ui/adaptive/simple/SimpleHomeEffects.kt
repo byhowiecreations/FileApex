@@ -1,5 +1,6 @@
 package com.fileapex.ui.adaptive.simple
 
+import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -10,7 +11,6 @@ import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.presentation.DevicesViewModel
 import com.fileapex.presentation.ExplorerSplitSession
-import com.fileapex.presentation.ExplorerViewMode
 import com.fileapex.platform.FileApexBackHandler
 import com.fileapex.ui.adaptive.SimpleDestination
 

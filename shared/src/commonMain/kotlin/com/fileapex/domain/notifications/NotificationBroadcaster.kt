@@ -20,7 +20,7 @@ object NotificationBroadcaster {
 
     suspend fun targetDevice(): PairedDeviceEntity? {
         val devices = FileApexServices.deviceRepository.listDevices().filterNot { it.isRemoved || it.isDockerNode() }
-        val chosen = FileApexServices.settings.notificationBroadcastTargetDeviceId.value
+        val chosen = FileApexServices.settings.notifications.broadcastTargetDeviceId.value
         return devices.firstOrNull { it.deviceId == chosen } ?: devices.singleOrNull()
     }
 

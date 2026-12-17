@@ -8,7 +8,7 @@ import org.bouncycastle.math.ec.rfc7748.X25519
 
 object DiagnosticsIdentityStore {
     fun privateKeyBase64OrNull(): String? {
-        return FileApexServices.settings.diagnosticsPrivateKeyBase64().ifBlank { null }
+        return FileApexServices.settings.localKeys.diagnosticsPrivateKeyBase64().ifBlank { null }
     }
 
     fun ensureKeyPair(): DiagnosticsCrypto.KeyPairMaterial {
@@ -21,7 +21,7 @@ object DiagnosticsIdentityStore {
         }
         SecretAvailability.requireAvailable(BaseAppSettings.KEY_DIAGNOSTICS_PRIVATE_KEY)
         val generated = DiagnosticsCrypto.generateKeyPair()
-        FileApexServices.settings.setDiagnosticsPrivateKeyBase64(
+        FileApexServices.settings.localKeys.setDiagnosticsPrivateKeyBase64(
             Base64.getEncoder().encodeToString(generated.privateKey)
         )
         return generated

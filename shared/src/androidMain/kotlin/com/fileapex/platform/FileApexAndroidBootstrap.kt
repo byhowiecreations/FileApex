@@ -61,6 +61,7 @@ object FileApexAndroidBootstrap {
             initAndroidDriveRelayNotifier(appContext)
             com.fileapex.friends.initAndroidFriendsNotifier(appContext)
             initAndroidBriefToast(appContext)
+            initAndroidStorageVolumes(appContext)
             initAndroidLocalTrash(appContext)
             initAndroidUpdateAvailableNotifier(appContext)
             if (!FileApexServices.isDatabaseReady()) {
@@ -70,7 +71,7 @@ object FileApexAndroidBootstrap {
             initAndroidDirectShareShortcuts(appContext)
             ServiceWatchdogScheduler.syncWatchdogEnabledFromSettings(appContext)
             BootLaunchPreference.syncFromSettings()
-            if (FileApexServices.settings.enableServiceWatchdog.value) {
+            if (FileApexServices.settings.background.serviceWatchdog.value) {
                 ShareServerKeepAliveCoordinator.registerFreezeGuardIfNeeded(appContext)
             }
             ShareServerKeepAliveCoordinator.scheduleJobIfNeeded(appContext)
@@ -93,7 +94,7 @@ object FileApexAndroidBootstrap {
             runStartupStep("firebase gate") {
                 val context = com.fileapex.data.settings.androidAppContextOrNull() ?: return@runStartupStep
                 deferredScope.launch {
-                    FileApexServices.settings.googleAccountLinkEnabled.collect { com.fileapex.cloud.FirebaseGate.onLinkChanged(context, it) }
+                    FileApexServices.settings.googleAccount.linked.collect { com.fileapex.cloud.FirebaseGate.onLinkChanged(context, it) }
                 }
             }
             runStartupStep("update") { AppUpdateCoordinator.onAppLaunch() }
