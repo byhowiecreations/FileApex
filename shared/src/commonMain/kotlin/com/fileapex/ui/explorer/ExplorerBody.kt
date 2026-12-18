@@ -43,11 +43,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fileapex.domain.demo.DemoModeState
 import com.fileapex.i18n.stringRes
+import com.fileapex.domain.browse.LocationView
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.ExplorerActionCopy
 import com.fileapex.ui.AdaptiveExplorerView
 import com.fileapex.ui.DemoModeBanner
-import com.fileapex.ui.ExplorerBreadcrumb
 import com.fileapex.ui.ExplorerPaneId
 import com.fileapex.ui.LocalExplorerPaneFocus
 import com.fileapex.ui.PaneSourceLabel
@@ -286,17 +286,18 @@ internal fun ColumnScope.ExplorerPanes(
                         PaneSourceLabel(leftLabel)
                     }
                     Spacer(modifier = Modifier.height(3.dp))
-                    ExplorerBreadcrumb(
-                        label = null,
+                    ExplorerLocationMenu(
+                        target = target,
+                        view = LocationView.SplitView,
                         path = state.currentPath,
-                        rootPath = viewModel.browseRootPath(),
-                        parentOf = viewModel.browser::parentWithinRoot,
+                        loadPlaces = viewModel.browser::places,
+                        browseRoot = viewModel.browseRootPath(),
                         onJump = viewModel::openPath,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 4.dp)
                     )
-                    ExplorerFilterBarWithSubfolders(frame = notes.frame, loadPlaces = viewModel.browser::places, onOpenPlace = viewModel::openPath)
+                    ExplorerFilterBarWithSubfolders(frame = notes.frame)
                     AdaptiveExplorerView(
                         isWideDisplay = false,
                         viewMode = ExplorerViewMode.List,
@@ -368,17 +369,18 @@ internal fun ColumnScope.ExplorerPanes(
                     }
                 }
             }
+            val primaryFirst = ExplorerSplitPolicy.primaryPaneFirst(target, rightTarget)
             if (layoutExpanded) {
                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    LeftPane(Modifier.weight(1f).fillMaxHeight())
+                    if (primaryFirst) LeftPane(Modifier.weight(1f).fillMaxHeight()) else RightPane(Modifier.weight(1f).fillMaxHeight())
                     VerticalDivider()
-                    RightPane(Modifier.weight(1f).fillMaxHeight())
+                    if (primaryFirst) RightPane(Modifier.weight(1f).fillMaxHeight()) else LeftPane(Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
                 Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    LeftPane(Modifier.weight(1f).fillMaxWidth())
+                    if (primaryFirst) LeftPane(Modifier.weight(1f).fillMaxWidth()) else RightPane(Modifier.weight(1f).fillMaxWidth())
                     HorizontalDivider()
-                    RightPane(Modifier.weight(1f).fillMaxWidth())
+                    if (primaryFirst) RightPane(Modifier.weight(1f).fillMaxWidth()) else LeftPane(Modifier.weight(1f).fillMaxWidth())
                 }
             }
         } else {
@@ -390,17 +392,22 @@ internal fun ColumnScope.ExplorerPanes(
 @Composable
 internal fun ColumnScope.ExplorerSingleFolderView(notes: ExplorerScope, breadcrumbLabel: String?) {
     with(notes) { with(inputs) { with(frame) { with(live) {
-        ExplorerBreadcrumb(
-            label = breadcrumbLabel,
+        ExplorerLocationMenu(
+            target = target,
+            view = when {
+                splitOpen || paneId == ExplorerPaneId.Secondary -> LocationView.SplitView
+                target is BrowseTarget.Local -> LocationView.LocalFiles
+                else -> LocationView.Remote
+            },
             path = state.currentPath,
-            rootPath = viewModel.browseRootPath(),
-            parentOf = viewModel.browser::parentWithinRoot,
+            loadPlaces = viewModel.browser::places,
+            browseRoot = viewModel.browseRootPath(),
             onJump = viewModel::openPath,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 4.dp)
         )
-        ExplorerFilterBarWithSubfolders(frame = frame, leading = filterBarLeading, loadPlaces = viewModel.browser::places, onOpenPlace = viewModel::openPath)
+        ExplorerFilterBarWithSubfolders(frame = frame, leading = filterBarLeading)
         AdaptiveExplorerView(
             isWideDisplay = folderPane,
             sortMode = sort.mode,

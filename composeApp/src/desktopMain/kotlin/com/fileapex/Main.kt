@@ -25,7 +25,6 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import java.awt.Desktop
-import com.fileapex.cloud.GoogleLinkCoordinator
 import com.fileapex.data.db.createFileApexDatabase
 import com.fileapex.data.settings.DesktopLayoutMode
 import com.fileapex.data.settings.DesktopUiStyle
@@ -48,12 +47,12 @@ import androidx.compose.ui.graphics.toArgb
 import com.fileapex.ui.theme.windowBackdrop
 import com.fileapex.data.settings.AppTheme
 import com.fileapex.platform.DesktopWindowBoundsStore
+import com.fileapex.platform.MacActivationPolicy
 import com.fileapex.platform.MacOsExtensionRegistrar
 import com.fileapex.platform.DesktopWindowsBackdrop
 import com.fileapex.ui.devices.DeviceCardSlotHeight
 import com.fileapex.ui.devices.DeviceListToAddGap
 import com.fileapex.ui.ThemeDeviceIconPreloader
-import com.fileapex.update.AppUpdateCoordinator
 import com.fileapex.update.FileApexAppVersion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -116,7 +115,7 @@ fun main(codePageArgs: Array<String>) {
             display = com.fileapex.platform.DesktopDisplayEnv.capture(System::getenv)
         )
         val serviceEnabled = DesktopServiceMode.supportedOn(DesktopPlatformPaths.desktopOs) &&
-            com.fileapex.platform.DesktopServiceInstaller.forThisUser().isEnabled()
+            com.fileapex.platform.BackgroundServiceInstaller.forThisUser().isEnabled()
         if (DesktopServiceMode.launchAsService(args, DesktopPlatformPaths.desktopOs, serviceEnabled)) {
             runService(launch)
             return
@@ -147,13 +146,14 @@ fun main(codePageArgs: Array<String>) {
  */
 private fun runService(launch: DesktopLaunchRequest) {
     if (!DesktopServiceMode.supportedOn(DesktopPlatformPaths.desktopOs)) {
-        System.err.println("FileApex: --headless is available on Linux only.")
+        System.err.println("FileApex: --headless is available on Linux and macOS only.")
         exitProcess(2)
     }
     DesktopCrashHandler.windowless = true
+    if (DesktopPlatformPaths.isMacOs() && !MacActivationPolicy.forThisProcess().hideDockIcon()) DesktopLifecycleLog.log("service: the Dock icon could not be hidden")
     val service = DesktopHeadless()
     DesktopHeadless.active = service
-    val receive = DesktopServiceMode.headlessOwnerReceive(DesktopLaunchInbox.live::offer, ServiceWindow::open)
+    val receive = DesktopServiceMode.headlessOwnerReceive(DesktopLaunchInbox.live::offer, ServiceWindow::open) { DesktopTraySupport.showMainWindow() }
     val owner = try {
         DesktopSingleInstance.start(DesktopPlatformPaths.applicationSupportDirectory(), launch) { request ->
             // The first request is this process becoming the owner; its window is opened once the service is up, so a start with no display still serves.
@@ -183,18 +183,20 @@ private object ServiceWindow {
     fun open(request: DesktopLaunchRequest): Boolean {
         if (open.get()) return true
         com.fileapex.platform.DesktopDisplayEnv.apply(request.display, System::getenv, com.fileapex.platform.DesktopDisplayEnv::setProcessEnv)
-        if (!com.fileapex.platform.DesktopDisplayEnv.available { request.display[it] ?: System.getenv(it) }) return false
+        if (!com.fileapex.platform.DesktopDisplayEnv.sessionHasDisplay({ request.display[it] ?: System.getenv(it) })) return false
         com.fileapex.platform.DesktopDisplayEnv.markDisplayReady()
         if (!open.compareAndSet(false, true)) return true
         Thread({
             try {
                 DesktopJvmStartup.prepareWindow()
+                if (DesktopPlatformPaths.isMacOs() && !MacActivationPolicy.forThisProcess().showDockIcon()) DesktopLifecycleLog.log("service: the Dock icon could not be shown")
                 startDesktopApplication(serviceOwned = true)
             } catch (t: Throwable) {
                 // Thread boundary: a window that cannot start must not take the service down or look like a service crash.
                 DesktopLifecycleLog.logFailure("window could not start inside the service", t)
             } finally {
                 open.set(false)
+                if (DesktopPlatformPaths.isMacOs()) MacActivationPolicy.forThisProcess().hideDockIcon()
             }
         }, "FileApex-Window").start()
         return true
@@ -244,11 +246,7 @@ private fun startDesktopApplication(serviceOwned: Boolean = false) {
             if (!servicesReady) return@LaunchedEffect
             withContext(Dispatchers.IO) { CliIpcDaemon.start() }
             launch(Dispatchers.Default) {
-                AppUpdateCoordinator.onAppLaunch()
-                com.fileapex.notice.NoticeCoordinator.onAppLaunch()
-                GoogleLinkCoordinator.onAppLaunch()
-                com.fileapex.cloud.drive.DriveRelayCoordinator.onAppLaunch()
-                com.fileapex.platform.LegacyHandoffCleanup.run()
+                com.fileapex.platform.DesktopLaunchCoordinators.shared.runOnce()
             }
         }
 
@@ -522,6 +520,7 @@ private fun startDesktopApplication(serviceOwned: Boolean = false) {
                 repeat(2) { withFrameNanos { } }
                 delay(350)
                 DesktopLifecycleLog.log("Main: ui interactive")
+                com.fileapex.platform.DesktopCrashHandler.startupComplete = true
                 FileApexServices.presenceMonitor.markUiInteractive()
                 withContext(Dispatchers.Default) {
                     PresenceForegroundRefresh.onAppForegrounded()

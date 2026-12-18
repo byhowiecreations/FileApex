@@ -35,15 +35,13 @@ class AndroidOnDemandPermissionsTest {
             OnDemandPermissionPolicy.shouldOfferPostPairSetup(
                 pairedCount = 0,
                 steps = emptyList(),
-                updateCheckPending = true,
                 criticalNoticePending = true
             )
         )
-        assertTrue(
+        assertFalse(
             OnDemandPermissionPolicy.shouldOfferPostPairSetup(
                 pairedCount = 1,
                 steps = emptyList(),
-                updateCheckPending = true,
                 criticalNoticePending = false
             )
         )
@@ -51,7 +49,6 @@ class AndroidOnDemandPermissionsTest {
             OnDemandPermissionPolicy.shouldOfferPostPairSetup(
                 pairedCount = 1,
                 steps = storageOnlyMissing,
-                updateCheckPending = false,
                 criticalNoticePending = true
             )
         )
@@ -59,7 +56,6 @@ class AndroidOnDemandPermissionsTest {
             OnDemandPermissionPolicy.shouldOfferPostPairSetup(
                 pairedCount = 1,
                 steps = storageOnlyMissing,
-                updateCheckPending = false,
                 criticalNoticePending = false
             )
         )
@@ -67,7 +63,6 @@ class AndroidOnDemandPermissionsTest {
             OnDemandPermissionPolicy.shouldOfferPostPairSetup(
                 pairedCount = 1,
                 steps = notifyMissing,
-                updateCheckPending = true,
                 criticalNoticePending = true,
                 bannerDismissed = true
             )

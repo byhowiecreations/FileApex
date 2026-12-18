@@ -8,6 +8,29 @@ import java.nio.file.StandardCopyOption
 
 data class ServiceOutcome(val ok: Boolean, val message: String)
 
+/** What the CLI, the Settings switch and the restart helper need from whichever service manager the platform has. */
+interface BackgroundServiceInstaller {
+    val launcher: String?
+    fun isEnabled(): Boolean
+    fun enable(startNow: Boolean = true): ServiceOutcome
+    fun disable(stopNow: Boolean = true): ServiceOutcome
+    fun refresh()
+
+    /** Starts the enabled service through the platform's manager, or null when none is installed and the launcher is started directly. */
+    fun managerStartCommand(): List<String>?
+
+    /** The same start as a fragment of the restart helper's shell script, ending in `; `, or empty. */
+    fun managerStartShell(): String
+
+    /** Shows the service's recent output, or null when there is nothing but the app's own log. */
+    fun logsCommand(): List<String>?
+
+    companion object {
+        fun forThisUser(): BackgroundServiceInstaller =
+            if (DesktopPlatformPaths.desktopOs == DesktopPlatformPaths.DesktopOs.MacOs) MacServiceInstaller.forThisUser() else DesktopServiceInstaller.forThisUser()
+    }
+}
+
 /**
  * Turns the background service on or off for the signed-in user, never as root. On systemd it is a user unit; on any other
  * init it is an autostart entry that starts the service when the desktop session does. Both run the launcher with
@@ -17,18 +40,18 @@ data class ServiceOutcome(val ok: Boolean, val message: String)
 class DesktopServiceInstaller(
     private val configHome: File,
     private val appDataDirectory: File,
-    val launcher: String?,
+    override val launcher: String?,
     private val systemdPresent: () -> Boolean,
     private val run: (List<String>) -> Int
-) {
+) : BackgroundServiceInstaller {
     val unitFile: File get() = File(configHome, "systemd/user/$UNIT")
     private val autostartFile: File get() = File(configHome, "autostart/$AUTOSTART")
 
     /** True while the unit (or, without systemd, the autostart entry) exists: the one record of "the service is on". */
-    fun isEnabled(): Boolean = unitFile.exists() || autostartFile.exists()
+    override fun isEnabled(): Boolean = unitFile.exists() || autostartFile.exists()
 
     /** [startNow] false only writes and enables the entry, for a window app that must not be shut out of its own database. */
-    fun enable(startNow: Boolean = true): ServiceOutcome {
+    override fun enable(startNow: Boolean): ServiceOutcome {
         val executable = launcher ?: return ServiceOutcome(false, "FileApex cannot tell which program to start. Run this from the installed FileApex or from the AppImage.")
         if (keyringSealed()) {
             return ServiceOutcome(false, "Open FileApex once and close it, then run this again. The keys are being moved out of the desktop keyring so the service can start before you log in.")
@@ -36,8 +59,16 @@ class DesktopServiceInstaller(
         return if (systemdPresent()) enableSystemd(executable, startNow) else enableAutostart(executable)
     }
 
+    /** An update can change the unit (Type=notify came with the socket transport); a unit written by an older version is brought up to date before it is started. */
+    override fun refresh() {
+        val executable = launcher ?: return
+        if (!unitFile.exists() || unitFile.readText() == unitText(executable)) return
+        writeAtomically(unitFile, unitText(executable))
+        run(listOf("systemctl", "--user", "daemon-reload"))
+    }
+
     /** [stopNow] false only removes the entry, so the service whose window the person is using keeps running. */
-    fun disable(stopNow: Boolean = true): ServiceOutcome {
+    override fun disable(stopNow: Boolean): ServiceOutcome {
         if (unitFile.exists()) {
             val disable = if (stopNow) listOf("systemctl", "--user", "disable", "--now", UNIT) else listOf("systemctl", "--user", "disable", UNIT)
             if (run(disable) != 0) return ServiceOutcome(false, "systemctl could not disable the service.")
@@ -51,6 +82,13 @@ class DesktopServiceInstaller(
         }
         return ServiceOutcome(true, "The FileApex service was not enabled.")
     }
+
+    override fun managerStartCommand(): List<String>? = if (unitFile.exists()) listOf("systemctl", "--user", "start", UNIT) else null
+
+    override fun managerStartShell(): String = if (unitFile.exists()) "systemctl --user start $UNIT 2>/dev/null; " else ""
+
+    override fun logsCommand(): List<String>? =
+        if (unitFile.exists()) listOf("journalctl", "--user", "-u", UNIT, "-n", "200", "--no-pager") else null
 
     private fun enableSystemd(executable: String, startNow: Boolean): ServiceOutcome {
         writeAtomically(unitFile, unitText(executable))
@@ -98,7 +136,9 @@ class DesktopServiceInstaller(
             Wants=network-online.target
 
             [Service]
-            Type=simple
+            Type=notify
+            NotifyAccess=all
+            TimeoutStartSec=120
             ExecStart=${quoted(launcher)} ${DesktopServiceMode.FLAG}
             Restart=on-failure
             RestartSec=5

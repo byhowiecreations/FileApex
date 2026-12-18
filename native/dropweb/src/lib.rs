@@ -1,5 +1,5 @@
 //! Browser side of a FileApex guest drop. One call dials the sender through its relay, asks for the file and hands every
-//! chunk to JavaScript. There is no resume and no storage here: the page decides where the bytes go.
+//! chunk to JavaScript. It can start from a byte the page already holds; storage is not here, the page decides where the bytes go.
 
 use iroh::endpoint::presets;
 use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode, RelayUrl};
@@ -11,13 +11,17 @@ use wasm_bindgen_futures::{spawn_local, JsFuture};
 
 mod guestkey;
 mod pump;
+mod wire;
 
-use crate::pump::{pump, Sink, Source};
+use crate::pump::{pump, Clock, Sink, Source, Watched};
+use crate::wire::{parse_reply_v1, parse_reply_v2, request_v1, request_v2, Reply};
 
 const ALPN: &[u8] = b"fileapex/drop/1";
 const MAX_FRAME: usize = 4096;
 /// How long the sender has to answer (connect and first reply) before the attempt is given up.
 const ANSWER_LIMIT_MS: i32 = 30_000;
+/// How long a download may receive nothing before the attempt is given up, so the page can reconnect.
+const SILENCE_LIMIT_MS: u32 = 20_000;
 
 #[wasm_bindgen(start)]
 fn start() {
@@ -64,6 +68,14 @@ impl Source for RecvSource<'_> {
     }
 }
 
+struct JsClock;
+
+impl Clock for JsClock {
+    async fn sleep(&self, ms: u32) {
+        sleep_ms(ms as i32).await;
+    }
+}
+
 /// The page's callback as the download loop's sink; the bytes are copied into a JS array for each call.
 struct JsSink<'a>(&'a Function);
 
@@ -78,8 +90,15 @@ impl Sink for JsSink<'_> {
 /// `guest_keys` is 0 for a link made before guest keys existed (the endpoint gets a random key); otherwise the page connects with
 /// one of the keys derived from the secret, chosen at random, which the sender has listed with the drop relay.
 ///
-/// `on_head(size, name)` runs once when the sender accepts. `on_data(bytes)` runs for every chunk, in order.
-/// Errors carry the sender's reason in plain words: `denied`, `expired`, `used`, `busy`, `gone`, or a connection problem.
+/// `offset` is how many bytes of the file the page already holds and `token` is the file token the sender gave on the first try
+/// (empty on a first try). The sender sends the rest; `changed` means the file is not the one the token names. `legacy` asks the
+/// way senders before resume understand: the whole file from byte 0, no token.
+///
+/// `on_head(size, name, token, start)` runs once when the sender accepts; `start` is where the bytes that follow begin.
+/// `on_data(bytes)` runs for every chunk, in order.
+/// Errors carry the sender's reason in plain words: `denied`, `expired`, `used`, `busy`, `gone`, `changed`, `bad`, or a
+/// connection problem. `sender offline` means the connect failed; `connection lost` before the first reply can mean an older
+/// sender that does not know the resume request.
 #[wasm_bindgen]
 pub async fn pull(
     endpoint_id: String,
@@ -87,9 +106,16 @@ pub async fn pull(
     drop_id: String,
     secret: String,
     guest_keys: u32,
+    offset: f64,
+    token: String,
+    legacy: bool,
     on_head: Function,
     on_data: Function,
 ) -> Result<(), JsError> {
+    if !offset.is_finite() || offset < 0.0 || offset.fract() != 0.0 || offset > 9_007_199_254_740_991.0 {
+        return Err(fail("bad link"));
+    }
+    let offset = offset as u64;
     let id: EndpointId = endpoint_id.parse().map_err(|_| fail("bad link"))?;
     let relay: RelayUrl = relay_url.parse().map_err(|_| fail("bad link"))?;
     // Only the relay named in the link: no address lookup service and no speed checks against other relays, so the
@@ -119,7 +145,7 @@ pub async fn pull(
     let connection = endpoint.connect(addr, ALPN).await.map_err(|_| fail("sender offline"))?;
     let (mut send, mut recv) = connection.open_bi().await.map_err(|_| fail("sender offline"))?;
 
-    let request = format!("v1\n{drop_id}\n{secret}");
+    let request = if legacy { request_v1(&drop_id, &secret) } else { request_v2(&drop_id, &secret, offset, &token) };
     send.write_all(&(request.len() as u32).to_be_bytes()).await.map_err(|_| fail("connection lost"))?;
     send.write_all(request.as_bytes()).await.map_err(|_| fail("connection lost"))?;
 
@@ -133,12 +159,26 @@ pub async fn pull(
     recv.read_exact(&mut head).await.map_err(|_| fail("connection lost"))?;
     answered.set(true);
     let head = String::from_utf8(head).map_err(|_| fail("bad reply"))?;
-    let mut parts = head.splitn(3, '\n');
-    match (parts.next(), parts.next(), parts.next()) {
-        (Some("ok"), Some(size), Some(name)) => {
-            let size: u64 = size.parse().map_err(|_| fail("bad reply"))?;
-            call(&on_head, &[JsValue::from_f64(size as f64), JsValue::from_str(name)]).await.map_err(fail)?;
-            pump(&mut RecvSource(&mut recv), &mut JsSink(&on_data), size).await.map_err(fail)?;
+    let reply = if legacy { parse_reply_v1(&head) } else { parse_reply_v2(&head) }.map_err(fail)?;
+    match reply {
+        Reply::Ok(head) => {
+            call(
+                &on_head,
+                &[
+                    JsValue::from_f64(head.size as f64),
+                    JsValue::from_str(&head.name),
+                    JsValue::from_str(&head.token),
+                    JsValue::from_f64(head.start as f64),
+                ],
+            )
+            .await
+            .map_err(fail)?;
+            let mut source = Watched::new(RecvSource(&mut recv), JsClock, SILENCE_LIMIT_MS);
+            if let Err(e) = pump(&mut source, &mut JsSink(&on_data), head.size - head.start).await {
+                connection.close(1u8.into(), b"stalled");
+                endpoint.close().await;
+                return Err(fail(e));
+            }
             send.write_all(b"k").await.map_err(|e| fail(format!("connection lost: receipt {e}")))?;
             send.finish().map_err(|e| fail(format!("connection lost: finish {e}")))?;
             let _ = send.stopped().await;
@@ -146,7 +186,6 @@ pub async fn pull(
             endpoint.close().await;
             Ok(())
         }
-        (Some("no"), Some(code), None) => Err(fail(code)),
-        _ => Err(fail("bad reply")),
+        Reply::No(code) => Err(fail(code)),
     }
 }

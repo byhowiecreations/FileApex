@@ -11,7 +11,7 @@ object DesktopServiceMode {
 
     fun isRequested(args: Array<String>): Boolean = args.any { it.equals(FLAG, ignoreCase = true) }
 
-    fun supportedOn(os: DesktopPlatformPaths.DesktopOs): Boolean = os == DesktopPlatformPaths.DesktopOs.Linux
+    fun supportedOn(os: DesktopPlatformPaths.DesktopOs): Boolean = os != DesktopPlatformPaths.DesktopOs.Windows
 
     /**
      * With the service switched on, a normal launch is the service plus its window instead of a window app. A command line
@@ -27,16 +27,19 @@ object DesktopServiceMode {
 
     /**
      * What the service does with a launch request: a second service start and a start at sign-in change nothing, anything
-     * else is queued and then gets the window. A request that cannot be shown is refused, so the starter says so.
+     * else is queued and then gets the window. A request that cannot be shown is refused, so the starter says so. An
+     * activating request also reveals the window itself: a window hidden in the tray does not recompose, so the queued
+     * request alone would never reach it.
      */
     fun headlessOwnerReceive(
         offer: (DesktopLaunchRequest) -> Boolean,
-        openWindow: (DesktopLaunchRequest) -> Boolean
+        openWindow: (DesktopLaunchRequest) -> Boolean,
+        reveal: (DesktopLaunchRequest) -> Unit
     ): (DesktopLaunchRequest) -> Boolean = { request ->
         when {
             FLAG in request.args.map { it.lowercase() } -> true
             !request.activate && request.args.isEmpty() -> true
-            else -> offer(request) && openWindow(request)
+            else -> (offer(request) && openWindow(request)).also { shown -> if (shown && request.activate) reveal(request) }
         }
     }
 }

@@ -24,9 +24,13 @@ object DesktopDisplayEnv {
 
     fun available(read: (String) -> String?): Boolean = !read("DISPLAY").isNullOrBlank() || !read("WAYLAND_DISPLAY").isNullOrBlank()
 
+    /** A macOS login session always has a window server; only the other desktops name theirs in the environment. */
+    fun sessionHasDisplay(read: (String) -> String?, os: DesktopPlatformPaths.DesktopOs = DesktopPlatformPaths.desktopOs): Boolean =
+        os == DesktopPlatformPaths.DesktopOs.MacOs || available(read)
+
     private fun sane(value: String): Boolean = value.isNotBlank() && value.length <= MAX_VALUE && value.none { it == '\n' || it == '\r' || it == '\u0000' }
 
-    @Volatile private var displayReady = available(System::getenv)
+    @Volatile private var displayReady = sessionHasDisplay(System::getenv)
     @Volatile private var forcedClosed = false
 
     /** False in a background service that has no display yet: touching AWT then breaks it for the rest of the process. */

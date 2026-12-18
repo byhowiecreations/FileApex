@@ -257,8 +257,8 @@ class FileTransferService(
             targetPaths += targetPath
             if (choice == NameConflictChoice.Replace) replacing += targetPath to PathUtils.join(targetDirectory, payload.fileName)
             if (!payload.isDirectory) {
-                jobs += fileJob(payload.fileName, payload.sizeBytes, payload.fileName) {
-                    copyIntoLocal(payload, payload.remoteAbsolutePath, targetPath, payload.sizeBytes)
+                jobs += fileJob(payload.fileName, payload.sizeBytes, payload.fileName, isReceive = !payload.isLocalSource) { progress ->
+                    copyIntoLocal(payload, payload.remoteAbsolutePath, targetPath, payload.sizeBytes, progress)
                 }
                 continue
             }
@@ -268,8 +268,8 @@ class FileTransferService(
                 jobs += if (entry.isDirectory) {
                     directoryJob(entry) { SystemFileSystem.createDirectories(Path(dest)) }
                 } else {
-                    fileJob(entry.fileName, entry.sizeBytes, entry.relativeDestPath) {
-                        copyIntoLocal(payload, entry.absolutePath, dest, entry.sizeBytes)
+                    fileJob(entry.fileName, entry.sizeBytes, entry.relativeDestPath, isReceive = !payload.isLocalSource) { progress ->
+                        copyIntoLocal(payload, entry.absolutePath, dest, entry.sizeBytes, progress)
                     }
                 }
             }
@@ -292,8 +292,8 @@ class FileTransferService(
             val remoteTarget = PathUtils.join(targetDirectory, payload.fileName)
             targetPaths += remoteTarget
             if (!payload.isDirectory) {
-                jobs += fileJob(payload.fileName, payload.sizeBytes, payload.fileName) {
-                    copyIntoRemote(payload, payload.remoteAbsolutePath, payload.sizeBytes, host, port, remoteTarget)
+                jobs += fileJob(payload.fileName, payload.sizeBytes, payload.fileName) { progress ->
+                    copyIntoRemote(payload, payload.remoteAbsolutePath, payload.sizeBytes, host, port, remoteTarget, progress)
                 }
                 continue
             }
@@ -302,8 +302,8 @@ class FileTransferService(
                 jobs += if (entry.isDirectory) {
                     directoryJob(entry) { client.createDirectory(host, port, dest) }
                 } else {
-                    fileJob(entry.fileName, entry.sizeBytes, entry.relativeDestPath) {
-                        copyIntoRemote(payload, entry.absolutePath, entry.sizeBytes, host, port, dest)
+                    fileJob(entry.fileName, entry.sizeBytes, entry.relativeDestPath) { progress ->
+                        copyIntoRemote(payload, entry.absolutePath, entry.sizeBytes, host, port, dest, progress)
                     }
                 }
             }
@@ -333,8 +333,11 @@ class FileTransferService(
             val targetPath = UniqueFileNames.resolveInDirectory(downloadsRoot, item.name, downloadedPaths.toSet())
             downloadedPaths += targetPath
             if (!item.isDirectory) {
-                jobs += fileJob(item.name, item.sizeBytes, item.name) {
-                    download(host, port, item.absolutePath, targetPath, item.sizeBytes, onProgress)
+                jobs += fileJob(item.name, item.sizeBytes, item.name, isReceive = true) { progress ->
+                    download(host, port, item.absolutePath, targetPath, item.sizeBytes) { received, total ->
+                        progress(received, total)
+                        onProgress?.invoke(received, total)
+                    }
                 }
                 continue
             }
@@ -344,8 +347,8 @@ class FileTransferService(
                 jobs += if (entry.isDirectory) {
                     directoryJob(entry) { SystemFileSystem.createDirectories(Path(dest)) }
                 } else {
-                    fileJob(entry.fileName, entry.sizeBytes, entry.relativeDestPath) {
-                        download(host, port, entry.absolutePath, dest, entry.sizeBytes)
+                    fileJob(entry.fileName, entry.sizeBytes, entry.relativeDestPath, isReceive = true) { progress ->
+                        download(host, port, entry.absolutePath, dest, entry.sizeBytes, progress)
                     }
                 }
             }
@@ -361,11 +364,17 @@ class FileTransferService(
             listRemoteRecursively(payload.sourceHost, payload.sourcePort, payload.remoteAbsolutePath, payload.fileName)
         }
 
-    private suspend fun copyIntoLocal(payload: ClipboardPayload, sourcePath: String, target: String, sizeBytes: Long) {
+    private suspend fun copyIntoLocal(
+        payload: ClipboardPayload,
+        sourcePath: String,
+        target: String,
+        sizeBytes: Long,
+        onProgress: (Long, Long) -> Unit
+    ) {
         if (payload.isLocalSource) {
-            copyLocalToLocal(sourcePath, target)
+            copyLocalToLocal(sourcePath, target, onProgress)
         } else {
-            download(payload.sourceHost, payload.sourcePort, sourcePath, target, sizeBytes)
+            download(payload.sourceHost, payload.sourcePort, sourcePath, target, sizeBytes, onProgress)
         }
     }
 
@@ -375,7 +384,8 @@ class FileTransferService(
         sizeBytes: Long,
         host: String,
         port: Int,
-        remoteTarget: String
+        remoteTarget: String,
+        onProgress: (Long, Long) -> Unit
     ) {
         if (payload.isLocalSource) {
             client.uploads.uploadFromLocal(
@@ -384,7 +394,8 @@ class FileTransferService(
                 localSourcePath = sourcePath,
                 remoteTargetPath = remoteTarget,
                 transactionId = generateDeviceId(),
-                transactionTimestampEpochMs = TimeUtils.now()
+                transactionTimestampEpochMs = TimeUtils.now(),
+                onProgress = onProgress
             )
         } else {
             client.relays.relayRemoteFile(
@@ -396,7 +407,8 @@ class FileTransferService(
                 port = port,
                 remoteTargetPath = remoteTarget,
                 transactionId = generateDeviceId(),
-                transactionTimestampEpochMs = TimeUtils.now()
+                transactionTimestampEpochMs = TimeUtils.now(),
+                onProgress = onProgress
             )
         }
     }
@@ -429,9 +441,18 @@ class FileTransferService(
         label: String,
         sizeBytes: Long,
         relativePath: String,
-        action: suspend () -> Unit
+        isReceive: Boolean = false,
+        action: suspend (progress: (Long, Long) -> Unit) -> Unit
     ) = TransferJob(label, sizeBytes, isDirectory = false, relativePath = relativePath) {
-        action()
+        val streamKey = "file|${generateDeviceId()}"
+        TransferActivityGuard.beginTransfer(fileName = label, streamKey = streamKey, isReceive = isReceive)
+        try {
+            action { done, total ->
+                TransferActivityGuard.updateProgress(done, if (total > 0L) total else sizeBytes, streamKey = streamKey)
+            }
+        } finally {
+            TransferActivityGuard.endTransfer(streamKey = streamKey)
+        }
         JobOutcome(label)
     }
 
@@ -454,14 +475,17 @@ class FileTransferService(
         )
     }
 
-    private fun copyLocalToLocal(source: String, target: String) {
+    private fun copyLocalToLocal(source: String, target: String, onProgress: (Long, Long) -> Unit) {
         Path(target).parent?.let { SystemFileSystem.createDirectories(it) }
         val partPath = SocketFileStreamer.partPathFor(target)
         val sourceSize = SocketFileStreamer.fileLength(source)
         val offset = SocketFileStreamer.fileLength(partPath).coerceIn(0L, sourceSize)
+        var copied = offset
         SocketFileStreamer.openAppender(partPath, offset).use { raf ->
             SocketFileStreamer.streamFromOffset(source, offset) { buffer, length ->
                 raf.write(buffer, 0, length)
+                copied += length
+                onProgress(copied, sourceSize)
             }
         }
         SocketFileStreamer.finalizePart(partPath, target)

@@ -41,7 +41,7 @@ object DesktopSharePort {
     fun canBind(port: Int, host: String): Boolean =
         try {
             ServerSocket().use { socket ->
-                socket.reuseAddress = false
+                // The server's own default: connections left in TIME_WAIT by the last run must not make the port look taken.
                 socket.bind(InetSocketAddress(host, port))
             }
             true

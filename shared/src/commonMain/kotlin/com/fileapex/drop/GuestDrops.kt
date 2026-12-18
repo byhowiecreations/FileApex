@@ -23,7 +23,8 @@ sealed interface DropBegin {
 }
 
 /** One running download. [complete] spends the link; [release] gives it back after a download that did not reach the end. */
-class DropLease internal constructor(private val drops: GuestDrops, private val drop: GuestDrops.Entry) {
+class DropLease internal constructor(private val drops: GuestDrops, private val drop: GuestDrops.Entry, val serial: Long) {
+    @Volatile private var superseded = false
     val id: String get() = drop.id
     val path: String get() = drop.path
     /** When the file was last changed as the link was made, or null when unknown. A different value later means the file was edited. */
@@ -32,7 +33,12 @@ class DropLease internal constructor(private val drops: GuestDrops, private val 
     val sizeBytes: Long get() = drop.sizeBytes
 
     /** True once the hard limit passed or the sender revoked the link; a running transfer stops when this turns true. */
-    fun expired(): Boolean = drops.isOver(drop)
+    fun expired(): Boolean = superseded || drops.isOver(drop)
+
+    /** Says the download is still moving, so the lease is not taken over as quiet. */
+    fun touch() = drops.touched(drop, this)
+
+    internal fun supersede() { superseded = true }
 
     fun complete() = drops.finish(drop, this, completed = true)
 
@@ -54,6 +60,7 @@ class GuestDrops(private val now: () -> Long = TimeUtils::now, private val maxLi
         val lastModifiedMs: Long?
     ) {
         var lease: DropLease? = null
+        var leaseActiveAtMs = 0L
         var spent = false
         var revoked = false
         var failures = 0
@@ -62,6 +69,7 @@ class GuestDrops(private val now: () -> Long = TimeUtils::now, private val maxLi
     private val lock = Any()
     private val entries = LinkedHashMap<String, Entry>()
     private val random = SecureRandom()
+    private val serial = java.util.concurrent.atomic.AtomicLong()
 
     /** Null when [maxLive] links are already live. */
     fun create(path: String, name: String, sizeBytes: Long, ttlMs: Long, lastModifiedMs: Long? = null): CreatedDrop? = synchronized(lock) {
@@ -85,9 +93,22 @@ class GuestDrops(private val now: () -> Long = TimeUtils::now, private val maxLi
         when {
             entry.spent -> DropBegin.Refused(DropRefusal.Used)
             now() > entry.expiresAtMs -> DropBegin.Refused(DropRefusal.Expired)
-            entry.lease != null -> DropBegin.Refused(DropRefusal.Busy)
-            else -> DropBegin.Granted(DropLease(this, entry).also { entry.lease = it })
+            entry.lease != null && now() - entry.leaseActiveAtMs < TAKEOVER_IDLE_MS -> DropBegin.Refused(DropRefusal.Busy)
+            else -> DropBegin.Granted(grant(entry))
         }
+    }
+
+    /** A phone that lost its signal can look connected to the sender for a long time; its holder of the secret may carry on once it has been quiet. */
+    private fun grant(entry: Entry): DropLease {
+        entry.lease?.supersede()
+        return DropLease(this, entry, serial.incrementAndGet()).also {
+            entry.lease = it
+            entry.leaseActiveAtMs = now()
+        }
+    }
+
+    internal fun touched(entry: Entry, lease: DropLease) = synchronized(lock) {
+        if (entry.lease === lease) entry.leaseActiveAtMs = now()
     }
 
     /** Ends the link and, through [DropLease.expired], any download running on it. */
@@ -126,6 +147,7 @@ class GuestDrops(private val now: () -> Long = TimeUtils::now, private val maxLi
         const val MIN_TTL_MS = 60_000L
         const val MAX_TTL_MS = 24 * 3_600_000L
         const val DEFAULT_TTL_MS = 3_600_000L
+        const val TAKEOVER_IDLE_MS = 10_000L
         private const val MAX_FAILURES = 5
         private const val GRACE_MS = 3_600_000L
     }

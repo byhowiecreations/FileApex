@@ -249,7 +249,7 @@ import SwiftUI
         requestQuit()
     }
 
-    private func requestQuit() {
+    func requestQuit() {
         MacApplicationLifecycle.shared.permitTerminateForQuit()
         onQuitRequested?()
     }

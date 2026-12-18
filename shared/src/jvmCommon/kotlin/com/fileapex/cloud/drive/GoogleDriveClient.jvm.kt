@@ -2,14 +2,12 @@ package com.fileapex.cloud.drive
 
 import com.fileapex.di.FileApexServices
 import com.fileapex.util.cancellableCatching
-import io.ktor.client.plugins.timeout
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
-import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
@@ -22,7 +20,6 @@ import io.ktor.http.isSuccess
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.readAvailable
 import java.io.File
-import java.io.RandomAccessFile
 import java.security.MessageDigest
 import kotlin.math.min
 import kotlinx.coroutines.delay
@@ -35,21 +32,17 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 actual object GoogleDriveClient {
-    private const val FILES_URL = "https://www.googleapis.com/drive/v3/files"
-    private const val UPLOAD_URL = "https://www.googleapis.com/upload/drive/v3/files"
-    private const val CHUNK_BYTES = 256 * 1024 * 8
+    private const val ABOUT_URL = "https://www.googleapis.com/drive/v3/about"
     /**
      * Each range is one HTTPS round trip with its own auth check, so 512 KB pieces capped a download
      * near 1 MB/s no matter how fast the line was. Larger ranges keep resume-from-offset but stream.
      */
     private const val DOWNLOAD_CHUNK_BYTES = 32L * 1024 * 1024
     private const val DOWNLOAD_REQUEST_TIMEOUT_MS = 5 * 60 * 1000L
-    private const val MAX_RETRIES = 5
 
     private const val RELAY_FOLDER_NAME = "FileApex Relay"
     private const val FOLDER_MIME = "application/vnd.google-apps.folder"
 
-    private val json = Json { ignoreUnknownKeys = true }
     private val ledgerFileMutex = Mutex()
     private var cachedFolderId: String? = null
     private var cachedLogFileId: String? = null
@@ -58,19 +51,32 @@ actual object GoogleDriveClient {
         localAbsolutePath: String,
         fileName: String,
         mimeType: String,
-        onProgress: ((sentBytes: Long, totalBytes: Long) -> Unit)?
+        onProgress: ((sentBytes: Long, totalBytes: Long) -> Unit)?,
+        existingSessionUrl: String?,
+        onSessionStarted: ((sessionUrl: String) -> Unit)?
     ): DriveUploadedFile {
         val file = File(localAbsolutePath)
         require(file.isFile) { "File not found: $localAbsolutePath" }
-        driveLog("resumable upload file=${file.name} size=${file.length()} path=$localAbsolutePath")
+        driveLog("resumable upload size=${file.length()} resume=${existingSessionUrl != null}")
         val size = file.length()
         val hash = sha256Hex(file)
-        val sessionUrl = authorized { token ->
-            val folderId = resolveRelayFolderId(token)
-            initiateResumable(token, fileName, mimeType, size, folderId)
+        var sessionUrl = existingSessionUrl
+        var startOffset = 0L
+        var finishedId: String? = null
+        if (sessionUrl != null) {
+            when (val probe = authorized { token -> DriveResumableUpload.probeSession(sessionUrl!!, token, size) }) {
+                is DriveResumableSession.Probe.Resume -> startOffset = probe.offset
+                is DriveResumableSession.Probe.Complete -> finishedId = authorized { token -> DriveResumableUpload.resolveUploadedId(token, fileName) }
+                else -> sessionUrl = null
+            }
+            driveLog("resumable upload probe resume=${sessionUrl != null} offset=$startOffset")
         }
-        val remoteId = authorized { token ->
-            putChunks(sessionUrl, token, file, size, onProgress)
+        val remoteId = finishedId ?: run {
+            val url = sessionUrl ?: authorized { token ->
+                val folderId = resolveRelayFolderId(token)
+                DriveResumableUpload.initiate(token, fileName, mimeType, size, folderId)
+            }.also { onSessionStarted?.invoke(it) }
+            authorized { token -> DriveResumableUpload.putChunks(url, token, file, fileName, size, startOffset, onProgress) }
         }
         return DriveUploadedFile(id = remoteId, sizeBytes = size, contentHash = hash)
     }
@@ -118,6 +124,21 @@ actual object GoogleDriveClient {
         driveLog("download complete bytes=${dest.length()}")
     }
 
+    actual suspend fun storageFreeBytes(): Long? = authorized { token ->
+        retryOnRateLimit {
+            val response = FileApexServices.httpClient.get(ABOUT_URL) {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                parameter("fields", "storageQuota(limit,usage)")
+                driveApiTimeout()
+            }
+            throwIfDriveFailed(response, "Drive storage quota")
+            val quota = driveJson.parseToJsonElement(response.bodyAsText()).jsonObject["storageQuota"]?.jsonObject
+            val limit = quota?.get("limit")?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+            val usage = quota?.get("usage")?.jsonPrimitive?.contentOrNull?.toLongOrNull() ?: 0L
+            limit?.let { (it - usage).coerceAtLeast(0L) }
+        }
+    }
+
     actual suspend fun verifyRelayAccess() {
         authorized { token ->
             retryOnRateLimit {
@@ -132,7 +153,7 @@ actual object GoogleDriveClient {
             val ids = listChildrenIds(token, folderId)
             var deleted = 0
             for (id in ids) {
-                val response = FileApexServices.httpClient.delete("$FILES_URL/$id") {
+                val response = FileApexServices.httpClient.delete("$DRIVE_FILES_URL/$id") {
                     header(HttpHeaders.Authorization, "Bearer $token")
                     driveApiTimeout()
                 }
@@ -153,20 +174,10 @@ actual object GoogleDriveClient {
         }
     }
 
-    private fun io.ktor.client.request.HttpRequestBuilder.driveApiTimeout(
-        requestMs: Long = 45_000L,
-        connectMs: Long = 15_000L
-    ) {
-        timeout {
-            requestTimeoutMillis = requestMs
-            connectTimeoutMillis = connectMs
-            socketTimeoutMillis = requestMs
-        }
-    }
     actual suspend fun deleteFile(driveFileId: String) {
         if (driveFileId.isBlank()) return
         authorized { token ->
-            val response = FileApexServices.httpClient.delete("$FILES_URL/$driveFileId") {
+            val response = FileApexServices.httpClient.delete("$DRIVE_FILES_URL/$driveFileId") {
                 header(HttpHeaders.Authorization, "Bearer $token")
                 driveApiTimeout()
             }
@@ -240,7 +251,7 @@ actual object GoogleDriveClient {
         offset: Long,
         chunkEnd: Long
     ): Long {
-        val response = FileApexServices.httpClient.get("$FILES_URL/$driveFileId") {
+        val response = FileApexServices.httpClient.get("$DRIVE_FILES_URL/$driveFileId") {
             header(HttpHeaders.Authorization, "Bearer $token")
             parameter("alt", "media")
             driveApiTimeout(requestMs = DOWNLOAD_REQUEST_TIMEOUT_MS, connectMs = 20_000L)
@@ -280,7 +291,7 @@ actual object GoogleDriveClient {
         val ids = mutableListOf<String>()
         var pageToken: String? = null
         do {
-            val listed = FileApexServices.httpClient.get(FILES_URL) {
+            val listed = FileApexServices.httpClient.get(DRIVE_FILES_URL) {
                 header(HttpHeaders.Authorization, "Bearer $token")
                 parameter("q", "'$folderId' in parents and trashed=false")
                 parameter("pageSize", "100")
@@ -291,7 +302,7 @@ actual object GoogleDriveClient {
                 driveApiTimeout()
             }
             throwIfDriveFailed(listed, "Drive purge list")
-            val obj = json.parseToJsonElement(listed.bodyAsText()).jsonObject
+            val obj = driveJson.parseToJsonElement(listed.bodyAsText()).jsonObject
             obj["files"]?.jsonArray.orEmpty().forEach { element ->
                 val id = element.jsonObject["id"]?.jsonPrimitive?.contentOrNull
                 if (!id.isNullOrBlank()) ids += id
@@ -312,14 +323,14 @@ actual object GoogleDriveClient {
             return existing
         }
         val metadata = """{"name":"$RELAY_FOLDER_NAME","mimeType":"$FOLDER_MIME"}"""
-        val create = FileApexServices.httpClient.post(FILES_URL) {
+        val create = FileApexServices.httpClient.post(DRIVE_FILES_URL) {
             header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
             driveApiTimeout()
             setBody(metadata)
         }
         throwIfDriveFailed(create, "Drive folder create")
-        val id = json.parseToJsonElement(create.bodyAsText())
+        val id = driveJson.parseToJsonElement(create.bodyAsText())
             .jsonObject["id"]
             ?.jsonPrimitive
             ?.contentOrNull
@@ -362,7 +373,7 @@ actual object GoogleDriveClient {
         val files = mutableListOf<DriveLogFile>()
         var pageToken: String? = null
         do {
-            val listed = FileApexServices.httpClient.get(FILES_URL) {
+            val listed = FileApexServices.httpClient.get(DRIVE_FILES_URL) {
                 header(HttpHeaders.Authorization, "Bearer $token")
                 parameter(
                     "q",
@@ -376,7 +387,7 @@ actual object GoogleDriveClient {
                 driveApiTimeout()
             }
             throwIfDriveFailed(listed, "Drive log list")
-            val obj = json.parseToJsonElement(listed.bodyAsText()).jsonObject
+            val obj = driveJson.parseToJsonElement(listed.bodyAsText()).jsonObject
             obj["files"]?.jsonArray.orEmpty().forEach { element ->
                 val id = element.jsonObject["id"]?.jsonPrimitive?.contentOrNull
                 if (id.isNullOrBlank()) return@forEach
@@ -410,21 +421,21 @@ actual object GoogleDriveClient {
         val folderId = resolveRelayFolderId(token)
         val metadata =
             """{"name":"${DriveLedgerCodec.LOG_FILE_NAME}","parents":[${jsonString(folderId)}]}"""
-        val create = FileApexServices.httpClient.post(FILES_URL) {
+        val create = FileApexServices.httpClient.post(DRIVE_FILES_URL) {
             header(HttpHeaders.Authorization, "Bearer $token")
             contentType(ContentType.Application.Json)
             driveApiTimeout()
             setBody(metadata)
         }
         throwIfDriveFailed(create, "Drive create")
-        val id = json.parseToJsonElement(create.bodyAsText())
+        val id = driveJson.parseToJsonElement(create.bodyAsText())
             .jsonObject["id"]
             ?.jsonPrimitive
             ?.contentOrNull
             ?: throw DriveHttpException(create.status.value, "Drive create missing file id")
         cachedLogFileId = id
         val seed = DriveLedgerCodec.render(DriveLedger()).toByteArray(Charsets.UTF_8)
-        val media = FileApexServices.httpClient.patch("$UPLOAD_URL/$id") {
+        val media = FileApexServices.httpClient.patch("$DRIVE_UPLOAD_URL/$id") {
             header(HttpHeaders.Authorization, "Bearer $token")
             parameter("uploadType", "media")
             driveApiTimeout()
@@ -450,7 +461,7 @@ actual object GoogleDriveClient {
             )
         }
         if (meta.status == 404) return null
-        val media = FileApexServices.httpClient.get("$FILES_URL/$logId") {
+        val media = FileApexServices.httpClient.get("$DRIVE_FILES_URL/$logId") {
             header(HttpHeaders.Authorization, "Bearer $token")
             parameter("alt", "media")
             driveApiTimeout()
@@ -476,7 +487,7 @@ actual object GoogleDriveClient {
             if (meta.status == 404) return LedgerPatchResult(missing = true, etag = null)
         }
         val match = ifMatchEtag?.takeIf { it.isNotBlank() }
-        val patch = FileApexServices.httpClient.patch("$UPLOAD_URL/$logId") {
+        val patch = FileApexServices.httpClient.patch("$DRIVE_UPLOAD_URL/$logId") {
             header(HttpHeaders.Authorization, "Bearer $token")
             parameter("uploadType", "media")
             driveApiTimeout()
@@ -502,7 +513,7 @@ actual object GoogleDriveClient {
 
     private suspend fun deleteFileById(token: String, fileId: String) {
         if (fileId.isBlank()) return
-        val response = FileApexServices.httpClient.delete("$FILES_URL/$fileId") {
+        val response = FileApexServices.httpClient.delete("$DRIVE_FILES_URL/$fileId") {
             header(HttpHeaders.Authorization, "Bearer $token")
             driveApiTimeout()
         }
@@ -514,7 +525,7 @@ actual object GoogleDriveClient {
     }
 
     private suspend fun findFileId(token: String, query: String): String? {
-        val listed = FileApexServices.httpClient.get(FILES_URL) {
+        val listed = FileApexServices.httpClient.get(DRIVE_FILES_URL) {
             header(HttpHeaders.Authorization, "Bearer $token")
             parameter("q", query)
             parameter("pageSize", "1")
@@ -522,7 +533,7 @@ actual object GoogleDriveClient {
             driveApiTimeout()
         }
         throwIfDriveFailed(listed, "Drive list")
-        return json.parseToJsonElement(listed.bodyAsText())
+        return driveJson.parseToJsonElement(listed.bodyAsText())
             .jsonObject["files"]
             ?.jsonArray
             ?.firstOrNull()
@@ -543,7 +554,7 @@ actual object GoogleDriveClient {
         fileId: String,
         ifNoneMatch: String?
     ): DriveMeta {
-        val response = FileApexServices.httpClient.get("$FILES_URL/$fileId") {
+        val response = FileApexServices.httpClient.get("$DRIVE_FILES_URL/$fileId") {
             header(HttpHeaders.Authorization, "Bearer $token")
             parameter("fields", "id,headRevisionId")
             driveApiTimeout()
@@ -561,7 +572,7 @@ actual object GoogleDriveClient {
             throw DriveHttpException(response.status.value, response.bodyAsText())
         }
         val headerEtag = response.headers[HttpHeaders.ETag]
-        val bodyEtag = json.parseToJsonElement(response.bodyAsText())
+        val bodyEtag = driveJson.parseToJsonElement(response.bodyAsText())
             .jsonObject["etag"]
             ?.jsonPrimitive
             ?.contentOrNull
@@ -581,15 +592,6 @@ actual object GoogleDriveClient {
         throw DriveHttpException(status, body.take(400))
     }
 
-    private fun isDriveAuthFailure(status: Int, body: String): Boolean {
-        if (status == 401) return true
-        if (status != 403) return false
-        return "Invalid Credentials" in body ||
-            "invalid_token" in body ||
-            "authError" in body ||
-            "UNAUTHENTICATED" in body
-    }
-
     private suspend fun <T> retryOnRateLimit(block: suspend () -> T): T {
         var attempt = 0
         while (true) {
@@ -598,137 +600,10 @@ actual object GoogleDriveClient {
             } catch (error: DriveHttpException) {
                 if (error.status != 429 && error.status !in 500..599) throw error
                 attempt += 1
-                if (attempt > MAX_RETRIES) throw error
+                if (attempt > DRIVE_MAX_RETRIES) throw error
                 delay(backoffMs(attempt))
             }
         }
-    }
-
-    private suspend fun initiateResumable(
-        token: String,
-        fileName: String,
-        mimeType: String,
-        size: Long,
-        folderId: String
-    ): String {
-        val metadata =
-            """{"name":${jsonString(fileName)},"parents":[${jsonString(folderId)}]}"""
-        val response = FileApexServices.httpClient.post(UPLOAD_URL) {
-            header(HttpHeaders.Authorization, "Bearer $token")
-            parameter("uploadType", "resumable")
-            header("X-Upload-Content-Type", mimeType)
-            header("X-Upload-Content-Length", size.toString())
-            contentType(ContentType.Application.Json)
-            driveApiTimeout()
-            setBody(metadata)
-        }
-        if (isDriveAuthFailure(response.status.value, "")) {
-            throw DriveUnauthorizedException("Drive upload init unauthorized")
-        }
-        if (!response.status.isSuccess()) {
-            val body = response.bodyAsText()
-            driveLogError("upload init HTTP ${response.status.value} ${body.take(180)}")
-            if (isDriveAuthFailure(response.status.value, body)) {
-                throw DriveUnauthorizedException("Drive upload init unauthorized")
-            }
-            throw DriveHttpException(response.status.value, body.take(400))
-        }
-        return response.headers[HttpHeaders.Location]
-            ?: throw DriveHttpException(response.status.value, "Missing resumable session URL")
-    }
-
-    private suspend fun putChunks(
-        sessionUrl: String,
-        token: String,
-        file: File,
-        size: Long,
-        onProgress: ((Long, Long) -> Unit)?
-    ): String {
-        var offset = 0L
-        var uploadedId: String? = null
-        RandomAccessFile(file, "r").use { raf ->
-            val buffer = ByteArray(CHUNK_BYTES)
-            while (offset < size) {
-                val toRead = min(CHUNK_BYTES.toLong(), size - offset).toInt()
-                raf.seek(offset)
-                raf.readFully(buffer, 0, toRead)
-                val chunk = buffer.copyOf(toRead)
-                val end = offset + toRead - 1
-                var attempt = 0
-                while (true) {
-                    val response = FileApexServices.httpClient.put(sessionUrl) {
-                        header(HttpHeaders.Authorization, "Bearer $token")
-                        header(HttpHeaders.ContentLength, toRead.toString())
-                        header(HttpHeaders.ContentRange, "bytes $offset-$end/$size")
-                        contentType(ContentType.Application.OctetStream)
-                        driveApiTimeout(requestMs = 120_000L, connectMs = 20_000L)
-                        setBody(chunk)
-                    }
-                    when {
-                        isDriveAuthFailure(response.status.value, "") ->
-                            throw DriveUnauthorizedException("Drive chunk unauthorized")
-                        response.status.value == 308 -> {
-                            offset = parseNextOffset(response, offset + toRead)
-                            onProgress?.invoke(offset, size)
-                            break
-                        }
-                        response.status.isSuccess() -> {
-                            uploadedId = json.parseToJsonElement(response.bodyAsText())
-                                .jsonObject["id"]
-                                ?.jsonPrimitive
-                                ?.contentOrNull
-                            offset = size
-                            break
-                        }
-                        response.status.value in 500..599 || response.status.value == 429 -> {
-                            attempt += 1
-                            if (attempt > MAX_RETRIES) {
-                                throw DriveHttpException(response.status.value, response.bodyAsText())
-                            }
-                            delay(backoffMs(attempt))
-                        }
-                        else -> {
-                            val body = response.bodyAsText()
-                            driveLogError("chunk HTTP ${response.status.value} ${body.take(180)}")
-                            if (isDriveAuthFailure(response.status.value, body)) {
-                                throw DriveUnauthorizedException("Drive chunk unauthorized")
-                            }
-                            throw DriveHttpException(response.status.value, body.take(400))
-                        }
-                    }
-                }
-            }
-        }
-        return uploadedId ?: resolveUploadedId(token, file.name)
-    }
-
-    private fun parseNextOffset(response: HttpResponse, fallback: Long): Long {
-        val range = response.headers["Range"] ?: return fallback
-        val end = range.substringAfter("-").toLongOrNull() ?: return fallback
-        return end + 1
-    }
-
-    private suspend fun resolveUploadedId(token: String, fileName: String): String {
-        val listed = FileApexServices.httpClient.get(FILES_URL) {
-            header(HttpHeaders.Authorization, "Bearer $token")
-            parameter("q", "name=${jsonString(fileName)} and trashed=false")
-            parameter("orderBy", "createdTime desc")
-            parameter("pageSize", "1")
-            parameter("fields", "files(id)")
-            driveApiTimeout()
-        }
-        if (listed.status.isSuccess()) {
-            val id = json.parseToJsonElement(listed.bodyAsText())
-                .jsonObject["files"]
-                ?.jsonArray
-                ?.firstOrNull()
-                ?.jsonObject
-                ?.get("id")
-                ?.jsonPrimitive
-                ?.contentOrNull
-            if (!id.isNullOrBlank()) return id
-        }
-        throw DriveHttpException(listed.status.value, "Uploaded Drive file id not found")
     }
 
     private suspend fun <T> authorized(block: suspend (token: String) -> T): T {
@@ -741,11 +616,6 @@ actual object GoogleDriveClient {
             }
             block(GoogleDriveAuth.accessToken())
         }
-    }
-
-    private fun backoffMs(attempt: Int): Long {
-        val base = 1_000L shl (attempt - 1).coerceAtMost(4)
-        return base.coerceAtMost(16_000L)
     }
 
     private fun sha256Hex(file: File): String {
@@ -763,8 +633,4 @@ actual object GoogleDriveClient {
         }
     }
 
-    private fun jsonString(value: String): String {
-        val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
-        return "\"$escaped\""
-    }
 }

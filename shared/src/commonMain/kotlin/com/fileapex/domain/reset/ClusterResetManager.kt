@@ -97,6 +97,7 @@ object ClusterResetManager {
     }
 
     private fun resetStateAndRestart() {
+        cancellableCatching("ClusterResetManager: DriveRelaySender.discardAllUploads") { com.fileapex.cloud.drive.DriveRelaySender.discardAllUploads() }
         cancellableCatching("ClusterResetManager: FileApexServices.settings.resetToDefaults") { FileApexServices.settings.resetToDefaults() }
         cancellableCatching("ClusterResetManager: FileApexServices.settings.markThemeDefaultDecided") { FileApexServices.settings.appearance.markThemeDefaultDecided() }
         cancellableCatching("ClusterResetManager: ServerLifecycleManager.stop") { ServerLifecycleManager.stop() }

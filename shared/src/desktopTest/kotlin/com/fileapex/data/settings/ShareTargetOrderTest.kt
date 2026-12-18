@@ -1,0 +1,60 @@
+package com.fileapex.data.settings
+
+import com.fileapex.notice.MapKvStore
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ShareTargetOrderTest {
+    private val ranked = listOf("a", "b", "c", "d")
+
+    @Test
+    fun automaticKeepsTheRankedOrder() {
+        assertEquals(ranked, ShareTargetOrder.arrange(null, ranked) { it })
+    }
+
+    @Test
+    fun aChosenOrderShowsOnlyTheChosenDevicesInThatOrder() {
+        assertEquals(listOf("c", "a"), ShareTargetOrder.arrange(listOf("c", "a"), ranked) { it })
+    }
+
+    @Test
+    fun devicesRemovedFromTheRosterAreDroppedFromTheChosenOrder() {
+        assertEquals(listOf("b"), ShareTargetOrder.arrange(listOf("gone", "b"), ranked) { it })
+        assertEquals(emptyList<String>(), ShareTargetOrder.arrange(emptyList(), ranked) { it })
+    }
+
+    @Test
+    fun moveShiftsOneStepAndStopsAtTheEnds() {
+        val order = listOf("a", "b", "c")
+        assertEquals(listOf("b", "a", "c"), ShareTargetOrder.move(order, "b", -1))
+        assertEquals(listOf("a", "c", "b"), ShareTargetOrder.move(order, "b", 1))
+        assertEquals(order, ShareTargetOrder.move(order, "a", -1))
+        assertEquals(order, ShareTargetOrder.move(order, "c", 1))
+        assertEquals(order, ShareTargetOrder.move(order, "x", 1))
+    }
+
+    @Test
+    fun includeAppendsOnceAndExcludeRemoves() {
+        assertEquals(listOf("a", "b"), ShareTargetOrder.include(listOf("a"), "b"))
+        assertEquals(listOf("a", "b"), ShareTargetOrder.include(listOf("a", "b"), "b"))
+        assertEquals(listOf("a"), ShareTargetOrder.exclude(listOf("a", "b"), "b"))
+    }
+
+    @Test
+    fun theChosenOrderIsAutomaticByDefaultSurvivesARestartAndResets() {
+        val kv = MapKvStore()
+        val first = BaseAppSettings(kv)
+        assertNull(first.sharing.shareTargetOrder.value)
+        first.sharing.setShareTargetOrder(listOf("fx-1", "legacy:2"))
+        assertEquals(listOf("fx-1", "legacy:2"), BaseAppSettings(kv).sharing.shareTargetOrder.value)
+        first.sharing.setShareTargetOrder(emptyList())
+        assertEquals(emptyList<String>(), BaseAppSettings(kv).sharing.shareTargetOrder.value)
+        first.sharing.setShareTargetOrder(null)
+        assertNull(BaseAppSettings(kv).sharing.shareTargetOrder.value)
+        first.sharing.setShareTargetOrder(listOf("fx-1"))
+        first.resetToDefaults()
+        assertNull(first.sharing.shareTargetOrder.value)
+        assertNull(BaseAppSettings(kv).sharing.shareTargetOrder.value)
+    }
+}

@@ -67,4 +67,10 @@ class DesktopAwtGateTest {
         }
         assertTrue(DesktopDisplayEnv.awtUsable())
     }
+
+    @Test
+    fun aMacLoginSessionAlwaysHasADisplayWithoutAnyVariable() {
+        assertTrue(DesktopDisplayEnv.sessionHasDisplay({ null }, DesktopPlatformPaths.DesktopOs.MacOs))
+        assertFalse(DesktopDisplayEnv.sessionHasDisplay({ null }, DesktopPlatformPaths.DesktopOs.Linux))
+    }
 }

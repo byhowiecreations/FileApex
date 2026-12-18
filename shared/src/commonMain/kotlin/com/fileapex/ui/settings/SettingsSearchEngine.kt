@@ -20,7 +20,7 @@ data class SettingsSearchResult(
     val score: Int
 )
 
-private data class SubFeatureIndex(
+internal data class SubFeatureIndex(
     val labelKey: String,
     val fallbackLabel: String,
     val keywords: List<String>
@@ -28,7 +28,7 @@ private data class SubFeatureIndex(
     fun localizedLabel(): String = AppI18n.t(labelKey).takeIf { it.isNotBlank() && it != labelKey } ?: fallbackLabel
 }
 
-private data class SearchEntrySpec(
+internal data class SearchEntrySpec(
     val titleKey: String,
     val fallbackTitle: String,
     val docKeywords: List<String>,
@@ -266,21 +266,13 @@ object SettingsSearchEngine {
                 SubFeatureIndex("background_service_switch", "Run without a window", listOf("headless", "daemon", "no window", "tray", "sign in"))
             )
         ),
-        SettingsMenuIds.SHARE_PORT to SearchEntrySpec(
-            titleKey = "share_port",
-            fallbackTitle = "Share port",
-            docKeywords = listOf("port", "share", "8080", "docker", "conflict", "in use", "network", "firewall"),
+        SettingsMenuIds.MANAGE_PLACES to SearchEntrySpec(
+            titleKey = "manage_places_title",
+            fallbackTitle = "Manage Places",
+            docKeywords = listOf("places", "folders", "drives", "favorites", "breadcrumb", "recent", "screenshots", "location", "menu"),
             subFeatures = listOf(
-                SubFeatureIndex("share_port", "Port other devices connect to", listOf("docker", "busy", "taken", "change", "extension"))
-            )
-        ),
-        SettingsMenuIds.SHARED_DRIVES to SearchEntrySpec(
-            titleKey = "shared_drives",
-            fallbackTitle = "Drives and receive folder",
-            docKeywords = listOf("drive", "drives", "disk", "volume", "external", "usb", "d:", "partition", "share", "browse", "receive", "save", "download", "folder", "location"),
-            subFeatures = listOf(
-                SubFeatureIndex("shared_drives_switch", "Share other drives with paired devices", listOf("external", "usb", "disk", "partition", "volume")),
-                SubFeatureIndex("receive_folder", "Receive folder", listOf("save", "download", "location", "folder", "default"))
+                SubFeatureIndex("location_use_for_all_views", "Same choices in every file view", listOf("override", "split view", "remote")),
+                SubFeatureIndex("location_trail_title", "Breadcrumb or recently visited folders", listOf("breadcrumb", "recent", "history"))
             )
         ),
         SettingsMenuIds.PIN_REQUIRED to SearchEntrySpec(
@@ -297,14 +289,6 @@ object SettingsSearchEngine {
             docKeywords = listOf("google", "account", "sign", "signin", "unlink", "cloud", "drive"),
             subFeatures = listOf(
                 SubFeatureIndex("google_account", "Sign in or unlink Google account", listOf("google", "cloud", "unlink", "signin"))
-            )
-        ),
-        SettingsMenuIds.SHARE_LINK to SearchEntrySpec(
-            titleKey = "share_link_page_title",
-            fallbackTitle = "Share as a Link",
-            docKeywords = listOf("share", "link", "browser", "relay", "public", "hide", "ip", "drop", "url"),
-            subFeatures = listOf(
-                SubFeatureIndex("share_link_page_title", "Browser relay link settings", listOf("link", "browser", "relay", "hide", "ip"))
             )
         ),
         SettingsMenuIds.FULL_DISK_ACCESS to SearchEntrySpec(
@@ -331,7 +315,7 @@ object SettingsSearchEngine {
                 SubFeatureIndex("about_title", "Version and open source licenses", listOf("version", "licenses", "open", "source", "credits"))
             )
         )
-    )
+    ) + sharingSearchSpecs
 
     fun search(
         query: String,

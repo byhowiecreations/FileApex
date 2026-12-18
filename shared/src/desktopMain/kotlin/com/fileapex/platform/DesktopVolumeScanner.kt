@@ -3,7 +3,7 @@ package com.fileapex.platform
 import com.fileapex.util.cancellableCatching
 import java.io.File
 
-internal data class VolumeCandidate(val path: String, val label: String)
+internal data class VolumeCandidate(val path: String, val label: String, val isRemovable: Boolean = false, val device: String? = null)
 
 /** Finds the mounted drives of a desktop; the parsers take their input as arguments so they run on any machine. */
 internal object DesktopVolumeScanner {
@@ -23,7 +23,7 @@ internal object DesktopVolumeScanner {
             val parent = parents.firstOrNull { point.startsWith(it) } ?: return@mapNotNull null
             val name = point.removePrefix(parent)
             if (name.isEmpty() || '/' in name) return@mapNotNull null
-            VolumeCandidate(point, name)
+            VolumeCandidate(point, name, isRemovable = !point.startsWith("/mnt/"), device = fields[separator + 2])
         }.distinctBy { it.path }
     }
 
@@ -32,7 +32,7 @@ internal object DesktopVolumeScanner {
         hiddenMountPoints: Set<String> = emptySet(),
         isBootDiskAlias: (String) -> Boolean
     ): List<VolumeCandidate> =
-        volumePaths.filterNot(isBootDiskAlias).filterNot { it in hiddenMountPoints }.map { VolumeCandidate(it, it.substringAfterLast('/')) }
+        volumePaths.filterNot(isBootDiskAlias).filterNot { it in hiddenMountPoints }.map { VolumeCandidate(it, it.substringAfterLast('/'), isRemovable = true) }
 
     /** Mount points the system keeps out of Finder (the recovery volume, automounts); `mount` marks them `nobrowse`. */
     fun macHiddenMountPoints(mountOutput: List<String>): Set<String> = mountOutput.mapNotNull { line ->
@@ -50,12 +50,12 @@ internal object DesktopVolumeScanner {
         return lines
     }
 
-    fun windows(roots: List<File>, isReady: (File) -> Boolean): List<VolumeCandidate> =
-        roots.filter(isReady).map { VolumeCandidate(it.path, it.path.trimEnd('\\', '/')) }
+    fun windows(roots: List<File>, isReady: (File) -> Boolean, isRemovable: (File) -> Boolean): List<VolumeCandidate> =
+        roots.filter(isReady).map { VolumeCandidate(it.path, it.path.trimEnd('\\', '/'), isRemovable(it)) }
 
     fun scan(): List<VolumeCandidate> = cancellableCatching("DesktopVolumeScanner scan") {
         when {
-            DesktopPlatformPaths.isWindows() -> windows(File.listRoots().toList()) { it.exists() && it.totalSpace > 0 }
+            DesktopPlatformPaths.isWindows() -> windows(File.listRoots().toList(), { it.exists() && it.totalSpace > 0 }) { windowsDriveIsRemovable(it) }
             DesktopPlatformPaths.isMacOs() -> mac(
                 File("/Volumes").listFiles { f -> f.isDirectory }.orEmpty().map { "/Volumes/" + it.name },
                 macHiddenMountPoints(macMountOutput())
@@ -63,6 +63,14 @@ internal object DesktopVolumeScanner {
             else -> linux(File("/proc/self/mountinfo").readLines(), System.getProperty("user.name").orEmpty())
         }
     }.getOrDefault(emptyList())
+
+    /** Windows names the drive kind in its type description ("Removable Disk", "USB Drive") for sticks and cards. */
+    private fun windowsDriveIsRemovable(root: File): Boolean =
+        cancellableCatching("DesktopVolumeScanner drive kind") {
+            javax.swing.filechooser.FileSystemView.getFileSystemView().getSystemTypeDescription(root).orEmpty().let {
+                it.contains("Removable", ignoreCase = true) || it.contains("USB", ignoreCase = true)
+            }
+        }.getOrDefault(false)
 
     private fun unescapeMountPoint(raw: String): String =
         Regex("\\\\([0-7]{3})").replace(raw) { it.groupValues[1].toInt(8).toChar().toString() }

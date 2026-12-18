@@ -14,14 +14,26 @@ import javax.swing.JOptionPane
 
 /**
  * Handles early startup uncaught exceptions by capturing telemetry and writing
- * a clear, human-readable diagnostic crash log directly to the user's Desktop.
+ * a clear, human-readable diagnostic crash log directly to the user's Desktop. Every crash is appended to that one file.
  */
 object DesktopCrashHandler {
     private const val DIALOG_DETAIL_MAX = 160
+    private const val MAX_LOG_BYTES = 1_000_000L
     private var isInstalled = false
 
     /** True in the background service: no Desktop file and no dialog, the crash goes to the lifecycle log and stderr (journal). */
     @Volatile var windowless = false
+
+    /**
+     * Set once the window takes input. A modal dialog raised from the event thread of a running window can stay unmapped on some
+     * Wayland compositors and leaves the whole UI looking frozen, so after this only the Desktop log records a crash.
+     */
+    @Volatile var startupComplete = false
+
+    internal val defaultDialog: (String, String) -> Unit = { message, title ->
+        JOptionPane.showMessageDialog(null, message, title, JOptionPane.ERROR_MESSAGE)
+    }
+    @Volatile internal var showDialog: (String, String) -> Unit = defaultDialog
 
     fun install() {
         if (isInstalled) return
@@ -44,6 +56,10 @@ object DesktopCrashHandler {
             return
         }
         val logFile = writeCrashLogToDesktop(thread, throwable)
+        if (startupComplete) {
+            System.err.println("FileApex crashed on ${thread.name}: ${throwable::class.java.name}, details in ${logFile.name}")
+            return
+        }
         showCrashDialog(logFile, throwable)
     }
 
@@ -95,7 +111,8 @@ object DesktopCrashHandler {
         }
 
         cancellableCatching("DesktopCrashHandler writeCrashLogToDesktop 2") {
-            targetLogFile.writeText(logContent, Charsets.UTF_8)
+            if (targetLogFile.isFile && targetLogFile.length() > MAX_LOG_BYTES) targetLogFile.delete()
+            targetLogFile.appendText(logContent, Charsets.UTF_8)
         }
 
         return targetLogFile
@@ -119,12 +136,7 @@ object DesktopCrashHandler {
         val dialogTitle = crashCopy("crash_startup_title", "FileApex Startup Error")
 
         cancellableCatching("DesktopCrashHandler showCrashDialog") {
-            JOptionPane.showMessageDialog(
-                null,
-                dialogMessage,
-                dialogTitle,
-                JOptionPane.ERROR_MESSAGE
-            )
+            showDialog(dialogMessage, dialogTitle)
         }.onFailure {
             System.err.println("FileApex Error Log generated: ${logFile.name}")
             System.err.println(dialogMessage)

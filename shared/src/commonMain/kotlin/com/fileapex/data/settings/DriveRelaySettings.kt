@@ -51,6 +51,14 @@ class DriveRelaySettings(private val store: SettingsKvStore) {
         driveRelayMaxMbFlow.value = limit
     }
 
+    /** Relay sends that have not finished, as the text [com.fileapex.cloud.drive.DriveUploadJournal] keeps; empty when none. */
+    fun pendingUploadsText(): String = store.getString(BaseAppSettings.KEY_DRIVE_RELAY_UPLOAD_JOBS, "")
+
+    fun setPendingUploadsText(text: String) {
+        if (text.isEmpty()) store.remove(BaseAppSettings.KEY_DRIVE_RELAY_UPLOAD_JOBS)
+        else store.putString(BaseAppSettings.KEY_DRIVE_RELAY_UPLOAD_JOBS, text)
+    }
+
     fun setEncryptionEnabled(enabled: Boolean) {
         store.putBoolean(BaseAppSettings.KEY_DRIVE_RELAY_ENCRYPTION, enabled)
         driveRelayEncryptionFlow.value = enabled

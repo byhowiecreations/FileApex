@@ -1,7 +1,6 @@
 package com.fileapex.ui
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,9 +18,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,93 +34,6 @@ import com.fileapex.ui.theme.themedMenuShape
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.DeviceListRow
-import com.fileapex.util.PathUtils
-
-@Composable
-fun ExplorerBreadcrumb(
-    label: String?,
-    path: String,
-    rootPath: String,
-    parentOf: (String) -> String?,
-    onJump: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val traits = LocalAppTheme.current.traits
-    val shape = themedMenuShape()
-    val ancestors = remember(path, rootPath) { ancestorPaths(path, rootPath, parentOf) }
-    var open by remember { mutableStateOf(false) }
-    val shown = buildString {
-        if (!label.isNullOrBlank()) {
-            append(label)
-            if (path.isNotBlank()) append("  ")
-        }
-        append(path)
-    }
-    Box(modifier) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(shape)
-                .clickable(enabled = ancestors.isNotEmpty()) { open = true }
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = shown,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            if (ancestors.isNotEmpty()) {
-                Icon(
-                    imageVector = Icons.Filled.ArrowDropDown,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = shape,
-            containerColor = MaterialTheme.colorScheme.surface.copy(alpha = traits.surfaceAlpha.coerceIn(0.85f, 1f)),
-        ) {
-            ancestors.forEach { ancestor ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = ancestor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    onClick = {
-                        open = false
-                        onJump(ancestor)
-                    },
-                )
-            }
-        }
-    }
-}
-
-private fun ancestorPaths(path: String, rootPath: String, parentOf: (String) -> String?): List<String> {
-    val chain = ArrayList<String>()
-    var current = parentOf(path)
-    while (current != null) {
-        chain.add(current)
-        current = parentOf(current)
-    }
-    val root = PathUtils.normalize(rootPath)
-    if (chain.none { PathUtils.normalize(it) == root }) {
-        chain.add(root)
-    }
-    return chain
-}
 
 @Composable
 fun PaneSourceLabel(text: String) {

@@ -18,6 +18,11 @@ actual object DriveRelayNotifier {
         println("DriveRelayNotifier: failed $fileName queued=$queued")
     }
 
+    actual fun notifyReceiveBlocked(fileName: String, reason: String) {
+        if (!FileApexServices.settings.notifications.driveRelayEnabled.value) return
+        println("DriveRelayNotifier: receive blocked $fileName: $reason")
+    }
+
     actual fun notifyRetrieved(fileNames: List<String>) {
         if (!FileApexServices.settings.notifications.driveRelayEnabled.value) return
         if (fileNames.isEmpty()) return

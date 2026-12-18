@@ -6,7 +6,7 @@
     android:background="@drawable/widget_card_bg"
     android:gravity="center"
     android:orientation="vertical"
-    android:padding="4dp">
+    android:padding="6dp">
 
     <LinearLayout
         android:id="@+id/widget_drop_tap_area"
@@ -18,8 +18,9 @@
         android:padding="3dp">
 
         <ImageView
-            android:layout_width="18dp"
-            android:layout_height="18dp"
+            android:id="@+id/widget_drop_icon"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
             android:contentDescription="@null"
             android:src="@drawable/ic_widget_send_file" />
 
@@ -32,7 +33,7 @@
             android:gravity="center"
             android:maxLines="1"
             android:textColor="#F8FAFC"
-            android:textSize="9.5sp"
+            android:textSize="12sp"
             android:textStyle="bold" />
 
         <TextView
@@ -43,6 +44,6 @@
             android:gravity="center"
             android:maxLines="1"
             android:textColor="#38BDF8"
-            android:textSize="8.5sp" />
+            android:textSize="10sp" />
     </LinearLayout>
 </LinearLayout>

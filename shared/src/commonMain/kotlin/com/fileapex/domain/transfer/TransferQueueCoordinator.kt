@@ -2,6 +2,7 @@ package com.fileapex.domain.transfer
 
 import com.fileapex.cloud.drive.DriveRelayCoordinator
 import com.fileapex.cloud.drive.DriveRelayPolicy
+import com.fileapex.cloud.drive.DriveRelaySender
 import com.fileapex.cloud.drive.driveLog
 import com.fileapex.cloud.drive.driveLogError
 import com.fileapex.cloud.drive.startDriveGrantIfNeeded
@@ -369,7 +370,7 @@ class TransferQueueCoordinator(
                     startDriveGrantIfNeeded()
                     lastError = WAITING_DRIVE_GRANT
                 } else if (outcome.queueIds.isNotEmpty()) {
-                    lastError = AppI18n.t("drive_relay_did_not_finish")
+                    lastError = outcome.explanation ?: AppI18n.t("drive_relay_did_not_finish")
                 }
             }
         }
@@ -523,7 +524,8 @@ class TransferQueueCoordinator(
         val relayedIds: List<String> = emptyList(),
         val queueIds: List<String>,
         val desktopPendingNames: List<String>,
-        val queueReason: String? = null
+        val queueReason: String? = null,
+        val explanation: String? = null
     )
 
     private suspend fun relayOrQueueOffLan(
@@ -533,14 +535,16 @@ class TransferQueueCoordinator(
         if (deviceIds.isEmpty()) {
             return OffLanRelayOutcome(emptyList(), emptyList(), emptyList(), emptyList())
         }
+        fun queuedFor(reason: String, explanation: String? = null) = OffLanRelayOutcome(
+            relayedNames = emptyList(),
+            queueIds = deviceIds,
+            desktopPendingNames = emptyList(),
+            queueReason = reason,
+            explanation = explanation
+        )
         if (!DriveRelayPolicy.ensureReadyForSend()) {
             startDriveGrantIfNeeded()
-            return OffLanRelayOutcome(
-                relayedNames = emptyList(),
-                queueIds = deviceIds,
-                desktopPendingNames = emptyList(),
-                queueReason = "drive_not_ready"
-            )
+            return queuedFor("drive_not_ready")
         }
         if (DriveRelayPolicy.needsSendPrompt()) {
             DriveRelayCoordinator.requestSendConfirmation(sources, deviceIds)
@@ -548,27 +552,18 @@ class TransferQueueCoordinator(
         }
         if (!DriveRelayPolicy.canSend()) {
             startDriveGrantIfNeeded()
-            return OffLanRelayOutcome(
-                relayedNames = emptyList(),
-                queueIds = deviceIds,
-                desktopPendingNames = emptyList(),
-                queueReason = "drive_not_ready"
-            )
+            return queuedFor("drive_not_ready")
         }
-        if (DriveRelayPolicy.payloadExceedsRelayLimit(sources.map { it.sizeBytes })) {
-            return OffLanRelayOutcome(
-                relayedNames = emptyList(),
-                queueIds = deviceIds,
-                desktopPendingNames = emptyList(),
-                queueReason = "relay_too_large"
-            )
+        val refusal = DriveRelaySender.relayRefusal(sources, deviceIds)
+        if (refusal != null) {
+            return queuedFor("relay_refused", refusal)
         }
         val localSources = sources.filter { it is MultiCopySource.Local && it.absolutePath.isNotBlank() }
         if (localSources.isEmpty()) {
             return OffLanRelayOutcome(emptyList(), emptyList(), deviceIds, emptyList())
         }
         return cancellableCatching {
-            val entries = DriveRelayCoordinator.uploadDirectTransfers(localSources, deviceIds)
+            val entries = DriveRelaySender.uploadDirectTransfers(localSources, deviceIds)
             val names = deviceNames(deviceIds)
             DriveRelayNotifier.notifyPosted(
                 fileNames = entries.map { it.fileName }.distinct(),
@@ -617,7 +612,9 @@ class TransferQueueCoordinator(
     }
 
     private suspend fun deleteQueueItem(entity: PendingTransferEntity) {
-        ShareStagingCleanup.deleteSessionRootsForPaths(absolutePathsFromEntity(entity))
+        val paths = absolutePathsFromEntity(entity)
+        ShareStagingCleanup.deleteSessionRootsForPaths(paths)
+        DriveRelaySender.discardUploadsFor(paths)
         dao.deleteById(entity.id)
     }
 

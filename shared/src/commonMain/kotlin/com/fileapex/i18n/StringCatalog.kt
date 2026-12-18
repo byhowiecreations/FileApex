@@ -83,6 +83,7 @@ internal fun parseStringXml(xml: String): StringCatalog {
 private fun unescapeXml(raw: String): String =
     raw.replace("\\n", "\n")
         .replace("\\'", "'")
+        .replace("\\\"", "\"")
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
         .replace("&lt;", "<")

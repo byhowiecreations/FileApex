@@ -22,6 +22,7 @@ class PlainWriteGuardTest {
         "DesktopAutostart.kt" to "OS launcher entry read by the desktop environment",
         "WindowsGraphicsMode.kt" to "one word (automatic, direct3d or opengl) that must be readable before Skiko loads, long before any key can open; holds nothing about the user",
         "GraphicsFallback.kt" to "renderer names and start counters that must be readable before Skiko loads, long before any key can open; holds nothing about the user",
+        "MacServiceInstaller.kt" to "LaunchAgent plist read by launchd; holds only the app path and the service label",
         "DesktopServiceInstaller.kt" to "systemd unit and autostart entry read by the init system and the desktop environment; hold only the launcher path",
         "LinuxDesktopIntegration.kt" to "OS launcher entries read by the desktop environment",
         "CliPathIntegration.kt" to "shell wrapper scripts read by the shell",

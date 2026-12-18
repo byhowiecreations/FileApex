@@ -11,14 +11,35 @@ class UpdateAndGoogleSettingsTest {
     private fun settings() = BaseAppSettings(kv)
 
     @Test
-    fun updateChecksStartOffDailyWithNothingSkipped() {
+    fun updateChecksStartOnDailyWithNothingSkipped() {
         val s = settings()
-        assertFalse(s.updateCheck.enabled.value)
+        assertTrue(s.updateCheck.enabled.value)
         assertEquals(UpdateCheckUnit.Days, s.updateCheck.intervalUnit.value)
         assertEquals(1, s.updateCheck.intervalAmount.value)
         assertEquals(0L, s.updateCheck.lastCheckEpochMs.value)
         assertEquals("", s.updateCheck.skippedVersion.value)
         assertFalse(s.updateCheck.promptShown.value)
+    }
+
+    @Test
+    fun anInstallThatAnsweredNoToTheOldPromptStaysOff() {
+        kv.putBoolean(BaseAppSettings.KEY_UPDATE_CHECK_PROMPT_SHOWN, true)
+        assertFalse(settings().updateCheck.enabled.value)
+    }
+
+    @Test
+    fun anInstallThatNeverAnsweredTheOldPromptIsOn() {
+        assertTrue(settings().updateCheck.enabled.value)
+    }
+
+    @Test
+    fun turningUpdateChecksOffSurvivesARestartAndResetRestoresTheDefault() {
+        val first = settings()
+        first.updateCheck.setEnabled(false)
+        assertFalse(settings().updateCheck.enabled.value)
+        first.resetToDefaults()
+        assertTrue(first.updateCheck.enabled.value)
+        assertTrue(settings().updateCheck.enabled.value)
     }
 
     @Test
@@ -75,11 +96,11 @@ class UpdateAndGoogleSettingsTest {
     @Test
     fun resetToDefaultsClearsBoth() {
         val s = settings()
-        s.updateCheck.setEnabled(true)
+        s.updateCheck.setEnabled(false)
         s.googleAccount.setLinked(true)
         s.googleAccount.setEmail("a@example.com")
         s.resetToDefaults()
-        assertFalse(s.updateCheck.enabled.value)
+        assertTrue(s.updateCheck.enabled.value)
         assertFalse(s.googleAccount.linked.value)
         assertEquals("", s.googleAccount.email.value)
     }

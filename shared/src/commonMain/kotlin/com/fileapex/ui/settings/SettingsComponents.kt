@@ -409,6 +409,7 @@ internal fun rememberAdvancedSettingsInUse(state: SettingsUiState): Set<String> 
         if (state.googleDriveRelayEnabled) add(SettingsMenuIds.DRIVE_RELAY)
         if (state.googleAccountLinkEnabled) add(SettingsMenuIds.GOOGLE_ACCOUNT)
         if (state.pinRequiredEnabled) add(SettingsMenuIds.PIN_REQUIRED)
+        if (settings.sharing.shareTargetOrder.value != null) add(SettingsMenuIds.SHARE_TARGETS)
     }
 }
 

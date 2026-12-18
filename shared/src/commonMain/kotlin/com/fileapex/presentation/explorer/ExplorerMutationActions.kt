@@ -10,6 +10,8 @@ import com.fileapex.domain.browse.BrowserCoordinator
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.domain.presence.RouteUse
 import com.fileapex.domain.transfer.MultiCopyDeviceOption
+import com.fileapex.domain.transfer.MultiCopySource
+import com.fileapex.domain.transfer.TransferBatchResult
 import com.fileapex.i18n.AppI18n
 import com.fileapex.i18n.UserFacingErrors
 import com.fileapex.platform.createLocalFolder
@@ -47,7 +49,9 @@ internal class ExplorerMutationActions(
     private val trashLocal: (List<String>) -> Boolean = ::trashLocalEntries,
     private val replaceTrash: (List<String>) -> Unit = ::trashLocalEntriesQuietly,
     private val permanentDelete: (List<String>) -> Unit = PermanentDelete::run,
-    private val remoteCalls: RemoteFileCalls = RemoteFileCalls()
+    private val remoteCalls: RemoteFileCalls = RemoteFileCalls(),
+    private val sendToDevices: suspend (List<MultiCopySource>, List<MultiCopyDeviceOption>) -> TransferBatchResult =
+        { sources, devices -> FileApexServices.transferManager.sendToDevices(sources, devices) }
 ) {
     val conflicts = NameConflictPrompt()
 
@@ -397,7 +401,7 @@ internal class ExplorerMutationActions(
                         if (localPaths.isEmpty()) emptyList()
                         else cancellableCatching("ExplorerMutationActions importDropped 2") {
                             val sources = com.fileapex.domain.transfer.LocalTransferTree.expandAbsolutePaths(localPaths)
-                            FileApexServices.transferService.multiCopyToDevices(
+                            val batch = sendToDevices(
                                 sources,
                                 listOf(
                                     MultiCopyDeviceOption(
@@ -410,6 +414,7 @@ internal class ExplorerMutationActions(
                                     )
                                 )
                             )
+                            check(!batch.allFailed && !batch.partialFailure) { batch.summaryMessage }
                         }.exceptionOrNull()?.let { listOf(it) }.orEmpty()
                     }
                     is BrowseTarget.Demo -> emptyList()

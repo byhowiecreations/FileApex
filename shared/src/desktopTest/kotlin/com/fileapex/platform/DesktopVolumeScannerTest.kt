@@ -72,8 +72,22 @@ class DesktopVolumeScannerTest {
     @Test
     fun windowsListsReadyDrivesAndLabelsThemWithTheLetter() {
         val roots = listOf(File("C:\\"), File("D:\\"), File("E:\\"))
-        val found = DesktopVolumeScanner.windows(roots) { it.path != "E:\\" }
+        val found = DesktopVolumeScanner.windows(roots, { it.path != "E:\\" }) { false }
         assertEquals(listOf("C:\\", "D:\\"), found.map { it.path })
         assertEquals(listOf("C:", "D:"), found.map { it.label })
+    }
+
+    @Test
+    fun linuxCallsMediaMountsRemovableAndMntMountsInternal() {
+        val lines = listOf(mount("/run/media/cliff/Backup", "ext4"), mount("/mnt/data", "ext4"))
+        assertEquals(listOf(true, false), DesktopVolumeScanner.linux(lines, "cliff").map { it.isRemovable })
+    }
+
+    @Test
+    fun macVolumesAreExternalAndWindowsFollowsTheDriveKind() {
+        assertTrue(DesktopVolumeScanner.mac(listOf("/Volumes/ADATA")) { false }.single().isRemovable)
+        val roots = listOf(java.io.File("C:\\"), java.io.File("F:\\"))
+        val found = DesktopVolumeScanner.windows(roots, { true }) { it.path.startsWith("F") }
+        assertEquals(listOf(false, true), found.map { it.isRemovable })
     }
 }

@@ -108,5 +108,5 @@ private fun extractAbsoluteFilePaths(event: DragAndDropEvent): List<String> {
         if (resolved.isNotEmpty()) return resolved
     }
 
-    return (event.dragData() as? DragData.FilesList)?.readFiles().orEmpty()
+    return (event.dragData() as? DragData.FilesList)?.readFilesOrEmpty().orEmpty()
 }

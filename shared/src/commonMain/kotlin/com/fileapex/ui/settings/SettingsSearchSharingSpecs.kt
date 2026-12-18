@@ -1,0 +1,40 @@
+package com.fileapex.ui.settings
+
+import com.fileapex.ui.SettingsMenuIds
+
+/** Search entries for the pages about what this device shares and how others reach it. */
+internal val sharingSearchSpecs: Map<String, SearchEntrySpec> = mapOf(
+        SettingsMenuIds.SHARE_PORT to SearchEntrySpec(
+            titleKey = "share_port",
+            fallbackTitle = "Share port",
+            docKeywords = listOf("port", "share", "8080", "docker", "conflict", "in use", "network", "firewall"),
+            subFeatures = listOf(
+                SubFeatureIndex("share_port", "Port other devices connect to", listOf("docker", "busy", "taken", "change", "extension"))
+            )
+        ),
+        SettingsMenuIds.SHARE_TARGETS to SearchEntrySpec(
+            titleKey = "share_targets",
+            fallbackTitle = "Share sheet and shortcuts",
+            docKeywords = listOf("share", "sheet", "shortcut", "launcher", "long press", "order", "devices", "direct share", "icon"),
+            subFeatures = listOf(
+                SubFeatureIndex("share_targets", "Devices listed in the share sheet and app icon shortcuts", listOf("order", "hide", "pin"))
+            )
+        ),
+        SettingsMenuIds.SHARED_DRIVES to SearchEntrySpec(
+            titleKey = "shared_drives",
+            fallbackTitle = "Drives and receive folder",
+            docKeywords = listOf("drive", "drives", "disk", "volume", "external", "usb", "d:", "partition", "share", "browse", "receive", "save", "download", "folder", "location"),
+            subFeatures = listOf(
+                SubFeatureIndex("shared_drives_switch", "Share other drives with paired devices", listOf("external", "usb", "disk", "partition", "volume")),
+                SubFeatureIndex("receive_folder", "Receive folder", listOf("save", "download", "location", "folder", "default"))
+            )
+        ),
+        SettingsMenuIds.SHARE_LINK to SearchEntrySpec(
+            titleKey = "share_link_page_title",
+            fallbackTitle = "Share as a Link",
+            docKeywords = listOf("share", "link", "browser", "relay", "public", "hide", "ip", "drop", "url"),
+            subFeatures = listOf(
+                SubFeatureIndex("share_link_page_title", "Browser relay link settings", listOf("link", "browser", "relay", "hide", "ip"))
+            )
+        )
+)

@@ -40,7 +40,9 @@ class DesktopServiceInstallerTest {
             Wants=network-online.target
 
             [Service]
-            Type=simple
+            Type=notify
+            NotifyAccess=all
+            TimeoutStartSec=120
             ExecStart="/opt/fileapex/bin/FileApex" --headless
             Restart=on-failure
             RestartSec=5
@@ -76,6 +78,31 @@ class DesktopServiceInstallerTest {
             listOf(listOf("systemctl", "--user", "daemon-reload"), listOf("systemctl", "--user", "enable", "--now", "fileapex.service")),
             calls
         )
+    }
+
+    @Test
+    fun refreshRewritesAnInstalledUnitFromAnOlderVersionAndReloads() {
+        val installer = installer()
+        installer.unitFile.parentFile.mkdirs()
+        installer.unitFile.writeText("[Service]\nType=simple\n")
+
+        installer.refresh()
+
+        assertEquals(DesktopServiceInstaller.unitText("/opt/fileapex/bin/FileApex"), installer.unitFile.readText())
+        assertEquals(listOf(listOf("systemctl", "--user", "daemon-reload")), calls)
+    }
+
+    @Test
+    fun refreshLeavesACurrentUnitAndAMissingUnitAlone() {
+        val installer = installer()
+        installer.refresh()
+        assertFalse(installer.unitFile.exists())
+        installer.enable(startNow = false)
+        calls.clear()
+
+        installer.refresh()
+
+        assertTrue(calls.isEmpty())
     }
 
     @Test

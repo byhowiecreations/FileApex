@@ -17,8 +17,9 @@ class DesktopHeadlessTest {
         awaitServices: suspend () -> Unit = { steps += "services" },
         startShareServer: () -> Unit = { steps += "server" },
         startPresence: suspend () -> Unit = { steps += "presence" },
-        startCliIpc: () -> Unit = { steps += "ipc" }
-    ) = DesktopHeadless(awaitServices, startShareServer, startPresence, startCliIpc) { shutdowns.incrementAndGet(); steps += "shutdown" }
+        startCliIpc: () -> Unit = { steps += "ipc" },
+        announceReady: () -> Unit = { steps += "ready" }
+    ) = DesktopHeadless(awaitServices, startShareServer, startPresence, startCliIpc, announceReady = announceReady) { shutdowns.incrementAndGet(); steps += "shutdown" }
 
     private fun runInThread(headless: DesktopHeadless, done: CountDownLatch, failure: MutableList<Throwable> = mutableListOf()): Thread =
         Thread { try { headless.run() } catch (t: Throwable) { failure += t } finally { done.countDown() } }.apply { isDaemon = true; start() }
@@ -28,9 +29,9 @@ class DesktopHeadlessTest {
         val service = headless()
         val done = CountDownLatch(1)
         runInThread(service, done)
-        while ("ipc" !in steps) Thread.sleep(10)
+        while ("ready" !in steps) Thread.sleep(10)
 
-        assertEquals(listOf("services", "server", "presence", "ipc"), steps)
+        assertEquals(listOf("services", "server", "presence", "ipc", "ready"), steps)
         service.requestStop()
         assertTrue(done.await(5, TimeUnit.SECONDS))
     }

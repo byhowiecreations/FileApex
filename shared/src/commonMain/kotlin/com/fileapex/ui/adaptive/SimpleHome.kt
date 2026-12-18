@@ -254,7 +254,7 @@ fun SimpleHome(
                             else -> file.onSendToPeer()
                         }
                     },
-                    onCopiedSha256 = { scope.launch { snackbarHostState.showSnackbar(AppI18n.t("copied")) } },
+                    onCopiedSha256 = { scope.launch { snackbarHostState.showSnackbar(AppI18n.t("copied_to_clipboard")) } },
                     content = content
                 )
             }

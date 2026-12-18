@@ -258,7 +258,8 @@ internal fun SettingsRootPage(
                     dropFiles = com.fileapex.platform.dropFilesSettingsSupported(),
                     sharePort = com.fileapex.platform.SharePortControl.available,
                     sharedDrives = usesDesktopFileSelection(),
-                    backgroundService = com.fileapex.platform.BackgroundServiceControl.available,
+                    shareTargets = com.fileapex.cloud.currentPlatformLabel() == "Android",
+                    backgroundService = usesDesktopFileSelection(),
                     showAdvancedSettings = state.showAdvancedSettings,
                     inUseAdvancedIds = rememberAdvancedSettingsInUse(state),
                     navPosition = com.fileapex.data.settings.DesktopNavPositionPolicy.supportsTheme(LocalAppTheme.current)

@@ -46,8 +46,11 @@ object DesktopTraySupport {
         }
     }
 
+    fun hidesOnClose(trayInstalled: Boolean, closeToTray: Boolean): Boolean = trayInstalled && closeToTray
+
     /** Returns true when the close request was consumed (hide-to-tray). */
     fun handleCloseRequest(): Boolean = when {
+        !hidesOnClose(isAvailable, com.fileapex.di.FileApexServices.settings.desktop.closeToTray.value) -> false
         DesktopPlatformPaths.isMacOs() -> DesktopMacTrayCoordinator.handleCloseRequest()
         DesktopPlatformPaths.isWindows() || DesktopPlatformPaths.isLinux() -> DesktopAwtTrayCoordinator.handleCloseRequest()
         else -> false

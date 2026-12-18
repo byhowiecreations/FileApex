@@ -11,44 +11,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.FilterChip
-import androidx.compose.runtime.produceState
-import androidx.compose.ui.text.style.TextOverflow
-import com.fileapex.domain.browse.BrowsePlace
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.text.input.TextFieldValue
 import com.fileapex.i18n.stringRes
 import com.fileapex.ui.label
 import com.fileapex.data.settings.LocalAppTheme
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 
 @Composable
 internal fun ExplorerFilterBarWithSubfolders(
     frame: ExplorerFrame,
-    leading: (@Composable (modifier: Modifier, compact: Boolean) -> Unit)? = null,
-    loadPlaces: suspend () -> List<BrowsePlace> = { emptyList() },
-    onOpenPlace: (String) -> Unit = {}
+    leading: (@Composable (modifier: Modifier, compact: Boolean) -> Unit)? = null
 ) {
-    var placesStamp by remember { mutableStateOf(0) }
-    val places by produceState(emptyList<BrowsePlace>(), loadPlaces, placesStamp) { value = loadPlaces() }
     frame.newFolderName?.let { name ->
         ItemNameDialog(
             titleKey = "new_folder",
@@ -62,11 +41,10 @@ internal fun ExplorerFilterBarWithSubfolders(
             }
         )
     }
-    val hasChips = places.isNotEmpty() || frame.typeChips.isNotEmpty()
+    val hasChips = frame.typeChips.isNotEmpty()
     val chipsBesideSearch = leading == null && ExplorerFilterBarPolicy.usesExpandableSearch(LocalAppTheme.current, hasLeading = false)
     val chips: @Composable () -> Unit = {
         FittingRow(spacing = 8.dp) {
-            PlacesChip(places, onOpenPlace) { placesStamp++ }
             frame.typeChips.forEach { kind ->
                 FilterChip(
                     selected = frame.typeFilter == kind,
@@ -118,34 +96,6 @@ internal fun ExplorerFilterBarWithSubfolders(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PlacesChip(places: List<BrowsePlace>, onOpen: (String) -> Unit, onShown: () -> Unit) {
-    if (places.isEmpty()) return
-    var open by remember { mutableStateOf(false) }
-    Box {
-        AssistChip(
-            onClick = {
-                open = true
-                onShown()
-            },
-            label = { Text(stringRes("places")) },
-            trailingIcon = { Icon(Icons.Filled.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp)) }
-        )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            places.forEach { place ->
-                DropdownMenuItem(
-                    text = { Text(place.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingIcon = { Icon(if (place.isDrive) Icons.Filled.Storage else Icons.Filled.Folder, contentDescription = null, modifier = Modifier.size(20.dp)) },
-                    onClick = {
-                        open = false
-                        onOpen(place.path)
-                    }
-                )
             }
         }
     }

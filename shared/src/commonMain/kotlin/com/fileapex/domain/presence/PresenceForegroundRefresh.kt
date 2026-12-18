@@ -34,6 +34,14 @@ object PresenceForegroundRefresh {
         com.fileapex.notice.NoticeCoordinator.onForeground()
     }
 
+    /** A windowless service has come up: the first peer sweep and queue drain, without claiming a window is in front. */
+    fun onServiceStarted() {
+        cancellableCatching("PresenceForegroundRefresh: com.fileapex.network.FileApexMdnsBrowser.re") { com.fileapex.network.FileApexMdnsBrowser.requestProbe() }
+        if (!FileApexServices.isDatabaseReady()) return
+        FileApexServices.presenceMonitor.refreshPeersOnForeground()
+        FileApexServices.transferQueue.scheduleDrain()
+    }
+
     fun onAppBackgrounded() {
         _isForeground.value = false
         if (!FileApexServices.isDatabaseReady()) return

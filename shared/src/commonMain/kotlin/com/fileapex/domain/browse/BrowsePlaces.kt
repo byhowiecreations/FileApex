@@ -5,7 +5,7 @@ import com.fileapex.platform.StorageVolume
 import com.fileapex.util.PathUtils
 
 /** One entry of the places menu: a drive or a usual folder of the device being browsed. */
-data class BrowsePlace(val label: String, val path: String, val isDrive: Boolean)
+data class BrowsePlace(val label: String, val path: String, val isDrive: Boolean, val freeBytes: Long = -1L, val isRemovable: Boolean = false, val kind: com.fileapex.platform.DriveKind = com.fileapex.platform.DriveKind.Unknown)
 
 /**
  * The short list of places worth jumping to: the drives when one lies outside home, then the usual folders the device has.
@@ -29,7 +29,7 @@ object BrowsePlaces {
     ): List<BrowsePlace> {
         val home = PathUtils.normalize(browseRoot)
         val anotherDrive = drives.any { !PathUtils.isWithinRoot(home, PathUtils.normalize(it.path)) }
-        val driveEntries = if (anotherDrive) drives.map { BrowsePlace(it.label, PathUtils.normalize(it.path), isDrive = true) } else emptyList()
+        val driveEntries = if (anotherDrive) drives.map { BrowsePlace(it.label, PathUtils.normalize(it.path), isDrive = true, freeBytes = it.freeBytes, isRemovable = it.isRemovable, kind = it.kind) } else emptyList()
         val folders = topFolders.filter { it.isDirectory }
         fun top(names: List<String>) = names.firstNotNullOfOrNull { wanted -> folders.firstOrNull { it.name.equals(wanted, ignoreCase = true) } }
         fun place(item: RemoteFileItem?, label: String = item?.name.orEmpty()) = item?.let { BrowsePlace(label, it.absolutePath, isDrive = false) }

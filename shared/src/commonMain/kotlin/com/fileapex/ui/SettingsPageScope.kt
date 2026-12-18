@@ -401,8 +401,10 @@ internal fun SettingsPageScope.PagesDevice() {
         )
         SettingsPage.DropFiles -> com.fileapex.ui.settings.DropFilesSettingsPage(layoutMode, goUp)
         SettingsPage.SharePort -> com.fileapex.ui.settings.SharePortSettingsPage(layoutMode, goUp)
+        SettingsPage.ShareTargets -> com.fileapex.ui.settings.ShareTargetsSettingsPage(layoutMode, goUp)
         SettingsPage.SharedDrives -> com.fileapex.ui.settings.SharedDrivesSettingsPage(layoutMode, goUp)
         SettingsPage.BackgroundService -> com.fileapex.ui.settings.BackgroundServiceSettingsPage(layoutMode, goUp)
+        SettingsPage.ManagePlaces -> com.fileapex.ui.settings.ManagePlacesSettingsPage(layoutMode, goUp)
         SettingsPage.LeaveClusterWipe -> LeaveClusterWipeSettingsPage(layoutMode, goUp)
         SettingsPage.About -> AboutSettingsPage(layoutMode, goUp)
             else -> Unit

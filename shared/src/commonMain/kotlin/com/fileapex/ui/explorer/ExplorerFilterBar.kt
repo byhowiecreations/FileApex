@@ -270,6 +270,7 @@ internal fun ExplorerFilterBar(
                 chipsLeading = if (leading == null) chipsBesideSearch else null,
                 searchHost = searchHost,
                 collapseLeadingCompletely = leading == null && chipsBesideSearch == null,
+                compactHeight = true,
                 useJadedStyle = jadedField && leading == null,
                 modifier = Modifier.weight(1f),
                 searchPillModifier = searchPillModifier

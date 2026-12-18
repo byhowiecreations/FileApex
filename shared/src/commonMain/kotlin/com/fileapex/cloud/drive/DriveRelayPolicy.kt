@@ -20,29 +20,26 @@ object DriveRelayPolicy {
 
     fun relayMaxMb(): DriveRelayMaxMb = FileApexServices.settings.driveRelay.maxMb.value
 
+    fun encryptionEnabled(): Boolean = FileApexServices.settings.driveRelay.encryptionEnabled.value
+
     fun relayMaxBytes(): Long = relayMaxMb().bytes
 
     fun relayLimitLabel(): String = relayMaxMb().label
 
     fun formatBytesLabel(bytes: Long): String {
-        val mb = bytes / (1024L * 1024L)
-        val remainder = bytes % (1024L * 1024L)
-        return if (remainder == 0L) {
-            "$mb MB"
-        } else {
-            val tenths = ((remainder * 10) / (1024L * 1024L)).coerceAtLeast(1L)
-            "$mb.$tenths MB"
-        }
+        val mib = 1024L * 1024L
+        val unit = if (bytes >= 1024L * mib) 1024L * mib else mib
+        val suffix = if (unit == mib) "MB" else "GB"
+        val whole = bytes / unit
+        val remainder = bytes % unit
+        if (remainder == 0L) return "$whole $suffix"
+        val tenths = ((remainder * 10) / unit).coerceAtLeast(1L)
+        return "$whole.$tenths $suffix"
     }
 
-    fun payloadExceedsRelayLimit(sizeBytes: Long): Boolean = sizeBytes > relayMaxBytes()
+    fun payloadExceedsRelayLimit(sizeBytes: Long): Boolean = relayMaxMb().exceeds(sizeBytes)
 
-    fun payloadExceedsRelayLimit(sizeBytesList: List<Long>): Boolean {
-        if (sizeBytesList.isEmpty()) return false
-        val sizes = sizeBytesList.map { it.coerceAtLeast(0L) }
-        if (sizes.any { it > relayMaxBytes() }) return true
-        return sizes.sum() > relayMaxBytes()
-    }
+    fun payloadExceedsRelayLimit(sizeBytesList: List<Long>): Boolean = relayMaxMb().exceeds(sizeBytesList)
 
     fun relayLimitExceededMessage(sizeBytes: Long): String =
         AppI18n.t("drive_relay_limit_file", formatBytesLabel(sizeBytes), relayLimitLabel())

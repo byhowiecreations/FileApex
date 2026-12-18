@@ -43,8 +43,10 @@ internal enum class SettingsPage(val parent: SettingsPage?) {
     DockIcon(Root),
     DropFiles(Root),
     SharePort(Root),
+    ShareTargets(Root),
     SharedDrives(Root),
     BackgroundService(Root),
+    ManagePlaces(Root),
     Language(Root),
     DeviceName(Root),
     Tailscale(Root),
@@ -101,8 +103,10 @@ internal fun settingsPageFor(id: String): SettingsPage? = when (id) {
     SettingsMenuIds.DOCK_ICON -> SettingsPage.DockIcon
     SettingsMenuIds.DROP_FILES -> SettingsPage.DropFiles
     SettingsMenuIds.SHARE_PORT -> SettingsPage.SharePort
+    SettingsMenuIds.SHARE_TARGETS -> SettingsPage.ShareTargets
     SettingsMenuIds.SHARED_DRIVES -> SettingsPage.SharedDrives
     SettingsMenuIds.BACKGROUND_SERVICE -> SettingsPage.BackgroundService
+    SettingsMenuIds.MANAGE_PLACES -> SettingsPage.ManagePlaces
     SettingsMenuIds.PIN_REQUIRED -> SettingsPage.PinRequired
     SettingsMenuIds.GOOGLE_ACCOUNT -> SettingsPage.GoogleAccount
     SettingsMenuIds.SHARE_LINK -> SettingsPage.ShareLink

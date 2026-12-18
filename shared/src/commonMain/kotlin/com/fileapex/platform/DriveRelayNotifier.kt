@@ -8,6 +8,7 @@ expect object DriveRelayNotifier {
     fun onDriveEnabledAndGranted()
     fun notifyPosted(fileNames: List<String>, targetNames: List<String>)
     fun notifyFailed(fileName: String, queued: Boolean)
+    fun notifyReceiveBlocked(fileName: String, reason: String)
     fun notifyRetrieved(fileNames: List<String>)
     fun retractRetrieved(fileName: String)
 }

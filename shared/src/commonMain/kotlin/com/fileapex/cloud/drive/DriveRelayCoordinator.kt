@@ -1,11 +1,9 @@
 package com.fileapex.cloud.drive
 
 import com.fileapex.security.useAndWipe
-import com.fileapex.cloud.FcmWakeCoordinator
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.data.note.NoteRecord
 import com.fileapex.di.FileApexServices
-import com.fileapex.i18n.AppI18n
 import com.fileapex.domain.clipboard.ClipboardE2ee
 import com.fileapex.domain.transfer.MultiCopySource
 import com.fileapex.domain.transfer.TransferActivityGuard
@@ -60,6 +58,9 @@ object DriveRelayCoordinator {
     fun onAppLaunch() {
         installDriveGrantRuntime()
         scope.launch {
+            cancellableCatching("cleaning the Drive upload outbox") {
+                DriveRelaySender.housekeeping()
+            }.onFailure { error -> if (error is CancellationException) throw error }
             reconcileStoredGrant()
             applySchedulerFromSettings()
             if (DriveRelayPolicy.isRelayEnabled()) {
@@ -142,7 +143,7 @@ object DriveRelayCoordinator {
         pendingSendDeviceIds = emptyList()
         if (sources.isNotEmpty() && deviceIds.isNotEmpty()) {
             scope.launch {
-                cancellableCatching { uploadDirectTransfers(sources, deviceIds) }
+                cancellableCatching { DriveRelaySender.uploadDirectTransfers(sources, deviceIds) }
                     .onSuccess { entries ->
                         DriveRelayNotifier.notifyPosted(
                             fileNames = entries.map { it.fileName }.distinct(),
@@ -171,180 +172,10 @@ object DriveRelayCoordinator {
         pendingSendDeviceIds = emptyList()
     }
 
-    suspend fun uploadNoteAttachment(
-        localPath: String,
-        displayName: String,
-        noteId: String = ""
-    ): DriveLedgerEntry {
-        require(DriveRelayPolicy.canSend()) { "Cellular Google Drive Relay is not enabled" }
-        val fileLen = SystemFileSystem.metadataOrNull(Path(localPath))?.size
-            ?: error("Attachment file not found")
-        require(!DriveRelayPolicy.payloadExceedsRelayLimit(fileLen)) {
-            DriveRelayPolicy.relayLimitExceededMessage(fileLen)
+    internal suspend fun dropLedgerEntries(entryIds: Set<String>) {
+        mutex.withLock {
+            mutateLedger { ledger -> ledger.copy(entries = ledger.entries.filterNot { it.entryId in entryIds }) }
         }
-        val uploaded = GoogleDriveClient.uploadResumable(localPath, uniqueRemoteName(displayName))
-        val selfId = loadLocalIdentity().deviceId
-        val entry = DriveLedgerEntry(
-            entryId = generateDeviceId(),
-            uploadedAtEpochMs = TimeUtils.now(),
-            sourceDeviceId = selfId,
-            driveFileId = uploaded.id,
-            contentHash = uploaded.contentHash,
-            fileName = displayName,
-            sizeBytes = uploaded.sizeBytes,
-            targetScope = DriveLedgerScope.BROADCAST,
-            kind = DriveLedgerKinds.NOTE_ATTACHMENT,
-            retrievedBy = listOf(selfId),
-            delivery = listOf(
-                DriveTargetStatus(selfId, DriveDeliveryStates.RETRIEVED, TimeUtils.now())
-            ),
-            pinned = false,
-            relativeDestPath = displayName,
-            noteId = noteId
-        )
-        appendLedger(entry)
-        FcmWakeCoordinator.dispatchDriveRelayPointer(entry.entryId)
-        return entry
-    }
-
-    suspend fun uploadDirectTransfers(
-        sources: List<MultiCopySource>,
-        targetDeviceIds: List<String>
-    ): List<DriveLedgerEntry> {
-        require(DriveRelayPolicy.canSend()) { AppI18n.t("drive_relay_not_enabled") }
-        val selfId = loadLocalIdentity().deviceId
-        val created = mutableListOf<DriveLedgerEntry>()
-        require(sources.isNotEmpty()) { AppI18n.t("nothing_to_send_drive_relay") }
-        require(!DriveRelayPolicy.payloadExceedsRelayLimit(sources.map { it.sizeBytes })) {
-            DriveRelayPolicy.relayLimitExceededMessage(sources.map { it.sizeBytes })
-        }
-        val encrypt = FileApexServices.settings.driveRelay.encryptionEnabled.value
-        // Fail closed: with encryption on, a target that has no key yet must not get a plaintext copy.
-        val targetKeys = if (encrypt) {
-            targetDeviceIds.associateWith { id ->
-                val peer = FileApexServices.deviceRepository.getDevice(id)
-                peer?.publicKey?.takeIf { it.isNotBlank() }
-                    ?: error("Drive encryption is on but ${peer?.deviceName ?: id} has no encryption key")
-            }
-        } else {
-            emptyMap()
-        }
-        val totalBytes = sources.sumOf { it.sizeBytes }
-        var uploadedBytes = 0L
-        val handle = Job(currentCoroutineContext()[Job])
-        TransferActivityGuard.beginTransfer(fileName = sources.first().fileName)
-        TransferActivityGuard.beginDriveRelay()
-        val unregister = TransferActivityGuard.registerCancelable(
-            handle,
-            currentCoroutineContext()[TransferOwner]?.id.orEmpty()
-        )
-        try {
-            withContext(handle) {
-                for (source in sources) {
-                    require(source.absolutePath.isNotBlank()) {
-                        "Drive relay source path is missing for ${source.fileName}"
-                    }
-                    driveLog("upload start name=${source.fileName} bytesPath=${source.absolutePath}")
-                    val before = uploadedBytes
-                    var uploadPath = source.absolutePath
-                    var remoteName = uniqueRemoteName(source.fileName)
-                    var encryption: DriveEntryEncryption? = null
-                    var encryptedTemp: java.io.File? = null
-                    if (encrypt) {
-                        val job = currentCoroutineContext()[Job]
-                        val temp = java.io.File.createTempFile("fileapex-relay-", ".fxe")
-                        encryptedTemp = temp
-                        encryption = DriveRelayCrypto.newKey().useAndWipe { fileKey ->
-                            val sealed = withContext(Dispatchers.IO) {
-                                DriveRelayCrypto.encryptFile(java.io.File(source.absolutePath), temp, fileKey) { job?.ensureActive() }
-                            }
-                            DriveEntryEncryption(
-                                plainSizeBytes = sealed.plainSizeBytes,
-                                plainSha256 = sealed.plainSha256,
-                                wrappedKeys = targetKeys.mapValues { (id, publicKey) ->
-                                    ClipboardE2ee.encrypt(fileKey, selfId, id, publicKey)
-                                }
-                            )
-                        }
-                        uploadPath = temp.absolutePath
-                        remoteName = "${TimeUtils.now()}-${generateDeviceId().take(8)}.fxe"
-                    }
-                    val uploaded = try {
-                        GoogleDriveClient.uploadResumable(
-                            uploadPath,
-                            remoteName,
-                            onProgress = { sent, _ ->
-                                if (totalBytes > 0L) TransferActivityGuard.updateProgress(before + sent, totalBytes)
-                            }
-                        )
-                    } finally {
-                        encryptedTemp?.delete()
-                    }
-                    uploadedBytes += uploaded.sizeBytes
-                    driveLog("upload ok id=${uploaded.id} bytes=${uploaded.sizeBytes} name=${source.fileName}")
-                    for (targetId in targetDeviceIds) {
-                        val now = TimeUtils.now()
-                        val entry = DriveLedgerEntry(
-                            entryId = generateDeviceId(),
-                            uploadedAtEpochMs = now,
-                            sourceDeviceId = selfId,
-                            driveFileId = uploaded.id,
-                            contentHash = uploaded.contentHash,
-                            fileName = source.fileName,
-                            sizeBytes = uploaded.sizeBytes,
-                            targetScope = targetId,
-                            kind = DriveLedgerKinds.FILE_TRANSFER,
-                            retrievedBy = emptyList(),
-                            delivery = listOf(
-                                DriveTargetStatus(targetId, DriveDeliveryStates.PENDING_SYNC, now)
-                            ),
-                            pinned = false,
-                            relativeDestPath = source.relativeDestPath.ifBlank { source.fileName },
-                            encryption = encryption
-                        )
-                        appendLedger(entry)
-                        created += entry
-                    }
-                }
-            }
-        } catch (error: CancellationException) {
-            if (handle.isCancelled && currentCoroutineContext().isActive &&
-                TransferActivityGuard.removeFromDriveRequested()
-            ) {
-                withContext(NonCancellable) { removeUploadedEntries(created) }
-            }
-            throw error
-        } finally {
-            unregister()
-            handle.complete()
-            TransferActivityGuard.endDriveRelay()
-            TransferActivityGuard.endTransfer()
-        }
-        if (created.isEmpty()) {
-            error("Drive relay did not upload any files")
-        }
-        FcmWakeCoordinator.dispatchDriveRelayPointer(
-            entryId = created.first().entryId,
-            targetDeviceIds = targetDeviceIds
-        )
-        return created
-    }
-
-    /** "Cancel and remove from Drive": deletes what a cancelled send already put on Drive. */
-    private suspend fun removeUploadedEntries(entries: List<DriveLedgerEntry>) {
-        if (entries.isEmpty()) return
-        val entryIds = entries.map { it.entryId }.toSet()
-        entries.map { it.driveFileId }.distinct().forEach { driveFileId ->
-            cancellableCatching("deleting a relayed file from Drive") { GoogleDriveClient.deleteFile(driveFileId) }
-        }
-        cancellableCatching("DriveRelayCoordinator: ledger.copy") {
-            mutex.withLock {
-                mutateLedger { ledger ->
-                    ledger.copy(entries = ledger.entries.filterNot { it.entryId in entryIds })
-                }
-            }
-        }
-        driveLog("removed ${entries.size} cancelled relay entr(ies) from Drive")
     }
 
     suspend fun purgeRelayNow(): Int {
@@ -495,6 +326,7 @@ object DriveRelayCoordinator {
 
     fun clearGrantOnUnlink() {
         GoogleDriveAuth.clearGrant()
+        DriveRelaySender.discardAllUploads()
         cachedLedger = null
         cachedEtag = null
         DriveSyncScheduler.cancel()
@@ -514,7 +346,7 @@ object DriveRelayCoordinator {
                 RetrieveResult.FAILED
             }
             if (result == RetrieveResult.OK || result == RetrieveResult.GONE ||
-                result == RetrieveResult.CANCELLED
+                result == RetrieveResult.CANCELLED || result == RetrieveResult.NO_SPACE
             ) {
                 return result
             }
@@ -644,6 +476,18 @@ object DriveRelayCoordinator {
         }
         val partPath = "$destPath.part"
         driveLog("retrieve ${entry.fileName} bytes=${entry.sizeBytes} dest=$destPath")
+        val spaceVerdict = DriveRelaySpace.checkReceive(
+            plainBytes = finalSize,
+            storedBytes = entry.sizeBytes,
+            encrypted = entry.encryption != null,
+            freeBytes = freeBytesAt(java.io.File(destPath)),
+            alreadyOnDiskBytes = SystemFileSystem.metadataOrNull(Path(partPath))?.size ?: 0L
+        )
+        DriveRelaySpace.explain(spaceVerdict)?.let { reason ->
+            driveLog("retrieve blocked for space ${entry.fileName}")
+            DriveRelayNotifier.notifyReceiveBlocked(entry.fileName, reason)
+            return RetrieveResult.NO_SPACE
+        }
         when (downloadWithProgress(entry, partPath)) {
             DownloadOutcome.DONE -> Unit
             DownloadOutcome.CANCELLED -> {
@@ -745,7 +589,7 @@ object DriveRelayCoordinator {
         return destPath
     }
 
-    private suspend fun appendLedger(entry: DriveLedgerEntry) {
+    internal suspend fun appendLedger(entry: DriveLedgerEntry) {
         mutex.withLock {
             mutateLedger { DriveLedgerCodec.upsert(it, entry) }
         }
@@ -780,7 +624,7 @@ object DriveRelayCoordinator {
             FileApexServices.deviceRepository.getDevice(id)?.deviceName ?: id
         }
 
-    private fun uniqueRemoteName(displayName: String): String {
+    internal fun uniqueRemoteName(displayName: String): String {
         val safe = displayName.replace('/', '_').replace('\\', '_')
         return "${TimeUtils.now()}-${generateDeviceId().take(8)}-$safe"
     }
@@ -790,5 +634,13 @@ private enum class RetrieveResult {
     OK,
     FAILED,
     GONE,
-    CANCELLED
+    CANCELLED,
+    NO_SPACE
+}
+
+/** Free bytes on the volume that holds [target], found from its nearest existing parent; null when it cannot be read. */
+internal fun freeBytesAt(target: java.io.File): Long? {
+    var dir: java.io.File? = target.absoluteFile.parentFile
+    while (dir != null && !dir.exists()) dir = dir.parentFile
+    return dir?.usableSpace?.takeIf { it > 0L }
 }

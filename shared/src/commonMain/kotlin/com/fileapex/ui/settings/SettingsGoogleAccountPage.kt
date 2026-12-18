@@ -105,7 +105,7 @@ internal fun DriveRelaySettingsSection(
             trailingContent = {
                 Box {
                     TextButton(onClick = { relayLimitExpanded = true }) {
-                        Text(stringRes("size_mb", state.driveRelayMaxMb.megabytes))
+                        Text(relaySizeLabel(state.driveRelayMaxMb))
                     }
                     DropdownMenu(
                         expanded = relayLimitExpanded,
@@ -113,7 +113,7 @@ internal fun DriveRelaySettingsSection(
                     ) {
                         DriveRelayMaxMb.entries.forEach { option ->
                             DropdownMenuItem(
-                                text = { Text(stringRes("size_mb", option.megabytes)) },
+                                text = { Text(relaySizeLabel(option)) },
                                 onClick = {
                                     onDriveRelayMaxMbSelected(option)
                                     relayLimitExpanded = false
@@ -279,3 +279,7 @@ internal fun GoogleAccountSettingsPage(
         }
     }
 }
+
+@Composable
+private fun relaySizeLabel(limit: DriveRelayMaxMb): String =
+    limit.gigabytes?.let { stringRes("size_gb", it) } ?: stringRes("size_mb", limit.megabytes)

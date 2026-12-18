@@ -8,6 +8,7 @@ import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import com.fileapex.data.db.PairedDeviceEntity
+import com.fileapex.data.settings.ShareTargetOrder
 import com.fileapex.di.FileApexServices
 import com.fileapex.platform.DirectShareShortcutIds.CATEGORY_SHARE_TARGET
 import com.fileapex.platform.DirectShareShortcutIds.EXTRA_TARGET_DEVICE_ID
@@ -26,6 +27,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -76,6 +78,15 @@ object DirectShareShortcutCoordinator {
                 .collect { peers -> publishShortcuts(peers) }
         }
         scope.launch {
+            FileApexServices.settings.sharing.shareTargetOrder
+                .drop(1)
+                .collect {
+                    lastPublishedMembership = null
+                    lastPublishedSignature = null
+                    refreshFromPeerDiscovery()
+                }
+        }
+        scope.launch {
             com.fileapex.friends.FriendsHub.friends
                 .map { list -> list.map { it.friendKey to it.label } }
                 .distinctUntilChanged()
@@ -96,6 +107,7 @@ object DirectShareShortcutCoordinator {
         scope.launch {
             val peers = rankPeersForShare(FileApexServices.deviceRepository.listDevices())
             publishShortcuts(peers)
+            if (FileApexServices.settings.sharing.shareTargetOrder.value != null) return@launch
             val peer = peers.firstOrNull { it.deviceId == deviceId } ?: return@launch
             cancellableCatching {
                 ShortcutManagerCompat.pushDynamicShortcut(appContext, buildShortcut(appContext, peer, rank = 0))
@@ -186,7 +198,8 @@ object DirectShareShortcutCoordinator {
             friendCount = friendsAvailable.size,
             maxDynamicCount = maxCount,
             manifestShortcutCount = ShortcutManagerCompat.getShortcuts(appContext, ShortcutManagerCompat.FLAG_MATCH_MANIFEST).size,
-            usageCountFor = { DirectShareUsageStore.shareCount(appContext, it) }
+            usageCountFor = { DirectShareUsageStore.shareCount(appContext, it) },
+            chosenOrder = FileApexServices.settings.sharing.shareTargetOrder.value
         )
         val peersToPublish = plan.dynamicPeers
         val friendsToPublish = friendsAvailable.take(plan.friendSlots)
@@ -272,14 +285,18 @@ object DirectShareShortcutCoordinator {
         manifestShortcutCount: Int = 0,
         usageCountFor: (String) -> Int = { deviceId ->
             if (this::appContext.isInitialized) DirectShareUsageStore.shareCount(appContext, deviceId) else 0
-        }
+        },
+        chosenOrder: List<String>? = null
     ): DirectSharePublishPlan {
-        val rankedPeers = peers.sortedWith(
-            compareByDescending<PairedDeviceEntity> { usageCountFor(it.deviceId) }
-                .thenByDescending { isMacLike(it.deviceName) }
-                .thenBy { it.deviceName.lowercase() }
-                .thenBy { it.deviceId }
-        )
+        val rankedPeers = ShareTargetOrder.arrange(
+            chosenOrder,
+            peers.sortedWith(
+                compareByDescending<PairedDeviceEntity> { usageCountFor(it.deviceId) }
+                    .thenByDescending { isMacLike(it.deviceName) }
+                    .thenBy { it.deviceName.lowercase() }
+                    .thenBy { it.deviceId }
+            )
+        ) { it.deviceId }
         // The per-activity limit counts manifest shortcuts (Local Files) too; the Bulletin Board takes one more slot.
         val peerBudget = (maxDynamicCount - manifestShortcutCount - 1).coerceAtLeast(0)
         val dynamicPeers = rankedPeers.take(peerBudget)

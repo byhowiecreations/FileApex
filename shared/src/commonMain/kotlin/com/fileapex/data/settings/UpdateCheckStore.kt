@@ -6,8 +6,8 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /** Whether and how often to look for a new version, when it last happened and which version the user skipped. */
 class UpdateCheckStore(private val store: SettingsKvStore) {
-    private val enabledFlow = MutableStateFlow(store.getBoolean(KEY_ENABLED, false))
     private val promptShownFlow = MutableStateFlow(store.getBoolean(KEY_PROMPT_SHOWN, false))
+    private val enabledFlow = MutableStateFlow(initialEnabled())
     private val unitFlow = MutableStateFlow(UpdateCheckUnit.fromStorage(store.getString(KEY_UNIT, UpdateCheckUnit.Days.name)))
     private val amountFlow = MutableStateFlow(UpdateCheckFrequency.sanitizeAmount(unitFlow.value, store.getInt(KEY_AMOUNT, 1)))
     private val lastCheckFlow = MutableStateFlow(store.getLong(KEY_LAST_CHECK, 0L))
@@ -19,6 +19,10 @@ class UpdateCheckStore(private val store: SettingsKvStore) {
     val intervalAmount: StateFlow<Int> = amountFlow.asStateFlow()
     val lastCheckEpochMs: StateFlow<Long> = lastCheckFlow.asStateFlow()
     val skippedVersion: StateFlow<String> = skippedFlow.asStateFlow()
+
+    /** On unless the user turned it off, or declined the former opt-in prompt (which stored no value). */
+    private fun initialEnabled(): Boolean =
+        if (store.contains(KEY_ENABLED)) store.getBoolean(KEY_ENABLED, true) else !promptShownFlow.value
 
     fun setEnabled(value: Boolean) {
         store.putBoolean(KEY_ENABLED, value)
@@ -52,7 +56,7 @@ class UpdateCheckStore(private val store: SettingsKvStore) {
 
     /** The settings store has been cleared; bring the in-memory state back to the defaults. */
     fun forgetInMemory() {
-        enabledFlow.value = false
+        enabledFlow.value = true
         promptShownFlow.value = false
         unitFlow.value = UpdateCheckUnit.Days
         amountFlow.value = 1

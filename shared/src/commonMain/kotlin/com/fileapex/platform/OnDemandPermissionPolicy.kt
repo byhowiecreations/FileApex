@@ -12,13 +12,11 @@ object OnDemandPermissionPolicy {
     fun shouldOfferPostPairSetup(
         pairedCount: Int,
         steps: List<OnboardingPermissionStep>,
-        updateCheckPending: Boolean = false,
         criticalNoticePending: Boolean = false,
         bannerDismissed: Boolean = false
     ): Boolean =
         pairedCount > 0 && !bannerDismissed && (
             steps.any { !it.granted && it.id != STORAGE_STEP_ID } ||
-                updateCheckPending ||
                 criticalNoticePending
             )
 

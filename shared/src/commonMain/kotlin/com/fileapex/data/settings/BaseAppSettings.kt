@@ -57,6 +57,7 @@ class BaseAppSettings(
 
     override val updateCheck = UpdateCheckStore(store)
     override val explorerFavoritesStore = ExplorerFavoritesStore(store)
+    override val locationMenu = LocationMenuSettings(store)
 
     override val pairLink = PairLinkSettings(store)
     override val motion = MotionSettings(store)
@@ -200,6 +201,7 @@ class BaseAppSettings(
         cluster.forgetInMemory()
         updateCheck.forgetInMemory()
         explorerFavoritesStore.forgetInMemory()
+        locationMenu.forgetInMemory()
         companion.forgetInMemory()
         pairLink.clear()
         appearance.forgetInMemory()
@@ -267,6 +269,7 @@ class BaseAppSettings(
         const val KEY_KINETIC_SPHERE_CLEAN_MODE = "kinetic_sphere_clean_mode"
         const val KEY_KINETIC_SPHERE_CONNECTED_LINES = "kinetic_sphere_connected_lines"
         const val KEY_KINETIC_SPHERE_ORBITAL_RINGS = "kinetic_sphere_orbital_rings"
+        const val KEY_KINETIC_POSITION_GUIDES = "kinetic_position_guides"
         const val KEY_KINETIC_SPHERE_PERSISTENT_WALLPAPER = "kinetic_sphere_persistent_wallpaper"
         const val KEY_FREESTYLE_CARD_OPTIONS_X = "freestyle_card_options_x"
         const val KEY_FREESTYLE_CARD_OPTIONS_Y = "freestyle_card_options_y"
@@ -304,6 +307,7 @@ class BaseAppSettings(
         const val KEY_DROP_FILES_DRAG_OUT_MOVES = "drop_files_drag_out_moves"
         const val KEY_TRAY_MENU_STYLE = "tray_menu_style"
         const val KEY_DESKTOP_AUTOSTART = "desktop_autostart"
+        const val KEY_DESKTOP_CLOSE_TO_TRAY = "desktop_close_to_tray"
         const val KEY_DEVICE_ORDER = "device_order_ids"
         const val KEY_DEVICE_ORDER_UPDATED_AT = "device_order_updated_at_epoch_ms"
         const val KEY_CLUSTER_MEMBERSHIP_VERSION = "cluster_membership_version"
@@ -332,6 +336,7 @@ class BaseAppSettings(
         const val KEY_DRIVE_RELAY_OPT_IN_PROMPT_SHOWN = "drive_relay_opt_in_prompt_shown"
         const val KEY_DRIVE_PURGE_AFTER_72H = "drive_purge_after_72h"
         const val KEY_DRIVE_RELAY_ENCRYPTION = "drive_relay_encryption"
+        const val KEY_DRIVE_RELAY_UPLOAD_JOBS = "drive_relay_upload_jobs"
         const val KEY_CELLULAR_SEND_PROMPT_ACK = "cellular_send_prompt_ack"
         const val KEY_CELLULAR_RECEIVE_PROMPT_ACK = "cellular_receive_prompt_ack"
         const val KEY_DIAGNOSTICS_PRIVATE_KEY = "diagnostics_private_key_b64"

@@ -119,4 +119,25 @@ class BrowsePlacesTest {
     fun theFoldersToLookInsideAreTheOnesThatHoldMedia() {
         assertEquals(listOf("DCIM", "Pictures", "Movies", "MIUI"), BrowsePlaces.nestedParents)
     }
+
+    @Test
+    fun aDriveCarriesItsFreeSpaceAndAFolderHasNone() {
+        val places = BrowsePlaces.of(listOf(folder("Desktop")), windowsDrives, "C:/Users/cliff")
+        assertEquals(5L, places.first { it.isDrive }.freeBytes)
+        assertEquals(-1L, places.first { !it.isDrive }.freeBytes)
+    }
+
+    @Test
+    fun aRemovableDriveStaysFlaggedSoTheMenuCanSetItApart() {
+        val drives = listOf(volume("C:", "C:\\"), volume("F:", "F:\\").copy(isRemovable = true))
+        val places = BrowsePlaces.of(emptyList(), drives, "C:/Users/cliff")
+        assertEquals(listOf(false, true), places.map { it.isRemovable })
+    }
+
+    @Test
+    fun aDriveCarriesItsKindToTheMenu() {
+        val drives = listOf(volume("C:", "C:\\").copy(kind = com.fileapex.platform.DriveKind.Nvme), volume("D:", "D:\\"))
+        val places = BrowsePlaces.of(emptyList(), drives, "C:/Users/cliff")
+        assertEquals(listOf(com.fileapex.platform.DriveKind.Nvme, com.fileapex.platform.DriveKind.Unknown), places.map { it.kind })
+    }
 }

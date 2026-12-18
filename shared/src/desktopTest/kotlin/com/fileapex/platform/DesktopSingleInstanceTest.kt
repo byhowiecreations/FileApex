@@ -3,8 +3,6 @@ package com.fileapex.platform
 import com.fileapex.domain.launch.DesktopLaunchInbox
 import com.fileapex.domain.launch.DesktopLaunchRequest
 import java.io.IOException
-import java.net.InetAddress
-import java.net.Socket
 import java.net.URLClassLoader
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -51,20 +49,27 @@ class DesktopSingleInstanceTest {
         } finally { owner.close() }
     }
 
-    @Test fun aConnectionWithoutThePrivateCredentialCannotSubmitALaunch() {
+    @Test fun aClientOfAnotherProtocolVersionCannotSubmitALaunch() {
         val inbox = DesktopLaunchInbox()
         val owner = checkNotNull(DesktopSingleInstance.start(temp.root, DesktopLaunchRequest(cwd = temp.root.path), inbox::offer))
         try {
-            val descriptor = DesktopInstanceWire.readDescriptor(temp.root)
-            Socket(InetAddress.getByName("127.0.0.1"), descriptor.port).use { socket ->
-                socket.soTimeout = 5_000
-                socket.getOutputStream().write(ByteArray(32) { 1 })
-                assertEquals(32, socket.getInputStream().readNBytes(32).size)
-                socket.getOutputStream().write(ByteArray(32))
-                assertEquals(-1, socket.getInputStream().read())
+            LocalIpc.connect(LocalIpc.directoryFor(temp.root), DesktopSingleInstance.SOCKET, 1000).use { connection ->
+                connection.soTimeout = 5_000
+                connection.output.write("fileapex-ipc 0 launch\n".encodeToByteArray())
+                connection.output.flush()
+                assertEquals(0, connection.input.read())
+                assertEquals(-1, connection.input.read())
             }
             assertEquals(1, inbox.pending.value.size)
         } finally { owner.close() }
+    }
+
+    @Test fun theLaunchSocketBelongsToTheOwnerAndGoesWhenTheOwnerLetsGo() {
+        val socket = File(LocalIpc.directoryFor(temp.root), "launch.sock")
+        val owner = checkNotNull(DesktopSingleInstance.start(temp.root, DesktopLaunchRequest(cwd = temp.root.path), DesktopLaunchInbox()::offer))
+        assertTrue(socket.exists())
+        owner.close()
+        assertFalse(socket.exists())
     }
 
     private fun child(mode: String): Process {
@@ -115,12 +120,12 @@ class DesktopSingleInstanceTest {
         val owner = checkNotNull(DesktopSingleInstance.start(temp.root, DesktopLaunchRequest(cwd = temp.root.path), DesktopLaunchInbox()::offer))
         try {
             @Suppress("UNCHECKED_CAST")
-            val clients = DesktopSingleInstance::class.java.getDeclaredField("clients").apply { isAccessible = true }.get(owner) as MutableSet<Socket>
-            clients += object : Socket() { override fun close() { throw IOException("stuck") } }
+            val clients = DesktopSingleInstance::class.java.getDeclaredField("clients").apply { isAccessible = true }.get(owner) as MutableSet<LocalConnection>
+            clients += object : LocalConnection(java.nio.channels.SocketChannel.open(java.net.StandardProtocolFamily.UNIX)) { override fun close() { throw IOException("stuck") } }
             owner.stopForwarding()
             val workers = DesktopSingleInstance::class.java.getDeclaredField("workers").apply { isAccessible = true }.get(owner) as java.util.concurrent.ExecutorService
             assertTrue(workers.isShutdown)
-            assertFalse(DesktopInstanceWire.descriptorFile(temp.root).exists())
+            assertFalse(File(LocalIpc.directoryFor(temp.root), "launch.sock").exists())
         } finally { owner.close() }
     }
 

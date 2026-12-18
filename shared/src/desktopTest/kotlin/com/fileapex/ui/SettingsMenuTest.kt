@@ -63,7 +63,7 @@ class SettingsMenuTest {
         )
         assertEquals(
             listOf(
-                SettingsMenuIds.LANGUAGE, SettingsMenuIds.BACKGROUND_PERSISTENCE, SettingsMenuIds.AUTO_LAUNCH,
+                SettingsMenuIds.LANGUAGE, SettingsMenuIds.MANAGE_PLACES, SettingsMenuIds.AUTO_LAUNCH,
                 SettingsMenuIds.CHECK_FOR_UPDATES
             ),
             idsIn(SettingsMenuSection.SystemApp)
@@ -198,7 +198,7 @@ class SettingsMenuTest {
         val ids = menu(showAdvanced = false).map { it.id }
         advancedIds.forEach { assertFalse("$it should be advanced", ids.contains(it)) }
         listOf(
-            SettingsMenuIds.DEVICE_NAME, SettingsMenuIds.LANGUAGE, SettingsMenuIds.BACKUP_SYNC, SettingsMenuIds.CHECK_FOR_UPDATES, SettingsMenuIds.REPORT_ISSUE,
+            SettingsMenuIds.DEVICE_NAME, SettingsMenuIds.LANGUAGE, SettingsMenuIds.MANAGE_PLACES, SettingsMenuIds.BACKUP_SYNC, SettingsMenuIds.CHECK_FOR_UPDATES, SettingsMenuIds.REPORT_ISSUE,
             SettingsMenuIds.BACKGROUND_PERSISTENCE, SettingsMenuIds.THEMES, SettingsMenuIds.BULLETIN_BOARD,
             SettingsMenuIds.NOTIFICATIONS, SettingsMenuIds.CLIPBOARD, SettingsMenuIds.DEVICE_DETAILS
         ).forEach { assertTrue("$it should stay basic", ids.contains(it)) }
@@ -224,8 +224,8 @@ class SettingsMenuTest {
     }
 
     @Test
-    fun theAdvancedSetIsTheSixRowsItWasPlusTheLinuxBackgroundService() {
-        assertEquals(advancedIds.toSet() + SettingsMenuIds.BACKGROUND_SERVICE, ADVANCED_IDS)
+    fun theAdvancedSetIsTheSevenRowsAndTheBackgroundServicePageIsBasic() {
+        assertEquals(advancedIds.toSet() + SettingsMenuIds.SHARE_TARGETS, ADVANCED_IDS)
     }
 
     @Test
@@ -345,7 +345,7 @@ class SettingsMenuTest {
         ).filter { it.section == SettingsMenuSection.SystemApp }.map { it.id }
         assertEquals(
             listOf(
-                SettingsMenuIds.LANGUAGE, SettingsMenuIds.BACKGROUND_PERSISTENCE, SettingsMenuIds.AUTO_LAUNCH,
+                SettingsMenuIds.LANGUAGE, SettingsMenuIds.MANAGE_PLACES, SettingsMenuIds.AUTO_LAUNCH,
                 SettingsMenuIds.DROP_FILES, SettingsMenuIds.CHECK_FOR_UPDATES
             ),
             ids(true)
@@ -380,20 +380,43 @@ class SettingsMenuTest {
     }
 
     @Test
-    fun theBackgroundServiceRowIsAnAdvancedSystemRowOnlyWhereTheServiceExists() {
-        fun ids(on: Boolean) = settingsMenuEntries(
+    fun theBackgroundPersistencePageIsAndroidOnlyAndDesktopGetsTheBackgroundServicePageInstead() {
+        fun ids(desktop: Boolean) = settingsMenuEntries(
+            playStoreBuild = false, desktopFileSelection = desktop, deviceNamePage = true, windowsFluent = false,
+            backgroundService = desktop
+        ).filter { it.section == SettingsMenuSection.SystemApp }.map { it.id }
+        assertTrue(SettingsMenuIds.BACKGROUND_PERSISTENCE in ids(false))
+        assertFalse(SettingsMenuIds.BACKGROUND_SERVICE in ids(false))
+        assertFalse(SettingsMenuIds.BACKGROUND_PERSISTENCE in ids(true))
+        assertTrue(SettingsMenuIds.BACKGROUND_SERVICE in ids(true))
+    }
+
+    @Test
+    fun theBackgroundServiceRowIsABasicSystemRowWhereTheCallerAsksForIt() {
+        fun ids(on: Boolean, showAdvanced: Boolean = false) = settingsMenuEntries(
             playStoreBuild = false, desktopFileSelection = true, deviceNamePage = true, windowsFluent = false,
-            backgroundService = on
+            backgroundService = on, showAdvanced = showAdvanced
         ).filter { it.section == SettingsMenuSection.SystemApp }.map { it.id }
         assertTrue(SettingsMenuIds.BACKGROUND_SERVICE in ids(true))
         assertFalse(SettingsMenuIds.BACKGROUND_SERVICE in ids(false))
         assertEquals(SettingsPage.BackgroundService, settingsPageFor(SettingsMenuIds.BACKGROUND_SERVICE))
-        assertTrue(SettingsMenuIds.BACKGROUND_SERVICE in ADVANCED_IDS)
-        val hidden = settingsMenuEntries(
-            playStoreBuild = false, desktopFileSelection = true, deviceNamePage = true, windowsFluent = false,
-            backgroundService = true, showAdvanced = false
-        )
-        assertFalse(hidden.any { it.id == SettingsMenuIds.BACKGROUND_SERVICE })
-        assertTrue(SettingsMenuOptions(backgroundService = true).entries(showAdvanced = true).any { it.id == SettingsMenuIds.BACKGROUND_SERVICE })
+        assertFalse(SettingsMenuIds.BACKGROUND_SERVICE in ADVANCED_IDS)
+        assertTrue(SettingsMenuIds.BACKGROUND_SERVICE in ids(true, showAdvanced = false))
+    }
+
+    @Test
+    fun theShareTargetsRowIsAnAdvancedAndroidOnlyRowAfterDeviceDetails() {
+        fun ids(shareTargets: Boolean) = settingsMenuEntries(
+            playStoreBuild = false,
+            desktopFileSelection = false,
+            deviceNamePage = false,
+            windowsFluent = false,
+            shareTargets = shareTargets
+        ).map { it.id }
+        val with = ids(true)
+        assertEquals(with.indexOf(SettingsMenuIds.DEVICE_DETAILS) + 1, with.indexOf(SettingsMenuIds.SHARE_TARGETS))
+        assertFalse(SettingsMenuIds.SHARE_TARGETS in ids(false))
+        assertEquals(SettingsPage.ShareTargets, settingsPageFor(SettingsMenuIds.SHARE_TARGETS))
+        assertTrue(SettingsMenuIds.SHARE_TARGETS in ADVANCED_IDS)
     }
 }

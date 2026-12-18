@@ -20,9 +20,13 @@ class DesktopHeadless(
     private val startShareServer: () -> Unit = DesktopShareServerController::start,
     private val startPresence: suspend () -> Unit = {
         FileApexServices.presenceMonitor.markUiInteractive()
-        PresenceForegroundRefresh.onAppForegrounded()
+        PresenceForegroundRefresh.onServiceStarted()
     },
     private val startCliIpc: () -> Unit = { CliIpcDaemon.start() },
+    private val startLaunchWork: () -> Unit = {
+        Thread(DesktopLaunchCoordinators.shared::runOnce, "FileApex-LaunchWork").apply { isDaemon = true }.start()
+    },
+    private val announceReady: () -> Unit = { SystemdNotify.ready() },
     private val shutdown: () -> Unit = ::stopServices
 ) {
     private val stopRequested = CountDownLatch(1)
@@ -38,6 +42,8 @@ class DesktopHeadless(
                     startPresence()
                 }
                 startCliIpc()
+                startLaunchWork()
+                announceReady()
                 stopRequested.await()
             }
         } finally {

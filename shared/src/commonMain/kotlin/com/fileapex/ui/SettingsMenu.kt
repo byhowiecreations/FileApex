@@ -19,11 +19,13 @@ object SettingsMenuIds {
     const val DOCK_ICON = "dock_icon"
     const val DROP_FILES = "drop_files"
     const val SHARE_PORT = "share_port"
+    const val SHARE_TARGETS = "share_targets"
     const val SHARED_DRIVES = "shared_drives"
     const val REPORT_ISSUE = "report_issue"
     const val BACKGROUND_PERSISTENCE = "background_persistence"
     const val AUTO_LAUNCH = "auto_launch"
     const val BACKGROUND_SERVICE = "background_service"
+    const val MANAGE_PLACES = "manage_places"
     const val TAILSCALE = "tailscale"
     const val IROH = "iroh"
     const val DRIVE_RELAY = "drive_relay"
@@ -77,6 +79,8 @@ fun settingsMenuEntries(
     sharePort: Boolean = false,
     /** The desktop can share its other drives with paired devices; Android has no drive list yet. */
     sharedDrives: Boolean = false,
+    /** Android lets the owner pick and order the devices in the share sheet and the launcher shortcuts. */
+    shareTargets: Boolean = false,
     /** When false, advanced rows are left out unless they are in use (see [inUseAdvancedIds]). */
     showAdvanced: Boolean = true,
     inUseAdvancedIds: Set<String> = emptySet(),
@@ -104,6 +108,7 @@ fun settingsMenuEntries(
     if (deviceNamePage) add(SettingsMenuSection.DevicesConnectivity, SettingsMenuIds.DEVICE_NAME)
     add(SettingsMenuSection.DevicesConnectivity, SettingsMenuIds.DEVICE_DETAILS)
     if (sharePort) add(SettingsMenuSection.DevicesConnectivity, SettingsMenuIds.SHARE_PORT)
+    if (shareTargets) add(SettingsMenuSection.DevicesConnectivity, SettingsMenuIds.SHARE_TARGETS)
     if (sharedDrives) add(SettingsMenuSection.DevicesConnectivity, SettingsMenuIds.SHARED_DRIVES)
     if (tailscale) add(SettingsMenuSection.DevicesConnectivity, SettingsMenuIds.TAILSCALE)
     if (iroh) add(SettingsMenuSection.DevicesConnectivity, SettingsMenuIds.IROH)
@@ -116,7 +121,8 @@ fun settingsMenuEntries(
     add(SettingsMenuSection.Security, SettingsMenuIds.LEAVE_CLUSTER)
 
     add(SettingsMenuSection.SystemApp, SettingsMenuIds.LANGUAGE)
-    add(SettingsMenuSection.SystemApp, SettingsMenuIds.BACKGROUND_PERSISTENCE)
+    add(SettingsMenuSection.SystemApp, SettingsMenuIds.MANAGE_PLACES)
+    if (!desktopFileSelection) add(SettingsMenuSection.SystemApp, SettingsMenuIds.BACKGROUND_PERSISTENCE)
     if (!desktopFileSelection || autoLaunchOnDesktop) add(SettingsMenuSection.SystemApp, SettingsMenuIds.AUTO_LAUNCH)
     if (backgroundService) add(SettingsMenuSection.SystemApp, SettingsMenuIds.BACKGROUND_SERVICE)
     if (dropFiles) add(SettingsMenuSection.SystemApp, SettingsMenuIds.DROP_FILES)
@@ -145,6 +151,7 @@ data class SettingsMenuOptions(
     val dropFiles: Boolean = false,
     val sharePort: Boolean = false,
     val sharedDrives: Boolean = false,
+    val shareTargets: Boolean = false,
     val showAdvancedSettings: Boolean = true,
     val inUseAdvancedIds: Set<String> = emptySet(),
     val navPosition: Boolean = true
@@ -168,6 +175,7 @@ data class SettingsMenuOptions(
         dropFiles = dropFiles,
         sharePort = sharePort,
         sharedDrives = sharedDrives,
+        shareTargets = shareTargets,
         showAdvanced = showAdvanced,
         inUseAdvancedIds = inUseAdvancedIds,
         navPosition = navPosition
@@ -181,9 +189,9 @@ data class SettingsMenuOptions(
 val ADVANCED_IDS: Set<String> = setOf(
     SettingsMenuIds.TAILSCALE,
     SettingsMenuIds.IROH,
+    SettingsMenuIds.SHARE_TARGETS,
     SettingsMenuIds.DRIVE_RELAY,
     SettingsMenuIds.PIN_REQUIRED,
     SettingsMenuIds.GOOGLE_ACCOUNT,
-    SettingsMenuIds.LEAVE_CLUSTER,
-    SettingsMenuIds.BACKGROUND_SERVICE
+    SettingsMenuIds.LEAVE_CLUSTER
 )

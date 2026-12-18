@@ -11,7 +11,9 @@ import android.view.View
 import android.widget.RemoteViews
 import com.fileapex.R
 import com.fileapex.di.FileApexServices
+import com.fileapex.domain.widget.WidgetAccent
 import com.fileapex.domain.widget.WidgetActionTarget
+import com.fileapex.domain.widget.accent
 import com.fileapex.domain.widget.WidgetBatteryFormatter
 import com.fileapex.domain.widget.WidgetConfig
 import com.fileapex.domain.widget.WidgetKind
@@ -139,6 +141,7 @@ object WidgetUiFormatter {
             }
             views.setViewVisibility(containerId, View.VISIBLE)
             views.setImageViewResource(iconId, iconForAction(target))
+            tint(views, containerId, iconId, target.accent())
             views.setTextViewText(labelId, actionLabel(context, target, ready))
             views.setOnClickPendingIntent(
                 containerId,
@@ -190,6 +193,7 @@ object WidgetUiFormatter {
             ?: text(ready, "widget_battery_placeholder", "Tap refresh for battery")
         views.setTextViewText(R.id.widget_device_battery_text, batteryText)
         views.setTextViewText(R.id.widget_device_browse_label, text(ready, "widget_action_browse_device", "Browse device"))
+        tint(views, R.id.widget_device_browse_btn, null, WidgetAccent.BROWSE)
 
         views.setOnClickPendingIntent(R.id.widget_configure_btn, configurePendingIntent(context, appWidgetId))
         val browseIntent = if (configured && deviceId != null) {
@@ -216,6 +220,7 @@ object WidgetUiFormatter {
         ready: Boolean
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_drop_target)
+        tint(views, R.id.widget_drop_tap_area, R.id.widget_drop_icon, WidgetAccent.SEND)
         if (!configured) {
             views.setTextViewText(R.id.widget_drop_title, text(ready, "widget_tap_to_configure", "Tap to configure"))
             views.setViewVisibility(R.id.widget_binding_badge, View.GONE)
@@ -272,12 +277,28 @@ object WidgetUiFormatter {
 
     private fun renderLocalFiles(context: Context, appWidgetId: Int, ready: Boolean): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_local_files)
+        tint(views, R.id.widget_local_files_tap_area, R.id.widget_local_files_icon, WidgetAccent.BROWSE)
         views.setTextViewText(R.id.widget_local_files_title, actionLabel(context, WidgetActionTarget.OPEN_LOCAL_FILES, ready))
         views.setOnClickPendingIntent(
             R.id.widget_local_files_tap_area,
             actionPendingIntent(context, appWidgetId, appWidgetId * 10, WidgetActionTarget.OPEN_LOCAL_FILES, WidgetTargetBinding.AskEachTime)
         )
         return views
+    }
+
+    private fun tint(views: RemoteViews, tileId: Int, iconId: Int?, accent: WidgetAccent) {
+        views.setInt(tileId, "setBackgroundResource", tileFor(accent))
+        iconId?.let { views.setInt(it, "setColorFilter", accent.argb.toInt()) }
+    }
+
+    private fun tileFor(accent: WidgetAccent): Int = when (accent) {
+        WidgetAccent.SEND -> R.drawable.widget_tile_send
+        WidgetAccent.CLIPBOARD -> R.drawable.widget_tile_clipboard
+        WidgetAccent.BOARD -> R.drawable.widget_tile_board
+        WidgetAccent.BROWSE -> R.drawable.widget_tile_browse
+        WidgetAccent.BATTERY -> R.drawable.widget_tile_battery
+        WidgetAccent.ALERT -> R.drawable.widget_tile_alert
+        WidgetAccent.LINK -> R.drawable.widget_tile_link
     }
 
     fun actionLabel(context: Context, target: WidgetActionTarget, ready: Boolean = FileApexAndroidBootstrap.ensureInitialized(context)): String =

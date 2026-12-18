@@ -50,35 +50,12 @@ class OnboardingAndPopupGateTest {
     }
 
     @Test
-    fun `update and critical notice dialogs never auto-show at startup`() {
+    fun `critical notice dialog never auto-shows at startup`() {
         assertFalse(StartupPromptGate.showStartupDialogs)
         assertFalse(
-            StartupPromptGate.canShowUpdatePrompt(
-                welcomeTutorialShown = false,
-                managedByStore = false,
-                answered = false,
-                enabled = false,
-                wiping = false,
-                wipeOutcomePending = false
-            )
-        )
-        assertFalse(
             StartupPromptGate.canShowCriticalNoticeConsent(
                 welcomeTutorialShown = false,
                 choiceMade = false,
-                managedByStore = false,
-                updatePromptShown = true,
-                checkingForUpdates = true,
-                wiping = false,
-                wipeOutcomePending = false
-            )
-        )
-        assertFalse(
-            StartupPromptGate.canShowUpdatePrompt(
-                welcomeTutorialShown = true,
-                managedByStore = false,
-                answered = false,
-                enabled = false,
                 wiping = false,
                 wipeOutcomePending = false
             )
@@ -87,9 +64,6 @@ class OnboardingAndPopupGateTest {
             StartupPromptGate.canShowCriticalNoticeConsent(
                 welcomeTutorialShown = true,
                 choiceMade = false,
-                managedByStore = false,
-                updatePromptShown = true,
-                checkingForUpdates = true,
                 wiping = false,
                 wipeOutcomePending = false
             )
@@ -97,12 +71,7 @@ class OnboardingAndPopupGateTest {
     }
 
     @Test
-    fun `post-pair setup tracks pending update and critical notice choices until answered`() {
-        assertTrue(StartupPromptGate.isUpdatePromptPending(managedByStore = false, answered = false, enabled = false))
-        assertFalse(StartupPromptGate.isUpdatePromptPending(managedByStore = true, answered = false, enabled = false))
-        assertFalse(StartupPromptGate.isUpdatePromptPending(managedByStore = false, answered = true, enabled = false))
-        assertFalse(StartupPromptGate.isUpdatePromptPending(managedByStore = false, answered = false, enabled = true))
-
+    fun `post-pair setup tracks the pending critical notice choice until answered`() {
         assertTrue(StartupPromptGate.isCriticalNoticePending(choiceMade = false))
         assertFalse(StartupPromptGate.isCriticalNoticePending(choiceMade = true))
     }

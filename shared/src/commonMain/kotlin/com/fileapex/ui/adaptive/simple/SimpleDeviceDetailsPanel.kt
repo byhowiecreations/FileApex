@@ -33,9 +33,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,10 +44,10 @@ import androidx.compose.ui.unit.sp
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.diagnostics.DeviceDetailsDisplayPreferences
 import com.fileapex.domain.diagnostics.DeviceDiagnosticsFormatter
-import com.fileapex.domain.presence.RouteKind
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.presentation.DevicesViewModel
+import com.fileapex.ui.devices.rememberReachedByText
 
 @Composable
 internal fun SimpleDeviceDetailsPanel(
@@ -68,18 +65,10 @@ internal fun SimpleDeviceDetailsPanel(
     val preferences by FileApexServices.settings.deviceDetails.displayPreferences.collectAsState(
         DeviceDetailsDisplayPreferences.defaults()
     )
-    val reachedVia by FileApexServices.presenceMonitor.reachedVia.collectAsState()
-    var addressText by remember(device.deviceId) { mutableStateOf("") }
+    val reachedByText = rememberReachedByText(device.deviceId)
 
     LaunchedEffect(device.deviceId) {
         devicesViewModel.requestDeviceDetails(device.deviceId, summaryOnly = false)
-        val entity = FileApexServices.deviceRepository.getDevice(device.deviceId)
-        val endpoint = entity?.let { FileApexServices.presenceMonitor.endpointIfOnline(it) }
-        addressText = when {
-            endpoint != null -> "${endpoint.host}:${endpoint.port}"
-            entity != null && entity.lastKnownIp.isNotBlank() -> "${entity.lastKnownIp}:${entity.port}"
-            else -> ""
-        }
     }
 
     val details = state.deviceDetails?.takeIf { it.deviceId == device.deviceId }
@@ -87,11 +76,6 @@ internal fun SimpleDeviceDetailsPanel(
     val versionDisplay = device.shownVersion?.let { "v$it" }
     val canSendClip = SimpleDeviceDetailsPolicy.canSendClip(device)
     val canRing = SimpleDeviceDetailsPolicy.canRing(device)
-    val transportLabel = when (reachedVia[device.deviceId]) {
-        RouteKind.Tailnet -> "Tailscale"
-        RouteKind.Iroh -> "Iroh"
-        RouteKind.Lan, null -> snapshot?.network?.interfaceType?.takeIf { it.isNotBlank() && it != "Unknown" } ?: "LAN"
-    }
 
     Column(
         modifier = modifier
@@ -195,12 +179,12 @@ internal fun SimpleDeviceDetailsPanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringRes("device_transport"),
+                    text = stringRes("reached_by"),
                     style = MaterialTheme.typography.bodySmall,
                     color = SimpleModernPalette.TextSecondary
                 )
                 Text(
-                    text = if (addressText.isNotBlank()) "$transportLabel · $addressText" else transportLabel,
+                    text = reachedByText,
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.SemiBold,
                     color = SimpleModernPalette.TextPrimary,
@@ -253,7 +237,7 @@ private fun DeviceDetailsSummaryCard(
                             .background(if (device.online) SimpleModernPalette.AccentMint else SimpleModernPalette.TextSecondary)
                     )
                     Text(
-                        text = stringRes(if (device.online) "status_ready" else "status_offline"),
+                        text = stringRes(if (device.online) "online" else "offline"),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (device.online) SimpleModernPalette.AccentMintSoft else SimpleModernPalette.TextSecondary
                     )

@@ -36,6 +36,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -84,6 +85,15 @@ internal fun KineticScope.KineticOrbitCanvas() {
                             strokeWidth = lineWidth,
                             pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
                         )
+                }
+            }
+            snapGuides.forEach { guide ->
+                val guideColor = Color(0xFF00E5FF).copy(alpha = 0.55f)
+                val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                when (guide) {
+                    is KineticGuide.Vertical -> drawLine(guideColor, Offset(guide.x, 0f), Offset(guide.x, size.height), 1.5f.dp.toPx(), pathEffect = dash)
+                    is KineticGuide.Horizontal -> drawLine(guideColor, Offset(0f, guide.y), Offset(size.width, guide.y), 1.5f.dp.toPx(), pathEffect = dash)
+                    is KineticGuide.Ring -> drawCircle(guideColor, guide.radius, Offset(centerX, centerY), style = Stroke(1.5f.dp.toPx(), pathEffect = dash))
                 }
             }
         }

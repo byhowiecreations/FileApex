@@ -70,7 +70,7 @@ private data class ResolvedMenuRow(
 
 private val platformRowIds = setOf(
     SettingsMenuIds.WINDOWS_DESIGN, SettingsMenuIds.DROP_FILES, SettingsMenuIds.SHARE_PORT,
-    SettingsMenuIds.SHARED_DRIVES, SettingsMenuIds.BACKGROUND_SERVICE, SettingsMenuIds.DOCK_ICON
+    SettingsMenuIds.SHARE_TARGETS, SettingsMenuIds.SHARED_DRIVES, SettingsMenuIds.BACKGROUND_SERVICE, SettingsMenuIds.DOCK_ICON
 )
 
 /** The rows whose presence depends on the platform; [id] is always one of [platformRowIds]. */
@@ -91,10 +91,20 @@ private fun platformMenuRow(id: String, state: SettingsUiState, openRowPage: () 
             subtitle = stringRes("share_port_row_desc"),
             onClick = openRowPage
         )
+        SettingsMenuIds.SHARE_TARGETS -> ResolvedMenuRow(
+            title = stringRes("share_targets"),
+            subtitle = stringRes("share_targets_row_desc"),
+            onClick = openRowPage
+        )
         SettingsMenuIds.SHARED_DRIVES -> ResolvedMenuRow(stringRes("shared_drives"), com.fileapex.ui.settings.sharedDrivesSubtitle(), openRowPage)
         SettingsMenuIds.BACKGROUND_SERVICE -> ResolvedMenuRow(
             title = stringRes("background_service"),
             subtitle = stringRes(if (com.fileapex.platform.BackgroundServiceControl.handler?.isOn() == true) "on" else "off"),
+            onClick = openRowPage
+        )
+        SettingsMenuIds.MANAGE_PLACES -> ResolvedMenuRow(
+            title = stringRes("manage_places_title"),
+            subtitle = stringRes("manage_places_row_desc"),
             onClick = openRowPage
         )
         SettingsMenuIds.DOCK_ICON -> ResolvedMenuRow(

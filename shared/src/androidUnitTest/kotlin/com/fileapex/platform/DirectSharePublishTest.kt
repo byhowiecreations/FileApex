@@ -232,4 +232,30 @@ class DirectSharePublishTest {
         )
         assertTrue(recorded.isEmpty())
     }
+
+    @Test
+    fun aChosenOrderPublishesOnlyThoseDevicesInThatOrder() {
+        fun device(id: String, name: String) = PairedDeviceEntity(
+            deviceId = id, deviceName = name, lastKnownIp = "192.168.1.10", port = 17420,
+            publicKeyHash = "hash-$id", rootPath = "/", platform = "desktop", os = "macos"
+        )
+        val peers = listOf(device("a", "Alpha"), device("b", "Bravo"), device("c", "Charlie"))
+        val plan = DirectShareShortcutCoordinator.planPublishShortcuts(
+            peers = peers,
+            friendCount = 0,
+            maxDynamicCount = 15,
+            usageCountFor = { if (it == "a") 9 else 0 },
+            chosenOrder = listOf("c", "a")
+        )
+        assertEquals(listOf("c", "a"), plan.dynamicPeers.map { it.deviceId })
+        assertEquals(listOf("c", "a"), plan.pushPeers.map { it.deviceId })
+
+        val automatic = DirectShareShortcutCoordinator.planPublishShortcuts(
+            peers = peers,
+            friendCount = 0,
+            maxDynamicCount = 15,
+            usageCountFor = { if (it == "a") 9 else 0 }
+        )
+        assertEquals(listOf("a", "b", "c"), automatic.dynamicPeers.map { it.deviceId })
+    }
 }

@@ -3,19 +3,6 @@ package com.fileapex.cli.ipc
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** The port of this user's app for the CLI, in a file only that user can read: users of one machine share its loopback, so no port can be fixed. */
-object CliIpcPort {
-    fun file(directory: java.io.File) = java.io.File(directory, "cli-ipc.port")
-
-    fun read(directory: java.io.File): Int? = try {
-        file(directory).takeIf { it.isFile && it.length() <= 16 && com.fileapex.platform.LocalApiFile.ownerOnly(it) }?.readText()?.trim()?.toIntOrNull()?.takeIf { it in 1..65535 }
-    } catch (_: java.io.IOException) { null }
-
-    fun publish(directory: java.io.File, port: Int) = com.fileapex.platform.LocalApiFile.publish(file(directory), port.toString())
-
-    fun remove(directory: java.io.File) { file(directory).delete() }
-}
-
 /** What the CLI finds when it looks for the app: nothing there, or the app answering but not accepting the CLI. */
 enum class CliAppStatus { Running, NotRunning, Refused }
 

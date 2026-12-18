@@ -10,7 +10,9 @@ expect object GoogleDriveClient {
         localAbsolutePath: String,
         fileName: String,
         mimeType: String = "application/octet-stream",
-        onProgress: ((sentBytes: Long, totalBytes: Long) -> Unit)? = null
+        onProgress: ((sentBytes: Long, totalBytes: Long) -> Unit)? = null,
+        existingSessionUrl: String? = null,
+        onSessionStarted: ((sessionUrl: String) -> Unit)? = null
     ): DriveUploadedFile
 
     suspend fun downloadToPath(
@@ -20,6 +22,9 @@ expect object GoogleDriveClient {
     )
 
     suspend fun deleteFile(driveFileId: String)
+
+    /** Free bytes in the signed-in Google account (limit minus everything stored), or null when the account has no limit. */
+    suspend fun storageFreeBytes(): Long?
 
     /**
      * Loads [log.md]. When [ifNoneMatch] matches the current metadata ETag, [DriveLedgerSnapshot.notModified]

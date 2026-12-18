@@ -106,5 +106,5 @@ private fun droppedPayloads(event: DragAndDropEvent): List<String> {
         }
         if (paths.isNotEmpty()) return paths
     }
-    return (event.dragData() as? DragData.FilesList)?.readFiles().orEmpty()
+    return (event.dragData() as? DragData.FilesList)?.readFilesOrEmpty().orEmpty()
 }

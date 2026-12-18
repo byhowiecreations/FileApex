@@ -7,7 +7,7 @@ import android.os.storage.StorageManager
 import java.io.File
 
 internal object AndroidVolumeMapper {
-    data class Raw(val path: String?, val label: String, val isPrimary: Boolean, val state: String)
+    data class Raw(val path: String?, val label: String, val isPrimary: Boolean, val state: String, val isRemovable: Boolean = true)
 
     private val browsableStates = setOf(Environment.MEDIA_MOUNTED, Environment.MEDIA_MOUNTED_READ_ONLY)
 
@@ -24,7 +24,8 @@ internal object AndroidVolumeMapper {
             label = volume.label.trim().ifEmpty { File(path).name },
             isHome = false,
             totalBytes = total,
-            freeBytes = free
+            freeBytes = free,
+            isRemovable = volume.isRemovable
         )
     }
 }
@@ -42,7 +43,7 @@ actual fun listStorageVolumes(): List<StorageVolume> {
         val root = appDir.absolutePath.substringBefore("/Android/data", missingDelimiterValue = "")
         if (root.isEmpty()) return@mapNotNull null
         val volume = manager.getStorageVolume(appDir) ?: return@mapNotNull null
-        AndroidVolumeMapper.Raw(root, volume.getDescription(volumeContext), volume.isPrimary, volume.state)
+        AndroidVolumeMapper.Raw(root, volume.getDescription(volumeContext), volume.isPrimary, volume.state, volume.isRemovable)
     }
     return AndroidVolumeMapper.map(raw) { path ->
         val stats = StatFs(path)

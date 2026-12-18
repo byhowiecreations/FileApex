@@ -39,6 +39,11 @@ import AppKit
             NSLog("FileApex MacApplicationLifecycle: applicationShouldTerminate -> NOW (shutdown, restart or logout)")
             return .terminateNow
         }
+        if currentQuitIsUserRequested(), let trayManager {
+            NSLog("FileApex MacApplicationLifecycle: applicationShouldTerminate -> quit through the app (user quit)")
+            trayManager.requestQuit()
+            return .terminateCancel
+        }
         NSLog("FileApex MacApplicationLifecycle: applicationShouldTerminate -> CANCEL (tray mode)")
         return .terminateCancel
     }

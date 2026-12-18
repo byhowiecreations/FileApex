@@ -62,25 +62,26 @@ internal fun DeviceDetailsDialog(
     )
 }
 
-/** The "Reached by" row shared by the Device Details dialog and the Simple theme's Info page. */
+/** The route text behind the "Reached by" row, shared by the Device Details dialog and the Simple theme's details panel. */
+@Composable
+internal fun rememberReachedByText(deviceId: String): String {
+    val reachedVia by FileApexServices.presenceMonitor.reachedVia.collectAsState()
+    return DeviceListRow.reachedByDisplay(deviceId, reachedVia[deviceId], IrohRuntime.livePath(deviceId))
+}
+
 @Composable
 internal fun ReachedByField(deviceId: String) {
-    val reachedVia by FileApexServices.presenceMonitor.reachedVia.collectAsState()
-    val kind = reachedVia[deviceId]
+    val text = rememberReachedByText(deviceId)
     Column {
         Text(
             text = stringRes("reached_by"),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
-        Text(
-            text = DeviceListRow.reachedByDisplay(deviceId, kind, IrohRuntime.livePath(deviceId)),
-            style = MaterialTheme.typography.bodyMedium
-        )
+        Text(text = text, style = MaterialTheme.typography.bodyMedium)
     }
 }
 
-/** The scrollable detail rows, shared by the dialog and the Carousel card back. */
 @Composable
 internal fun DeviceDetailsRows(details: DeviceDetailsState, snapshot: PeerDeviceDiagnostics, modifier: Modifier, bottomInset: androidx.compose.ui.unit.Dp = 0.dp) {
     val displayPreferences by FileApexServices.settings.deviceDetails.displayPreferences

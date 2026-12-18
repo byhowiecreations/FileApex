@@ -47,6 +47,11 @@ actual object DriveRelayNotifier {
         post(title, body)
     }
 
+    actual fun notifyReceiveBlocked(fileName: String, reason: String) {
+        val safeName = fileName.ifBlank { com.fileapex.i18n.AppI18n.t("file_generic") }
+        post(com.fileapex.i18n.AppI18n.t("drive_receive_blocked", safeName), reason)
+    }
+
     actual fun notifyRetrieved(fileNames: List<String>) {
         if (fileNames.isEmpty()) return
         val title = if (fileNames.size == 1) {

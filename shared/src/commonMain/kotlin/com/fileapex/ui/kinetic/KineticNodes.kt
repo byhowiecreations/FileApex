@@ -147,8 +147,7 @@ internal fun KineticScope.KineticNode(index: Int, row: DeviceListRow) {
 
         val statusColor = if (row.online) Color(0xFF00E676) else Color(0xFFFFC107)
         var dropHover by remember { mutableStateOf(false) }
-        val latestNodeCx by rememberUpdatedState(nodeCx)
-        val latestNodeCy by rememberUpdatedState(nodeCy)
+        val nodeDrag = rememberKineticNodeDrag(index, row, nodeCx, nodeCy)
 
         Box(
             modifier = Modifier
@@ -211,46 +210,7 @@ internal fun KineticScope.KineticNode(index: Int, row: DeviceListRow) {
                                 CircleShape
                             )
                 )
-                // Do not key on nodeCx/nodeCy: that restarts the gesture mid-drag and locks nodes.
-                .pointerInput(row.deviceId, layoutBucket) {
-                    var dragX = 0f
-                    var dragY = 0f
-                    var dragged = false
-                    fun saveDrag(persist: Boolean) {
-                        if (!dragged || widthPx <= 1f || heightPx <= 1f) return
-                        val edge = with(density) { 64.dp.toPx() }.coerceAtMost(widthPx * 0.16f)
-                        val top = with(density) { 55.dp.toPx() }.coerceAtMost(heightPx * 0.12f)
-                        val bottom = with(density) { 76.dp.toPx() }.coerceAtMost(heightPx * 0.15f)
-                        val maxX = (widthPx - edge).coerceAtLeast(edge)
-                        val maxY = (heightPx - bottom).coerceAtLeast(top)
-                        val px = dragX.coerceIn(edge, maxX).roundToInt().toFloat().coerceIn(edge, maxX)
-                        val py = dragY.coerceIn(top, maxY).roundToInt().toFloat().coerceIn(top, maxY)
-                        FileApexServices.settings.kinetic.setNodeOffsets(
-                            mapOf(
-                                kineticFractionKey(layoutBucket, row.deviceId) to
-                                    Pair((px / widthPx).coerceIn(0f, 1f), (py / heightPx).coerceIn(0f, 1f))
-                            ),
-                            persist = persist
-                        )
-                    }
-                    detectDragGestures(
-                        onDragStart = {
-                            activeRadialNodeId = null
-                            dragged = false
-                            dragX = latestNodeCx
-                            dragY = latestNodeCy
-                        },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            dragged = true
-                            dragX += dragAmount.x
-                            dragY += dragAmount.y
-                            saveDrag(persist = false)
-                        },
-                        onDragCancel = { saveDrag(persist = true) },
-                        onDragEnd = { saveDrag(persist = true) }
-                    )
-                }
+                .then(nodeDrag)
                 .clickable {
                     activeRadialNodeId = if (isFocused) null else row.deviceId
                 },

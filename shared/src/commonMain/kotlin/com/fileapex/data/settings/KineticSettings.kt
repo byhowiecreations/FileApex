@@ -37,6 +37,17 @@ class KineticSettings(private val store: SettingsKvStore) {
         store.getBoolean(BaseAppSettings.KEY_KINETIC_SPHERE_PERSISTENT_WALLPAPER, false)
     )
 
+    private val positionGuidesFlow = MutableStateFlow(
+        store.getBoolean(BaseAppSettings.KEY_KINETIC_POSITION_GUIDES, false)
+    )
+
+    val positionGuidesEnabled: StateFlow<Boolean> = positionGuidesFlow.asStateFlow()
+
+    fun setPositionGuidesEnabled(enabled: Boolean) {
+        store.putBoolean(BaseAppSettings.KEY_KINETIC_POSITION_GUIDES, enabled)
+        positionGuidesFlow.value = enabled
+    }
+
     val sphereCleanMode: StateFlow<Boolean> = kineticSphereCleanModeFlow.asStateFlow()
 
     val sphereConnectedLinesEnabled: StateFlow<Boolean> = kineticSphereConnectedLinesFlow.asStateFlow()
@@ -94,5 +105,6 @@ class KineticSettings(private val store: SettingsKvStore) {
         kineticSphereConnectedLinesFlow.value = true
         kineticSphereOrbitalRingsFlow.value = true
         kineticSpherePersistentWallpaperFlow.value = false
+        positionGuidesFlow.value = false
     }
 }

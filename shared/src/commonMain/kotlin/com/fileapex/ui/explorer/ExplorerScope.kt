@@ -152,6 +152,10 @@ internal object ExplorerSplitPolicy {
         splitOpen: Boolean
     ): Boolean = layoutExpanded && isPrimaryPane && !isPicker && !splitOpen
 
+    /** This device's files sit on the left and the remote device on the right, whichever pane was opened first. */
+    fun primaryPaneFirst(primary: BrowseTarget, secondary: BrowseTarget): Boolean =
+        !(primary is BrowseTarget.Remote && secondary is BrowseTarget.Local)
+
     fun defaultSecondaryLocalTarget(): BrowseTarget.Local {
         val identity = FileApexServices.localIdentity
         return BrowseTarget.Local(

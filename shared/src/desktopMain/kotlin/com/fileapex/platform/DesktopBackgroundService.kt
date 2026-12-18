@@ -13,7 +13,7 @@ object DesktopAppQuit {
  * the entry; [restartNow] hands over by waiting for this process to end, starting the unit and asking it for the window.
  */
 class DesktopBackgroundService(
-    private val installer: DesktopServiceInstaller,
+    private val installer: BackgroundServiceInstaller,
     private val runsAsService: () -> Boolean,
     private val pid: () -> Long,
     private val spawn: (List<String>) -> Boolean,
@@ -36,11 +36,9 @@ class DesktopBackgroundService(
 
     override fun restartNow(): Boolean {
         val launcher = installer.launcher ?: return false
-        // Without the wait the launch can reach a unit that has not published itself yet, and then becomes the service instead of it.
-        val start = if (installer.unitFile.exists()) {
-            "systemctl --user start ${DesktopServiceInstaller.UNIT} 2>/dev/null; " +
-                "n=0; until \"\$0\" service status >/dev/null 2>&1 || [ \$n -ge $READY_TRIES ]; do n=\$((n+1)); sleep 0.5; done; "
-        } else ""
+        installer.refresh()
+        // The Linux unit is Type=notify, so this returns once the service answers; otherwise the launch would become the service instead of it.
+        val start = installer.managerStartShell()
         // The launcher is passed as $0, never spliced into the script text.
         // An AppImage run leaves LD_LIBRARY_PATH and APPDIR pointing into its own mount, which is gone once this process ends; a launcher that inherits them cannot start.
         val script = "unset LD_LIBRARY_PATH APPDIR ARGV0 OWD; while kill -0 ${pid()} 2>/dev/null; do sleep 0.2; done; ${start}exec \"\$0\""
@@ -50,15 +48,13 @@ class DesktopBackgroundService(
     }
 
     companion object {
-        private const val READY_TRIES = 30
-
         fun forThisProcess(): DesktopBackgroundService = DesktopBackgroundService(
-            DesktopServiceInstaller.forThisUser(),
+            BackgroundServiceInstaller.forThisUser(),
             runsAsService = { DesktopHeadless.active != null },
             pid = { ProcessHandle.current().pid() },
             spawn = { command ->
                 cancellableCatching("DesktopBackgroundService: starting the restart helper") {
-                    ProcessBuilder(listOf("setsid") + command)
+                    ProcessBuilder((if (DesktopPlatformPaths.desktopOs == DesktopPlatformPaths.DesktopOs.Linux) listOf("setsid") else emptyList()) + command)
                         .redirectInput(java.io.File("/dev/null"))
                         .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                         .redirectErrorStream(true)

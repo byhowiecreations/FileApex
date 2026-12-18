@@ -183,4 +183,16 @@ class DesktopSharePortTest {
         assertFalse(DesktopSharePort.relocate(8080, canBind = { false }, store = { stored += it }, moved = { _, _ -> }))
         assertTrue(stored.isEmpty())
     }
+
+    @Test
+    fun aPortOnlyHeldByClosedConnectionsStillCountsAsFreeAfterARestart() {
+        val port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
+        ServerSocket(port, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            java.net.Socket("127.0.0.1", port).use { client ->
+                server.accept().close()
+                client.getInputStream().read()
+            }
+        }
+        assertTrue(DesktopSharePort.canBind(port, "127.0.0.1"))
+    }
 }

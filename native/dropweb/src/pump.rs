@@ -1,13 +1,44 @@
 //! The download loop: reads the next piece from the connection while the previous piece is still being written, so the network
 //! and the disk take turns less. Kept free of browser types so it can be tested on the host with a fake source and sink.
 
-use futures_util::future::join;
+use futures_util::future::{join, select, Either};
+use std::pin::pin;
 
 pub const CHUNK: usize = 256 * 1024;
 
 pub trait Source {
     /// Reads up to `buf.len()` bytes; `Ok(0)` means the stream ended.
     async fn read(&mut self, buf: &mut [u8]) -> Result<usize, String>;
+}
+
+/// A timer, so the silence limit can be tested without waiting.
+pub trait Clock {
+    async fn sleep(&self, ms: u32);
+}
+
+/// Gives up on a source that sends nothing for `limit_ms`. A connection that lost its network can look open for a long time and
+/// never report an error; ending the attempt lets the page reconnect and carry on from the saved byte.
+pub struct Watched<S, C> {
+    inner: S,
+    clock: C,
+    limit_ms: u32,
+}
+
+impl<S, C> Watched<S, C> {
+    pub fn new(inner: S, clock: C, limit_ms: u32) -> Self {
+        Self { inner, clock, limit_ms }
+    }
+}
+
+impl<S: Source, C: Clock> Source for Watched<S, C> {
+    async fn read(&mut self, buf: &mut [u8]) -> Result<usize, String> {
+        let read = pin!(self.inner.read(buf));
+        let silence = pin!(self.clock.sleep(self.limit_ms));
+        match select(read, silence).await {
+            Either::Left((out, _)) => out,
+            Either::Right(_) => Err(format!("connection lost: silent for {} s", self.limit_ms / 1000)),
+        }
+    }
 }
 
 pub trait Sink {
@@ -179,5 +210,68 @@ mod tests {
         let mut sink = WaitsForNextRead { asked: source.asked.clone(), first_write_seen_asks: None };
         block_on(pump(&mut source, &mut sink, (3 * CHUNK) as u64)).unwrap();
         assert!(sink.first_write_seen_asks.unwrap() >= 2, "the second read must have started before the first write finished");
+    }
+
+    struct Never;
+
+    impl Source for Never {
+        async fn read(&mut self, _buf: &mut [u8]) -> Result<usize, String> {
+            std::future::pending().await
+        }
+    }
+
+    struct Instant;
+
+    impl Clock for Instant {
+        async fn sleep(&self, _ms: u32) {}
+    }
+
+    struct Forever;
+
+    impl Clock for Forever {
+        async fn sleep(&self, _ms: u32) {
+            std::future::pending().await
+        }
+    }
+
+    #[test]
+    fn a_connection_that_goes_silent_is_given_up_instead_of_waiting_forever() {
+        let mut source = Watched::new(Never, Instant, 20_000);
+        let mut buf = [0u8; 16];
+        let err = block_on(source.read(&mut buf)).unwrap_err();
+        assert!(err.starts_with("connection lost"), "{err}");
+    }
+
+    #[test]
+    fn a_connection_that_keeps_sending_is_not_cut() {
+        let mut source = Watched::new(Bytes::new(100, 40), Forever, 20_000);
+        let mut buf = [0u8; 16];
+        assert_eq!(block_on(source.read(&mut buf)), Ok(16));
+    }
+
+    #[test]
+    fn the_whole_download_fails_when_the_source_goes_silent_part_way() {
+        struct Stalls(Bytes, usize);
+        impl Source for Stalls {
+            async fn read(&mut self, buf: &mut [u8]) -> Result<usize, String> {
+                if self.1 == 0 {
+                    return std::future::pending().await;
+                }
+                self.1 -= 1;
+                self.0.read(buf).await
+            }
+        }
+        struct Keep(Vec<u8>);
+        impl Sink for Keep {
+            async fn write(&mut self, data: &[u8]) -> Result<(), String> {
+                self.0.extend_from_slice(data);
+                Ok(())
+            }
+        }
+        let mut source = Watched::new(Stalls(Bytes::new(1_000_000, 100_000), 3), Instant, 20_000);
+        let mut sink = Keep(Vec::new());
+        let err = block_on(pump(&mut source, &mut sink, 1_000_000)).unwrap_err();
+        assert!(err.starts_with("connection lost"), "{err}");
+        assert_eq!(sink.0.len(), 300_000);
     }
 }

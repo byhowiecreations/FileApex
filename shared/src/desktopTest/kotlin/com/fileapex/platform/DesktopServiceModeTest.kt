@@ -14,6 +14,8 @@ class DesktopServiceModeTest {
         val offered = mutableListOf<DesktopLaunchRequest>()
         var windowOpens = 0
         val opened = mutableListOf<DesktopLaunchRequest>()
+        val revealed = mutableListOf<DesktopLaunchRequest>()
+        val reveal: (DesktopLaunchRequest) -> Unit = { revealed += it }
         val offer: (DesktopLaunchRequest) -> Boolean = { offered += it; offerResult }
         val openWindow: (DesktopLaunchRequest) -> Boolean = { opened += it; windowOpens++; windowResult }
     }
@@ -44,7 +46,7 @@ class DesktopServiceModeTest {
     fun aHeadlessOwnerAcceptsASecondHeadlessStartWithoutDoingAnything() {
         val recorder = Recorder()
 
-        assertTrue(DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow)(request(args = listOf("--headless"))))
+        assertTrue(DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow, recorder.reveal)(request(args = listOf("--headless"))))
 
         assertTrue(recorder.offered.isEmpty())
         assertEquals(0, recorder.windowOpens)
@@ -54,7 +56,7 @@ class DesktopServiceModeTest {
     fun aStartAtSignInLeavesAHeadlessOwnerHeadless() {
         val recorder = Recorder()
 
-        assertTrue(DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow)(request(activate = false)))
+        assertTrue(DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow, recorder.reveal)(request(activate = false)))
 
         assertTrue(recorder.offered.isEmpty())
         assertEquals(0, recorder.windowOpens)
@@ -63,21 +65,51 @@ class DesktopServiceModeTest {
     @Test
     fun aNormalLaunchQueuesTheRequestAndThenOpensTheWindow() {
         val order = mutableListOf<String>()
-        val receive = DesktopServiceMode.headlessOwnerReceive({ order += "offer"; true }, { _ -> order += "window"; true })
+        val receive = DesktopServiceMode.headlessOwnerReceive({ order += "offer"; true }, { _ -> order += "window"; true }, { order += "reveal" })
 
         assertTrue(receive(request()))
 
-        assertEquals(listOf("offer", "window"), order)
+        assertEquals(listOf("offer", "window", "reveal"), order)
     }
 
     @Test
     fun aLaunchCarryingALinkOrFileOpensTheWindowEvenWithoutActivation() {
         val recorder = Recorder()
 
-        assertTrue(DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow)(request(args = listOf("fileapex://friend/x"), activate = false)))
+        assertTrue(DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow, recorder.reveal)(request(args = listOf("fileapex://friend/x"), activate = false)))
 
         assertEquals(1, recorder.offered.size)
         assertEquals(1, recorder.windowOpens)
+    }
+
+    @Test
+    fun aRelaunchRevealsAWindowThatIsAlreadyOpenButHiddenInTheTray() {
+        val recorder = Recorder()
+        val asked = request()
+
+        assertTrue(DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow, recorder.reveal)(asked))
+
+        assertEquals(listOf(asked), recorder.revealed)
+    }
+
+    @Test
+    fun aLinkLaunchWithoutActivationQueuesAndOpensButDoesNotStealFocus() {
+        val recorder = Recorder()
+
+        assertTrue(DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow, recorder.reveal)(request(args = listOf("fileapex://friend/x"), activate = false)))
+
+        assertTrue(recorder.revealed.isEmpty())
+    }
+
+    @Test
+    fun nothingIsRevealedForARefusedLaunch() {
+        val windowRefused = Recorder(windowResult = false)
+        assertFalse(DesktopServiceMode.headlessOwnerReceive(windowRefused.offer, windowRefused.openWindow, windowRefused.reveal)(request()))
+        assertTrue(windowRefused.revealed.isEmpty())
+
+        val queueRefused = Recorder(offerResult = false)
+        assertFalse(DesktopServiceMode.headlessOwnerReceive(queueRefused.offer, queueRefused.openWindow, queueRefused.reveal)(request()))
+        assertTrue(queueRefused.revealed.isEmpty())
     }
 
     @Test
@@ -85,7 +117,7 @@ class DesktopServiceModeTest {
         val recorder = Recorder()
         val asked = DesktopLaunchRequest(args = emptyList(), cwd = "/tmp", activate = true, display = mapOf("DISPLAY" to ":0"))
 
-        DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow)(asked)
+        DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow, recorder.reveal)(asked)
 
         assertEquals(listOf(asked), recorder.opened)
     }
@@ -94,31 +126,31 @@ class DesktopServiceModeTest {
     fun whenNoWindowCanBeOpenedTheLaunchIsRefusedNotSilentlyDropped() {
         val recorder = Recorder(windowResult = false)
 
-        assertFalse(DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow)(request()))
+        assertFalse(DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow, recorder.reveal)(request()))
     }
 
     @Test
     fun aRefusedRequestIsNotQueuedForAWindowThatWillNeverCome() {
         val recorder = Recorder(offerResult = false)
 
-        assertFalse(DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow)(request()))
+        assertFalse(DesktopServiceMode.headlessOwnerReceive(recorder.offer, recorder.openWindow, recorder.reveal)(request()))
         assertEquals(0, recorder.windowOpens)
     }
 
     @Test
-    fun theServiceRunsOnLinuxOnly() {
+    fun theServiceRunsOnLinuxAndMacOnly() {
         assertTrue(DesktopServiceMode.supportedOn(DesktopPlatformPaths.DesktopOs.Linux))
-        assertFalse(DesktopServiceMode.supportedOn(DesktopPlatformPaths.DesktopOs.MacOs))
+        assertTrue(DesktopServiceMode.supportedOn(DesktopPlatformPaths.DesktopOs.MacOs))
         assertFalse(DesktopServiceMode.supportedOn(DesktopPlatformPaths.DesktopOs.Windows))
     }
 
     @Test
-    fun aNormalLaunchRunsAsTheServiceOnlyOnLinuxWithTheServiceEnabled() {
+    fun aNormalLaunchRunsAsTheServiceOnlyOnLinuxOrMacWithTheServiceEnabled() {
         val linux = DesktopPlatformPaths.DesktopOs.Linux
         assertTrue(DesktopServiceMode.launchAsService(emptyArray(), linux, serviceEnabled = true))
         assertTrue(DesktopServiceMode.launchAsService(arrayOf("/home/u/a.txt"), linux, serviceEnabled = true))
         assertFalse(DesktopServiceMode.launchAsService(emptyArray(), linux, serviceEnabled = false))
-        assertFalse(DesktopServiceMode.launchAsService(emptyArray(), DesktopPlatformPaths.DesktopOs.MacOs, serviceEnabled = true))
+        assertTrue(DesktopServiceMode.launchAsService(emptyArray(), DesktopPlatformPaths.DesktopOs.MacOs, serviceEnabled = true))
         assertFalse(DesktopServiceMode.launchAsService(emptyArray(), DesktopPlatformPaths.DesktopOs.Windows, serviceEnabled = true))
     }
 

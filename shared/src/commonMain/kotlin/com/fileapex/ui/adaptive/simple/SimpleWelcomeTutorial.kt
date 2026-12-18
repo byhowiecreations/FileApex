@@ -239,20 +239,12 @@ fun PostPairBackgroundSetupBanner(
 ) {
     if (pairedCount <= 0) return
     val settings = FileApexServices.settings
-    val updateAnswered by settings.updateCheck.promptShown.collectAsState()
-    val updatesEnabled by settings.updateCheck.enabled.collectAsState()
     val noticeChoiceMade by settings.noticeSettings.choiceMade.collectAsState()
     val dismissed by settings.onboarding.postPairSetupBannerDismissed.collectAsState()
-    val updateCheckPending = StartupPromptGate.isUpdatePromptPending(
-        managedByStore = FileApexServices.managedByStore,
-        answered = updateAnswered,
-        enabled = updatesEnabled
-    )
     val criticalNoticePending = StartupPromptGate.isCriticalNoticePending(choiceMade = noticeChoiceMade)
     if (!OnDemandPermissionPolicy.shouldOfferPostPairSetup(
             pairedCount = pairedCount,
             steps = onboardingSteps,
-            updateCheckPending = updateCheckPending,
             criticalNoticePending = criticalNoticePending,
             bannerDismissed = dismissed
         )
@@ -277,7 +269,7 @@ fun PostPairBackgroundSetupBanner(
                         color = Color(0xFFEDF6F6)
                     )
                     Text(
-                        text = stringRes(if (hasPermissionSteps) "post_pair_setup_body" else "post_pair_setup_updates_body"),
+                        text = stringRes(if (hasPermissionSteps) "post_pair_setup_body" else "post_pair_setup_notice_body"),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFAEC7CA)
                     )

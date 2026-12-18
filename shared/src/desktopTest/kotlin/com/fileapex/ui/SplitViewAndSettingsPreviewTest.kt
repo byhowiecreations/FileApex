@@ -106,3 +106,28 @@ class SplitViewAndSettingsPreviewTest {
         assertFalse(com.fileapex.ui.settings.ThemeBadgeLayoutPolicy.softWrap)
     }
 }
+
+class SplitPaneOrderTest {
+    private val local = BrowseTarget.Local("local", "This device", "/")
+    private val remote = BrowseTarget.Remote("fx-peer", "Peer", "10.0.0.9", 8443, "/")
+
+    @Test
+    fun `opened local pane stays first next to a remote pane`() {
+        assertTrue(ExplorerSplitPolicy.primaryPaneFirst(primary = local, secondary = remote))
+    }
+
+    @Test
+    fun `local pane moves first when the opened pane is a remote device`() {
+        assertFalse(ExplorerSplitPolicy.primaryPaneFirst(primary = remote, secondary = local))
+    }
+
+    @Test
+    fun `two remote panes keep the opened one first`() {
+        assertTrue(ExplorerSplitPolicy.primaryPaneFirst(primary = remote, secondary = remote))
+    }
+
+    @Test
+    fun `two local panes keep the opened one first`() {
+        assertTrue(ExplorerSplitPolicy.primaryPaneFirst(primary = local, secondary = local))
+    }
+}

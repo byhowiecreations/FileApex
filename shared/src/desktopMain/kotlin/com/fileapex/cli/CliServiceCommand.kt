@@ -4,13 +4,13 @@ import com.fileapex.cli.ipc.CliIpcClient
 import com.fileapex.platform.DesktopHeadless
 import com.fileapex.platform.DesktopLifecycleLog
 import com.fileapex.platform.DesktopPlatformPaths
-import com.fileapex.platform.DesktopServiceInstaller
+import com.fileapex.platform.BackgroundServiceInstaller
 import com.fileapex.platform.DesktopServiceMode
 import java.io.File
 
 /** `fileapex service ...` as the CLI process runs it: set up the service, or ask the running app about itself. */
 class CliServiceCommand(
-    private val installer: DesktopServiceInstaller,
+    private val installer: BackgroundServiceInstaller,
     private val forward: (List<String>) -> Int?,
     private val startService: () -> Boolean,
     private val logs: () -> Int,
@@ -48,7 +48,7 @@ class CliServiceCommand(
         private const val TAIL_LINES = 200
 
         fun forThisUser(cwd: String): CliServiceCommand {
-            val installer = DesktopServiceInstaller.forThisUser()
+            val installer = BackgroundServiceInstaller.forThisUser()
             return CliServiceCommand(
                 installer = installer,
                 forward = { args -> CliIpcClient.forwardCommand(args, cwd) },
@@ -57,10 +57,12 @@ class CliServiceCommand(
             )
         }
 
-        private fun startDetached(installer: DesktopServiceInstaller): Boolean {
+        private fun startDetached(installer: BackgroundServiceInstaller): Boolean {
+            installer.refresh()
+            val managerCommand = installer.managerStartCommand()
             val command = when {
-                installer.unitFile.exists() -> listOf("systemctl", "--user", "start", DesktopServiceInstaller.UNIT)
-                installer.launcher != null -> listOf("setsid", installer.launcher, DesktopServiceMode.FLAG)
+                managerCommand != null -> managerCommand
+                installer.launcher != null -> listOfNotNull("setsid".takeIf { DesktopPlatformPaths.desktopOs == DesktopPlatformPaths.DesktopOs.Linux }, installer.launcher, DesktopServiceMode.FLAG)
                 else -> return false
             }
             val process = ProcessBuilder(command)
@@ -68,13 +70,11 @@ class CliServiceCommand(
                 .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                 .redirectError(ProcessBuilder.Redirect.DISCARD)
                 .start()
-            return installer.unitFile.exists().not() || process.waitFor() == 0
+            return managerCommand == null || process.waitFor() == 0
         }
 
-        private fun showLogs(installer: DesktopServiceInstaller): Int {
-            if (installer.unitFile.exists()) {
-                return ProcessBuilder("journalctl", "--user", "-u", DesktopServiceInstaller.UNIT, "-n", "$TAIL_LINES", "--no-pager").inheritIO().start().waitFor()
-            }
+        private fun showLogs(installer: BackgroundServiceInstaller): Int {
+            installer.logsCommand()?.let { return ProcessBuilder(it).inheritIO().start().waitFor() }
             val log = File(DesktopPlatformPaths.applicationSupportDirectory(), DesktopLifecycleLog.LOG_NAME)
             if (!log.isFile) { System.err.println("There is no FileApex log yet."); return 1 }
             log.readLines().takeLast(TAIL_LINES).forEach(::println)

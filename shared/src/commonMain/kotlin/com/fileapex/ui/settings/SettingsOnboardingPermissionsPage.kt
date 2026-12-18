@@ -38,20 +38,12 @@ import com.fileapex.notice.NoticeCoordinator
 import com.fileapex.platform.OnboardingPermissionStep
 import com.fileapex.ui.SettingsScreenLayoutMode
 import com.fileapex.ui.StartupPromptGate
-import com.fileapex.update.AppUpdateCoordinator
 
 @Composable
 internal fun shouldShowOnboardingSetupCard(onboardingSteps: List<OnboardingPermissionStep>): Boolean {
     val settings = FileApexServices.settings
-    val updateAnswered by settings.updateCheck.promptShown.collectAsState()
-    val updatesEnabled by settings.updateCheck.enabled.collectAsState()
     val noticeChoiceMade by settings.noticeSettings.choiceMade.collectAsState()
     return onboardingSteps.any { !it.granted } ||
-        StartupPromptGate.isUpdatePromptPending(
-            managedByStore = FileApexServices.managedByStore,
-            answered = updateAnswered,
-            enabled = updatesEnabled
-        ) ||
         StartupPromptGate.isCriticalNoticePending(choiceMade = noticeChoiceMade)
 }
 
@@ -71,17 +63,10 @@ internal fun OnboardingPermissionsSettingsPage(
     ) { contentModifier ->
         val settings = FileApexServices.settings
         val notices = settings.noticeSettings
-        val updateAnswered by settings.updateCheck.promptShown.collectAsState()
-        val updatesEnabled by settings.updateCheck.enabled.collectAsState()
         val noticeChoiceMade by notices.choiceMade.collectAsState()
-        val updatePending = StartupPromptGate.isUpdatePromptPending(
-            managedByStore = FileApexServices.managedByStore,
-            answered = updateAnswered,
-            enabled = updatesEnabled
-        )
         val noticePending = StartupPromptGate.isCriticalNoticePending(choiceMade = noticeChoiceMade)
         val remainingSteps = onboardingSteps.filter { !it.granted }
-        if (remainingSteps.isEmpty() && !updatePending && !noticePending) {
+        if (remainingSteps.isEmpty() && !noticePending) {
             Column(
                 modifier = contentModifier
                     .fillMaxSize()
@@ -123,7 +108,7 @@ internal fun OnboardingPermissionsSettingsPage(
             ) {
                 Text(
                     text = stringRes(
-                        if (remainingSteps.isNotEmpty()) "onboarding_permissions_subpage_hint" else "post_pair_setup_updates_body"
+                        if (remainingSteps.isNotEmpty()) "onboarding_permissions_subpage_hint" else "post_pair_setup_notice_body"
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -134,22 +119,6 @@ internal fun OnboardingPermissionsSettingsPage(
                         step = step,
                         denied = step.id in deniedOnboardingStepIds,
                         onGrant = { onGrantOnboardingStep(step.id) }
-                    )
-                }
-                if (updatePending) {
-                    OnboardingChoiceSetupCard(
-                        title = stringRes("update_prompt_title"),
-                        body = stringRes("update_prompt_body"),
-                        acceptLabel = stringRes("update_prompt_yes"),
-                        declineLabel = stringRes("update_prompt_no"),
-                        onAccept = {
-                            settings.updateCheck.setEnabled(true)
-                            settings.updateCheck.setPromptShown(true)
-                            AppUpdateCoordinator.onCheckForUpdatesEnabled()
-                        },
-                        onDecline = {
-                            settings.updateCheck.setPromptShown(true)
-                        }
                     )
                 }
                 if (noticePending) {

@@ -33,6 +33,12 @@ object DriveRelayCrypto {
 
     private fun tracked(buffer: ByteArray): ByteArray = buffer.also { bufferSink?.invoke(it) }
 
+    /** Size of the sealed file for [plainBytes] of content: the header plus one tag per chunk, and one chunk even when empty. */
+    fun encryptedSize(plainBytes: Long): Long {
+        val chunks = maxOf(1L, (plainBytes + CHUNK_BYTES - 1) / CHUNK_BYTES)
+        return HEADER_BYTES + plainBytes + chunks * TAG_BYTES
+    }
+
     fun newKey(): ByteArray = ByteArray(32).also { SecureRandom().nextBytes(it) }
 
     fun encryptFile(source: File, dest: File, key: ByteArray, checkCancelled: () -> Unit = {}): Result {

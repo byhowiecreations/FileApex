@@ -4,12 +4,12 @@ import com.fileapex.cli.dash.CliClusterEngine
 import com.fileapex.cli.commands.CliCommandHandler
 import com.fileapex.util.cancellableCatching
 import java.io.PrintWriter
-import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
 import java.io.File
 import java.io.IOException
 import com.fileapex.platform.DesktopInstanceWire
+import com.fileapex.platform.LocalConnection
+import com.fileapex.platform.LocalIpc
+import com.fileapex.platform.LocalListener
 import com.fileapex.platform.DesktopPlatformPaths
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -23,31 +23,28 @@ import kotlinx.serialization.json.Json
 object CliIpcDaemon {
     private val scope = CoroutineScope(Dispatchers.IO)
     private val json = Json { ignoreUnknownKeys = true }
-    private var serverSocket: ServerSocket? = null
-    private var publishedTo: File? = null
-    private val clients = ConcurrentHashMap.newKeySet<Socket>()
+    private var listener: LocalListener? = null
+    private val clients = ConcurrentHashMap.newKeySet<LocalConnection>()
     private val slots = Semaphore(8)
     private const val REQUEST_TIMEOUT_MS = 10_000
     private const val PROMPT_TIMEOUT_MS = 10 * 60_000
 
-    /** Binds a free loopback port and, when [publishTo] is set, tells this user's CLI which one in [CliIpcPort.file]. */
-    @Synchronized fun start(port: Int = 0, credential: ByteArray? = null, requestTimeoutMs: Int = REQUEST_TIMEOUT_MS, publishTo: File? = DesktopPlatformPaths.applicationSupportDirectory()): Int? {
-        serverSocket?.let { return it.localPort }
+    /** Listens on this user's CLI socket under [directory]; false when it cannot, which is logged by type only. */
+    @Synchronized fun start(directory: File = DesktopPlatformPaths.applicationSupportDirectory(), requestTimeoutMs: Int = REQUEST_TIMEOUT_MS): Boolean {
+        if (listener != null) return true
         return cancellableCatching {
-            val key = credential?.copyOf() ?: DesktopInstanceWire.readDescriptor(DesktopPlatformPaths.applicationSupportDirectory()).key()
-            val listener = ServerSocket(port, 8, InetAddress.getLoopbackAddress())
-            serverSocket = listener
-            publishTo?.let { CliIpcPort.publish(it, listener.localPort); publishedTo = it }
+            val bound = LocalIpc.listen(LocalIpc.directoryFor(directory), SOCKET)
+            listener = bound
             scope.launch {
                 try {
-                    while (!listener.isClosed) {
+                    while (true) {
                         slots.acquire()
                         var assigned = false
                         try {
-                            val client = listener.accept()
+                            val client = bound.accept()
                             clients.add(client)
                             scope.launch {
-                                try { handleClient(client, key, requestTimeoutMs) }
+                                try { handleClient(client, requestTimeoutMs) }
                                 catch (e: CancellationException) { throw e }
                                 catch (e: Exception) { println("CliIpcDaemon: client ended :: ${e::class.simpleName}"); client.close() }
                                 finally { clients.remove(client) }
@@ -56,31 +53,30 @@ object CliIpcDaemon {
                         } finally { if (!assigned) slots.release() }
                     }
                 } catch (e: CancellationException) { throw e }
-                catch (e: IOException) { if (!listener.isClosed) println("CliIpcDaemon: listener ended :: ${e::class.simpleName}") }
-                finally { key.fill(0) }
+                catch (e: IOException) { if (listener === bound) println("CliIpcDaemon: listener ended :: ${e::class.simpleName}") }
             }
-            listener.localPort
+            true
         }.onFailure { error ->
             println("CliIpcDaemon: Could not start :: ${error::class.simpleName}")
-        }.getOrNull()
+        }.getOrDefault(false)
     }
 
     fun stop() {
         cancellableCatching("CliIpcDaemon stop") {
-            publishedTo?.let { CliIpcPort.remove(it) }
-            publishedTo = null
-            serverSocket?.close()
-            serverSocket = null
+            listener?.close()
+            listener = null
             clients.forEach { it.close() }
         }
     }
 
-    private suspend fun handleClient(socket: Socket, key: ByteArray, requestTimeoutMs: Int) {
+    const val SOCKET = "cli"
+
+    private suspend fun handleClient(socket: LocalConnection, requestTimeoutMs: Int) {
         socket.use { s ->
             s.soTimeout = 1500
-            if (!DesktopInstanceWire.deadline(s) { DesktopInstanceWire.serverAuthenticate(s, key, "cli") }) return
-            val reader = java.io.BufferedInputStream(s.getInputStream())
-            val writer = PrintWriter(s.getOutputStream(), true, Charsets.UTF_8)
+            if (!DesktopInstanceWire.deadline(s) { DesktopInstanceWire.serverAccept(s, "cli") }) return
+            val reader = java.io.BufferedInputStream(s.input)
+            val writer = PrintWriter(s.output, true, Charsets.UTF_8)
 
             // The request must arrive promptly; once a command runs the socket may stay quiet for as long as it takes.
             s.soTimeout = requestTimeoutMs

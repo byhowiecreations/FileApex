@@ -34,7 +34,7 @@ class GuestDropBrowserProbe {
         try {
             val result = service.share(file, 15 * 60_000L) as ShareResult.Ready
             File(folder, "link.txt").writeText(result.url)
-            File(folder, "sha.txt").writeText(java.security.MessageDigest.getInstance("SHA-256").digest(file.readBytes()).joinToString("") { "%02x".format(it) })
+            File(folder, "sha.txt").writeText(streamedSha256(file))
             val until = System.currentTimeMillis() + 14 * 60_000L
             while (System.currentTimeMillis() < until && drops.list().isNotEmpty()) delay(500)
             while (System.currentTimeMillis() < until && service.endpointIsUp()) delay(500)
@@ -43,5 +43,19 @@ class GuestDropBrowserProbe {
             service.revokeAll()
             scope.cancel()
         }
+    }
+
+    /** Hashes in pieces so a large probe file never has to fit in the test JVM's heap. */
+    private fun streamedSha256(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }

@@ -116,9 +116,11 @@ internal fun ExpandableSearchPillRow(
     searchPillModifier: Modifier = Modifier,
     /** Replaces [leading]: chips that stay beside the search, which opens to at most half the row. Told when the field is open. */
     chipsLeading: (@Composable () -> Unit)? = null,
-    searchHost: SearchHost? = null
+    searchHost: SearchHost? = null,
+    /** The file manager's filter bar keeps the small search button whether or not chips sit beside it. */
+    compactHeight: Boolean = false
 ) {
-    val rowHeight = if (chipsLeading != null) ChipSearchRowHeight else ExpandableSearchRowHeight
+    val rowHeight = if (chipsLeading != null || compactHeight) ChipSearchRowHeight else ExpandableSearchRowHeight
     var open by remember { mutableStateOf(false) }
     var wasFocused by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }

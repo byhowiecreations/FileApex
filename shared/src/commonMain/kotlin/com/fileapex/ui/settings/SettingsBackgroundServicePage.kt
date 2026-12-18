@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.fileapex.i18n.AppI18n
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.BackgroundServiceChange
+import com.fileapex.di.FileApexServices
 import com.fileapex.platform.BackgroundServiceControl
 import com.fileapex.ui.SettingsScreenLayoutMode
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +33,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun BackgroundServiceSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Unit) {
+    val closeToTray by FileApexServices.settings.desktop.closeToTray.collectAsState()
     var on by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
     var askRestart by remember { mutableStateOf(false) }
@@ -39,27 +42,35 @@ internal fun BackgroundServiceSettingsPage(layoutMode: SettingsScreenLayoutMode,
     SettingsPageShell(title = stringRes("background_service"), layoutMode = layoutMode, onBack = onBack) { contentModifier ->
         Column(modifier = contentModifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Text(
-                text = stringRes("background_service_desc"),
+                text = stringRes("background_service_page_intro"),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            ListItem(
-                headlineContent = { Text(stringRes("background_service_switch"), softWrap = true) },
-                trailingContent = {
-                    Switch(checked = on, onCheckedChange = { wanted ->
-                        scope.launch {
-                            val change = withContext(Dispatchers.IO) { BackgroundServiceControl.handler?.setOn(wanted) }
-                            on = withContext(Dispatchers.IO) { BackgroundServiceControl.handler?.isOn() == true }
-                            when (change) {
-                                BackgroundServiceChange.NeedsRestart -> { note = AppI18n.t("background_service_next_start"); askRestart = true }
-                                BackgroundServiceChange.Applied -> note = if (wanted) null else AppI18n.t("background_service_off_note")
-                                is BackgroundServiceChange.Failed -> note = AppI18n.t("background_service_failed", change.reason)
-                                null -> Unit
+            if (BackgroundServiceControl.available) {
+                ListItem(
+                    headlineContent = { Text(stringRes("background_service_switch"), softWrap = true) },
+                    supportingContent = { Text(stringRes("background_service_desc")) },
+                    trailingContent = {
+                        Switch(checked = on, onCheckedChange = { wanted ->
+                            scope.launch {
+                                val change = withContext(Dispatchers.IO) { BackgroundServiceControl.handler?.setOn(wanted) }
+                                on = withContext(Dispatchers.IO) { BackgroundServiceControl.handler?.isOn() == true }
+                                when (change) {
+                                    BackgroundServiceChange.NeedsRestart -> { note = AppI18n.t("background_service_next_start"); askRestart = true }
+                                    BackgroundServiceChange.Applied -> note = if (wanted) null else AppI18n.t("background_service_off_note")
+                                    is BackgroundServiceChange.Failed -> note = AppI18n.t("background_service_failed", change.reason)
+                                    null -> Unit
+                                }
                             }
-                        }
-                    })
-                }
+                        })
+                    }
+                )
+            }
+            ListItem(
+                headlineContent = { Text(stringRes("close_to_tray_switch"), softWrap = true) },
+                supportingContent = { Text(stringRes("close_to_tray_desc")) },
+                trailingContent = { Switch(checked = closeToTray, onCheckedChange = { FileApexServices.settings.desktop.setCloseToTray(it) }) }
             )
             note?.let {
                 Text(

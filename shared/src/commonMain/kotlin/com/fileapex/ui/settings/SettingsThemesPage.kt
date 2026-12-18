@@ -30,6 +30,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fileapex.data.settings.AppTheme
 import com.fileapex.data.settings.KineticStyle
+import com.fileapex.di.FileApexServices
 import com.fileapex.data.settings.ThemeIconStyle
 import com.fileapex.data.settings.supportedIconStyles
 import com.fileapex.i18n.stringRes
@@ -295,6 +298,20 @@ internal fun ThemesSettingsPage(
                         Switch(
                             checked = state.kineticSphereOrbitalRingsEnabled,
                             onCheckedChange = onToggleOrbitalRings
+                        )
+                    }
+                )
+
+                val positionGuides by FileApexServices.settings.kinetic.positionGuidesEnabled.collectAsState()
+                ListItem(
+                    headlineContent = { Text(stringRes("kinetic_position_guides"), softWrap = true) },
+                    supportingContent = {
+                        Text(stringRes("kinetic_position_guides_desc"), softWrap = true)
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = positionGuides,
+                            onCheckedChange = FileApexServices.settings.kinetic::setPositionGuidesEnabled
                         )
                     }
                 )

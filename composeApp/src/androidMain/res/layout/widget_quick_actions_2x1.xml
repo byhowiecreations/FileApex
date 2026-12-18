@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:background="@drawable/widget_card_bg"
     android:orientation="vertical"
-    android:padding="4dp">
+    android:padding="6dp">
 
     <LinearLayout
         android:id="@+id/widget_quick_header"
@@ -24,7 +24,7 @@
             android:maxLines="1"
             android:text="@string/app_name"
             android:textColor="#94A3B8"
-            android:textSize="9sp"
+            android:textSize="10sp"
             android:textStyle="bold" />
 
         <ImageView
@@ -54,8 +54,8 @@
 
             <ImageView
                 android:id="@+id/widget_action_icon_0"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_widget_send_file" />
 
@@ -68,7 +68,8 @@
                 android:gravity="center"
                 android:maxLines="1"
                 android:textColor="#F1F5F9"
-                android:textSize="9.5sp" />
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
@@ -84,8 +85,8 @@
 
             <ImageView
                 android:id="@+id/widget_action_icon_1"
-                android:layout_width="18dp"
-                android:layout_height="18dp"
+                android:layout_width="26dp"
+                android:layout_height="26dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_widget_post" />
 
@@ -98,7 +99,8 @@
                 android:gravity="center"
                 android:maxLines="1"
                 android:textColor="#F1F5F9"
-                android:textSize="9.5sp" />
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
