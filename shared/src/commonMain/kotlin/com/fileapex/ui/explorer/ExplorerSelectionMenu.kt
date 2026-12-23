@@ -1,5 +1,9 @@
 package com.fileapex.ui.explorer
 
+import com.fileapex.cloud.currentPlatformLabel
+import com.fileapex.platform.PlatformFeatures
+import com.fileapex.platform.ExternalFolders
+import com.fileapex.io.File
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -31,6 +35,7 @@ import com.fileapex.ui.FolderPickerDialog
 import com.fileapex.ui.formatBytes
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
 /** The selection strip's More menu for local items: [LocalFileActions] for what is ticked. */
@@ -39,7 +44,9 @@ internal fun ExplorerSelectionMoreMenu(selected: List<RemoteFileItem>, mutations
     val actions = LocalFileActions.available(
         isDesktop = isDesktopHost(),
         files = selected.count { !it.isDirectory },
-        folders = selected.count { it.isDirectory }
+        folders = selected.count { it.isDirectory },
+        movable = PlatformFeatures.movesLocalFiles(currentPlatformLabel()),
+        readOnly = selected.any { ExternalFolders.isInPhotos(it.absolutePath) }
     )
     if (actions.isEmpty()) return
     var open by remember { mutableStateOf(false) }
@@ -67,18 +74,24 @@ internal fun ExplorerSelectionMoreMenu(selected: List<RemoteFileItem>, mutations
         }
     }
     if (moving) {
-        FolderPickerDialog(
-            startPath = selected.first().absolutePath.substringBeforeLast('/'),
-            title = stringRes("move_to_title", AppI18n.plural("items_count", selected.size)),
-            confirmLabel = stringRes("move_here"),
-            onPick = { destination ->
-                moving = false
-                mutations.moveSelected(destination)
-            },
-            onDismiss = { moving = false }
-        )
+        MoveToFolderDialog(selected.first(), AppI18n.plural("items_count", selected.size), onDismiss = { moving = false }, mutations::moveSelected)
     }
     measuring?.let { paths -> SelectionInfoDialog(paths) { measuring = null } }
+}
+
+/** Picks where [what] goes, starting in the folder [first] is in. */
+@Composable
+internal fun MoveToFolderDialog(first: RemoteFileItem, what: String, onDismiss: () -> Unit, onMove: (String) -> Unit) {
+    FolderPickerDialog(
+        startPath = first.absolutePath.substringBeforeLast('/'),
+        title = stringRes("move_to_title", what),
+        confirmLabel = stringRes("move_here"),
+        onPick = { destination ->
+            onDismiss()
+            onMove(destination)
+        },
+        onDismiss = onDismiss
+    )
 }
 
 /** Open with, Share, Show in the file manager and Copy path: they hand items to the system and change nothing. */

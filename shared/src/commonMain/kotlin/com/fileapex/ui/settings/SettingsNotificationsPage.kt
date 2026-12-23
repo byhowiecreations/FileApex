@@ -146,7 +146,7 @@ internal fun NotificationsSettingsPage(
                 )
             }
 
-            if (!usesDesktopFileSelection() && com.fileapex.domain.notifications.NotificationSyncFeature.ENABLED) {
+            if (com.fileapex.domain.peer.PeerPlatform.canShareNotifications(com.fileapex.cloud.currentPlatformLabel()) && com.fileapex.domain.notifications.NotificationSyncFeature.ENABLED) {
                 HorizontalDivider()
                 SettingsNavItem(
                     title = stringRes("broadcast_notifications"),

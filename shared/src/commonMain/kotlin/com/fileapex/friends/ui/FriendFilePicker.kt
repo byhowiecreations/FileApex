@@ -43,7 +43,7 @@ import com.fileapex.platform.usesDesktopFileSelection
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.ui.FileExplorerScreen
 import com.fileapex.ui.explorer.ModalWindowSizePolicy
-import java.io.File
+import com.fileapex.io.File
 
 /** Where a friend send picks its files: the same file screen the rest of the app uses. Several files can be ticked. */
 @Composable

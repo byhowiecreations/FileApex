@@ -17,7 +17,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
-import kotlinx.io.readAtMostTo
 import kotlinx.io.write
 
 /**

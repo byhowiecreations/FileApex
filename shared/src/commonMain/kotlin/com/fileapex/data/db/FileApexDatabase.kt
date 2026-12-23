@@ -257,8 +257,12 @@ interface RoomDeviceDao : DeviceDao, MemberStore {
     @Query("DELETE FROM legacy_removed WHERE deviceId != :keepId")
     suspend fun deleteLegacyRemovedExcept(keepId: String)
 
+    @Query("DELETE FROM pair_secrets WHERE deviceId != :keepId")
+    suspend fun deletePairSecretsExcept(keepId: String)
+
     @Transaction
     override suspend fun forgetLocalExcept(keepId: String) {
+        deletePairSecretsExcept(keepId)
         deleteLocalExcept(keepId)
         deleteLegacyRemovedExcept(keepId)
         refreshMembers()
@@ -294,9 +298,10 @@ suspend fun DeviceDao.getAllDevicesIncludingTombstones(): List<PairedDeviceEntit
         LegacyRemovedEntity::class,
         MembershipMetaEntity::class,
         ChainRecordEntity::class,
-        MemberProfileEntity::class
+        MemberProfileEntity::class,
+        PairSecretEntity::class
     ],
-    version = 31,
+    version = 32,
     views = [PairedDeviceEntity::class, RemovedDeviceEntity::class, MemberEffectiveEntity::class]
 )
 @ConstructedBy(FileApexDatabaseConstructor::class)
@@ -305,6 +310,7 @@ abstract class FileApexDatabase : RoomDatabase() {
     abstract fun tlsPinDao(): TlsPinDao
     abstract fun membershipDao(): MembershipDao
     abstract fun chainDao(): ChainDao
+    abstract fun pairSecretDao(): PairSecretDao
     abstract fun pendingTransferDao(): PendingTransferDao
     abstract fun messageDao(): MessageDao
     abstract fun tombstoneDao(): TombstoneDao

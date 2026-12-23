@@ -1,5 +1,6 @@
 package com.fileapex.domain.presence
 
+import kotlin.concurrent.Volatile
 import com.fileapex.cloud.drive.DriveRelayCoordinator
 import com.fileapex.cloud.GoogleLinkCoordinator
 import com.fileapex.data.identity.loadLocalIdentity
@@ -10,6 +11,7 @@ import com.fileapex.platform.isActiveLanConnectivity
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay

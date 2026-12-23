@@ -112,20 +112,15 @@ internal class DevicesClipboardActions(
                 val outcome = com.fileapex.domain.clipboard.ClipboardShareCoordinator.sendToDeviceTracked(deviceId)
                 val response = outcome.response
                 val targetName = if (response.recipientDeviceName.isNotBlank()) response.recipientDeviceName else device.deviceName
-                val confirmed = if (outcome.viaCloud && outcome.ack != null) {
-                    _uiState.update { it.copy(statusMessage = AppI18n.t("clipboard_sent_cloud_waiting", targetName)) }
-                    outcome.ack.await()
-                } else {
-                    true
+                val messageKey = when {
+                    !outcome.viaCloud -> "clipboard_send_success"
+                    outcome.ack == null -> "clipboard_sent_cloud_no_confirmation"
+                    else -> {
+                        _uiState.update { it.copy(statusMessage = AppI18n.t("clipboard_sent_cloud_waiting", targetName)) }
+                        if (outcome.ack.await()) "clipboard_send_success" else "clipboard_cloud_unconfirmed"
+                    }
                 }
-                _uiState.update {
-                    it.copy(
-                        statusMessage = AppI18n.t(
-                            if (confirmed) "clipboard_send_success" else "clipboard_cloud_unconfirmed",
-                            targetName
-                        )
-                    )
-                }
+                _uiState.update { it.copy(statusMessage = AppI18n.t(messageKey, targetName)) }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {

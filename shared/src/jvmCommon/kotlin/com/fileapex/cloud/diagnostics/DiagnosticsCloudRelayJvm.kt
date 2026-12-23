@@ -71,14 +71,8 @@ internal object DiagnosticsCloudRelayJvm {
         val now = TimeUtils.now()
         val requestPlain = json.encodeToString(DiagnosticsRelayRequest())
         val peerKeyBytes = DiagnosticsCrypto.decodePublicKey(peerPublicKey)
-        val requestEnc = if (PeerE2eeVersions.supportsBoundFormat(peerDeviceId)) {
-            DiagnosticsCrypto.encryptBound(
-                requestPlain.encodeToByteArray(), keyPair.privateKey, peerKeyBytes, uid,
-                DiagnosticsCrypto.boundData(selfId, peerDeviceId, sessionId, response = false)
-            )
-        } else {
-            DiagnosticsCrypto.encrypt(requestPlain.encodeToByteArray(), keyPair.privateKey, peerKeyBytes, uid)
-        }
+        val lock = DiagnosticsLock(FileApexServices.pairSecrets, keyPair.privateKey, peerKeyBytes, uid, selfId, peerDeviceId, sessionId)
+        val requestEnc = lock.seal(requestPlain.encodeToByteArray(), response = false, bound = PeerE2eeVersions.supportsBoundFormat(peerDeviceId))
         val session = DiagnosticsRelaySession(
             sessionId = sessionId,
             requesterDeviceId = selfId,
@@ -102,13 +96,7 @@ internal object DiagnosticsCloudRelayJvm {
             when {
                 current != null && current.status == DiagnosticsRelayStatus.COMPLETE &&
                     current.responseEncPayload.isNotBlank() -> {
-                    val plain = DiagnosticsCrypto.decryptEither(
-                        payload = current.responseEncPayload,
-                        localPrivateKey = keyPair.privateKey,
-                        peerPublicKey = peerKeyBytes,
-                        googleUid = uid,
-                        aad = DiagnosticsCrypto.boundData(peerDeviceId, selfId, sessionId, response = true)
-                    )
+                    val plain = lock.open(current.responseEncPayload, response = true)
                     cancellableCatching("deleting the diagnostics relay session") { CloudAuthBackend.deleteDiagnosticsRelaySession(uid, sessionId) }
                     return json.decodeFromString(plain.decodeToString())
                 }
@@ -254,15 +242,8 @@ internal object DiagnosticsCloudRelayJvm {
                 syncCloudOptIn(uid, selfId, enabled = true)
 
                 val requesterKeyBytes = DiagnosticsCrypto.decodePublicKey(requesterKey)
-                cancellableCatching {
-                    DiagnosticsCrypto.decryptEither(
-                        payload = session.requestEncPayload,
-                        localPrivateKey = keyPair.privateKey,
-                        peerPublicKey = requesterKeyBytes,
-                        googleUid = uid,
-                        aad = DiagnosticsCrypto.boundData(session.requesterDeviceId, selfId, session.sessionId, response = false)
-                    )
-                }.getOrElse {
+                val lock = DiagnosticsLock(FileApexServices.pairSecrets, keyPair.privateKey, requesterKeyBytes, uid, selfId, session.requesterDeviceId, session.sessionId)
+                cancellableCatching { lock.open(session.requestEncPayload, response = false) }.getOrElse {
                     println("DiagnosticsCloudRelay: request decrypt failed - ${it.message}")
                     CloudAuthBackend.failDiagnosticsRelaySession(uid, session.sessionId)
                     return
@@ -270,15 +251,8 @@ internal object DiagnosticsCloudRelayJvm {
 
                 val snapshot = withContext(Dispatchers.IO) { collectDeviceDiagnostics() }
                 val responsePlain = json.encodeToString(snapshot)
-                // The reply is written in the format the request came in, so an older requester can still read it.
-                val responseEnc = if (DiagnosticsCrypto.isBound(session.requestEncPayload)) {
-                    DiagnosticsCrypto.encryptBound(
-                        responsePlain.encodeToByteArray(), keyPair.privateKey, requesterKeyBytes, uid,
-                        DiagnosticsCrypto.boundData(selfId, session.requesterDeviceId, session.sessionId, response = true)
-                    )
-                } else {
-                    DiagnosticsCrypto.encrypt(responsePlain.encodeToByteArray(), keyPair.privateKey, requesterKeyBytes, uid)
-                }
+                // Without a pair secret the reply is written in the format the request came in, so an older requester can still read it.
+                val responseEnc = lock.seal(responsePlain.encodeToByteArray(), response = true, bound = DiagnosticsCrypto.isBound(session.requestEncPayload))
                 CloudAuthBackend.completeDiagnosticsRelaySession(
                     uid = uid,
                     sessionId = session.sessionId,

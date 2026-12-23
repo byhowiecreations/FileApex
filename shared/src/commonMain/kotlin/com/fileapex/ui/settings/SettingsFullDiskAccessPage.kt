@@ -22,6 +22,7 @@ import com.fileapex.platform.isFullDiskAccessGranted
 import com.fileapex.platform.openFullDiskAccessSettings
 import com.fileapex.ui.SettingsScreenLayoutMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)

@@ -20,14 +20,15 @@ import com.fileapex.presentation.BrowseTarget
 import com.fileapex.update.ApkInstallPolicy
 import com.fileapex.update.ApkInstallRoute
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.isDesktopHost
 import com.fileapex.platform.systemFileManagerLabelKey
 
 internal object ExplorerSelectionBarPolicy {
-    fun showDelete(selectedCount: Int, isPicker: Boolean, isDemo: Boolean): Boolean =
-        selectedCount > 0 && !isPicker && !isDemo
+    fun showDelete(selectedCount: Int, isPicker: Boolean, isDemo: Boolean, readOnly: Boolean = false): Boolean =
+        selectedCount > 0 && !isPicker && !isDemo && !readOnly
 
     /** Another device has no move-to-folder menu, so cut and paste is how its items move. */
     fun showCut(selectedCount: Int, isRemote: Boolean, isPicker: Boolean): Boolean =
@@ -53,17 +54,17 @@ internal object ExplorerSelectionBarPolicy {
 
 enum class LocalFileAction { Move, Compress, Info, OpenWith, Share, ShowInFileManager, CopyPath }
 
-/** What a local selection of [files] and [folders] can do on this platform. */
+/** What a local selection of [files] and [folders] can do on this platform; [readOnly] items are pictures of the iPhone library. */
 internal object LocalFileActions {
     /** The actions that hand an item to the system rather than change it; shown in the item menu too. */
     val handoffs = setOf(LocalFileAction.OpenWith, LocalFileAction.Share, LocalFileAction.ShowInFileManager, LocalFileAction.CopyPath)
 
-    fun available(isDesktop: Boolean, files: Int, folders: Int): Set<LocalFileAction> {
+    fun available(isDesktop: Boolean, files: Int, folders: Int, movable: Boolean = true, readOnly: Boolean = false): Set<LocalFileAction> {
         val count = files + folders
         if (count == 0) return emptySet()
         return buildSet {
-            add(LocalFileAction.Move)
-            add(LocalFileAction.Compress)
+            if (movable && !readOnly) add(LocalFileAction.Move)
+            if (!readOnly) add(LocalFileAction.Compress)
             add(LocalFileAction.Info)
             if (isDesktop && count == 1) {
                 add(LocalFileAction.ShowInFileManager)
@@ -75,6 +76,10 @@ internal object LocalFileActions {
             }
         }
     }
+
+    /** The viewer shows one file; sharing it needs the file on this device and a system share sheet. */
+    fun viewerCanShare(isDesktop: Boolean, isLocal: Boolean): Boolean =
+        isLocal && LocalFileAction.Share in available(isDesktop, files = 1, folders = 0)
 
     fun labelKey(action: LocalFileAction): String = when (action) {
         LocalFileAction.Move -> "move_action"

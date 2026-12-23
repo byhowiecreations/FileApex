@@ -1,5 +1,8 @@
 package com.fileapex.friends.transfer
 
+import com.fileapex.io.length
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import com.fileapex.network.TransferRuntime
 import com.fileapex.platform.isTransferLowPowerMode
 
@@ -14,32 +17,39 @@ class FriendSendLanes(
     private val largeBytes: Long = TransferRuntime.LARGE_FILE_THRESHOLD_BYTES,
     private val lowPower: () -> Boolean = ::isTransferLowPowerMode
 ) {
+    private val monitor = Lock()
     private val lanes = HashMap<String, Int>()
     private val largeInFlight = HashSet<String>()
 
     /** After the queue grew: how many new lanes to start for [friendKey]. */
-    @Synchronized fun lanesToStart(friendKey: String): Int {
-        val active = lanes[friendKey] ?: 0
-        val limit = if (lowPower()) minOf(maxLanes, LOW_POWER_LANES) else maxLanes
-        val n = minOf(limit - active, queue.idsFor(friendKey).size).coerceAtLeast(0)
-        if (n > 0) lanes[friendKey] = active + n
-        return n
+    fun lanesToStart(friendKey: String): Int {
+        monitor.withLock {
+            val active = lanes[friendKey] ?: 0
+            val limit = if (lowPower()) minOf(maxLanes, LOW_POWER_LANES) else maxLanes
+            val n = minOf(limit - active, queue.idsFor(friendKey).size).coerceAtLeast(0)
+            if (n > 0) lanes[friendKey] = active + n
+            return n
+        }
     }
 
     /** The next file for a lane, or null when the lane should end. */
-    @Synchronized fun next(friendKey: String): FriendsSendQueue.Item? {
-        val item = queue.take(friendKey, skipLarge = friendKey in largeInFlight, largeBytes = largeBytes)
-        if (item == null) {
-            val left = (lanes[friendKey] ?: 1) - 1
-            if (left <= 0) lanes.remove(friendKey) else lanes[friendKey] = left
-            return null
+    fun next(friendKey: String): FriendsSendQueue.Item? {
+        monitor.withLock {
+            val item = queue.take(friendKey, skipLarge = friendKey in largeInFlight, largeBytes = largeBytes)
+            if (item == null) {
+                val left = (lanes[friendKey] ?: 1) - 1
+                if (left <= 0) lanes.remove(friendKey) else lanes[friendKey] = left
+                return null
+            }
+            if (item.file.length() >= largeBytes) largeInFlight += friendKey
+            return item
         }
-        if (item.file.length() >= largeBytes) largeInFlight += friendKey
-        return item
     }
 
-    @Synchronized fun finished(friendKey: String, item: FriendsSendQueue.Item) {
-        if (item.file.length() >= largeBytes) largeInFlight -= friendKey
+    fun finished(friendKey: String, item: FriendsSendQueue.Item) {
+        monitor.withLock {
+            if (item.file.length() >= largeBytes) largeInFlight -= friendKey
+        }
     }
 
     companion object {

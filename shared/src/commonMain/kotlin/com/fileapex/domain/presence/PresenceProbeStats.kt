@@ -1,6 +1,6 @@
 package com.fileapex.domain.presence
 
-import java.util.concurrent.atomic.AtomicLong
+import com.fileapex.concurrent.AtomicLong
 
 /** Counts the background Iroh probes since the app started, so their cost can be checked against the battery stats. */
 class PresenceProbeStats {

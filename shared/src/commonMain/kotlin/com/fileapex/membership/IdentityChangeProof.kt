@@ -1,9 +1,7 @@
 package com.fileapex.membership
 
+import com.fileapex.security.crypto.sha256
 import com.fileapex.security.IdentityBinding
-import java.security.MessageDigest
-import java.security.Signature
-import java.util.Base64
 import kotlinx.serialization.Serializable
 
 /**
@@ -46,9 +44,9 @@ object IdentityChangeProof {
 
     /** Six digits both screens show; the user compares them as in pairing. They depend on every field of the request. */
     fun code(request: IdentityChangeRequest): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(request.signedBytes())
+        val digest = sha256(request.signedBytes())
         val value = digest.take(4).fold(0L) { acc, b -> (acc shl 8) or (b.toLong() and 0xff) } % 1_000_000L
-        return "%06d".format(value)
+        return value.toString().padStart(6, '0')
     }
 
     /**

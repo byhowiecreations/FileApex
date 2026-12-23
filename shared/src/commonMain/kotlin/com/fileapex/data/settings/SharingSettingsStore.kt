@@ -15,7 +15,10 @@ class SharingSettingsStore(private val store: SettingsKvStore) {
             null
         }
     )
+    private val mediaToPhotos = BooleanSetting(store, KEY_SAVE_MEDIA_TO_PHOTOS, default = true)
+    private val photosShared = BooleanSetting(store, KEY_SHARE_PHOTOS, default = false)
     private val receiveSubfolder = BooleanSetting(store, KEY_RECEIVE_IN_SUBFOLDER, default = true)
+    private val mediaToDcim = BooleanSetting(store, KEY_SAVE_MEDIA_TO_DCIM, default = false)
 
     /** On by default: paired devices may browse this device's other mounted drives, not only the home folder. */
     val shareOtherDrives: StateFlow<Boolean> = otherDrives.flow
@@ -26,6 +29,15 @@ class SharingSettingsStore(private val store: SettingsKvStore) {
     /** True: received files go into a FileApex folder inside [receiveFolder]. False: straight into the chosen folder. */
     val receiveInSubfolder: StateFlow<Boolean> = receiveSubfolder.flow
 
+    /** iPhone: paired devices may browse the Photos drive; off until the owner allows it. */
+    val sharePhotos: StateFlow<Boolean> = photosShared.flow
+
+    /** iPhone: received pictures and videos are also saved into the Photos library. */
+    val saveMediaToPhotos: StateFlow<Boolean> = mediaToPhotos.flow
+
+    /** Android only: route received photos, images, and videos to DCIM/FileApex instead of the main receive folder. */
+    val saveMediaToDcim: StateFlow<Boolean> = mediaToDcim.flow
+
     /** Android: the paired devices the share sheet and launcher shortcuts list, in order. Null means automatic (most used first). */
     val shareTargetOrder: StateFlow<List<String>?> = shareTargetOrderFlow.asStateFlow()
 
@@ -33,6 +45,10 @@ class SharingSettingsStore(private val store: SettingsKvStore) {
         if (order == null) store.remove(KEY_SHARE_TARGET_ORDER) else store.putString(KEY_SHARE_TARGET_ORDER, order.joinToString("\n"))
         shareTargetOrderFlow.value = order
     }
+
+    fun setSharePhotos(enabled: Boolean) = photosShared.set(enabled)
+
+    fun setSaveMediaToPhotos(enabled: Boolean) = mediaToPhotos.set(enabled)
 
     fun setShareOtherDrives(enabled: Boolean) = otherDrives.set(enabled)
 
@@ -42,17 +58,25 @@ class SharingSettingsStore(private val store: SettingsKvStore) {
         receiveSubfolder.set(inSubfolder)
     }
 
+    fun setSaveMediaToDcim(enabled: Boolean) = mediaToDcim.set(enabled)
+
     fun forgetInMemory() {
         otherDrives.forget()
         receiveFolderFlow.value = ""
         shareTargetOrderFlow.value = null
         receiveSubfolder.forget()
+        mediaToPhotos.forget()
+        photosShared.forget()
+        mediaToDcim.forget()
     }
 
     private companion object {
         const val KEY_SHARE_OTHER_DRIVES = "share_other_drives"
         const val KEY_SHARE_TARGET_ORDER = "share_target_order"
         const val KEY_RECEIVE_FOLDER = "receive_folder"
+        const val KEY_SHARE_PHOTOS = "share_photos"
+        const val KEY_SAVE_MEDIA_TO_PHOTOS = "save_media_to_photos"
         const val KEY_RECEIVE_IN_SUBFOLDER = "receive_in_subfolder"
+        const val KEY_SAVE_MEDIA_TO_DCIM = "save_media_to_dcim"
     }
 }

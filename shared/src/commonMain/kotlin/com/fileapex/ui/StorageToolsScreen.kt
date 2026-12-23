@@ -65,6 +65,7 @@ import com.fileapex.ui.tools.ToolsHome
 import com.fileapex.ui.tools.TrashPage
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 

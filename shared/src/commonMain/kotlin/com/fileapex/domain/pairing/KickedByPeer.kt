@@ -1,5 +1,6 @@
 package com.fileapex.domain.pairing
 
+import com.fileapex.concurrent.AtomicBoolean
 import com.fileapex.cloud.GoogleLinkCoordinator
 import com.fileapex.cloud.seal.ClusterRecordKeys
 import com.fileapex.data.db.PairedDeviceEntity
@@ -9,6 +10,7 @@ import com.fileapex.platform.BriefToast
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -80,7 +82,7 @@ object KickedByPeer {
         }
     }
 
-    private val signingOut = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val signingOut = AtomicBoolean(false)
 
     /** The chain that counts holds a signed `REMOVE` of this device by [by]: acted on once per [stamp]. */
     fun onUserRemoved(by: String, stamp: Long) {

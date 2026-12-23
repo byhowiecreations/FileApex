@@ -8,11 +8,9 @@ object ShareTargetOrder {
         return custom.mapNotNull { chosen -> ranked.firstOrNull { id(it) == chosen } }
     }
 
-    fun move(order: List<String>, id: String, delta: Int): List<String> {
-        val from = order.indexOf(id)
-        val to = from + delta
-        if (from < 0 || to !in order.indices) return order
-        return order.toMutableList().also { it.add(to, it.removeAt(from)) }
+    fun moveTo(order: List<String>, fromIndex: Int, toIndex: Int): List<String> {
+        if (fromIndex !in order.indices || toIndex !in order.indices || fromIndex == toIndex) return order
+        return order.toMutableList().also { it.add(toIndex, it.removeAt(fromIndex)) }
     }
 
     fun include(order: List<String>, id: String): List<String> = if (id in order) order else order + id

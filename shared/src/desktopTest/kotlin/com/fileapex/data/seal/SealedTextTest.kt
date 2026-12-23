@@ -57,31 +57,31 @@ class SealedTextTest {
     @Test
     fun theFileHoldsNoPlainTextAfterAWrite() {
         val file = File(dir, "labels.json")
-        assertTrue(SealedText.writeFile(file, "labels", "[\"Kitchen Tablet\"]"))
+        assertTrue(SealedFiles.writeFile(file, "labels", "[\"Kitchen Tablet\"]"))
         assertFalse(file.readText().contains("Kitchen"))
-        assertEquals("[\"Kitchen Tablet\"]", SealedText.readFile(file, "labels"))
+        assertEquals("[\"Kitchen Tablet\"]", SealedFiles.readFile(file, "labels"))
     }
 
     @Test
     fun aPlainFileFromAnOlderVersionIsReadAndSealedInPlace() {
         val file = File(dir, "labels.json").also { it.writeText("[\"Kitchen Tablet\"]") }
-        assertEquals("[\"Kitchen Tablet\"]", SealedText.readFile(file, "labels"))
+        assertEquals("[\"Kitchen Tablet\"]", SealedFiles.readFile(file, "labels"))
         assertFalse("the file was sealed in place", file.readText().contains("Kitchen"))
     }
 
     @Test
     fun aLockedKeyNeverWritesPlainTextAndKeepsTheOldFile() {
         val file = File(dir, "labels.json")
-        assertTrue(SealedText.writeFile(file, "labels", "first"))
+        assertTrue(SealedFiles.writeFile(file, "labels", "first"))
         val before = file.readText()
         sealer = null
-        assertFalse(SealedText.writeFile(file, "labels", "second"))
+        assertFalse(SealedFiles.writeFile(file, "labels", "second"))
         assertEquals(before, file.readText())
-        assertEquals("", SealedText.readFile(file, "labels"))
+        assertEquals("", SealedFiles.readFile(file, "labels"))
     }
 
     @Test
     fun aMissingFileReadsAsEmpty() {
-        assertEquals("", SealedText.readFile(File(dir, "none"), "labels"))
+        assertEquals("", SealedFiles.readFile(File(dir, "none"), "labels"))
     }
 }

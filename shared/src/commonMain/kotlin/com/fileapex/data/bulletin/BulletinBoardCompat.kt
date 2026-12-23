@@ -15,6 +15,7 @@ fun MessageEntity.toNoteRecord(): NoteRecord {
     var attachmentFileName: String? = null
     var attachmentSizeBytes = 0L
     var attachmentLocalPath: String? = null
+    var attachmentPhotosAssetId: String? = null
     var checksum: String? = null
     var driveFileId: String? = null
     var previewBase64: String? = null
@@ -37,6 +38,7 @@ fun MessageEntity.toNoteRecord(): NoteRecord {
             attachmentFileName = meta.fileName
             attachmentSizeBytes = meta.sizeBytes
             attachmentLocalPath = meta.localPath
+            attachmentPhotosAssetId = meta.photosAssetId
             checksum = meta.sha256
             driveFileId = meta.driveFileId
             previewBase64 = meta.previewBase64
@@ -56,6 +58,7 @@ fun MessageEntity.toNoteRecord(): NoteRecord {
         attachmentSizeBytes = attachmentSizeBytes,
         attachmentPinned = pinned,
         attachmentLocalPath = attachmentLocalPath,
+        attachmentPhotosAssetId = attachmentPhotosAssetId,
         attachmentPreviewBase64 = previewBase64,
         contentType = contentType
     )

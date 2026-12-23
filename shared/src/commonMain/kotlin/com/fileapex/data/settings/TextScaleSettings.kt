@@ -1,5 +1,6 @@
 package com.fileapex.data.settings
 
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +23,6 @@ class TextScaleSettings(private val store: SettingsKvStore) {
         const val DEFAULT = 100
         private const val KEY = "text_scale_percent"
 
-        fun normalize(value: Int): Int = (Math.round(value.coerceIn(MIN, MAX) / STEP.toFloat()) * STEP).coerceIn(MIN, MAX)
+        fun normalize(value: Int): Int = ((value.coerceIn(MIN, MAX) / STEP.toFloat()).roundToInt() * STEP).coerceIn(MIN, MAX)
     }
 }

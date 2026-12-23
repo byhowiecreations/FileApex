@@ -5,6 +5,7 @@ import com.fileapex.util.TestPorts
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.ServerSocket
+import java.net.URI
 import java.net.URL
 import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
@@ -46,7 +47,7 @@ class RouteErrorBodyTest {
     }
 
     private fun get(path: String): Pair<Int, String> {
-        val c = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
+        val c = URI("http://127.0.0.1:$port$path").toURL().openConnection() as HttpURLConnection
         c.connectTimeout = 3000; c.readTimeout = 5000
         c.setRequestProperty(LocalApiToken.HEADER, LocalApiToken.current)
         return try {

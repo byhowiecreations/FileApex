@@ -1,5 +1,8 @@
 package com.fileapex.domain.diagnostics
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -15,7 +18,7 @@ data class CachedDeviceDetails(val deviceId: String, val snapshot: PeerDeviceDia
  */
 object DeviceDetailsCache {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private val lock = Any()
+    private val lock = Lock()
     private var current: Map<String, CachedDeviceDetails> = emptyMap()
     private var settled = false
     private var unsaved = false
@@ -26,20 +29,20 @@ object DeviceDetailsCache {
     @Volatile
     private var writer: (String) -> Unit = { writeDeviceDetailsCacheRaw(it) }
 
-    fun get(deviceId: String): PeerDeviceDiagnostics? = synchronized(lock) { loaded()[deviceId]?.snapshot }
+    fun get(deviceId: String): PeerDeviceDiagnostics? = lock.withLock { loaded()[deviceId]?.snapshot }
 
     /**
      * Stores [fresh] merged over what is already known and returns what to show. [asked] is the groups the peer was
      * asked for (null: all); a group it was not asked for keeps its saved values.
      */
-    fun remember(deviceId: String, fresh: PeerDeviceDiagnostics, asked: Set<DiagnosticGroup>? = null): PeerDeviceDiagnostics = synchronized(lock) {
+    fun remember(deviceId: String, fresh: PeerDeviceDiagnostics, asked: Set<DiagnosticGroup>? = null): PeerDeviceDiagnostics = lock.withLock {
         val previous = loaded()[deviceId]?.snapshot
         val merged = keepUnasked(previous, fresh, asked)
         save(loaded() + (deviceId to CachedDeviceDetails(deviceId, merged)))
         merged
     }
 
-    fun prune(activeIds: Set<String>) = synchronized(lock) {
+    fun prune(activeIds: Set<String>) = lock.withLock {
         val kept = loaded().filterKeys { it in activeIds }
         if (kept.size != loaded().size) save(kept)
     }
@@ -66,7 +69,7 @@ object DeviceDetailsCache {
         if (settled) writer(encode(next.values.toList())) else unsaved = true
     }
 
-    internal fun resetForTest(reader: () -> String?, writer: (String) -> Unit) = synchronized(lock) {
+    internal fun resetForTest(reader: () -> String?, writer: (String) -> Unit) = lock.withLock {
         this.reader = reader
         this.writer = writer
         current = emptyMap()

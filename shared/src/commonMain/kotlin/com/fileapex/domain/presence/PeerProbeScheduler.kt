@@ -1,7 +1,7 @@
 package com.fileapex.domain.presence
 
 import com.fileapex.util.PerKeyRunner
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 
 /** How thorough a presence check is: [Full] may search the network for the device, [Light] is a health ping. */

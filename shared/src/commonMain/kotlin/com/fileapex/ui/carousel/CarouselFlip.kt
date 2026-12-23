@@ -1,5 +1,6 @@
 package com.fileapex.ui.carousel
 
+import kotlin.concurrent.Volatile
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

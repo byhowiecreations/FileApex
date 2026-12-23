@@ -1,8 +1,8 @@
 package com.fileapex.domain.notifications
 
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
+import com.fileapex.io.*
+import com.fileapex.util.TimeUtils
+import com.fileapex.util.formatClockTime
 import com.fileapex.util.cancellableCatching
 
 /**
@@ -15,19 +15,14 @@ import com.fileapex.util.cancellableCatching
 internal object NotificationDebugLog {
     const val ENABLED = false
 
-    private val file: File? by lazy {
-        if (!ENABLED) return@lazy null
-        if (System.getProperty("org.gradle.test.worker") != null) return@lazy null
-        if (!System.getProperty("os.name").orEmpty().startsWith("Mac")) return@lazy null
-        File(System.getProperty("user.home"), "Library/Logs/FileApex-notifications.log")
-    }
+    private val file: File? by lazy { if (ENABLED) notificationDebugLogFile() else null }
 
-    fun short(key: String): String = Integer.toHexString(key.hashCode()).takeLast(6)
+    fun short(key: String): String = key.hashCode().toUInt().toString(16).takeLast(6)
 
     fun log(message: String) {
         val target = file ?: return
-        cancellableCatching("NotificationDebugLog: SimpleDateFormat") {
-            val stamp = SimpleDateFormat("HH:mm:ss.SSS").format(Date())
+        cancellableCatching("NotificationDebugLog: append") {
+            val stamp = formatClockTime(TimeUtils.now())
             target.appendText("$stamp ${com.fileapex.util.LogRedactor.redact(message)}\n")
         }
     }

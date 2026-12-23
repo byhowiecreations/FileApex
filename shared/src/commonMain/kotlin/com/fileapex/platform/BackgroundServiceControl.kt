@@ -1,5 +1,7 @@
 package com.fileapex.platform
 
+import kotlin.concurrent.Volatile
+
 sealed interface BackgroundServiceChange {
     /** Done: nothing else to do. */
     data object Applied : BackgroundServiceChange

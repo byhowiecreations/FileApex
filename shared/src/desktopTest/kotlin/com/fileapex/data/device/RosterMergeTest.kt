@@ -133,6 +133,14 @@ class RosterMergeTest {
     }
 
     @Test
+    fun combiningTwoRowsKeepsTheKnownStartFolder() {
+        val known = device("a").copy(rootPath = "/Users/someone")
+        assertEquals("/Users/someone", RosterMerge.preferRicher(known, device("a")).rootPath)
+        assertEquals("/Users/someone", RosterMerge.preferRicher(device("a"), known).rootPath)
+        assertEquals("/", RosterMerge.preferRicher(device("a"), device("a").copy(rootPath = "")).rootPath)
+    }
+
+    @Test
     fun normalizeDefaultsTheRootByPlatform() {
         assertEquals("/storage/emulated/0", RosterMerge.normalize(device("a").copy(platform = "android")).rootPath)
         assertEquals("/", RosterMerge.normalize(device("a").copy(platform = "macOS")).rootPath)

@@ -6,6 +6,7 @@ import com.fileapex.di.FileApexServices
 import com.fileapex.i18n.UserFacingErrors
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 

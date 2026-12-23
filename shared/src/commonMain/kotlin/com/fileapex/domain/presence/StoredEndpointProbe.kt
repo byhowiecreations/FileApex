@@ -13,7 +13,7 @@ import com.fileapex.tailscale.TailscaleNodeRuntime
 import com.fileapex.tailscale.tailnetPeerIsOnline
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.delay
 
 /**

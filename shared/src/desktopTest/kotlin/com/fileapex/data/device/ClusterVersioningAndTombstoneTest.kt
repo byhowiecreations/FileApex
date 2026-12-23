@@ -199,7 +199,7 @@ class ClusterVersioningAndTombstoneTest {
         val entry = repo.getDeviceEntry("dev-1")
         assertNotNull(entry)
         assertTrue(entry!!.isRemoved)
-        assertTrue(entry.removedAt != null && entry.removedAt!! >= 1000L)
+        assertTrue(entry.removedAt != null && entry.removedAt >= 1000L)
         assertTrue(entry.clusterVersion >= 1000L)
         assertEquals("", entry.publicKey)
         assertEquals("", entry.publicKeyHash)

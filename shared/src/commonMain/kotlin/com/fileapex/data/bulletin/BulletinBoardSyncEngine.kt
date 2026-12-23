@@ -1,5 +1,8 @@
 package com.fileapex.data.bulletin
 
+import com.fileapex.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import com.fileapex.cloud.FcmWakeCoordinator
 import com.fileapex.util.AddressRedaction
 import com.fileapex.data.db.PairedDeviceEntity
@@ -14,6 +17,7 @@ import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -24,8 +28,11 @@ import kotlin.concurrent.Volatile
 class BulletinBoardSyncEngine(
     private val database: com.fileapex.data.db.FileApexDatabase,
     private val repository: BulletinBoardRepository,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val cloudPush: BulletinCloudPush = BulletinCloudPush(),
+    private val isOnline: (PairedDeviceEntity) -> Boolean = { FileApexServices.presenceMonitor.isDeviceOnline(it) }
 ) {
+    private val monitor = Lock()
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -42,6 +49,7 @@ class BulletinBoardSyncEngine(
     private val processedPacketDao = database.processedPacketDao()
     private val transactionDao = database.transactionDao()
     private val signing = BulletinItemSigning.forApp(database, json)
+    private val changeRows = BulletinChangeRows(database, items, signing)
 
     @Volatile
     private var drainWatcherStarted = false
@@ -49,28 +57,30 @@ class BulletinBoardSyncEngine(
     private var drainQueued = false
     private var pendingDrainJob: Job? = null
     private var maintenanceJob: Job? = null
-    private val drainScheduleLock = Any()
+    private val drainScheduleLock = Lock()
 
-    @Synchronized fun ensureStarted() {
-        if (drainWatcherStarted) return
-        drainWatcherStarted = true
-        scope.launch { cancellableCatching("BulletinBoardSyncEngine ensureStarted") { latestChange() } }
-        scope.launch {
-            FileApexServices.presenceMonitor.reachabilityEpochMs.collect { requestDrain() }
-        }
-        scope.launch {
-            var previous = emptySet<String>()
-            FileApexServices.presenceMonitor.onlineDeviceIds.collect { online ->
-                // A device that just came back is tried at once, however long it failed while it was away.
-                (online - previous).forEach { peerBackoff.reset(it) }
-                previous = online
-                requestDrain()
+    fun ensureStarted() {
+        monitor.withLock {
+            if (drainWatcherStarted) return
+            drainWatcherStarted = true
+            scope.launch { cancellableCatching("BulletinBoardSyncEngine ensureStarted") { latestChange() } }
+            scope.launch {
+                FileApexServices.presenceMonitor.reachabilityEpochMs.collect { requestDrain() }
             }
-        }
-        maintenanceJob = scope.launch {
-            while (true) {
-                delay(MAINTENANCE_INTERVAL_MS)
-                runMaintenance()
+            scope.launch {
+                var previous = emptySet<String>()
+                FileApexServices.presenceMonitor.onlineDeviceIds.collect { online ->
+                    // A device that just came back is tried at once, however long it failed while it was away.
+                    (online - previous).forEach { peerBackoff.reset(it) }
+                    previous = online
+                    requestDrain()
+                }
+            }
+            maintenanceJob = scope.launch {
+                while (true) {
+                    delay(MAINTENANCE_INTERVAL_MS)
+                    runMaintenance()
+                }
             }
         }
     }
@@ -79,7 +89,7 @@ class BulletinBoardSyncEngine(
     private fun shouldQueueFor(peer: PairedDeviceEntity): Boolean =
         BulletinDelta.queueForPeer(
             supportsDelta = BulletinDelta.supportedBy(peer.clientVersion, peer.clientVersionCode),
-            isOnline = FileApexServices.presenceMonitor.isDeviceOnline(peer)
+            isOnline = isOnline(peer)
         )
 
     /** Latest change in this board on this device's clock; sent on every health answer. */
@@ -91,11 +101,7 @@ class BulletinBoardSyncEngine(
         val latest = latestChange()
         val snapshot = BulletinDelta.isSnapshot(since, latest, nowMs)
         val from = if (snapshot) 0L else since
-        val changes = messageDao.getChangedSince(from).map { BulletinDelta.Change(it.updatedAt, signing.attach(items.message(it))) } +
-            tombstoneDao.getChangedSince(from).map { BulletinDelta.Change(it.updatedAt, signing.attach(items.tombstone(it))) } +
-            flagDao.getChangedSince(from).map { BulletinDelta.Change(it.updatedAt, signing.attach(items.flag(it))) } +
-            checklistDao.getChangedSince(from).map { BulletinDelta.Change(it.updatedAt, signing.attach(items.checklistItem(it))) }
-        val page = BulletinDelta.page(changes, from)
+        val page = BulletinDelta.page(changeRows.since(from, firstPull = BulletinDelta.isFirstPull(since)), from)
         // A finished pull is complete up to the latest change seen before the rows were read.
         val cursor = if (page.more) page.cursor else maxOf(page.cursor, latest)
         return BulletinDeltaResponse(
@@ -110,7 +116,7 @@ class BulletinBoardSyncEngine(
         )
     }
 
-    private val lastPullAttemptMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val lastPullAttemptMs = ConcurrentHashMap<String, Long>()
 
     /** A health answer showed [peerVersion]; pull the difference when it is ahead of what we have from that peer. */
     fun onPeerBulletinVersion(peer: PairedDeviceEntity, peerVersion: Long) {
@@ -144,37 +150,11 @@ class BulletinBoardSyncEngine(
     }
 
     suspend fun publishMessage(message: MessageEntity) {
-        val peers = FileApexServices.deviceRepositoryOrNull()?.listDevices().orEmpty()
-        val selfId = loadLocalIdentity().deviceId
-        val remotePeers = peers.filter { it.deviceId != selfId && BulletinBoardPolicy.takesPartInBulletin(it) }
-        val bulletinPeers = remotePeers.filter { it.supportsBulletinSync() && shouldQueueFor(it) }
-
-        if (bulletinPeers.isNotEmpty()) {
-            repository.enqueueOutboxForAllPeers(
-                payloadType = BulletinPayloadType.MESSAGE,
-                payloadId = message.id,
-                peerIds = bulletinPeers.map { it.deviceId }
-            )
-            bulletinPeers.forEach { peerBackoff.reset(it.deviceId) }
-            requestDrain()
-        }
+        publish(BulletinPayloadType.MESSAGE, message.id)
     }
 
     suspend fun publishTombstone(messageId: String) {
-        val peers = FileApexServices.deviceRepositoryOrNull()?.listDevices().orEmpty()
-        val selfId = loadLocalIdentity().deviceId
-        val remotePeers = peers.filter { it.deviceId != selfId && BulletinBoardPolicy.takesPartInBulletin(it) }
-        val bulletinPeers = remotePeers.filter { it.supportsBulletinSync() && shouldQueueFor(it) }
-
-        if (bulletinPeers.isNotEmpty()) {
-            repository.enqueueOutboxForAllPeers(
-                payloadType = BulletinPayloadType.TOMBSTONE,
-                payloadId = messageId,
-                peerIds = bulletinPeers.map { it.deviceId }
-            )
-            bulletinPeers.forEach { peerBackoff.reset(it.deviceId) }
-            requestDrain()
-        }
+        publish(BulletinPayloadType.TOMBSTONE, messageId)
         FcmWakeCoordinator.dispatchPresenceWakeToLinkedPeers()
     }
 
@@ -185,23 +165,28 @@ class BulletinBoardSyncEngine(
     suspend fun publishFlag(flag: MessageFlagEntity) = publishToNewPeers(BulletinPayloadType.FLAG, flag.flagId)
 
     private suspend fun publishToNewPeers(payloadType: Int, payloadId: String) {
+        if (publish(payloadType, payloadId) { BulletinFlags.supportedBy(it.clientVersionCode) }) FcmWakeCoordinator.dispatchPresenceWakeToLinkedPeers()
+    }
+
+    private suspend fun boardPeers(): List<PairedDeviceEntity> {
         val selfId = loadLocalIdentity().deviceId
-        val peers = FileApexServices.deviceRepositoryOrNull()?.listDevices().orEmpty().filter {
-            it.deviceId != selfId && BulletinBoardPolicy.takesPartInBulletin(it) && it.supportsBulletinSync() &&
-                BulletinFlags.supportedBy(it.clientVersionCode) && shouldQueueFor(it)
-        }
-        if (peers.isEmpty()) return println("BulletinBoardSyncEngine: no device is sent type $payloadType now")
-        repository.enqueueOutboxForAllPeers(payloadType, payloadId, peers.map { it.deviceId })
-        peers.forEach { peerBackoff.reset(it.deviceId) }
+        return FileApexServices.deviceRepositoryOrNull()?.listDevices().orEmpty()
+            .filter { it.deviceId != selfId && BulletinBoardPolicy.takesPartInBulletin(it) && it.supportsBulletinSync() }
+    }
+
+    /** Queues the row for the devices that are reachable and sends it through Google to the others; false when nothing was queued. */
+    private suspend fun publish(payloadType: Int, payloadId: String, understands: (PairedDeviceEntity) -> Boolean = { true }): Boolean {
+        val (reachable, away) = boardPeers().filter(understands).partition(::shouldQueueFor)
+        if (away.isNotEmpty()) wireItem(payloadType, payloadId)?.let { item -> scope.launch(Dispatchers.IO) { cloudPush.push(away, listOf(item)) } }
+        if (reachable.isEmpty()) return false
+        repository.enqueueOutboxForAllPeers(payloadType, payloadId, reachable.map { it.deviceId })
+        reachable.forEach { peerBackoff.reset(it.deviceId) }
         requestDrain()
-        FcmWakeCoordinator.dispatchPresenceWakeToLinkedPeers()
+        return true
     }
 
     suspend fun publishRetractByKind(originDeviceId: String, contentType: Int, deletedAt: Long) {
-        val peers = FileApexServices.deviceRepositoryOrNull()?.listDevices().orEmpty()
-        val selfId = loadLocalIdentity().deviceId
-        val remotePeers = peers.filter { it.deviceId != selfId && BulletinBoardPolicy.takesPartInBulletin(it) }
-        val bulletinPeers = remotePeers.filter { it.supportsBulletinSync() && shouldQueueFor(it) }
+        val bulletinPeers = boardPeers().filter(::shouldQueueFor)
         if (bulletinPeers.isEmpty()) return
         val payload = BulletinRetractByKindPayload(
             originDeviceId = originDeviceId,
@@ -230,9 +215,8 @@ class BulletinBoardSyncEngine(
             messageIds = messageDao.getActiveOnce()
                 .filter { BulletinIngestPolicy.sendsOnPairing(it.timestamp, it.isPinned, TimeUtils.now()) }
                 .map { it.id },
-            tombstoneIds = tombstoneDao.getRecentOnce(TimeUtils.now() - 7 * 24 * 60 * 60 * 1000L).map { it.id },
-            flagIds = flagDao.getAll().map { it.flagId },
-            checklistItemIds = checklistDao.getAll().map { it.itemId },
+            flags = flagDao.getOnLiveMessages(),
+            lines = checklistDao.getOnLiveMessages(),
             now = TimeUtils.now()
         )
         if (outboxEntries.isNotEmpty()) {
@@ -279,7 +263,8 @@ class BulletinBoardSyncEngine(
                     val payload = json.decodeFromString<BulletinMessagePayload>(item.body)
                     if (tombstoneDao.countById(payload.id) > 0) continue
                     if (!BulletinIngestPolicy.storesPeerPost(payload.timestamp, payload.isPinned, TimeUtils.now())) { accepted += item.payloadId; continue }
-                    incomingMessages += payload.toEntity(repository.stripRemoteLocalPath(payload.content, payload.contentType))
+                    val post = payload.toEntity(repository.stripRemoteLocalPath(payload.content, payload.contentType))
+                    if (!post.isBlankRow()) incomingMessages += post
                     accepted += item.payloadId
                 }
                 BulletinPayloadType.TOMBSTONE -> {
@@ -388,7 +373,7 @@ class BulletinBoardSyncEngine(
 
     private fun requestDrain() {
         drainQueued = true
-        synchronized(drainScheduleLock) {
+        drainScheduleLock.withLock {
             val running = pendingDrainJob
             if (running != null && running.isActive) return
             pendingDrainJob = scope.launch {
@@ -399,7 +384,7 @@ class BulletinBoardSyncEngine(
                         drainOutbox()
                     } while (drainQueued)
                 } finally {
-                    synchronized(drainScheduleLock) {
+                    drainScheduleLock.withLock {
                         pendingDrainJob = null
                     }
                     if (drainQueued) requestDrain()
@@ -430,18 +415,20 @@ class BulletinBoardSyncEngine(
         if (!peerBackoff.canAttempt(device.deviceId, TimeUtils.now())) return
         val entries = repository.getOutboxForDevice(device.deviceId, BulletinBoardPolicy.SYNC_BATCH_LIMIT)
         if (entries.isEmpty()) return
-        val presence = FileApexServices.presenceMonitor
-        val route = presence.endpointIfOnline(device)
+        val route = FileApexServices.presenceMonitor.endpointIfOnline(device)
         val host = route?.host ?: device.lastKnownIp
         val port = route?.port ?: device.port
-        if (!BulletinOutboxDrainPolicy.shouldAttemptPeer(
-                supportsBulletinSync = device.supportsBulletinSync(),
-                host = host,
-                port = port,
-                isOnline = presence.isDeviceOnline(device)
-            )
-        ) return
-        if (!PeerLanHttpPolicy.canRoute(host)) return
+        val attempt = BulletinOutboxDrainPolicy.shouldAttemptPeer(
+            supportsBulletinSync = device.supportsBulletinSync(),
+            host = host,
+            port = port,
+            isOnline = isOnline(device)
+        )
+        if (!attempt || !PeerLanHttpPolicy.canRoute(host)) {
+            val untried = entries.filter { it.retryCount == 0 }
+            untried.forEach { recordRetry(it) }
+            return pushUntried(device, untried)
+        }
         val batch = buildBatch(entries)
         if (batch.items.isEmpty()) return
         ServerLifecycleManager.ensureRunning()
@@ -468,9 +455,8 @@ class BulletinBoardSyncEngine(
                 }
             }
         }.onFailure { error ->
-            FileApexServices.deviceRepositoryOrNull()?.getDevice(job.deviceId)?.let {
-                FileApexServices.presenceMonitor.reportRouteFailure(it, job.host)
-            }
+            val device = FileApexServices.deviceRepositoryOrNull()?.getDevice(job.deviceId)
+            device?.let { FileApexServices.presenceMonitor.reportRouteFailure(it, job.host) }
             val delayMs = peerBackoff.onFailure(job.deviceId, TimeUtils.now())
             println(
                 "BulletinBoardSyncEngine: drain to ${job.deviceName} failed - ${error.message}; " +
@@ -479,12 +465,17 @@ class BulletinBoardSyncEngine(
             for (entry in job.entries) {
                 recordRetry(entry)
             }
+            device?.let { pushUntried(it, job.entries) }
             scope.launch {
                 delay(delayMs)
                 requestDrain()
             }
         }
     }
+
+    /** The first time a row could not go out directly it goes through Google; it stays queued for the direct route. */
+    private suspend fun pushUntried(device: PairedDeviceEntity, entries: List<OutboxEntity>) =
+        cloudPush.push(listOf(device), entries.filter { it.retryCount == 0 }.mapNotNull { wireItem(it.payloadType, it.payloadId) })
 
     private suspend fun recordRetry(entry: OutboxEntity) {
         if (entry.retryCount + 1 >= MAX_OUTBOX_RETRIES) {
@@ -498,39 +489,27 @@ class BulletinBoardSyncEngine(
         }
     }
 
-    private suspend fun buildBatch(entries: List<OutboxEntity>): BulletinSyncBatch {
-        val self = loadLocalIdentity()
-        val items = entries.mapNotNull { entry ->
-            when (entry.payloadType) {
-                BulletinPayloadType.MESSAGE -> messageDao.getById(entry.payloadId)?.let(items::message)
-                BulletinPayloadType.TOMBSTONE -> tombstoneDao.getById(entry.payloadId)?.let(items::tombstone)
-                BulletinPayloadType.FLAG -> flagDao.get(entry.payloadId)?.let(items::flag)
-                BulletinPayloadType.CHECKLIST_ITEM -> checklistDao.get(entry.payloadId)?.let(items::checklistItem)
-                BulletinPayloadType.RETRACT_BY_KIND -> {
-                    val payload = repository.pendingRetractByKind(entry.payloadId)
-                        ?: BulletinMessageKind.decodeRetractPayloadId(entry.payloadId)?.let { (originDeviceId, contentType) ->
-                            BulletinRetractByKindPayload(
-                                originDeviceId = originDeviceId,
-                                contentType = contentType,
-                                deletedAt = TimeUtils.now()
-                            )
-                        }
-                        ?: return@mapNotNull null
-                    BulletinSyncItem(
-                        payloadType = BulletinPayloadType.RETRACT_BY_KIND,
-                        payloadId = entry.payloadId,
-                        body = json.encodeToString(payload)
-                    )
+    private suspend fun buildBatch(entries: List<OutboxEntity>) = BulletinSyncBatch(
+        packetId = "pkt-" + TimeUtils.now() + "-" + (1000..9999).random(),
+        originDeviceId = loadLocalIdentity().deviceId,
+        items = entries.mapNotNull { wireItem(it.payloadType, it.payloadId) }
+    )
+
+    /** The signed item for a stored row, or null when the row is gone or blank. */
+    private suspend fun wireItem(payloadType: Int, payloadId: String): BulletinSyncItem? = when (payloadType) {
+        BulletinPayloadType.MESSAGE -> messageDao.getById(payloadId)?.let(items::message)
+        BulletinPayloadType.TOMBSTONE -> tombstoneDao.getById(payloadId)?.let(items::tombstone)
+        BulletinPayloadType.FLAG -> flagDao.get(payloadId)?.let(items::flag)
+        BulletinPayloadType.CHECKLIST_ITEM -> checklistDao.get(payloadId)?.let(items::checklistItem)
+        BulletinPayloadType.RETRACT_BY_KIND -> {
+            val payload = repository.pendingRetractByKind(payloadId)
+                ?: BulletinMessageKind.decodeRetractPayloadId(payloadId)?.let { (originDeviceId, contentType) ->
+                    BulletinRetractByKindPayload(originDeviceId = originDeviceId, contentType = contentType, deletedAt = TimeUtils.now())
                 }
-                else -> null
-            }
-        }.map { signing.attach(it) }
-        return BulletinSyncBatch(
-            packetId = "pkt-" + TimeUtils.now() + "-" + (1000..9999).random(),
-            originDeviceId = self.deviceId,
-            items = items
-        )
-    }
+            payload?.let { BulletinSyncItem(payloadType = payloadType, payloadId = payloadId, body = json.encodeToString(it)) }
+        }
+        else -> null
+    }?.let { signing.attach(it) }
 
     private suspend fun runMaintenance() {
         cancellableCatching("BulletinBoardSyncEngine runMaintenance") {

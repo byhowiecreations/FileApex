@@ -15,6 +15,21 @@ class FieldSealerTest {
         assertEquals("hello é中", sealer.open("messages", "content", stored))
     }
 
+    @Test fun theStoredFormatIsTheOneOnDiskFromEarlierBuilds() {
+        val key = ByteArray(32) { (it * 3).toByte() }
+        val nonce = ByteArray(12) { (it + 40).toByte() }
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.GCMParameterSpec(128, nonce))
+        cipher.updateAAD("messages.content".encodeToByteArray())
+        val stored = FieldSealer.PREFIX + java.util.Base64.getEncoder().encodeToString(nonce + cipher.doFinal("kept text".encodeToByteArray()))
+        assertEquals("kept text", FieldSealer(key).open("messages", "content", stored))
+        val fresh = FieldSealer(key).seal("messages", "content", "new text")
+        val raw = java.util.Base64.getDecoder().decode(fresh.removePrefix(FieldSealer.PREFIX))
+        cipher.init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.GCMParameterSpec(128, raw.copyOfRange(0, 12)))
+        cipher.updateAAD("messages.content".encodeToByteArray())
+        assertEquals("new text", cipher.doFinal(raw, 12, raw.size - 12).decodeToString())
+    }
+
     @Test fun sameTextSealsDifferentlyEachTime() {
         assertNotEquals(sealer.seal("messages", "content", "same"), sealer.seal("messages", "content", "same"))
     }

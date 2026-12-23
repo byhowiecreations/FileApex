@@ -1,7 +1,8 @@
 package com.fileapex.update
 
+import com.fileapex.security.crypto.constantTimeEquals
+import com.fileapex.security.crypto.sha256
 import com.fileapex.platform.fileDigest
-import java.security.MessageDigest
 
 /**
  * What an update download has to prove before it is installed: it comes from this repository's GitHub release page,
@@ -59,7 +60,7 @@ object UpdateAssetVerifier {
         if (fromApi != null && fromNotes != null && fromApi != fromNotes) return Result.Conflict
         val expected = fromApi ?: fromNotes ?: return Result.NoPublishedHash
         val actual = fileDigest(filePath, -1L) ?: return Result.Unreadable
-        return if (MessageDigest.isEqual(expected.encodeToByteArray(), actual.lowercase().encodeToByteArray())) Result.Verified else Result.Mismatch
+        return if (constantTimeEquals(expected.encodeToByteArray(), actual.lowercase().encodeToByteArray())) Result.Verified else Result.Mismatch
     }
 
     private class Parsed(val host: String, val path: String, val query: String?)

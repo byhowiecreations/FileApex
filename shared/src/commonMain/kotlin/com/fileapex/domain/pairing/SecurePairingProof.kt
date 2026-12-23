@@ -1,10 +1,9 @@
 package com.fileapex.domain.pairing
 
+import com.fileapex.security.crypto.hmacSha256
+import com.fileapex.security.crypto.constantTimeEquals
+import com.fileapex.security.crypto.secureRandomBytes
 import com.fileapex.data.db.PairedDeviceEntity
-import java.security.MessageDigest
-import java.security.SecureRandom
-import javax.crypto.Mac
-import javax.crypto.spec.SecretKeySpec
 import kotlinx.serialization.Serializable
 
 /**
@@ -18,11 +17,10 @@ import kotlinx.serialization.Serializable
 object SecurePairingProof {
     const val PROTOCOL = "fileapex.v1.pairing-secure"
     private const val SALT = "fileapex-pair-secure-v1"
-    private val random = SecureRandom()
 
-    fun newSecretHex(): String = randomBytes(16).toHex()
+    fun newSecretHex(): String = secureRandomBytes(16).toHexString()
 
-    fun newNonceHex(): String = randomBytes(16).toHex()
+    fun newNonceHex(): String = secureRandomBytes(16).toHexString()
 
     /** The QR secret as its 16 bytes. Null when malformed. */
     fun passwordFromSecret(secretHex: String): ByteArray? =
@@ -37,13 +35,13 @@ object SecurePairingProof {
     ): String = mac(password, "B", nonceA, nonceB, hostPin, joinerPin, hostId, joinerId)
 
     fun equal(left: String, right: String): Boolean =
-        MessageDigest.isEqual(left.lowercase().encodeToByteArray(), right.lowercase().encodeToByteArray())
+        constantTimeEquals(left.lowercase().encodeToByteArray(), right.lowercase().encodeToByteArray())
 
     private fun mac(
         password: ByteArray, role: String, nonceA: String, nonceB: String,
         hostPin: String, joinerPin: String, hostId: String, joinerId: String
     ): String {
-        val key = hmac(SALT.encodeToByteArray(), password)
+        val key = hmacSha256(SALT.encodeToByteArray(), password)
         try {
             return macWith(key, role, nonceA, nonceB, hostPin, joinerPin, hostId, joinerId)
         } finally {
@@ -58,15 +56,10 @@ object SecurePairingProof {
         val fields = listOf(role, nonceA, nonceB, hostPin.lowercase(), joinerPin.lowercase(), hostId, joinerId)
         // Length-prefixed so no two different field lists produce the same bytes.
         val message = fields.joinToString("") { "${it.length}:$it;" }
-        return hmac(key, message.encodeToByteArray()).toHex()
+        return hmacSha256(key, message.encodeToByteArray()).toHexString()
     }
 
-    private fun hmac(key: ByteArray, data: ByteArray): ByteArray =
-        Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }.doFinal(data)
 
-    private fun randomBytes(count: Int): ByteArray = ByteArray(count).also { random.nextBytes(it) }
-
-    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 }
 
 /** QR path: one message, proof of the QR secret. */

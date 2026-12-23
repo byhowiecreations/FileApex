@@ -1,5 +1,6 @@
 package com.fileapex.cloud
 
+import kotlin.concurrent.Volatile
 import com.fileapex.cloud.device.DeviceIdentity
 import com.fileapex.domain.clipboard.ClipboardE2ee
 import com.fileapex.cloud.diagnostics.DiagnosticsCloudRelay
@@ -303,7 +304,7 @@ object GoogleLinkCoordinator {
     }
 
     /**
-     * Explicit user rename → Firestore `deviceName` field patch only.
+     * Explicit user rename → Firestore patch of the sealed name only.
      * [deviceId] may be [LocalIdentity.LOCAL_DEVICE_ID] or a peer cloud/local device id.
      */
     suspend fun publishUserRenamedDevice(deviceId: String, newName: String) {
@@ -314,12 +315,11 @@ object GoogleLinkCoordinator {
         val trimmed = newName.trim()
         require(trimmed.isNotEmpty()) { AppI18n.t("device_name_empty") }
         val cloudDeviceId = resolveCloudDeviceId(deviceId)
-        val (plainName, sealedName) = com.fileapex.cloud.seal.CloudRecordSeal.forRename(cloudDeviceId, trimmed)
         CloudAuthBackend.patchDeviceName(
             uid = uid,
-            deviceId = cloudDeviceId, deviceName = plainName,
+            deviceId = cloudDeviceId,
             updatedAtEpochMs = TimestampDiagnostics.mutatingNow("GoogleLinkCoordinator.publishUserRenamedDevice.updatedAtEpochMs"),
-            sealed = sealedName
+            sealed = com.fileapex.cloud.seal.CloudRecordSeal.forRename(cloudDeviceId, trimmed)
         )
     }
 
@@ -646,7 +646,6 @@ object GoogleLinkCoordinator {
             lastKnownIp = presence.lastKnownIp,
             port = presence.port,
             publicKeyHash = presence.publicKeyHash,
-            rootPath = presence.rootPath,
             platform = presence.platform,
             clientVersion = presence.clientVersion,
             clientVersionCode = presence.clientVersionCode,
@@ -666,7 +665,6 @@ object GoogleLinkCoordinator {
             lastKnownIp = host,
             port = identity.sharePort,
             publicKeyHash = com.fileapex.security.IdentityBinding.localHash(identity.deviceId),
-            rootPath = identity.rootPath,
             platform = currentPlatformLabel(),
             clientVersion = currentAppVersionName(),
             clientVersionCode = currentAppVersionCode(),
@@ -692,7 +690,6 @@ object GoogleLinkCoordinator {
         selfId: String,
         epoch: Long
     ) {
-        com.fileapex.cloud.seal.CloudRecordSeal.replaceVersions(records)
         val superseded = applyMutex.withLock {
             if (!isSessionLive(epoch)) return
             val repo = FileApexServices.deviceRepositoryOrNull() ?: return
@@ -731,7 +728,7 @@ object GoogleLinkCoordinator {
                                 },
                                 e2eeEnabled = remote.clipboardPublicKey.isNotBlank() ||
                                     local?.publicKey?.isNotBlank() == true,
-                                rootPath = remote.rootPath.ifBlank { "/" },
+                                rootPath = "/",
                                 clientVersion = remote.clientVersion.ifBlank {
                                     local?.clientVersion.orEmpty()
                                 },
@@ -803,7 +800,6 @@ object GoogleLinkCoordinator {
             lastKnownIp == other.lastKnownIp &&
             port == other.port &&
             publicKeyHash == other.publicKeyHash &&
-            rootPath == other.rootPath &&
             platform == other.platform &&
             clientVersion == other.clientVersion &&
             clientVersionCode == other.clientVersionCode &&

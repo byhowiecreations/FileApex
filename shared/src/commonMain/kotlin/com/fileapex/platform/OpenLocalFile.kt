@@ -1,5 +1,7 @@
 package com.fileapex.platform
 
+import com.fileapex.io.File
+
 expect fun openLocalFile(absolutePath: String, displayName: String = "")
 
 /** The explicit Install command for a local package, routed by [com.fileapex.update.ApkInstallPolicy]. Blocking: call off the main thread. */

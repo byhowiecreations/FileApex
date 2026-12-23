@@ -137,11 +137,11 @@ class ClipboardSharePolicyTest {
     }
 
     @Test
-    fun cellularFcmIsAndroidToAndroidOptIn() {
+    fun cellularFcmGoesToAndroidOnlyAndIsOptIn() {
         assertTrue(
             ClipboardSharePolicy.canUseCellularFcm(
                 viaCellularEnabled = true,
-                selfIsAndroid = true,
+                selfCanSend = true,
                 peerIsAndroid = true,
                 googleLinked = true
             )
@@ -149,7 +149,7 @@ class ClipboardSharePolicyTest {
         assertFalse(
             ClipboardSharePolicy.canUseCellularFcm(
                 viaCellularEnabled = true,
-                selfIsAndroid = true,
+                selfCanSend = true,
                 peerIsAndroid = false,
                 googleLinked = true
             )
@@ -157,7 +157,15 @@ class ClipboardSharePolicyTest {
         assertFalse(
             ClipboardSharePolicy.canUseCellularFcm(
                 viaCellularEnabled = false,
-                selfIsAndroid = true,
+                selfCanSend = true,
+                peerIsAndroid = true,
+                googleLinked = true
+            )
+        )
+        assertFalse(
+            ClipboardSharePolicy.canUseCellularFcm(
+                viaCellularEnabled = true,
+                selfCanSend = false,
                 peerIsAndroid = true,
                 googleLinked = true
             )

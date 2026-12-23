@@ -22,6 +22,7 @@ import com.fileapex.ui.predictOutgoingAttachmentCardSize
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 
 internal fun NotesScope.acceptPickedAttachment(picked: PickedLocalFile) {
@@ -202,7 +203,7 @@ internal fun NotesScope.originFromDrop(rootOffset: Offset?): Rect? {
 internal fun NotesScope.startDroppedAttachment(picked: PickedLocalFile, rootOffset: Offset?) {
     with(frame) { with(live) {
         if (pendingTransport != null || (transport != null && transport?.settled != true)) {
-            dropQueue.addLast(picked)
+            dropQueue.add(picked)
             return
         }
         val captionText = inputContent.trim()

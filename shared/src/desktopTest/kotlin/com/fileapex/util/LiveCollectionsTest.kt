@@ -23,20 +23,20 @@ class LiveCollectionsTest {
     }
 
     /**
-     * toList() and toSet() on a concurrent collection fail with NoSuchElementException when the last element goes
-     * away while they run. Production code copies those through copyOfLive().
+     * toList(), toSet() and toMap() on a concurrent collection fail with NoSuchElementException when the last element goes
+     * away while they run. Production code copies those through copyOfLive(), or into a new map.
      */
     @Test
-    fun concurrentCollectionsAreNeverSnapshotWithToListOrToSet() {
-        val declaration = Regex("""\b(?:val|var)\s+(\w+)\b[^=\n]*=\s*(?:java\.util\.concurrent\.)?(?:ConcurrentHashMap|ConcurrentLinkedQueue|CopyOnWriteArray\w*|java\.util\.Collections\.newSetFromMap)""")
-        val roots = listOf("src/commonMain/kotlin", "src/jvmCommon/kotlin", "src/androidMain/kotlin", "src/desktopMain/kotlin")
+    fun concurrentCollectionsAreNeverSnapshotWithToListToSetOrToMap() {
+        val declaration = Regex("""\b(?:val|var)\s+(\w+)\b[^=\n]*=\s*(?:java\.util\.concurrent\.)?(?:ConcurrentHashMap|concurrentSet|ConcurrentLinkedQueue|CopyOnWriteArray\w*|java\.util\.Collections\.newSetFromMap)""")
+        val roots = listOf("src/commonMain/kotlin", "src/jvmCommon/kotlin", "src/androidMain/kotlin", "src/desktopMain/kotlin", "src/appleMain/kotlin", "src/iosMain/kotlin", "src/androidGoogle/kotlin", "src/androidFdroid/kotlin")
             .map { File(it) }.filter { it.exists() }
         val offenders = roots.flatMap { root ->
             root.walkTopDown().filter { it.isFile && it.extension == "kt" }.flatMap { file ->
                 val lines = file.readLines()
                 val names = declaration.findAll(lines.joinToString("\n")).map { it.groupValues[1] }.toSet()
                 names.flatMap { name ->
-                    val use = Regex("""\b$name\b(\.(keys|values|entries))?\.(toList|toSet)\(""")
+                    val use = Regex("""\b$name\b(\.(keys|values|entries))?\.(toList|toSet|toMap)\(""")
                     lines.withIndex().filter { (_, line) -> use.containsMatchIn(line) }.map { (index, _) -> "${file.name}:${index + 1}" }
                 }
             }.toList()

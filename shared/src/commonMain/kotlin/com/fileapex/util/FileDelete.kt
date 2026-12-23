@@ -1,8 +1,7 @@
 package com.fileapex.util
 
-import java.io.File
-import java.io.IOException
-import java.nio.file.Files
+import com.fileapex.io.*
+import kotlinx.io.IOException
 
 /**
  * Removes a file that is already of no use (a part file, a ledger, a stale key marker). A missing file is fine. A file
@@ -10,7 +9,7 @@ import java.nio.file.Files
  */
 fun File.deleteLogged(what: String) {
     try {
-        Files.deleteIfExists(toPath())
+        deleteIfExists()
     } catch (error: IOException) {
         println("$what failed - ${error::class.simpleName}")
     }

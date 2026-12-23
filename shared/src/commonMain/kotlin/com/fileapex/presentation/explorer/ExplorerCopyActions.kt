@@ -13,6 +13,7 @@ import com.fileapex.presentation.ExplorerUiState
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -246,7 +247,7 @@ internal class ExplorerCopyActions(
                             canDownloadSelection = false,
                             canPaste = TransferClipboard.hasContent(),
                             statusMessage = if (paths.size == 1) {
-                                AppI18n.t("downloaded_to", paths.first())
+                                AppI18n.t("downloaded_to", DownloadsPaths.displayPath(paths.first()))
                             } else {
                                 AppI18n.t("downloaded_files_to", paths.size, DownloadsPaths.displayLabel())
                             },
@@ -282,7 +283,7 @@ internal class ExplorerCopyActions(
                             canDownloadSelection = false,
                             canPaste = TransferClipboard.hasContent(),
                             statusMessage = if (paths.size == 1) {
-                                AppI18n.t("downloaded_to", paths.first())
+                                AppI18n.t("downloaded_to", DownloadsPaths.displayPath(paths.first()))
                             } else {
                                 AppI18n.t("downloaded_files_to", paths.size, DownloadsPaths.displayLabel())
                             },

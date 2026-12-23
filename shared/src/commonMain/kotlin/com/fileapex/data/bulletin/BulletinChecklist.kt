@@ -10,8 +10,10 @@ object BulletinChecklist {
 
     /** Newer stamp wins; equal stamps go to the larger device id so every device picks the same one. */
     fun replaces(existing: ChecklistItemEntity?, incoming: ChecklistItemEntity): Boolean {
+        if (incoming.isBlankRow()) return false
         if (existing == null) return true
         if (incoming.stamp != existing.stamp) return incoming.stamp > existing.stamp
+        if (existing.isBlankRow()) return true
         if (incoming.copy(updatedAt = 0) == existing.copy(updatedAt = 0)) return false
         return incoming.setBy > existing.setBy
     }

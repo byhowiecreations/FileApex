@@ -31,6 +31,7 @@ import com.fileapex.platform.generateDeviceId
 import com.fileapex.util.PathUtils
 import com.fileapex.util.TimeUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -120,7 +121,8 @@ class FileTransferService(
      */
     internal suspend fun multiCopyToDevices(
         sources: List<MultiCopySource>,
-        selectedDevices: List<MultiCopyDeviceOption>
+        selectedDevices: List<MultiCopyDeviceOption>,
+        transferKey: String? = null
     ): List<MultiCopyResult> = withContext(TransferRuntime.outbound) {
         require(sources.isNotEmpty()) { AppI18n.t("select_at_least_one_file") }
         require(selectedDevices.isNotEmpty()) { AppI18n.t("select_destination_device") }
@@ -134,7 +136,7 @@ class FileTransferService(
                 isDirectory = source.isDirectory,
                 relativePath = source.relativeDestPath
             ) {
-                multiCopyEngine.broadcast(listOf(source), destinationsFor(source, selectedDevices)).first()
+                multiCopyEngine.broadcast(listOf(source), destinationsFor(source, selectedDevices), transferKey).first()
             }
         }
         TransferBatchScheduler.runAll(jobs) { job, failure ->
@@ -325,12 +327,14 @@ class FileTransferService(
     ): List<String> = withContext(TransferRuntime.outbound) {
         require(items.isNotEmpty()) { AppI18n.t("select_at_least_one_file_to_download") }
         require(onProgress == null || items.singleOrNull()?.isDirectory == false)
-        val downloadsRoot = destinationDirectory?.takeIf { it.isNotBlank() } ?: defaultDownloadsDir()
+        val explicitDest = destinationDirectory?.takeIf { it.isNotBlank() }
+        val downloadsRoot = explicitDest ?: defaultDownloadsDir()
         SystemFileSystem.createDirectories(Path(downloadsRoot))
         val downloadedPaths = mutableListOf<String>()
         val jobs = mutableListOf<TransferJob<JobOutcome>>()
         for (item in items) {
-            val targetPath = UniqueFileNames.resolveInDirectory(downloadsRoot, item.name, downloadedPaths.toSet())
+            val itemRoot = if (explicitDest == null && !item.isDirectory) com.fileapex.platform.DownloadsPaths.landingFolder(item.name, downloadsRoot) else downloadsRoot
+            val targetPath = UniqueFileNames.resolveInDirectory(itemRoot, item.name, downloadedPaths.toSet())
             downloadedPaths += targetPath
             if (!item.isDirectory) {
                 jobs += fileJob(item.name, item.sizeBytes, item.name, isReceive = true) { progress ->
@@ -353,7 +357,8 @@ class FileTransferService(
                 }
             }
         }
-        runOrThrow(jobs, "download_failed")
+        val unregisterCancel = kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.let { TransferActivityGuard.registerCancelable(it) }
+        try { runOrThrow(jobs, "download_failed") } finally { unregisterCancel?.invoke() }
         downloadedPaths
     }
 

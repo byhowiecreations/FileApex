@@ -43,6 +43,7 @@ class SettingsSearchAndExpandableFilterTest {
         shareLink = true,
         autoLaunchOnDesktop = true,
         fullDiskAccess = true,
+        sharedDrives = true,
         showAdvancedSettings = showAdvanced,
         inUseAdvancedIds = emptySet(),
         navPosition = true
@@ -86,6 +87,12 @@ class SettingsSearchAndExpandableFilterTest {
 
         val versionAbout = SettingsSearchEngine.search("what version and open source licenses", state, options)
         assertTrue(versionAbout.take(2).any { it.id == SettingsSearchIds.ABOUT })
+
+        val downloadFolder = SettingsSearchEngine.search("download", state, options)
+        assertEquals(SettingsMenuIds.SHARED_DRIVES, downloadFolder.firstOrNull()?.id)
+
+        val receiveFolder = SettingsSearchEngine.search("receive folder", state, options)
+        assertEquals(SettingsMenuIds.SHARED_DRIVES, receiveFolder.firstOrNull()?.id)
     }
 
     @Test
@@ -161,7 +168,7 @@ class SettingsSearchAndExpandableFilterTest {
             for (ms in 1..15) {
                 scene.render(ms * 30_000_000L).close()
             }
-            val expanded = pillBounds ?: error("Missing expanded settings search bounds")
+            val expanded = checkNotNull(pillBounds) { "Missing expanded settings search bounds" }
             assertTrue("Expected search pill to expand across Settings row (>240dp), got ${expanded.width}", expanded.width >= 240f)
         } finally {
             scene.close()
@@ -209,7 +216,7 @@ class SettingsSearchAndExpandableFilterTest {
             for (ms in 1..15) {
                 scene.render(ms * 30_000_000L).close()
             }
-            val expanded = searchBounds ?: error("Missing expanded Kinetic filter bounds")
+            val expanded = checkNotNull(searchBounds) { "Missing expanded Kinetic filter bounds" }
             assertTrue("Expected Kinetic filter pill to expand on click (>200dp), got ${expanded.width}", expanded.width >= 200f)
         } finally {
             scene.close()

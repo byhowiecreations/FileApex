@@ -1,6 +1,6 @@
 package com.fileapex.network
 
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 

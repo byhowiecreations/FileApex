@@ -1,5 +1,8 @@
 package com.fileapex.data.identity
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import com.fileapex.i18n.AppI18n
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,7 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 object LocalDeviceNameStore {
     private val _deviceName = MutableStateFlow("")
-    private val lock = Any()
+    private val lock = Lock()
     private var settled = false
 
     /** The identity lookup; tests replace it. */
@@ -30,7 +33,7 @@ object LocalDeviceNameStore {
     }
 
     fun ensureLoaded() {
-        synchronized(lock) {
+        lock.withLock {
             if (settled) return
             val identity = loader()
             _deviceName.value = identity.deviceName
@@ -47,14 +50,14 @@ object LocalDeviceNameStore {
     }
 
     internal fun settleWith(name: String) {
-        synchronized(lock) {
+        lock.withLock {
             _deviceName.value = name
             settled = true
         }
     }
 
     fun reloadFromDisk() {
-        synchronized(lock) {
+        lock.withLock {
             val identity = loader()
             _deviceName.value = identity.deviceName
             settled = identity.deviceNameReadable
@@ -62,7 +65,7 @@ object LocalDeviceNameStore {
     }
 
     internal fun resetForTest(newLoader: () -> LocalIdentity) {
-        synchronized(lock) {
+        lock.withLock {
             loader = newLoader
             _deviceName.value = ""
             settled = false

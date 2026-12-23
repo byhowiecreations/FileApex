@@ -1,6 +1,10 @@
 package com.fileapex.di
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import com.fileapex.data.db.FileApexDatabase
+import com.fileapex.data.bulletin.BulletinRefetch
 import com.fileapex.data.bulletin.BulletinBoardMerge
 import com.fileapex.data.bulletin.BulletinBoardRepository
 import com.fileapex.data.bulletin.BulletinBoardSyncEngine
@@ -25,11 +29,15 @@ import com.fileapex.util.cancellableCatching
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 
 object FileApexServices {
+    private val monitor = Lock()
     private val bootstrapScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val bootstrapDeferred = CompletableDeferred<Unit>()
 
@@ -59,9 +67,13 @@ object FileApexServices {
     @Volatile
     var isFdroidBuild: Boolean = false
 
-    /** The Play build is updated by Play and the F-Droid build by F-Droid. */
+    /** The iOS app, updated by the App Store or TestFlight. */
+    @Volatile
+    var isAppStoreBuild: Boolean = false
+
+    /** The Play build is updated by Play, the F-Droid build by F-Droid and the iOS app by Apple. */
     val managedByStore: Boolean
-        get() = isPlayStoreBuild || isFdroidBuild
+        get() = isPlayStoreBuild || isFdroidBuild || isAppStoreBuild
 
     @Volatile
     var buildChannel: String = "GitHub"
@@ -137,11 +149,55 @@ object FileApexServices {
     @Volatile
     private var membershipHubInstance: com.fileapex.membership.MembershipHub? = null
 
-    /** The master roster layer; null until the signing identity and the database exist. */
+    /** True while Leave Cluster wipes a device that keeps running: no hub may be built from the old identity or the half-wiped tables. */
+    @Volatile
+    private var membershipPaused = false
+
+    @Volatile
+    private var membershipSchedule: Job? = null
+
+    private var launchMembershipSchedule: () -> Job? = { MembershipWiring.start(bootstrapScope, { membershipHub }, presenceMonitor.onlineDeviceIds) }
+
+    /** The master roster layer; null until the signing identity and the database exist, and while a Leave wipe runs. */
     val membershipHub: com.fileapex.membership.MembershipHub?
-        get() = membershipHubInstance ?: synchronized(this) {
-            membershipHubInstance ?: database?.let { MembershipWiring.create(it, deviceRepository, client) }?.also { membershipHubInstance = it }
+        get() = membershipHubInstance ?: monitor.withLock {
+            if (membershipPaused) return@withLock null
+            membershipHubInstance ?: database?.let { MembershipWiring.create(it, deviceRepository, client, pairSecretsOf(it)) }?.also { membershipHubInstance = it }
         }
+
+    @Volatile
+    private var pairSecretBook: Pair<FileApexDatabase, com.fileapex.membership.PairSecretBook>? = null
+
+    /** The pair secrets messages are sealed with. It does not depend on the hub, so a paused hub never means a weaker lock; null until the database is open. */
+    val pairSecrets: com.fileapex.membership.PairSecretBook?
+        get() = database?.let(::pairSecretsOf)
+
+    private fun pairSecretsOf(db: FileApexDatabase): com.fileapex.membership.PairSecretBook = monitor.withLock {
+        pairSecretBook?.takeIf { it.first === db }?.second
+            ?: com.fileapex.membership.PairSecretBook(db.pairSecretDao()).also { pairSecretBook = db to it }
+    }
+
+    /**
+     * Leave Cluster on a platform that keeps running: the hub was built for the identity being wiped and caches its chain,
+     * so it stops with its schedule before the wipe and is never applied over the wiped tables.
+     */
+    suspend fun pauseMembership() {
+        monitor.withLock {
+            membershipPaused = true
+            membershipHubInstance = null
+        }
+        membershipSchedule?.cancelAndJoin()
+        membershipSchedule = null
+    }
+
+    /** The wipe is done: the next hub is built for the new identity from the empty tables, and its schedule starts again. */
+    fun resumeMembership() {
+        monitor.withLock {
+            membershipPaused = false
+            membershipHubInstance = null
+        }
+        membershipSchedule = launchMembershipSchedule()
+    }
 
     val pairingCoordinator: PairingCoordinator by lazy {
         PairingCoordinator(
@@ -189,7 +245,7 @@ object FileApexServices {
         }
         client.membershipVersionProvider = { 0L }
         client.chainStateProvider = { membershipHub?.chainState?.current() }
-        MembershipWiring.start(bootstrapScope, { membershipHub }, presenceMonitor.onlineDeviceIds)
+        membershipSchedule = launchMembershipSchedule()
         // Routes must exist before the first request, or a pinned peer could be reached over HTTP.
         kotlinx.coroutines.runBlocking(Dispatchers.IO) {
             deviceRepository.listDevices().also {
@@ -254,6 +310,7 @@ object FileApexServices {
                 println("FileApexServices: bulletin merge skipped - ${error.message}")
             }
             // The engine starts only after the copy so it never syncs from a half-filled table.
+            cancellableCatching("BulletinRefetch") { BulletinRefetch.whenPostsAreBlank(database.messageDao(), settings.bulletin) }
             syncEngine.ensureStarted()
         }
     }
@@ -301,9 +358,12 @@ object FileApexServices {
     fun deviceRepositoryOrNull(): DeviceRepository? = deviceRepositoryInstance
 
     /** Tests install a roster and hub so the chain routes and the revocation gate can run without bootstrapping the app. */
-    internal fun installMembershipForTest(repository: DeviceRepository?, hub: com.fileapex.membership.MembershipHub?) {
+    internal fun installMembershipForTest(repository: DeviceRepository?, hub: com.fileapex.membership.MembershipHub?, database: FileApexDatabase? = this.database) {
         deviceRepositoryInstance = repository
         membershipHubInstance = hub
+        membershipPaused = false
+        launchMembershipSchedule = { null }
+        this.database = database
     }
 
     /** A device the cluster removed keeps its friends and settings but none of the cluster's data, old Bulletin file included. */

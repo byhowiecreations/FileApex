@@ -1,8 +1,20 @@
 # FileApex compared with Blip, LocalSend, Pushbullet, KDE Connect, LinkMyMac, DashBeam, Bridgey, AirDroid, Join, and Rabbit Link
 
-The other products were researched on **2026-11-06** from each project's own site, repository, store listings, or help pages. The FileApex column was checked on **2026-12-10** against **v0.22.1**. These products change quickly, so check the vendor's page before relying on a price or a limit.
+The other products were researched on **2026-11-06** from each project's own site, repository, store listings, or help pages. Their releases, prices, and published encryption were rechecked on **2026-12-22**. The FileApex column was checked on **2026-12-22** against **v0.24.1**; where v0.24.3 differs, the text says so. These products change quickly, so check the vendor's page before relying on a price or a limit.
 
-**Legend:** ✅ yes · ❌ no · — not documented by the vendor, so not marked either way. In the post-quantum row, — means the vendor has published no post-quantum key exchange as of 2026-12-10. A note after an icon gives the limit, such as "browser only".
+**Legend:** ✅ yes · ❌ no · — not documented by the vendor, so not marked either way. In the post-quantum rows, — means no published post-quantum key exchange was found. A note after an icon gives the limit, such as "browser only".
+
+## Post-quantum encryption
+
+Traffic recorded today could be opened later by a quantum computer if the keys were agreed with classical cryptography alone. FileApex combines ML-KEM, the NIST post-quantum standard, with a classical curve, so both would have to be broken.
+
+| | Post-quantum key exchange | What happens with an older, classical-only peer |
+| --- | --- | --- |
+| **FileApex** | ✅ hybrid ML-KEM since v0.21.17 (December 2026). Desktop and Docker offer ML-KEM-1024 first, then ML-KEM-768; Android uses ML-KEM-768 | Refused: every peer must run v0.22.1 or later |
+| **DashBeam** | ✅ hybrid since v0.7.4 (18 Dec 2026) on desktop, Android, iOS, and the CLI | Still connects |
+| **The other nine** | — none published that we could find | — |
+
+On FileApex this covers direct connections between your paired devices. A one-time link is different. Its end-to-end layer, between the sender and the visitor's browser, uses a classical exchange. FileApex's own relay also offers the hybrid exchange on the outer connection from each side, and a browser uses it when it supports ML-KEM. What FileApex sends through Google (small encrypted messages, the keys of encrypted Google Drive files, and Device Details over cellular) uses a classical exchange up to v0.24.2. From v0.24.3, two paired devices also mix in a secret they agreed on over their direct post-quantum connection.
 
 ---
 
@@ -14,7 +26,7 @@ The other products were researched on **2026-11-06** from each project's own sit
 | **Price** | Free | Free for personal use; Business $25/user/month yearly or $30 monthly | Free | Free with caps; Pro $4.99/month or $39.99/year | Free | $14.99 once | Free | Free | Free on the local network; Premium $3.99/month or $29.99/year | $4.99 once after a 30-day trial | $49 once per Mac, 5-day trial |
 | **Open source** | ✅ MIT | ❌ | ✅ Apache-2.0 | ❌ | ✅ GPL | ❌ | ✅ AGPL-3.0 | ✅ MIT | ❌ | ❌ only the desktop source is public, with no license | ❌ |
 | **Android** | ✅ 8+ | ✅ 9+ | ✅ 7+ | ✅ | ✅ 6+ | ✅ | ✅ | ✅ 8+ | ✅ 8+ | ✅ 7+ | ✅ 12+ |
-| **iPhone / iPad** | ❌ | ✅ iOS 15+ | ✅ iOS 13+ | ❌ app pulled | ✅ limited | ✅ iPad; iPhone via LinkMyDrop | ❌ "coming soon" | ❌ | ✅ transfer only | ❌ | ❌ |
+| **iPhone / iPad** | ❌ | ✅ iOS 15+ | ✅ iOS 13+ | ❌ app pulled | ✅ limited | ✅ iPad; iPhone via LinkMyDrop | ✅ iOS 15+ | ❌ | ✅ transfer only | ❌ | ❌ |
 | **Mac** | ✅ | ✅ 12.1+ | ✅ 11+ | ❌ browser only | ✅ Apple Silicon | ✅ 15.5+ | ✅ | ✅ 13+ | ✅ 10.11+ | ✅ | ✅ 14.6+ |
 | **Windows** | ✅ | ✅ 10+ | ✅ 10+ | ✅ | ✅ | ❌ | ✅ | ❌ | ✅ 7+ | ✅ | ❌ |
 | **Linux** | ✅ | ✅ | ✅ | ❌ browser only | ✅ | ❌ | ✅ | ❌ after v1.0 | ❌ web client only | ✅ | ❌ |
@@ -25,10 +37,12 @@ The other products were researched on **2026-11-06** from each project's own sit
 | **Clipboard sync** | ✅ opt-in, text, links and images | ❌ | ❌ | ✅ Pro | ✅ text | ✅ text, images, URLs | ❌ | ✅ text and HTML | ✅ | ✅ | ✅ text |
 | **Browse the other device's files** | ✅ | ❌ | ❌ | ❌ | ✅ SFTP | ✅ | ❌ | ❌ planned | ✅ | ✅ | ✅ photos and videos only |
 | **Someone can receive with no app install** | ✅ one-time browser link | ❌ | ✅ browser link, same network | ❌ | ❌ | ❌ | ✅ web app | ❌ | ❌ web client needs an account | ❌ | ❌ |
+| **Post-quantum encryption** | ✅ hybrid ML-KEM; classical-only peers refused | — | — | — | — | — | ✅ hybrid since 0.7.4; older versions still connect | — | — | — | — |
 | **Resume a broken transfer** | ✅ | ✅ | ❌ | ❌ | — | — | ✅ | ❌ | — | — | — |
 
 ### Pick by need
 
+- Post-quantum encryption between your own devices, with classical-only peers refused: **FileApex**.
 - Your own phone and computers, including Windows and Linux, with files, clipboard, notifications, and no account: **FileApex** or **KDE Connect**.
 - A file of any size to someone anywhere, with an account: **Blip** (free for personal use).
 - A file to someone in the room, including an iPhone or a browser: **LocalSend**.
@@ -36,7 +50,7 @@ The other products were researched on **2026-11-06** from each project's own sit
 - Notifications, SMS, and pushes on any computer through a cloud account: **Pushbullet**.
 - Android notifications, real SMS and MMS in any browser, clipboard, and a URL API you can script from Tasker, IFTTT, Node-RED, or MQTT, for a one-time $4.99: **Join**.
 - Android and a Mac, with screen mirroring, the phone's camera, USB, and calls: **LinkMyMac**.
-- Android and a Mac, with native-looking notifications, calls, photos, and Bluetooth, for a one-time price: **Rabbit Link**.
+- Android and a Mac, with native-looking notifications, texts, calls, photos, and Bluetooth, for a one-time price: **Rabbit Link**.
 - Android and a Mac only, on the local network, with calls, in a small open-source app: **Bridgey**.
 - Drive an Android phone from a computer or a browser, including off the home network: **AirDroid**.
 
@@ -52,15 +66,14 @@ The other products were researched on **2026-11-06** from each project's own sit
 | **Source public** | ✅ | ❌ | ✅ | ❌ | ✅ | ❌ | ✅ | ✅ | ❌ | ✅ desktop app only | ❌ |
 | **License** | MIT | proprietary | Apache-2.0 | proprietary | GPL | proprietary | AGPL-3.0 | MIT | proprietary | proprietary; desktop repo has no license file | proprietary |
 | **Price** | Free | Free personal; Business $25/user/month ($300/year) or $30 monthly; 15-day trial | Free | Free tier; Pro $4.99/month or $39.99/year | Free | $14.99 once | Free | Free | Free tier; Premium $3.99/month or $29.99/year | $4.99 once after a 30-day trial; Windows Store app sold separately | $49 lifetime per Mac; 5-day trial |
-| **Current release** | v0.22.1 | 1.2.8 (30 Oct 2026) | v1.18.2 (21 Aug 2026) | Android app updated 27 Aug 2025 | 26.08.3 desktop (5 Nov 2026); Android 1.37.0 | 1.62 (Oct 2026) | v0.7.2 (14 Oct 2026) | v0.5.0 (7 Sep 2026); v0.6.0-rc.2 prerelease | no version on the product pages | Android 3.0.15 (3 Dec 2025); Chrome 1.9.4 (25 Sep 2026); Desktop 1.1.3 | 2.2.0 (31 Oct 2026) |
+| **Current release** | v0.24.1 (18 Dec 2026) | 1.2.9 (3 Dec 2026) | v1.19.1 (12 Dec 2026); its changelog also lists v1.19.2 (14 Dec 2026, macOS fixes) | Android 18.12.2 (27 Aug 2025) | 26.12.0 desktop (10 Dec 2026); Android 1.37.6 | 1.66 (9 Dec 2026) | v0.7.4 (18 Dec 2026) | v0.5.0 (7 Sep 2026); v0.7.0-alpha.1 prerelease (6 Dec 2026) | no version on the product pages | Android 3.0.15 (3 Dec 2025); Chrome 1.9.4 (25 Sep 2026); Desktop 1.1.3 | 2.2.0 (31 Oct 2026) |
 | **First public** | Jul 2026 | Nov 2023 (iOS Jan 2024) | Dec 2022 | 2013 | 2013 | about Dec 2025 | about Oct 2025 | Aug 2026 | long-running commercial product | Nov 2015 beta; Mar 2016 on Play | Mar 2025 Mac beta |
-| **Where to get it** | GitHub, Google Play | blip.net, app stores | stores, package managers, GitHub, web.localsend.org | pushbullet.com, Google Play, Firefox add-on | Play, F-Droid, app stores, distro packages | App Store, Google Play | GitHub, Google Play, dashbeam.net, Scoop | GitHub, bridgey.ai | airdroid.com, app stores | Google Play, Chrome Web Store, Microsoft Store, GitHub (desktop) | rabbit-link.app, Gumroad, Google Play |
+| **Where to get it** | GitHub, Google Play | blip.net, app stores | stores, package managers, GitHub, web.localsend.org | pushbullet.com, Google Play, Firefox add-on | Play, F-Droid, app stores, distro packages | App Store, Google Play | App Store, GitHub, Google Play, dashbeam.net, Scoop | GitHub, bridgey.ai | airdroid.com, app stores | Google Play, Chrome Web Store, Microsoft Store, GitHub (desktop) | rabbit-link.app, Gumroad, Google Play |
 
 **Notes**
 
-- **FileApex** has no v0.19.7 tag; that figure in the last revision came from the repo's version file between v0.19.6 and v0.19.8.
-- **Pushbullet**'s pricing page renders only with JavaScript, so the Pro price and free caps come from an indexed copy of pushbullet.com/pro, not a live read. Its iPhone app was pulled in 2020, and the Chrome extension listing no longer shows a product.
-- **Bridgey** v0.6 has not shipped as a stable release, and there have been no commits since 8 Sep 2026. bridgey.ai still says "v0.5 alpha".
+- **Pushbullet**'s iPhone app was pulled in 2020, and the Chrome extension listing no longer shows a product.
+- **Bridgey** v0.6 has not shipped as a stable release. A v0.7.0 alpha followed on 6 Dec 2026. bridgey.ai still says "v0.5 alpha".
 - **Join**: the Play listing says "Contains ads · In-app purchases". The Windows Store app's price couldn't be confirmed. A 3.0.16 beta (12 Oct 2026) appears only on APKMirror.
 - **Rabbit Link** calls itself "Rabbit" and is made by a solo developer in India. Don't confuse it with the unrelated iOS app "Rabbit Link" (a safety and compliance product). The Mac app sends analytics by default, and you can only switch them off after buying.
 
@@ -74,13 +87,13 @@ The other products were researched on **2026-11-06** from each project's own sit
 | | FileApex | Blip | LocalSend | Pushbullet | KDE Connect | LinkMyMac | DashBeam | Bridgey | AirDroid | Join | Rabbit Link |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Android** | ✅ 8.0+ | ✅ 9+ | ✅ 7.0+ | ✅ | ✅ 6.0+ | ✅ phone and tablet | ✅ | ✅ 8.0+ | ✅ 8.0+ | ✅ 7.0+ | ✅ 12+ Wi-Fi, 15+ Bluetooth |
-| **iOS / iPadOS** | ❌ | ✅ | ✅ | ❌ | ✅ see note | ✅ iPad (iPadOS 17+); iPhone via LinkMyDrop | ❌ | ❌ | ✅ iOS 13+ for transfer | ❌ | ❌ |
-| **macOS** | ✅ Apple Silicon and Intel | ✅ | ✅ | ❌ browser only | ✅ Apple Silicon; Intel nightly only | ✅ | ✅ universal | ✅ 13+ | ✅ | ✅ desktop app, Chrome, web | ✅ 14.6+ |
+| **iOS / iPadOS** | ❌ | ✅ | ✅ | ❌ | ✅ see note | ✅ iPad (iPadOS 17+); iPhone via LinkMyDrop | ✅ 15.0+ | ❌ | ✅ iOS 13+ for transfer | ❌ | ❌ |
+| **macOS** | ✅ Apple Silicon and Intel | ✅ | ✅ | ❌ browser only | ✅ Apple Silicon; no Intel build listed | ✅ | ✅ universal | ✅ 13+ | ✅ | ✅ desktop app, Chrome, web | ✅ 14.6+ |
 | **Windows** | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ incl. ARM64 | ❌ | ✅ | ✅ desktop app, Store app, Chrome, web | ❌ |
 | **Linux** | ✅ .deb, .rpm, AppImage | ✅ x86-64 and ARM64 | ✅ | ❌ browser only | ✅ main target | ❌ | ✅ .deb, .rpm, AppImage | ❌ after v1.0 | ❌ web client only | ✅ .deb, AppImage | ❌ |
 | **Web** | ✅ receive page for one-time links only | ❌ | ✅ web.localsend.org | ✅ | ❌ | ❌ | ✅ app.dashbeam.net | ❌ | ✅ web.airdroid.com | ✅ Join web app | ❌ |
-| **Command line** | ✅ plus a terminal dashboard | ❌ | ✅ official `localsend-cli` | ❌ HTTP API only | ✅ | ❌ | ✅ `sendme` | ❌ | ❌ | ❌ HTTP API only | ❌ |
-| **Headless / Docker node** | ✅ | ❌ | ❌ | ❌ | ✅ runs without a display; no Docker image | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **Command line** | ✅ plus a terminal dashboard | ❌ | ✅ official `localsend-cli` | ❌ HTTP API only | ✅ | ❌ | ✅ `dashbeam` | ❌ | ❌ | ❌ HTTP API only | ❌ |
+| **Headless / Docker node** | ✅ Docker node; background service on Mac and Linux | ❌ | ❌ | ❌ | ✅ runs without a display; no Docker image | ❌ | ✅ CLI on a headless server; no Docker image | ❌ | ❌ | ❌ | ❌ |
 | **Browser extension** | ✅ Firefox | ❌ | ❌ | ✅ Firefox only | ✅ Chrome and Firefox via Plasma | ❌ | ❌ | ❌ | ❌ | ✅ Chrome | ❌ |
 
 **Notes**
@@ -88,6 +101,8 @@ The other products were researched on **2026-11-06** from each project's own sit
 - **KDE Connect on iOS** has no notification sync, no SMS, and no virtual display, and the connection drops when the app is off screen. Remote input, run command, slideshow remote, and clipboard only go from iOS to the desktop.
 - **AirDroid**'s file-transfer page names Linux, but its system requirements list no native Linux client. The web client is the Linux path.
 - **LinkMyMac**: the Mac and iPad app is the paid one, and the Android app is the free companion. The App Store also lists visionOS.
+- **FileApex** on an Intel Mac has no Iroh, so Friends and Groups and one-time links are not available there. LAN and Tailscale work.
+- **DashBeam**'s iPhone and iPad app reached the App Store on 9 Dec 2026. On 22 Dec 2026 its Google Play listing still showed v0.7.3, one release before its post-quantum exchange; v0.7.4 for Android is on GitHub.
 - **LocalSend Web** works browser to browser. Whether it can exchange files with the installed apps is unclear: the repo says yes, but the page says app support is coming.
 - **Join Desktop** talks to the phone directly on the same network. Off that network, a browser has to stay open to receive pushes. The Firefox extension was dropped in 2021 in favor of the web app.
 
@@ -128,7 +143,7 @@ The other products were researched on **2026-11-06** from each project's own sit
 | Monthly transfer cap | none | none on the free plan | none | storage 2 GB free, 100 GB Pro | none | none | none | none | remote 200 MB/month free; unlimited Premium | none published | none, local only |
 | Resume after a drop | ✅ byte offset, SHA-256 | ✅ | ❌ retry starts over | ❌ | — | — | ✅ kept chunks, BLAKE3 | ❌ retry starts at byte zero | — | — | — |
 | Pause | ✅ queue | ✅ | ❌ | ❌ | — | — | ✅ cancel keeps the partial store | ✅ cancel | — | — | — |
-| Integrity check | ✅ SHA-256, required on every upload, resume and download | — | ✅ SHA-256, on by default | — | — | ✅ since 1.57 | ✅ BLAKE3 per chunk | ✅ | — | — | — |
+| Integrity check | ✅ SHA-256, required on every upload, resume and download | — | ✅ SHA-256, opt-in since 1.19.0 | — | — | ✅ since 1.57 | ✅ BLAKE3 per chunk | ✅ | — | — | — |
 | Receiver gets bytes while the sender is still sending | ✅ direct LAN, Tailscale, and Iroh | ✅ | ✅ after accept, direct upload | ❌ upload, then download | ❌ | — | ❌ content-addressed chunks | ✅ streaming | local is direct; remote uses their service | ❌ uploads to Drive first | — |
 | Browse the other device | ✅ paired devices | ❌ | ❌ | ❌ | ✅ SFTP, Dolphin | ✅ photos, downloads, folders | ❌ preview before download | ❌ v0.8 | ✅ photos, video, music, apps | ✅ Android storage | ✅ photos and videos only |
 | Share menu / drag and drop | ✅ Finder, Windows Share and Send To, Android Direct Share, desktop drag and drop | ✅ right-click, share sheet | ✅ | ✅ | ✅ | ✅ Android share, Cast | ✅ | ✅ Android share, Mac drag and drop | ✅ | ✅ Android share, Chrome right-click | ✅ Android share, drag photos out |
@@ -152,7 +167,7 @@ The other products were researched on **2026-11-06** from each project's own sit
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | Pair with a QR code | ✅ | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ QR is for share links | ❌ roadmap | — | ❌ | ✅ |
 | Pair with a short code | ✅ 6 digits, or auto-detect a broadcast | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ both confirm a 6-digit code | ❌ | ❌ | — |
-| Pair by accept prompt | ❌ | — | ❌ tap a nearby device | ❌ same account | ✅ | ✅ | ✅ Nearby, since 0.7.0 | ✅ mutual confirm | ✅ same account | ❌ same Google account | — |
+| Pair by accept prompt | ✅ both sides compare and accept a code | — | ❌ tap a nearby device | ❌ same account | ✅ | ✅ | ✅ Nearby, since 0.7.0 | ✅ mutual confirm | ✅ same account | ❌ same Google account | — |
 | Optional PIN | ✅ | — | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ encryption password only | — |
 | Works with no internet | ✅ LAN | ✅ LAN direct | ✅ | ❌ | ✅ LAN | ✅ | ✅ LAN | ✅ LAN | ✅ local mode | — | — |
 | Works across the internet | ✅ opt-in: Tailscale, Iroh (public or self-hosted relay), or Google | ✅ direct or their relay | ❌ | ✅ their cloud | ❌ needs your own VPN | ❌ | ✅ Iroh, optional self-hosted relay | ❌ | ✅ remote mode | ✅ Google push, App Engine, Drive | ❌ |
@@ -163,18 +178,18 @@ The other products were researched on **2026-11-06** from each project's own sit
 | Bluetooth | ❌ | ❌ | ❌ | ❌ | ✅ after OS pairing | ❌ reconnect assist only | ❌ | ❌ after v1.0 | ❌ | ❌ | ✅ Android 15+ |
 | Guest link, no install on the receiver | ✅ one-time link at getfileapex.com/drop | ❌ invite by email | ✅ browser link, same network | ❌ | ❌ | ❌ | ✅ link or QR opens the web app | ❌ | ❌ web client needs login | ❌ web app needs login | ❌ |
 | Encryption as documented | mTLS 1.3 with pinned keys; TLS 1.3 over QUIC (Iroh); E2EE clipboard, notifications, and share links | mTLS over TLS 1.3; relay can't read files | HTTPS, per-device certificate | optional AES-256-GCM for notifications, clipboard, SMS; not files | TLS between paired devices | direct on the LAN or USB | TLS 1.3 over QUIC | AES-GCM, pinned signing keys | HTTPS for the remote path | HTTPS; optional password-based AES; Drive files rely on Google | "encrypted", protocol not named |
-| Post-quantum key exchange | ✅ hybrid ML-KEM on LAN, tailnet and relay connections; desktop and Docker offer ML-KEM-1024 first, classical-only peers refused | — | — | — | — | — | — | — | — | — | — |
+| Post-quantum key exchange | ✅ hybrid ML-KEM on LAN, tailnet, and Iroh connections between your devices; desktop and Docker offer ML-KEM-1024 first, classical-only peers refused | — | — | — | — | — | ✅ hybrid since 0.7.4; older versions still connect | — | — | — | — |
 | Keys rotate on a schedule | ✅ every 90 days, device id kept | — | — | — | — | — | — | — | — | — | — |
 | A removed device is cut off at once | ✅ open connections closed, signed removal record | — | — | — | — | — | — | — | — | — | — |
 
 **Notes**
 
-- **FileApex** key exchange is hybrid, not pure ML-KEM, and FileApex does not claim CNSA 2.0 compliance. Desktop and Docker offer SecP384r1MLKEM1024 first, then X25519MLKEM768, and refuse classical-only peers. Android and the Iroh relay use X25519MLKEM768, and Android's server cannot restrict groups, so a peer older than 0.22.1 is refused by version. AES-256-GCM is pinned where a desktop is an end; Android-to-Android and Docker connections may use AES-128-GCM. Tailscale 1.106 and later adds its own hybrid ML-KEM-768 handshake to the WireGuard tunnel, and FileApex's mutual TLS runs inside it.
-- **FileApex** direct transfers stay between paired devices on LAN, Tailscale (`tsnet`), or Iroh. The Google account is optional. It's used for presence, wake, and an optional Drive relay for Bulletin Board files. Cellular clipboard sharing sends ciphertext through Firebase.
+- **FileApex** key exchange is hybrid, not pure ML-KEM, and FileApex does not claim CNSA 2.0 compliance. Desktop and Docker offer SecP384r1MLKEM1024 first, then X25519MLKEM768, and refuse classical-only peers. Android and Iroh use X25519MLKEM768, and Android's server cannot restrict groups, so a peer older than 0.22.1 is refused by version. AES-256-GCM is pinned where a desktop is an end; Android-to-Android and Docker connections may use AES-128-GCM. Encrypted messages sent through Google push also use a secret that both devices agreed on over their direct post-quantum connection, once both run 0.24.3 or later; before that, clipboard text uses a classical exchange. The end-to-end layer of a one-time link uses a classical exchange; FileApex's own relay also offers X25519MLKEM768 on the outer connection from each side of a link. Tailscale 1.106 and later adds its own hybrid ML-KEM-768 handshake to the WireGuard tunnel, and FileApex's mutual TLS runs inside it.
+- **FileApex** direct transfers stay between paired devices on LAN, Tailscale (`tsnet`), or Iroh. The Google account is optional. It's used for presence, wake, and an optional Google Drive relay for files to devices on another network. Files in the Drive relay are encrypted before upload only when "Encrypt files" is on. The clipboard goes both ways between phones and computers over LAN, Tailscale, or Iroh, also when the phone is on cellular. When there is no direct route, the opt-in "Via Cellular" setting sends ciphertext through Firebase to an Android device, from a computer or another Android device.
 - **FileApex Share as link** (new in v0.20.5) is opt-in, one file, one download, from any browser at getfileapex.com/drop. The sender's app must stay open. The link expires after 15 minutes to 24 hours. The file is end-to-end encrypted through an Iroh relay that stores nothing, and the key sits after `#`, so it never reaches the website.
 - **Blip** requires a verified email. Commercial use is on the honor system.
 - **LocalSend**'s browser link serves files from the sender's app over plain HTTP on the same network. The sender has to stay open.
-- **DashBeam and FileApex** both use Iroh. DashBeam is a sender, with tickets, paired devices, and a browser receiver. FileApex uses Iroh as one path between devices you've already paired, alongside LAN and Tailscale.
+- **DashBeam and FileApex** both use Iroh. Both now use a hybrid post-quantum key exchange; DashBeam still accepts older versions, while FileApex refuses paired devices older than 0.22.1. DashBeam is a sender, with tickets, paired devices, and a browser receiver. FileApex uses Iroh as one path between devices you've already paired, alongside LAN and Tailscale.
 - **AirDroid Nearby** sends photos and videos to someone close by with no account and no internet. Everything else needs an account, and remote use draws from the monthly quota.
 - **Join**'s optional encryption doesn't cover who a message is addressed to. The Windows Store app has no encryption.
 - **Rabbit Link** never routes content through its servers, but the Mac checks your trial or license online.
@@ -194,7 +209,7 @@ The other products were researched on **2026-11-06** from each project's own sit
 | Clipboard | ✅ either direction, opt-in; text, links and images | ❌ | ❌ | ✅ Pro | ✅ text | ✅ text, images, URLs | ❌ | ✅ text and HTML | ✅ | ✅ manual or automatic | ✅ text; one-time codes |
 | Open a link on the other device | ✅ | ❌ | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ in the v0.6 prerelease only | ✅ | ✅ | ✅ beta, Android 15+ |
 | Bulletin to every paired device | ✅ text or file | ❌ | ❌ | ✅ a push to all devices | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ push to a device group | ❌ |
-| SMS on the computer | ❌ notifications with reply only | ❌ | ❌ | ✅ Android; 100/month free | ✅ Android, both ways | ✅ SMS, MMS, RCS | ❌ | ❌ notification reply only | ✅ view and reply | ✅ SMS, MMS, group texts | ❌ notifications with reply only |
+| SMS on the computer | ❌ notifications with reply only | ❌ | ❌ | ✅ Android; 100/month free | ✅ Android, both ways | ✅ SMS, MMS, RCS | ❌ | ❌ notification reply only | ✅ view and reply | ✅ SMS, MMS, group texts | ✅ SMS, MMS, RCS |
 | Call controls | ❌ | ❌ | ❌ | ❌ call notifications only | ✅ call notice; pause media | ✅ answer, decline, mute, end, place | ❌ | ✅ answer, decline, hang up, dial | ✅ place and manage | ✅ answer, end, mute, place | ✅ answer, decline |
 | Find or ring the phone | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ with location | ✅ ring and locate | ❌ |
 | Battery and device details | ✅ battery, CPU, storage, RAM, network | ❌ | ❌ | ❌ | ✅ battery | ✅ battery in the menu bar | ❌ | ✅ battery | — | ✅ battery, device info | ✅ battery, signal, ringer |
@@ -205,7 +220,7 @@ The other products were researched on **2026-11-06** from each project's own sit
 | Phone as trackpad or keyboard | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ v0.7 | ❌ | ❌ | ❌ |
 | Media control | ❌ | ❌ | ❌ | ❌ | ✅ | ✅ | ❌ | ❌ in the v0.6 prerelease only | — | ✅ | — |
 | Run a command on the computer | ❌ | ❌ | ❌ | ❌ API only | ✅ | ❌ | ❌ | ❌ v0.9 | ❌ | ✅ Desktop, EventGhost, Tasker | ❌ |
-| Presentation remote | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ v0.7 | ❌ | ❌ | ❌ |
+| Presentation remote | ❌ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ in the v0.7 prerelease only | ❌ | ❌ | ❌ |
 | Contacts | ❌ | ❌ | ❌ | ❌ | ✅ phone to desktop | ✅ | ❌ | ❌ | ✅ | ❌ only in the SMS view | ✅ |
 
 **Notes**
@@ -217,7 +232,7 @@ The other products were researched on **2026-11-06** from each project's own sit
 - **Bridgey** does notification replies only, with no SMS inbox, contacts, or call log. Call audio stays on the phone for Bridgey, LinkMyMac, and Rabbit Link.
 - **AirDroid**'s desktop app and website differ. Find Phone and remote erase are web-only. Remote keyboard, notification management, queued dialing, and auto backup are desktop-only. Free remote-controls 1 Android device at a time with 2 attached. Premium attaches 3 (up to 10) and controls up to 4.
 - **Join** isn't the default SMS app, so it can't delete messages. Its Play build still asks for SMS and call-log permissions, and no official statement of Google's approval was found.
-- **Rabbit Link** also syncs Do Not Disturb to macOS Focus and feeds phone app usage into the Mac's Screen Time.
+- **Rabbit Link** reads SMS, MMS, and RCS on the Mac and sends new texts as SMS, once you turn on Messages, according to its 30 Nov 2026 privacy policy. It also syncs Do Not Disturb to macOS Focus and feeds phone app usage into the Mac's Screen Time.
 
 </details>
 
@@ -236,7 +251,7 @@ The other products were researched on **2026-11-06** from each project's own sit
 - Friends and Groups for file-only sharing
 - a one-time browser link for people without FileApex
 
-Direct transfers resume from a byte offset, carry a SHA-256 and use a hybrid post-quantum key exchange. Off the LAN, paired devices meet over Tailscale or by Iroh device key, with an optional self-hosted relay. A CLI, a terminal dashboard, a Docker node, and a Firefox extension are included.
+Direct transfers resume from a byte offset, carry a SHA-256, and use a hybrid post-quantum key exchange that refuses classical-only peers. Of the other products here, only DashBeam has published post-quantum encryption. Off the LAN, paired devices meet over Tailscale or by Iroh device key, with an optional self-hosted relay. A CLI, a terminal dashboard, a Docker node, and a Firefox extension are included.
 
 **Where a neighbor leads.**
 
@@ -245,11 +260,11 @@ Direct transfers resume from a byte offset, carry a SHA-256 and use a hybrid pos
 - **Pushbullet** is the cloud account with a browser client. File size, storage, message count, clipboard, and notification actions are metered. Its iPhone app is gone, and development has slowed.
 - **KDE Connect** has the longest plugin list: SMS as a real inbox, the phone as a trackpad, presentation remote, run command, media, contacts, Bluetooth, and a Linux-first desktop. iOS is a reduced client, and off the LAN you bring your own VPN.
 - **LinkMyMac** is the Mac-and-Android product with screen mirroring on Mac and iPad, phone control, a virtual webcam, USB, RCS, and full call controls. It's a one-time purchase with no Windows or Linux app.
-- **DashBeam** sends to other people with no account, resumes from verified chunks, and can be received in a browser. A transfer keeps going when a device changes networks.
+- **DashBeam** sends to other people with no account, resumes from verified chunks, can be received in a browser, and added hybrid post-quantum encryption in v0.7.4. A transfer keeps going when a device changes networks.
 - **Bridgey** is the open-source Android–Mac companion with the smallest permission list and real call controls. It covers two devices on one network, and it retries a failed file from the first byte.
 - **AirDroid** is the remote-control console: mirroring, mouse, keyboard, camera, SMS, calls, find, and erase, from a desktop app or a browser. The remote path is capped unless you pay.
 - **Join** is the Tasker-native hub: notifications with reply, real SMS and MMS from any browser, clipboard, find-my-phone, calls, media, screenshots, and a URL API for IFTTT, Node-RED, MQTT, and EventGhost. Everything runs through a Google account and your Google Drive, and it has no iOS app.
-- **Rabbit Link** is the polished, paid Android–Mac companion, with native-looking notifications, call answering, the phone as a Mac camera, photo streaming, contacts, and Bluetooth. It's closed-source, Mac only, one phone to one Mac, and local only.
+- **Rabbit Link** is the polished, paid Android–Mac companion, with native-looking notifications, SMS, MMS, and RCS texts, call answering, the phone as a Mac camera, photo streaming, contacts, and Bluetooth. It's closed-source, Mac only, one phone to one Mac, and local only.
 
 **Gaps that still matter for FileApex.**
 
@@ -267,15 +282,15 @@ Direct transfers resume from a byte offset, carry a SHA-256 and use a hybrid pos
 
 <br>
 
-Checked 2026-11-06 unless a page names an earlier date.
+Checked 2026-11-06. Releases, prices, and published encryption rechecked on 2026-12-22.
 
-- **FileApex:** [GitHub releases](https://github.com/byhowiecreations/FileApex/releases) (v0.22.1), [README](https://github.com/byhowiecreations/FileApex/blob/main/README.md), [PRIVACY](https://github.com/byhowiecreations/FileApex/blob/main/PRIVACY.md), [Google Play](https://play.google.com/store/apps/details?id=com.fileapex), [getfileapex.com/drop](https://getfileapex.com/drop/)
+- **FileApex:** [GitHub releases](https://github.com/byhowiecreations/FileApex/releases) (v0.24.1), [README](https://github.com/byhowiecreations/FileApex/blob/main/README.md), [PRIVACY](https://github.com/byhowiecreations/FileApex/blob/main/PRIVACY.md), [Google Play](https://play.google.com/store/apps/details?id=com.fileapex), [getfileapex.com/drop](https://getfileapex.com/drop/)
 - **Blip:** [blip.net](https://www.blip.net/), [pricing](https://www.blip.net/pricing), [download](https://blip.net/download), [security](https://www.blip.net/security), [App Store](https://apps.apple.com/us/app/blip-send-files-fast/id6463305181), [Google Play](https://play.google.com/store/apps/details?id=net.blip.android)
 - **LocalSend:** [localsend.org](https://localsend.org/), [changelog](https://localsend.org/changelog), [releases](https://github.com/localsend/localsend/releases), [README](https://github.com/localsend/localsend/blob/main/README.md), [protocol](https://github.com/localsend/protocol), [web app](https://github.com/localsend/web)
-- **Pushbullet:** [file size help](https://help.pushbullet.com/articles/is-there-a-file-size-limit), [API docs](https://docs.pushbullet.com/), [Google Play](https://play.google.com/store/apps/details?id=com.pushbullet.android). The Pro price is from an indexed copy of pushbullet.com/pro, because the live page didn't render.
-- **KDE Connect:** [kdeconnect.kde.org](https://kdeconnect.kde.org/), [download](https://kdeconnect.kde.org/download.html), [UserBase](https://userbase.kde.org/KDEConnect), [F-Droid](https://f-droid.org/packages/org.kde.kdeconnect_tp/), [Gear 26.08.3](https://kde.org/announcements/gear/26.08.3/)
+- **Pushbullet:** [file size help](https://help.pushbullet.com/articles/is-there-a-file-size-limit), [API docs](https://docs.pushbullet.com/), [Google Play](https://play.google.com/store/apps/details?id=com.pushbullet.android), [Pro](https://www.pushbullet.com/pro)
+- **KDE Connect:** [kdeconnect.kde.org](https://kdeconnect.kde.org/), [download](https://kdeconnect.kde.org/download.html), [UserBase](https://userbase.kde.org/KDEConnect), [F-Droid](https://f-droid.org/packages/org.kde.kdeconnect_tp/), [Gear 26.12 coverage](https://phoronix.com/news/KDE-Gear-26.12)
 - **LinkMyMac:** [linkmymac.com](https://linkmymac.com/), [features guide](https://linkmymac.com/features-guide), [FAQ](https://linkmymac.com/faq), [App Store](https://apps.apple.com/us/app/linkmymac/id6755784154), [Google Play](https://play.google.com/store/apps/details?id=com.kdg.beam_android)
-- **DashBeam:** [GitHub](https://github.com/tonyantony300/dashbeam), [releases](https://github.com/tonyantony300/dashbeam/releases), [downloads](https://www.dashbeam.net/en/downloads), [Google Play](https://play.google.com/store/apps/details?id=com.dashbeam.android)
+- **DashBeam:** [GitHub](https://github.com/tonyantony300/dashbeam), [releases](https://github.com/tonyantony300/dashbeam/releases), [downloads](https://www.dashbeam.net/en/downloads), [App Store](https://apps.apple.com/us/app/dashbeam-fast-file-transfer/id6842072820), [Google Play](https://play.google.com/store/apps/details?id=com.dashbeam.android)
 - **Bridgey:** [GitHub](https://github.com/singeol/bridgey), [releases](https://github.com/singeol/bridgey/releases), [bridgey.ai](https://bridgey.ai/)
 - **AirDroid Personal:** [personal](https://www.airdroid.com/personal/), [file transfer](https://www.airdroid.com/personal/file-transfer-management/), [remote control](https://www.airdroid.com/personal/remote-control-android-devices/), [pricing](https://www.airdroid.com/pricing/airdroid-personal/)
 - **Join:** [joaoapps.com/join](https://joaoapps.com/join/), [FAQ](https://joaoapps.com/join/faq/), [API](https://joaoapps.com/join/api/), [changelog](https://joaoapps.com/join/changelog/), [desktop](https://joaoapps.com/join/desktop/), [privacy](https://joaoapps.com/join/privacy-policy/), [Google Play](https://play.google.com/store/apps/details?id=com.joaomgcd.join), [Chrome Web Store](https://chromewebstore.google.com/detail/join-by-joaoapps/flejfacjooompmliegamfbpjjdlhokhj), [JoinDesktop](https://github.com/joaomgcd/JoinDesktop)

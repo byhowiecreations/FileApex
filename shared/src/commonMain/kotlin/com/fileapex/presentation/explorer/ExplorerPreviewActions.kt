@@ -11,6 +11,7 @@ import com.fileapex.platform.PDF_PREVIEW_WIDTH_PX
 import com.fileapex.platform.canRenderPdf
 import com.fileapex.platform.renderPdfPages
 import com.fileapex.platform.previewMaxEdgePx
+import com.fileapex.platform.DownloadsPaths
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.ExplorerUiState
 import com.fileapex.presentation.PreviewDownload
@@ -18,6 +19,7 @@ import com.fileapex.util.LatestJob
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -230,7 +232,7 @@ internal class ExplorerPreviewActions(
                         _uiState.update {
                             it.copy(
                                 previewDownloads = it.previewDownloads + (item to PreviewDownload.Downloaded),
-                                statusMessage = AppI18n.t("downloaded_to", paths.first()),
+                                statusMessage = AppI18n.t("downloaded_to", DownloadsPaths.displayPath(paths.first())),
                                 lastDownloadedPaths = paths
                             )
                         }

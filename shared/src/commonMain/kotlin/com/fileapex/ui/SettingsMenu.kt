@@ -77,6 +77,12 @@ fun settingsMenuEntries(
     dropFiles: Boolean = false,
     /** The desktop can change the port other devices reach it on; Android always serves on 8080. */
     sharePort: Boolean = false,
+    /** Android keeps its service alive through Doze with a watchdog; iOS decides when an app runs. */
+    backgroundPersistence: Boolean = true,
+    /** iOS cannot start an app at boot or sign-in. */
+    bootLaunch: Boolean = true,
+    /** The iPhone app reaches only its own folder, so there are no other places to manage. */
+    managePlaces: Boolean = true,
     /** The desktop can share its other drives with paired devices; Android has no drive list yet. */
     sharedDrives: Boolean = false,
     /** Android lets the owner pick and order the devices in the share sheet and the launcher shortcuts. */
@@ -121,9 +127,9 @@ fun settingsMenuEntries(
     add(SettingsMenuSection.Security, SettingsMenuIds.LEAVE_CLUSTER)
 
     add(SettingsMenuSection.SystemApp, SettingsMenuIds.LANGUAGE)
-    add(SettingsMenuSection.SystemApp, SettingsMenuIds.MANAGE_PLACES)
-    if (!desktopFileSelection) add(SettingsMenuSection.SystemApp, SettingsMenuIds.BACKGROUND_PERSISTENCE)
-    if (!desktopFileSelection || autoLaunchOnDesktop) add(SettingsMenuSection.SystemApp, SettingsMenuIds.AUTO_LAUNCH)
+    if (managePlaces) add(SettingsMenuSection.SystemApp, SettingsMenuIds.MANAGE_PLACES)
+    if (!desktopFileSelection && backgroundPersistence) add(SettingsMenuSection.SystemApp, SettingsMenuIds.BACKGROUND_PERSISTENCE)
+    if (if (desktopFileSelection) autoLaunchOnDesktop else bootLaunch) add(SettingsMenuSection.SystemApp, SettingsMenuIds.AUTO_LAUNCH)
     if (backgroundService) add(SettingsMenuSection.SystemApp, SettingsMenuIds.BACKGROUND_SERVICE)
     if (dropFiles) add(SettingsMenuSection.SystemApp, SettingsMenuIds.DROP_FILES)
     if (!playStoreBuild) add(SettingsMenuSection.SystemApp, SettingsMenuIds.CHECK_FOR_UPDATES)
@@ -150,6 +156,9 @@ data class SettingsMenuOptions(
     val backgroundService: Boolean = false,
     val dropFiles: Boolean = false,
     val sharePort: Boolean = false,
+    val backgroundPersistence: Boolean = true,
+    val bootLaunch: Boolean = true,
+    val managePlaces: Boolean = true,
     val sharedDrives: Boolean = false,
     val shareTargets: Boolean = false,
     val showAdvancedSettings: Boolean = true,
@@ -174,6 +183,9 @@ data class SettingsMenuOptions(
         backgroundService = backgroundService,
         dropFiles = dropFiles,
         sharePort = sharePort,
+        backgroundPersistence = backgroundPersistence,
+        bootLaunch = bootLaunch,
+        managePlaces = managePlaces,
         sharedDrives = sharedDrives,
         shareTargets = shareTargets,
         showAdvanced = showAdvanced,

@@ -1,9 +1,13 @@
 package com.fileapex.tailscale
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import com.fileapex.di.FileApexServices
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
@@ -20,6 +24,7 @@ import com.fileapex.util.cancellableCatching
 import com.fileapex.util.logFailureOnce
 
 object TailscaleNodeRuntime {
+    private val monitor = Lock()
     private const val WIPE_SIGN_OUT_MS = 6_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val wake = Channel<Unit>(Channel.CONFLATED)
@@ -67,20 +72,22 @@ object TailscaleNodeRuntime {
         }
     }
 
-    @Synchronized fun attach() {
-        if (attached) return
-        attached = true
-        scope.launch(Dispatchers.IO) {
-            while (true) {
-                wake.receive()
-                try {
-                    apply()
-                } catch (error: CancellationException) {
-                    throw error
+    fun attach() {
+        monitor.withLock {
+            if (attached) return
+            attached = true
+            scope.launch(Dispatchers.IO) {
+                while (true) {
+                    wake.receive()
+                    try {
+                        apply()
+                    } catch (error: CancellationException) {
+                        throw error
+                    }
                 }
             }
+            wake.trySend(Unit)
         }
-        wake.trySend(Unit)
     }
 
     /** The browser opened fileapex://auth-callback. Refresh the node without opening the page again. */

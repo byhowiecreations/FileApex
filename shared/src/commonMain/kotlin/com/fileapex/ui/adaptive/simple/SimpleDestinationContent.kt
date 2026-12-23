@@ -10,9 +10,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
+import com.fileapex.cloud.currentPlatformLabel
 import com.fileapex.data.identity.LocalIdentity
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.OnboardingPermissionStep
+import com.fileapex.platform.PlatformFeatures
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.presentation.DevicesViewModel
@@ -25,6 +27,10 @@ import com.fileapex.ui.adaptive.SimpleDestination
 import com.fileapex.ui.adaptive.SimpleLocateCard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+/** The box for dropped files, only where files can be dropped. */
+private fun dropBox(content: @Composable (Modifier, Boolean) -> Unit): (@Composable (Modifier, Boolean) -> Unit)? =
+    content.takeIf { PlatformFeatures.dragGestures(currentPlatformLabel()) }
 
 @Composable
 internal fun SimpleDestinationContent(
@@ -125,7 +131,7 @@ internal fun SimpleDestinationContent(
                 readyDevices = rows.filter { it.online },
                 onSelectSecondaryLocal = splitSession::selectLocal,
                 onSelectSecondaryDevice = { deviceId -> devicesViewModel.openDeviceOrExplain(deviceId) { splitSession.select(it) } },
-                filterBarLeading = { dropModifier, compact ->
+                filterBarLeading = dropBox { dropModifier, compact ->
                     SimpleDropBox(
                         label = stringRes("simple_drop_send_to", active?.deviceName.orEmpty()),
                         enabled = active != null,
@@ -162,7 +168,7 @@ internal fun SimpleDestinationContent(
                         onSelectSecondaryDevice = { deviceId -> devicesViewModel.openDeviceOrExplain(deviceId) { splitSession.select(it) } },
                         onSwitchPrimaryPeer = onOpenDevices,
                         onDropBoxFiles = { paths -> devicesViewModel.sendDroppedLocalFiles(LocalIdentity.LOCAL_DEVICE_ID, paths) },
-                        filterBarLeading = { dropModifier, compact ->
+                        filterBarLeading = dropBox { dropModifier, compact ->
                             SimpleDropBox(
                                 label = stringRes("simple_drop_save_here"),
                                 enabled = true,

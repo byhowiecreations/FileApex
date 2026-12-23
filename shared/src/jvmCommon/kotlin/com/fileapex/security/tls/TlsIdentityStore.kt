@@ -1,5 +1,6 @@
 package com.fileapex.security.tls
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -12,7 +13,6 @@ import java.security.spec.PKCS8EncodedKeySpec
 import com.fileapex.util.cancellableCatching
 import com.fileapex.util.deleteLogged
 
-class TlsIdentityUnavailableException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /**
  * Persists the device TLS identity. [vaults] are tried in order when saving; the scheme of the vault
@@ -63,7 +63,7 @@ class TlsIdentityStore(
         save(identity)
         // Peers that pinned the old key accept the new one when it is signed by the old key; kept for 90 days.
         previous?.let { old ->
-            val proof = TlsRotation.sign(old.privateKey, old.certificate.publicKey, identity.pin, clock())
+            val proof = TlsRotation.sign(JcaEcdsaP256Signer(old.privateKey, old.certificate.publicKey), identity.pin, clock())
             cancellableCatching { File(directory, ROTATION_FILE).writeText(TlsRotation.encode(proof)) }
                 .onFailure { println("TlsIdentity: rotation proof not saved - ${it::class.simpleName}") }
         }

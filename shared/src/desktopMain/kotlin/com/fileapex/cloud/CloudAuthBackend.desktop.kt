@@ -114,127 +114,28 @@ actual object CloudAuthBackend {
         prefs.remove(KEY_DISPLAY_NAME)
     }
 
-    actual suspend fun registerDevice(uid: String, record: CloudDeviceRecord) {
-        val token = requireIdToken()
-        val project = firebaseProjectId()
-        val parent =
-            "https://firestore.googleapis.com/v1/projects/$project/databases/(default)/documents/" +
-                "users/$uid/devices"
-        val body = firestoreDocumentBody(
-            deviceId = record.deviceId,
-            deviceName = record.deviceName,
-            lastKnownIp = record.lastKnownIp,
-            port = record.port,
-            publicKeyHash = record.publicKeyHash,
-            rootPath = record.rootPath,
-            platform = record.platform,
-            clientVersion = record.clientVersion,
-            clientVersionCode = record.clientVersionCode,
-            updatedAtEpochMs = record.updatedAtEpochMs,
-            hardwareFingerprint = record.hardwareFingerprint,
-            membershipVersion = record.membershipVersion,
-            membershipProtocol = record.membershipProtocol,
-            sealed = record.sealed
-        )
-        patchOrCreateDocument(
-            token = token,
-            parent = parent,
-            documentId = record.deviceId,
-            body = body,
-            fieldPaths = listOf(
-                "deviceId",
-                "deviceName",
-                "lastKnownIp",
-                "port",
-                "publicKeyHash",
-                "rootPath",
-                "platform",
-                "clientVersion",
-                "clientVersionCode",
-                "updatedAtEpochMs",
-                "hardwareFingerprint",
-                "membershipVersion",
-                "membershipProtocol"
-            ) + record.sealed.keys
-        )
-    }
+    actual suspend fun registerDevice(uid: String, record: CloudDeviceRecord) =
+        writeDevice(uid, record.deviceId, record.firestoreWrite())
 
-    actual suspend fun patchDevicePresence(uid: String, presence: CloudDevicePresence) {
-        val token = requireIdToken()
-        val project = firebaseProjectId()
-        val parent =
-            "https://firestore.googleapis.com/v1/projects/$project/databases/(default)/documents/" +
-                "users/$uid/devices"
-        val body = buildJsonObject {
-            put(
-                "fields",
-                buildJsonObject {
-                    put("deviceId", buildJsonObject { put("stringValue", presence.deviceId) })
-                    put("lastKnownIp", buildJsonObject { put("stringValue", presence.lastKnownIp) })
-                    put("port", buildJsonObject { put("integerValue", presence.port.toString()) })
-                    put("publicKeyHash", buildJsonObject { put("stringValue", presence.publicKeyHash) })
-                    put("rootPath", buildJsonObject { put("stringValue", presence.rootPath) })
-                    put("platform", buildJsonObject { put("stringValue", presence.platform) })
-                    put("clientVersion", buildJsonObject { put("stringValue", presence.clientVersion) })
-                    put("clientVersionCode", buildJsonObject { put("integerValue", presence.clientVersionCode.toString()) })
-                    put("updatedAtEpochMs", buildJsonObject { put("integerValue", presence.updatedAtEpochMs.toString()) })
-                    put("hardwareFingerprint", encodeHardwareFingerprintToFirestore(presence.hardwareFingerprint))
-                    put("membershipVersion", buildJsonObject { put("integerValue", presence.membershipVersion.toString()) })
-                    put("membershipProtocol", buildJsonObject { put("integerValue", presence.membershipProtocol.toString()) })
-                    presence.sealed.forEach { (field, value) -> put(field, buildJsonObject { put("stringValue", value) }) }
-                }
-            )
-        }
-        patchOrCreateDocument(
-            token = token,
-            parent = parent,
-            documentId = presence.deviceId,
-            body = body,
-            fieldPaths = listOf(
-                "deviceId",
-                "lastKnownIp",
-                "port",
-                "publicKeyHash",
-                "rootPath",
-                "platform",
-                "clientVersion",
-                "clientVersionCode",
-                "updatedAtEpochMs",
-                "hardwareFingerprint",
-                "membershipVersion",
-                "membershipProtocol"
-            ) + presence.sealed.keys
-        )
-    }
+    actual suspend fun patchDevicePresence(uid: String, presence: CloudDevicePresence) =
+        writeDevice(uid, presence.deviceId, presence.firestoreWrite())
 
     actual suspend fun patchDeviceName(
         uid: String,
         deviceId: String,
-        deviceName: String,
         updatedAtEpochMs: Long,
         sealed: Map<String, String>
-    ) {
+    ) = writeDevice(uid, deviceId, renameWrite(updatedAtEpochMs, sealed))
+
+    private suspend fun writeDevice(uid: String, deviceId: String, write: CloudDeviceWrite) {
         val token = requireIdToken()
         val project = firebaseProjectId()
-        val parent =
-            "https://firestore.googleapis.com/v1/projects/$project/databases/(default)/documents/" +
-                "users/$uid/devices"
-        val body = buildJsonObject {
-            put(
-                "fields",
-                buildJsonObject {
-                    put("deviceName", buildJsonObject { put("stringValue", deviceName) })
-                    put("updatedAtEpochMs", buildJsonObject { put("integerValue", updatedAtEpochMs.toString()) })
-                    sealed.forEach { (field, value) -> put(field, buildJsonObject { put("stringValue", value) }) }
-                }
-            )
-        }
         patchOrCreateDocument(
             token = token,
-            parent = parent,
+            parent = "https://firestore.googleapis.com/v1/projects/$project/databases/(default)/documents/users/$uid/devices",
             documentId = deviceId,
-            body = body,
-            fieldPaths = listOf("deviceName", "updatedAtEpochMs") + sealed.keys
+            body = firestoreDocument(write.fields),
+            fieldPaths = write.updateMask()
         )
     }
 
@@ -629,49 +530,6 @@ actual object CloudAuthBackend {
         }
     }
 
-    private fun firestoreDocumentBody(
-        deviceId: String,
-        deviceName: String,
-        lastKnownIp: String,
-        port: Int,
-        publicKeyHash: String,
-        rootPath: String,
-        platform: String,
-        clientVersion: String,
-        clientVersionCode: Int,
-        updatedAtEpochMs: Long,
-        hardwareFingerprint: Map<String, String>,
-        membershipVersion: Long,
-        membershipProtocol: Int,
-        sealed: Map<String, String>
-    ): JsonObject = buildJsonObject {
-        put(
-            "fields",
-            buildJsonObject {
-                put("deviceId", buildJsonObject { put("stringValue", deviceId) })
-                put("deviceName", buildJsonObject { put("stringValue", deviceName) })
-                put("lastKnownIp", buildJsonObject { put("stringValue", lastKnownIp) })
-                put("port", buildJsonObject { put("integerValue", port.toString()) })
-                put("publicKeyHash", buildJsonObject { put("stringValue", publicKeyHash) })
-                put("rootPath", buildJsonObject { put("stringValue", rootPath) })
-                put("platform", buildJsonObject { put("stringValue", platform) })
-                put("clientVersion", buildJsonObject { put("stringValue", clientVersion) })
-                put(
-                    "clientVersionCode",
-                    buildJsonObject { put("integerValue", clientVersionCode.toString()) }
-                )
-                put(
-                    "updatedAtEpochMs",
-                    buildJsonObject { put("integerValue", updatedAtEpochMs.toString()) }
-                )
-                put("hardwareFingerprint", encodeHardwareFingerprintToFirestore(hardwareFingerprint))
-                put("membershipVersion", buildJsonObject { put("integerValue", membershipVersion.toString()) })
-                put("membershipProtocol", buildJsonObject { put("integerValue", membershipProtocol.toString()) })
-                sealed.forEach { (field, value) -> put(field, buildJsonObject { put("stringValue", value) }) }
-            }
-        )
-    }
-
     private suspend fun requireIdToken(force: Boolean = false): String {
         refreshIdTokenIfNeeded(force)
         return prefs.getString(KEY_ID_TOKEN, "").ifBlank { error("Not signed in to Firebase") }
@@ -774,22 +632,6 @@ actual object CloudAuthBackend {
         )
     }
 
-    private fun encodeHardwareFingerprintToFirestore(fp: Map<String, String>): JsonObject = buildJsonObject {
-        put(
-            "mapValue",
-            buildJsonObject {
-                put(
-                    "fields",
-                    buildJsonObject {
-                        fp.forEach { (k, v) ->
-                            put(k, buildJsonObject { put("stringValue", v) })
-                        }
-                    }
-                )
-            }
-        )
-    }
-
     private fun parseHardwareFingerprintFromFirestore(fields: JsonObject): Map<String, String> {
         val fpEl = fields["hardwareFingerprint"]?.jsonObject ?: return emptyMap()
         val mapValFields = fpEl["mapValue"]?.jsonObject?.get("fields")?.jsonObject ?: return emptyMap()
@@ -807,7 +649,6 @@ actual object CloudAuthBackend {
             put("lastKnownIp", stringField(fields, "lastKnownIp"))
             put("port", integerField(fields, "port")?.toInt())
             put("publicKeyHash", stringField(fields, "publicKeyHash"))
-            put("rootPath", stringField(fields, "rootPath"))
             put("platform", stringField(fields, "platform"))
             put("clientVersion", stringField(fields, "clientVersion"))
             put("clientVersionCode", integerField(fields, "clientVersionCode")?.toInt())

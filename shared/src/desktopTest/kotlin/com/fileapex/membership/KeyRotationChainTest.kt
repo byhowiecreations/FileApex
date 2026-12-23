@@ -1,5 +1,6 @@
 package com.fileapex.membership
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.security.KeyPairGenerator
@@ -13,7 +14,7 @@ import org.junit.Test
 class KeyRotationChainTest {
     private class EcDev(val id: String) {
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        val signer = EcEventSigner(id, pair.private, pair.public)
+        val signer = EcEventSigner(id, JcaEcdsaP256Signer(pair.private, pair.public))
         val pin get() = MembershipKeys.pin(signer.publicKey)
     }
 

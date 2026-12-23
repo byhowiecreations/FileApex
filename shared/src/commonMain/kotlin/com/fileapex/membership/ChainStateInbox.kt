@@ -1,5 +1,6 @@
 package com.fileapex.membership
 
+import kotlin.concurrent.Volatile
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

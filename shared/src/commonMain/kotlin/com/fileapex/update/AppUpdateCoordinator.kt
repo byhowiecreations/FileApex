@@ -1,5 +1,8 @@
 package com.fileapex.update
 
+import com.fileapex.io.*
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import com.fileapex.di.FileApexServices
 import com.fileapex.i18n.AppI18n
 import com.fileapex.i18n.UserFacingErrors
@@ -30,6 +33,7 @@ import kotlinx.io.files.SystemFileSystem
  * using the user-configured Hours/Days/Weeks interval.
  */
 object AppUpdateCoordinator {
+    private val monitor = Lock()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val gate = Mutex()
     private var inFlight = false
@@ -257,7 +261,7 @@ object AppUpdateCoordinator {
                 senderDeviceId = "local_installer",
                 targetPath = localPath,
                 finalPath = localPath,
-                byteSize = java.io.File(localPath).length(),
+                byteSize = File(localPath).length(),
                 timestampEpochMs = TimeUtils.now()
             )
             PendingUpdateStore.setTransactionInstallStatus(txId, "INSTALLING")
@@ -335,39 +339,43 @@ object AppUpdateCoordinator {
         }
     }
 
-    @Synchronized private fun restartScheduler() {
-        schedulerJob?.cancel()
-        schedulerJob = null
-        ensureSchedulerRunning()
+    private fun restartScheduler() {
+        monitor.withLock {
+            schedulerJob?.cancel()
+            schedulerJob = null
+            ensureSchedulerRunning()
+        }
     }
 
-    @Synchronized private fun ensureSchedulerRunning() {
-        if (FileApexServices.managedByStore) return
-        if (schedulerJob?.isActive == true) return
-        schedulerJob = scope.launch {
-            while (isActive) {
-                val settings = FileApexServices.settings
-                if (!settings.updateCheck.enabled.value) {
-                    delay(IDLE_POLL_MS)
-                    continue
+    private fun ensureSchedulerRunning() {
+        monitor.withLock {
+            if (FileApexServices.managedByStore) return
+            if (schedulerJob?.isActive == true) return
+            schedulerJob = scope.launch {
+                while (isActive) {
+                    val settings = FileApexServices.settings
+                    if (!settings.updateCheck.enabled.value) {
+                        delay(IDLE_POLL_MS)
+                        continue
+                    }
+                    val intervalMs = settings.checkForUpdatesIntervalMillis().coerceAtLeast(MIN_INTERVAL_MS)
+                    val last = settings.updateCheck.lastCheckEpochMs.value
+                    val due = last <= 0L || TimeUtils.millisSince(last) >= intervalMs
+                    if (due) {
+                        scheduleCheck(
+                            reason = "interval",
+                            force = false,
+                            requireEnabled = true,
+                            toastFeedback = false
+                        )
+                    }
+                    val now = TimeUtils.now()
+                    val nextDueAt = (settings.updateCheck.lastCheckEpochMs.value.takeIf { it > 0L } ?: now) +
+                        settings.checkForUpdatesIntervalMillis().coerceAtLeast(MIN_INTERVAL_MS)
+                    val sleepMs = (nextDueAt - TimeUtils.now())
+                        .coerceIn(MIN_SLEEP_MS, MAX_SLEEP_MS)
+                    delay(sleepMs)
                 }
-                val intervalMs = settings.checkForUpdatesIntervalMillis().coerceAtLeast(MIN_INTERVAL_MS)
-                val last = settings.updateCheck.lastCheckEpochMs.value
-                val due = last <= 0L || TimeUtils.millisSince(last) >= intervalMs
-                if (due) {
-                    scheduleCheck(
-                        reason = "interval",
-                        force = false,
-                        requireEnabled = true,
-                        toastFeedback = false
-                    )
-                }
-                val now = TimeUtils.now()
-                val nextDueAt = (settings.updateCheck.lastCheckEpochMs.value.takeIf { it > 0L } ?: now) +
-                    settings.checkForUpdatesIntervalMillis().coerceAtLeast(MIN_INTERVAL_MS)
-                val sleepMs = (nextDueAt - TimeUtils.now())
-                    .coerceIn(MIN_SLEEP_MS, MAX_SLEEP_MS)
-                delay(sleepMs)
             }
         }
     }
@@ -515,7 +523,7 @@ object AppUpdateCoordinator {
 
     internal fun fileExists(pathString: String): Boolean {
         return com.fileapex.util.cancellableCatching("reading the downloaded update file") {
-            java.io.File(pathString).exists() || SystemFileSystem.exists(Path(pathString))
+            File(pathString).exists() || SystemFileSystem.exists(Path(pathString))
         }.getOrDefault(false)
     }
 

@@ -34,6 +34,16 @@ class SplitViewAndSettingsPreviewTest {
     }
 
     @Test
+    fun `the iPhone shows its own pictures for every theme it offers`() {
+        AppTheme.entries.filter { it != AppTheme.CAROUSEL }.forEach { theme ->
+            val shared = ThemePreviewCatalog.specFor(theme).drawableName
+            assertEquals("${shared}_ios", ThemePreviewCatalog.drawableName(theme, "iOS"))
+            assertEquals(shared, ThemePreviewCatalog.drawableName(theme, "Android"))
+        }
+        assertFalse(com.fileapex.data.settings.CarouselGate.available("iOS", 10))
+    }
+
+    @Test
     fun `DesktopNavPosition exposes all three options for settings sub-page`() {
         assertEquals(
             listOf(DesktopNavPosition.Left, DesktopNavPosition.Bottom, DesktopNavPosition.Right),

@@ -1,5 +1,8 @@
 package com.fileapex.domain.presence
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import com.fileapex.cloud.FcmWakeCoordinator
 import com.fileapex.cloud.GoogleLinkCoordinator
 import com.fileapex.data.db.PairedDeviceEntity
@@ -20,10 +23,11 @@ import com.fileapex.tailscale.TailscalePhase
 import com.fileapex.util.NetworkUtils
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -49,6 +53,7 @@ class PeerPresenceMonitor(
     private val client: FileApexClient,
     private val lanScanBackoff: LanScanBackoff
 ) {
+    private val monitor = Lock()
     private val tailnetRoster = TailscalePeerRoster(repository, client)
     private val mutex = Mutex()
     private val book = ReachabilityBook()
@@ -141,12 +146,14 @@ class PeerPresenceMonitor(
         return TimeUtils.isWithinWindow(lastSeen, LanPresenceTiming.PRESENCE_READY_THRESHOLD_MS)
     }
 
-    @Synchronized fun ensureOnlineSnapshotWatcher() {
-        if (snapshotWatcherJob?.isActive == true) return
-        snapshotWatcherJob = scope.launch {
-            watchOnlineSnapshot(repository.observeDevices(), { refreshOnlineSnapshot() }) {
-                val now = TimeUtils.now()
-                onlineExpiryWaitMs(mutex.withLock { repository.listDevices() }, book.onlineIds.value, book.epochMs.value, now, book.routeExpiryWaitMs(LanPresenceTiming.ROUTE_LABEL_TTL_MS, now))
+    fun ensureOnlineSnapshotWatcher() {
+        monitor.withLock {
+            if (snapshotWatcherJob?.isActive == true) return
+            snapshotWatcherJob = scope.launch {
+                watchOnlineSnapshot(repository.observeDevices(), { refreshOnlineSnapshot() }) {
+                    val now = TimeUtils.now()
+                    onlineExpiryWaitMs(mutex.withLock { repository.listDevices() }, book.onlineIds.value, book.epochMs.value, now, book.routeExpiryWaitMs(LanPresenceTiming.ROUTE_LABEL_TTL_MS, now))
+                }
             }
         }
     }
@@ -154,47 +161,49 @@ class PeerPresenceMonitor(
     /**
      * Battery-first LAN poll: 5 min foreground and background; defers during transfers.
      */
-    @Synchronized fun ensureLanPollLoop() {
-        if (tailnetWatchJob?.isActive != true) {
-            tailnetWatchJob = scope.launch {
-                var previous: TailscalePhase? = null
-                TailscaleNodeRuntime.state
-                    .map { it.phase }
-                    .distinctUntilChanged()
-                    .collect { phase ->
-                        val wasUp = previous == TailscalePhase.Up
-                        if (phase == TailscalePhase.Up && !wasUp) {
-                            refreshAll(PresenceMode.Full)
-                        } else if (wasUp && phase != TailscalePhase.Up) {
-                            refreshAll(PresenceMode.Light)
+    fun ensureLanPollLoop() {
+        monitor.withLock {
+            if (tailnetWatchJob?.isActive != true) {
+                tailnetWatchJob = scope.launch {
+                    var previous: TailscalePhase? = null
+                    TailscaleNodeRuntime.state
+                        .map { it.phase }
+                        .distinctUntilChanged()
+                        .collect { phase ->
+                            val wasUp = previous == TailscalePhase.Up
+                            if (phase == TailscalePhase.Up && !wasUp) {
+                                refreshAll(PresenceMode.Full)
+                            } else if (wasUp && phase != TailscalePhase.Up) {
+                                refreshAll(PresenceMode.Light)
+                            }
+                            previous = phase
                         }
-                        previous = phase
-                    }
+                }
             }
-        }
-        if (lanPollJob?.isActive == true) return
-        lanPollJob = scope.launch {
-            // Do not FULL-sweep during first Compose frames, saturates CPU and Room writers.
-            awaitUiInteractive()
-            delay(400)
-            refreshAll(PresenceMode.Full)
-            while (isActive) {
-                val interval = if (appInForeground) {
-                    LanPresenceTiming.FOREGROUND_LAN_POLL_MS
-                } else {
-                    LanPresenceTiming.BACKGROUND_LAN_POLL_MS
+            if (lanPollJob?.isActive == true) return
+            lanPollJob = scope.launch {
+                // Do not FULL-sweep during first Compose frames, saturates CPU and Room writers.
+                awaitUiInteractive()
+                delay(400)
+                refreshAll(PresenceMode.Full)
+                while (isActive) {
+                    val interval = if (appInForeground) {
+                        LanPresenceTiming.FOREGROUND_LAN_POLL_MS
+                    } else {
+                        LanPresenceTiming.BACKGROUND_LAN_POLL_MS
+                    }
+                    delay(interval)
+                    val mode = if (appInForeground) PresenceMode.Full else PresenceMode.Light
+                    // The connected phone's grant rides on this poll, so it is never skipped as fresh.
+                    if (mode == PresenceMode.Light &&
+                        com.fileapex.domain.link.PairLinkState.partnerId().isEmpty() &&
+                        allPeersRecentlyReachable(LanPresenceTiming.PEER_FRESH_SKIP_SWEEP_MS)
+                    ) {
+                        refreshOnlineSnapshot()
+                        continue
+                    }
+                    refreshAll(mode)
                 }
-                delay(interval)
-                val mode = if (appInForeground) PresenceMode.Full else PresenceMode.Light
-                // The connected phone's grant rides on this poll, so it is never skipped as fresh.
-                if (mode == PresenceMode.Light &&
-                    com.fileapex.domain.link.PairLinkState.partnerId().isEmpty() &&
-                    allPeersRecentlyReachable(LanPresenceTiming.PEER_FRESH_SKIP_SWEEP_MS)
-                ) {
-                    refreshOnlineSnapshot()
-                    continue
-                }
-                refreshAll(mode)
             }
         }
     }
@@ -624,7 +633,7 @@ class PeerPresenceMonitor(
         }).sayGoodbye(peers)
     }
 
-    private val mdnsMatcher = MdnsPeerMatcher(object : MdnsRosterHost {
+    private val mdnsMatcher = MdnsPeerMatcher(probeUnknownIds = com.fileapex.platform.PlatformFeatures.probesUnknownBonjourIds(com.fileapex.cloud.currentPlatformLabel()), roster = object : MdnsRosterHost {
         override suspend fun device(deviceId: String) = mutex.withLock { repository.getDevice(deviceId) }
         override suspend fun devices() = mutex.withLock { repository.listDevices() }
         override suspend fun fetchNodeState(host: String, port: Int, timeoutMs: Long) =

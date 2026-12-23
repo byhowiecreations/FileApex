@@ -30,13 +30,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.DriveFileMove
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Folder
@@ -332,7 +332,7 @@ private fun DropFilesFooter(ui: DropFilesBoxUi, actions: DropFilesBoxActions) {
         Tip(moveTip, modifier = Modifier.weight(1f)) {
             FooterButton(
                 text = if (ui.dragOutMoves) AppI18n.t("drop_files_move") else AppI18n.t("copy"),
-                icon = if (ui.dragOutMoves) Icons.Default.DriveFileMove else Icons.Default.ContentCopy,
+                icon = if (ui.dragOutMoves) Icons.AutoMirrored.Filled.DriveFileMove else Icons.Default.ContentCopy,
                 onClick = { actions.onDragOutMovesChange(!ui.dragOutMoves) }
             )
         }

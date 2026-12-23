@@ -1,5 +1,15 @@
 package com.fileapex.iroh
 
+import com.fileapex.network.loopback.readLine
+import com.fileapex.network.loopback.connectLoopback
+import com.fileapex.util.monotonicNanos
+import kotlinx.io.IOException
+import com.fileapex.concurrent.concurrentSet
+import com.fileapex.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import com.fileapex.util.Base64Std
+import com.fileapex.security.crypto.secureRandomBytes
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.db.isDockerNode
 import com.fileapex.data.identity.loadLocalIdentity
@@ -13,11 +23,10 @@ import com.fileapex.platform.isActiveLanConnectivity
 import com.fileapex.util.AddressRedaction
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
-import java.security.SecureRandom
-import java.util.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -44,6 +53,7 @@ data class IrohState(
 data class IrohProbeResult(val ok: Boolean, val millis: Long, val path: String?, val message: String)
 
 object IrohRuntime {
+    private val monitor = Lock()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
     private val mutableState = MutableStateFlow(IrohState())
@@ -58,41 +68,43 @@ object IrohRuntime {
     private var reconcileJob: Job? = null
     private var notNeededSince = 0L
     private var lastHoldersText = ""
-    private val servedViaIroh = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val lastExchangeAttempt = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val exchangeAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val contactOkAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val servedViaIroh = ConcurrentHashMap<String, Long>()
+    private val lastExchangeAttempt = ConcurrentHashMap<String, Long>()
+    private val exchangeAt = ConcurrentHashMap<String, Long>()
+    private val contactOkAt = ConcurrentHashMap<String, Long>()
     private var lastAddressPushAt = 0L
-    private val ownAddressAtExchange = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val ownAddressAtExchange = ConcurrentHashMap<String, String>()
     private val reachability = IrohReachabilityCache(HIT_TTL_MS, MISS_TTL_MS, TimeUtils::now)
-    private val names = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private val hadAnswerBefore = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val names = ConcurrentHashMap<String, String>()
+    private val hadAnswerBefore = concurrentSet<String>()
 
-    @Synchronized fun attach() {
-        if (attached) return
-        attached = true
-        IrohLog.labeler = { id -> names[id] }
-        scope.launch {
-            // An earlier build could save a bridge endpoint as a peer's address; put those rows right.
-            cancellableCatching("clearing stale Iroh loopback endpoints") { FileApexServices.deviceRepository.clearLoopbackEndpoints() }
-        }
-        scope.launch {
-            val settings = FileApexServices.settings
-            combine(settings.irohSwitches.enabled, settings.irohRelay.enabled, settings.irohRelay.url, settings.irohSwitches.restWhenIdle) { on, _, _, _ -> on }
-                .collect { enabled ->
-                    if (!enabled) {
-                        reconcileJob?.cancel()
-                        reconcileJob = null
-                        shutdown(IrohPhase.Off)
-                        return@collect
+    fun attach() {
+        monitor.withLock {
+            if (attached) return
+            attached = true
+            IrohLog.labeler = { id -> names[id] }
+            scope.launch {
+                // An earlier build could save a bridge endpoint as a peer's address; put those rows right.
+                cancellableCatching("clearing stale Iroh loopback endpoints") { FileApexServices.deviceRepository.clearLoopbackEndpoints() }
+            }
+            scope.launch {
+                val settings = FileApexServices.settings
+                combine(settings.irohSwitches.enabled, settings.irohRelay.enabled, settings.irohRelay.url, settings.irohSwitches.restWhenIdle) { on, _, _, _ -> on }
+                    .collect { enabled ->
+                        if (!enabled) {
+                            reconcileJob?.cancel()
+                            reconcileJob = null
+                            shutdown(IrohPhase.Off)
+                            return@collect
+                        }
+                        relayStarter.fallback.follow(currentRelay())
+                        // A changed relay needs a new endpoint; it comes back at once if a device needs it.
+                        if (link != null && startedRelay != currentRelay()) shutdown(IrohPhase.Idle)
+                        if (state.value.phase == IrohPhase.Off) mutableState.value = IrohState(IrohPhase.Idle)
+                        if (reconcileJob?.isActive != true) reconcileJob = scope.launch { reconcileLoop() }
+                        reconcile()
                     }
-                    relayStarter.fallback.follow(currentRelay())
-                    // A changed relay needs a new endpoint; it comes back at once if a device needs it.
-                    if (link != null && startedRelay != currentRelay()) shutdown(IrohPhase.Idle)
-                    if (state.value.phase == IrohPhase.Off) mutableState.value = IrohState(IrohPhase.Idle)
-                    if (reconcileJob?.isActive != true) reconcileJob = scope.launch { reconcileLoop() }
-                    reconcile()
-                }
+            }
         }
     }
 
@@ -244,7 +256,7 @@ object IrohRuntime {
             started.onAddressChanged { scope.launch { pushAddress() } }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: LinkageError) {
+        } catch (e: NativeLibraryMissingError) {
             // The native library has no build for this machine, for example an Intel Mac.
             IrohLog.add("native library missing: ${e.message.orEmpty().take(80)}")
             mutableState.value = IrohState(IrohPhase.Unavailable, message = "native_missing")
@@ -277,11 +289,11 @@ object IrohRuntime {
     }
 
     private fun loadOrCreateSecret(): ByteArray {
-        val stored = cancellableCatching("IrohRuntime: Base64.getDecoder") { Base64.getDecoder().decode(FileApexServices.settings.irohSwitches.secretKeyBase64()) }.getOrNull()
+        val stored = cancellableCatching("IrohRuntime: Base64.getDecoder") { Base64Std.decode(FileApexServices.settings.irohSwitches.secretKeyBase64()) }.getOrNull()
         if (stored != null && stored.size == SECRET_BYTES) return stored
         com.fileapex.data.settings.SecretAvailability.requireAvailable(com.fileapex.data.settings.BaseAppSettings.KEY_IROH_SECRET_KEY)
-        val fresh = ByteArray(SECRET_BYTES).also { SecureRandom().nextBytes(it) }
-        FileApexServices.settings.irohSwitches.setSecretKeyBase64(Base64.getEncoder().encodeToString(fresh))
+        val fresh = secureRandomBytes(SECRET_BYTES)
+        FileApexServices.settings.irohSwitches.setSecretKeyBase64(Base64Std.encode(fresh))
         return fresh
     }
 
@@ -300,14 +312,9 @@ object IrohRuntime {
         ?.let { com.fileapex.security.tls.BridgedPeer(it.deviceId, pin = "", remoteIp = "") }
 
     private fun httpStatusOverBridge(port: Int, selfId: String, timeoutMs: Int = PROBE_TIMEOUT_MS): Int? {
-        java.net.Socket().use { socket ->
-            socket.connect(java.net.InetSocketAddress(IrohBridge.LOOPBACK_V4, port), 5_000)
-            socket.soTimeout = timeoutMs
-            socket.getOutputStream().write(
-                "GET /api/v1/health?from=$selfId HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".encodeToByteArray()
-            )
-            socket.getOutputStream().flush()
-            val line = socket.getInputStream().bufferedReader().readLine() ?: return null
+        connectLoopback(port, 5_000, timeoutMs).use { connection ->
+            connection.write("GET /api/v1/health?from=$selfId HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".encodeToByteArray())
+            val line = connection.readLine() ?: return null
             return line.split(" ").getOrNull(1)?.toIntOrNull()
         }
     }
@@ -517,7 +524,7 @@ object IrohRuntime {
         // caller's short request timeout starts, keeps a cold relay connect out of the request itself.
         try {
             running.connect(peerId)
-        } catch (e: java.io.IOException) {
+        } catch (e: IOException) {
             reachability.forget(device.deviceId)
             return null
         }
@@ -531,7 +538,7 @@ object IrohRuntime {
                     (httpStatusOverBridge(port, selfId, REACHABILITY_TIMEOUT_MS) in 200..299).also { ok ->
                         if (ok) hadAnswerBefore.add(device.deviceId)
                     }
-                } catch (e: java.io.IOException) {
+                } catch (e: IOException) {
                     false
                 }
             }
@@ -549,21 +556,21 @@ object IrohRuntime {
         val peerId = peerBook().endpointId(deviceId) ?: return IrohProbeResult(false, 0, null, "no_address")
         val selfId = loadLocalIdentity().deviceId
         return withContext(Dispatchers.IO) {
-            val started = System.nanoTime()
+            val started = monotonicNanos()
             try {
                 running.connect(peerId)
-            } catch (e: java.io.IOException) {
-                val millis = (System.nanoTime() - started) / 1_000_000
+            } catch (e: IOException) {
+                val millis = (monotonicNanos() - started) / 1_000_000
                 return@withContext IrohProbeResult(false, millis, null, AddressRedaction.redact("connect_failed: ${e.message.orEmpty().take(100)}"))
             }
             val port = activeBridge.portFor(peerId)
             val outcome = try {
                 httpStatusOverBridge(port, selfId) in 200..299
-            } catch (e: java.io.IOException) {
+            } catch (e: IOException) {
                 IrohLog.add("probe request failed: ${e::class.simpleName} ${e.message.orEmpty().take(80)}")
                 false
             }
-            val millis = (System.nanoTime() - started) / 1_000_000
+            val millis = (monotonicNanos() - started) / 1_000_000
             IrohLog.add("probe to ${IrohLog.short(peerId)}: ${if (outcome) "ok" else "no answer"} in $millis ms")
             if (outcome) noteContact(deviceId)
             IrohProbeResult(outcome, millis, running.pathKind(peerId), if (outcome) "ok" else "no_answer")

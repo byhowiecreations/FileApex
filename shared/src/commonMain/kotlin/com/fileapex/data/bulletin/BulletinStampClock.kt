@@ -1,7 +1,8 @@
 package com.fileapex.data.bulletin
 
+import com.fileapex.concurrent.updateAndGet
 import com.fileapex.util.TimeUtils
-import java.util.concurrent.atomic.AtomicLong
+import com.fileapex.concurrent.AtomicLong
 
 /**
  * Source of `updatedAt` stamps. A peer pulls "everything newer than my cursor", so a stamp must never be lower than

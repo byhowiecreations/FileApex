@@ -3,6 +3,8 @@ package com.fileapex.cloud.seal
 import com.fileapex.cloud.CloudDevicePresence
 import com.fileapex.cloud.CloudDeviceRecord
 import com.fileapex.cloud.CloudDeviceRecordParsing
+import com.fileapex.cloud.CloudDeviceWrite
+import com.fileapex.cloud.firestoreWrite
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,20 +17,17 @@ import org.junit.Test
 class CloudRecordSealTest {
     private var stored = ""
 
-    private fun record(code: Int = CloudRecordSeal.MIN_VERSION_CODE) = CloudDeviceRecord(
+    private fun record(code: Int = 253) = CloudDeviceRecord(
         deviceId = "dev-1", deviceName = "Kitchen Tablet", lastKnownIp = "192.168.1.40", port = 8080, publicKeyHash = "h",
-        rootPath = "/", platform = "android", clientVersion = "0.19.8b", clientVersionCode = code, updatedAtEpochMs = 5L
+        platform = "android", clientVersion = "0.19.8b", clientVersionCode = code, updatedAtEpochMs = 5L
     )
 
     private fun presence() = CloudDevicePresence(
-        deviceId = "dev-1", lastKnownIp = "192.168.1.40", port = 8080, publicKeyHash = "h", rootPath = "/",
-        platform = "android", clientVersion = "0.19.8b", clientVersionCode = CloudRecordSeal.MIN_VERSION_CODE, updatedAtEpochMs = 5L
+        deviceId = "dev-1", lastKnownIp = "192.168.1.40", port = 8080, publicKeyHash = "h",
+        platform = "android", clientVersion = "0.19.8b", clientVersionCode = 253, updatedAtEpochMs = 5L
     )
 
-    private fun asFirestore(r: CloudDeviceRecord): Map<String, Any?> = mapOf(
-        "deviceId" to r.deviceId, "deviceName" to r.deviceName, "lastKnownIp" to r.lastKnownIp, "port" to r.port,
-        "clientVersionCode" to r.clientVersionCode
-    ) + r.sealed
+    private fun asFirestore(r: CloudDeviceRecord): Map<String, Any?> = r.firestoreWrite().fields
 
     @Before
     fun setUp() {
@@ -37,57 +36,49 @@ class CloudRecordSealTest {
         ClusterRecordKeys.write = { stored = it }
         ClusterRecordKeys.forgetForTests()
         ClusterRecordKeys.onChanged = {}
-        CloudRecordSeal.forgetVersionsForTests()
     }
 
     @After
     fun tearDown() = ClusterRecordKeys.forgetForTests()
 
-    @Test
-    fun anOlderPeerInTheClusterKeepsThePlainFieldsWritten() {
-        CloudRecordSeal.noteVersion("old", CloudRecordSeal.MIN_VERSION_CODE - 1)
-        val out = CloudRecordSeal.outgoing(record())
-        assertEquals("Kitchen Tablet", out.deviceName)
-        assertEquals("192.168.1.40", out.lastKnownIp)
-        assertTrue(out.sealed.keys.containsAll(listOf(CloudRecordSeal.FIELD_NAME, CloudRecordSeal.FIELD_NET)))
+    private fun assertNothingPlain(write: CloudDeviceWrite) {
+        assertTrue(write.fields.keys.none { it in setOf("deviceName", "lastKnownIp", "rootPath") })
+        assertEquals(0, write.fields["port"])
+        assertFalse(write.fields.values.any { "Kitchen" in it.toString() || "192.168" in it.toString() })
     }
 
     @Test
-    fun aDeviceDeletedFromTheRegistryNoLongerKeepsThePlainFieldsWritten() {
-        CloudRecordSeal.noteVersion("old", CloudRecordSeal.MIN_VERSION_CODE - 1)
-        assertTrue(CloudRecordSeal.plainStillNeeded())
-        CloudRecordSeal.replaceVersions(listOf(record()))
-        assertFalse(CloudRecordSeal.plainStillNeeded())
-        assertEquals("", CloudRecordSeal.outgoing(record()).deviceName)
+    fun anOlderDeviceInTheListDoesNotBringThePlainFieldsBack() {
+        CloudDeviceRecordParsing.fromFirestoreMap(mapOf("deviceId" to "old", "clientVersionCode" to 220), "old")
+        assertNothingPlain(CloudRecordSeal.outgoing(record()).firestoreWrite())
     }
 
     @Test
-    fun aSnapshotStillHoldingAnOldBuildKeepsThePlainFieldsWritten() {
-        CloudRecordSeal.replaceVersions(listOf(record(), record(CloudRecordSeal.MIN_VERSION_CODE - 1).copy(deviceId = "old")))
-        assertTrue(CloudRecordSeal.plainStillNeeded())
+    fun aListEntryWithoutAVersionDoesNotBringThePlainFieldsBack() {
+        CloudDeviceRecordParsing.fromFirestoreMap(mapOf("fcmToken" to "t"), "stub")
+        assertNothingPlain(CloudRecordSeal.outgoing(presence()).firestoreWrite())
     }
 
     @Test
-    fun anEmptySnapshotKeepsThePlainFieldsWritten() {
-        CloudRecordSeal.replaceVersions(emptyList())
-        assertTrue(CloudRecordSeal.plainStillNeeded())
+    fun theFirstRegistrationBeforeTheListIsReadHoldsNothingPlain() {
+        val write = CloudRecordSeal.outgoing(record()).firestoreWrite()
+        assertNothingPlain(write)
+        assertTrue(write.fields.keys.containsAll(listOf(CloudRecordSeal.FIELD_NAME, CloudRecordSeal.FIELD_NET)))
+    }
+
+    /** The vault can be closed, so there is no key; the plain fields are no way out. */
+    @Test
+    fun aWriteWithoutSealedFieldsHoldsNothingPlainEither() {
+        assertNothingPlain(record().firestoreWrite())
+        assertNothingPlain(presence().firestoreWrite())
     }
 
     @Test
-    fun whenEveryDeviceCanReadSealedFieldsThePlainOnesGoEmpty() {
-        CloudRecordSeal.noteVersion("dev-1", CloudRecordSeal.MIN_VERSION_CODE)
-        val out = CloudRecordSeal.outgoing(record())
-        assertEquals("", out.deviceName)
-        assertEquals("", out.lastKnownIp)
-        assertEquals(0, out.port)
-        val presence = CloudRecordSeal.outgoing(presence())
-        assertEquals("", presence.lastKnownIp)
-        assertFalse(out.sealed.values.any { "Kitchen" in it || "192.168" in it })
-    }
+    fun aMissingPortIsReadAsUnknown() =
+        assertEquals(0, CloudDeviceRecordParsing.fromFirestoreMap(mapOf("deviceId" to "fx-1"), "fx-1").port)
 
     @Test
     fun aDeviceWithTheKeyReadsNameAddressAndPortBack() {
-        CloudRecordSeal.noteVersion("dev-1", CloudRecordSeal.MIN_VERSION_CODE)
         val read = CloudDeviceRecordParsing.fromFirestoreMap(asFirestore(CloudRecordSeal.outgoing(record())), "dev-1")
         assertEquals("Kitchen Tablet", read.deviceName)
         assertEquals("192.168.1.40", read.lastKnownIp)
@@ -96,7 +87,6 @@ class CloudRecordSealTest {
 
     @Test
     fun aDeviceWithoutTheKeySeesNothingPersonal() {
-        CloudRecordSeal.noteVersion("dev-1", CloudRecordSeal.MIN_VERSION_CODE)
         val data = asFirestore(CloudRecordSeal.outgoing(record()))
         stored = ""
         ClusterRecordKeys.forgetForTests()
@@ -107,7 +97,6 @@ class CloudRecordSealTest {
 
     @Test
     fun aSealedValueDoesNotOpenOnAnotherDevicesRecord() {
-        CloudRecordSeal.noteVersion("dev-1", CloudRecordSeal.MIN_VERSION_CODE)
         val data = asFirestore(CloudRecordSeal.outgoing(record())).toMutableMap()
         data["deviceId"] = "dev-2"
         val read = CloudDeviceRecordParsing.fromFirestoreMap(data, "dev-2")
@@ -116,9 +105,7 @@ class CloudRecordSealTest {
 
     @Test
     fun theRenamePatchSealsTheNewName() {
-        CloudRecordSeal.noteVersion("dev-1", CloudRecordSeal.MIN_VERSION_CODE)
-        val (plain, sealed) = CloudRecordSeal.forRename("dev-1", "Den Laptop")
-        assertEquals("", plain)
+        val sealed = CloudRecordSeal.forRename("dev-1", "Den Laptop")
         assertFalse(sealed.getValue(CloudRecordSeal.FIELD_NAME).contains("Den"))
     }
 
@@ -163,5 +150,17 @@ class CloudRecordSealTest {
     fun aMalformedKeyIsNotAdopted() {
         assertNull(ClusterRecordKey.fromJson("""{"epoch":1,"id":"x","keyBase64":"AAAA"}"""))
         assertNull(ClusterRecordKey.fromJson("not json"))
+    }
+
+    /** A device without a key yet stores a blank value; that is not a damaged key. */
+    @Test
+    fun noKeyYetIsNotReportedAsAFailure() {
+        val step = "ClusterRecordKey: json.decodeFromString"
+        com.fileapex.util.lastFailures.remove(step)
+        assertNull(ClusterRecordKey.fromJson(""))
+        assertFalse(com.fileapex.util.lastFailures.containsKey(step))
+        assertNull(ClusterRecordKey.fromJson("damaged"))
+        assertTrue(com.fileapex.util.lastFailures.containsKey(step))
+        com.fileapex.util.lastFailures.remove(step)
     }
 }

@@ -1,5 +1,7 @@
 package com.fileapex.network
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.domain.diagnostics.BatteryDiagnostics
 import com.fileapex.domain.diagnostics.PeerDeviceDiagnostics
@@ -31,7 +33,7 @@ class FileApexClient(
     var chainStateProvider: (suspend () -> com.fileapex.membership.ChainStateField?)? = null
 
     /** In-memory PINs for peers that require PIN this session (host:port → pin). */
-    private val sessionPinsLock = Any()
+    private val sessionPinsLock = Lock()
     private val sessionPins = mutableMapOf<String, String>()
 
     val transferCapabilities: TransferCapabilityCache = TransferCapabilityCache(this)
@@ -48,7 +50,7 @@ class FileApexClient(
     fun rememberSessionPin(host: String, port: Int, pin: String) {
         val trimmed = pin.trim()
         if (trimmed.isNotEmpty()) {
-            synchronized(sessionPinsLock) {
+            sessionPinsLock.withLock {
                 sessionPins[endpointKey(host, port)] = trimmed
             }
         }
@@ -57,7 +59,7 @@ class FileApexClient(
     internal fun endpointKey(host: String, port: Int): String = "$host:$port"
 
     private fun sessionPin(host: String, port: Int): String? =
-        synchronized(sessionPinsLock) {
+        sessionPinsLock.withLock {
             sessionPins[endpointKey(host, port)]
         }
 

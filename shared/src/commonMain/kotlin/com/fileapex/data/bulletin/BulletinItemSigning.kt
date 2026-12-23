@@ -1,10 +1,11 @@
 package com.fileapex.data.bulletin
 
+import com.fileapex.util.toBigEndianBytes
+import kotlinx.io.readByteArray
+import kotlinx.io.Buffer
+import com.fileapex.security.crypto.sha256
 import com.fileapex.membership.EventSigner
 import com.fileapex.membership.MembershipKeys
-import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
-import java.security.MessageDigest
 import kotlinx.serialization.json.Json
 
 /**
@@ -61,7 +62,8 @@ internal class BulletinItemSigning(
 
         private const val DOMAIN = "fileapex-bulletin-item-v1"
 
-        private fun plainCode(code: Int) = if (code >= 1_000_000) code % 1000 else code
+        /** GitHub builds put the year in front of the code (2026253 is 253). */
+        internal fun plainCode(code: Int) = if (code >= 1_000_000) code % 1000 else code
 
         /** The device that wrote the item; its signature is the only one that counts. Null when the body is not a payload of its type. */
         fun author(item: BulletinSyncItem, json: Json): String? = fields(item, json)?.first
@@ -69,17 +71,17 @@ internal class BulletinItemSigning(
         /** Length-prefixed fields of the payload as sent, without the legacy pin flag older builds read. */
         fun canonical(item: BulletinSyncItem, json: Json): ByteArray? {
             val (_, values) = fields(item, json) ?: return null
-            val out = ByteArrayOutputStream()
+            val out = Buffer()
             fun put(text: String) {
-                val bytes = text.toByteArray(Charsets.UTF_8)
-                out.write(ByteBuffer.allocate(4).putInt(bytes.size).array())
+                val bytes = text.encodeToByteArray()
+                out.write(bytes.size.toBigEndianBytes())
                 out.write(bytes)
             }
             put(DOMAIN)
             put(item.payloadType.toString())
             put(item.payloadId)
             for (value in values) put(value)
-            return MessageDigest.getInstance("SHA-256").digest(out.toByteArray())
+            return sha256(out.readByteArray())
         }
 
         private fun fields(item: BulletinSyncItem, json: Json): Pair<String, List<String>>? = try {

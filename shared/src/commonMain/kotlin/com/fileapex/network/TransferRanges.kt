@@ -1,8 +1,10 @@
 package com.fileapex.network
 
-import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
+import com.fileapex.io.*
+import kotlinx.io.IOException
+import com.fileapex.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import kotlinx.serialization.Serializable
 import com.fileapex.util.cancellableCatching
 import com.fileapex.util.deleteLogged
@@ -35,10 +37,10 @@ data class SegmentStateResponse(
  * every [TransferRuntime.CHECKPOINT_BYTES], so this is what lets a sender show what actually landed.
  */
 internal object InFlightSegmentBytes {
-    private val unrecorded = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<Long, Long>>()
+    private val unrecorded = ConcurrentHashMap<String, ConcurrentHashMap<Long, Long>>()
 
     fun update(partPath: String, offset: Long, bytes: Long) {
-        unrecorded.getOrPut(partPath) { java.util.concurrent.ConcurrentHashMap() }[offset] = bytes.coerceAtLeast(0L)
+        unrecorded.getOrPut(partPath) { ConcurrentHashMap() }[offset] = bytes.coerceAtLeast(0L)
     }
 
     fun clear(partPath: String, offset: Long) {
@@ -104,12 +106,12 @@ object TransferRanges {
 object RangeLedger {
     private const val SUFFIX = SocketFileStreamer.RANGES_SUFFIX
     private const val TOTAL_PREFIX = "total="
-    private val lock = Any()
+    private val lock = Lock()
 
     fun ledgerPathFor(partPath: String): String = "$partPath$SUFFIX"
 
     /** Drops a stale part (different size, missing ledger, or ledger past the file end). */
-    fun prepare(partPath: String, totalSize: Long): List<ByteSpan> = synchronized(lock) {
+    fun prepare(partPath: String, totalSize: Long): List<ByteSpan> = lock.withLock {
         val part = File(partPath)
         val ledger = File(ledgerPathFor(partPath))
         val stored = readLocked(ledger)
@@ -118,21 +120,21 @@ object RangeLedger {
             part.isFile &&
             stored.second.all { it.start >= 0L && it.endExclusive <= part.length() }
         ) {
-            return@synchronized stored.second
+            return@withLock stored.second
         }
         part.deleteLogged("removing a part file with a bad ledger")
         ledger.deleteLogged("removing a bad range ledger")
         emptyList()
     }
 
-    fun read(partPath: String, totalSize: Long): List<ByteSpan> = synchronized(lock) {
-        val stored = readLocked(File(ledgerPathFor(partPath))) ?: return@synchronized emptyList()
+    fun read(partPath: String, totalSize: Long): List<ByteSpan> = lock.withLock {
+        val stored = readLocked(File(ledgerPathFor(partPath))) ?: return@withLock emptyList()
         if (stored.first != totalSize) emptyList() else stored.second
     }
 
     fun record(partPath: String, totalSize: Long, span: ByteSpan) {
         if (span.length <= 0L) return
-        synchronized(lock) {
+        lock.withLock {
             val ledger = File(ledgerPathFor(partPath))
             val existing = readLocked(ledger)?.takeIf { it.first == totalSize }?.second.orEmpty()
             val merged = TransferRanges.merge(existing + span)
@@ -145,20 +147,15 @@ object RangeLedger {
             val temp = File("${ledger.path}.tmp")
             temp.writeText(text)
             try {
-                Files.move(
-                    temp.toPath(),
-                    ledger.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: java.io.IOException) {
-                Files.move(temp.toPath(), ledger.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                moveFile(temp, ledger, replaceExisting = true, atomic = true)
+            } catch (_: IOException) {
+                moveFile(temp, ledger, replaceExisting = true, atomic = false)
             }
         }
     }
 
     fun delete(partPath: String) {
-        synchronized(lock) {
+        lock.withLock {
             File(ledgerPathFor(partPath)).deleteLogged("removing a range ledger")
             File("${ledgerPathFor(partPath)}.tmp").deleteLogged("removing a range ledger temp file")
         }

@@ -1,13 +1,10 @@
 package com.fileapex.i18n
 
+import com.fileapex.platform.isPeerUnreachable
+import com.fileapex.platform.isSocketTimeout
 import com.fileapex.network.RemoteFileUnavailableException
 import com.fileapex.platform.ArchiveRefusedException
-import java.io.IOException
-import java.net.ConnectException
-import java.net.NoRouteToHostException
-import java.net.PortUnreachableException
-import java.net.SocketTimeoutException
-import java.net.UnknownHostException
+import kotlinx.io.IOException
 
 /**
  * Maps low-level failures (timeouts, refused connections, full disks) to localized copy.
@@ -36,12 +33,9 @@ object UserFacingErrors {
             when (current) {
                 is ArchiveRefusedException -> return "error_archive_refused"
                 is RemoteFileUnavailableException -> return "error_remote_file_unavailable"
-                is SocketTimeoutException -> return "error_peer_timeout"
-                is ConnectException,
-                is NoRouteToHostException,
-                is PortUnreachableException,
-                is UnknownHostException -> return "error_peer_unreachable"
             }
+            if (isSocketTimeout(current)) return "error_peer_timeout"
+            if (isPeerUnreachable(current)) return "error_peer_unreachable"
             if (current::class.simpleName.orEmpty().contains("Timeout")) return "error_peer_timeout"
             if (current is IOException) keyForText(current.message.orEmpty())?.let { return it }
             current = current.cause

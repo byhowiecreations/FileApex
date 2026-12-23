@@ -1,5 +1,8 @@
 package com.fileapex.ui.explorer
 
+import com.fileapex.util.AccessOrderedMap
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -10,6 +13,7 @@ import com.fileapex.domain.preview.RemoteThumbnailPolicy
 import com.fileapex.platform.decodeImageBytes
 import com.fileapex.presentation.BrowseTarget
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
 /** LRU memory cache for bounded remote Explorer media thumbnails, capped by entry count and by decoded bytes. */
@@ -17,27 +21,27 @@ class RemoteThumbnailCache(
     private val maxEntries: Int = 128,
     private val maxBytes: Long = DEFAULT_MAX_BYTES
 ) {
-    private val map = LinkedHashMap<String, ImageBitmap>(16, 0.75f, true)
+    private val monitor = Lock()
+    private val map = AccessOrderedMap<String, ImageBitmap>()
     private var bytes = 0L
 
-    @Synchronized
-    fun get(key: String): ImageBitmap? = map[key]
+    fun get(key: String): ImageBitmap? = monitor.withLock { map[key] }
 
-    @Synchronized
-    fun totalBytes(): Long = bytes
+    fun totalBytes(): Long = monitor.withLock { bytes }
 
-    @Synchronized
     fun put(key: String, bitmap: ImageBitmap) {
-        map.remove(key)?.let { bytes -= sizeOf(it) }
-        val size = sizeOf(bitmap)
-        if (size > maxBytes) return
-        map[key] = bitmap
-        bytes += size
-        val eldest = map.entries.iterator()
-        while ((map.size > maxEntries || bytes > maxBytes) && eldest.hasNext()) {
-            val entry = eldest.next()
-            bytes -= sizeOf(entry.value)
-            eldest.remove()
+        monitor.withLock {
+            map.remove(key)?.let { bytes -= sizeOf(it) }
+            val size = sizeOf(bitmap)
+            if (size > maxBytes) return
+            map[key] = bitmap
+            bytes += size
+            val eldest = map.entries.iterator()
+            while ((map.size > maxEntries || bytes > maxBytes) && eldest.hasNext()) {
+                val entry = eldest.next()
+                bytes -= sizeOf(entry.value)
+                eldest.remove()
+            }
         }
     }
 

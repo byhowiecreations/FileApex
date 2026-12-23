@@ -2,7 +2,7 @@ package com.fileapex.friends
 
 import com.fileapex.friends.transfer.FriendsWire
 import com.fileapex.iroh.IrohStream
-import java.io.IOException
+import kotlinx.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow

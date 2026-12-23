@@ -1,13 +1,11 @@
 package com.fileapex.network
 
+import com.fileapex.concurrent.boundedDispatcher
+import com.fileapex.concurrent.ConcurrentHashMap
 import com.fileapex.platform.isTransferLowPowerMode
 import com.fileapex.util.cancellableCatching
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.ThreadPoolExecutor
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
+import com.fileapex.concurrent.AtomicInteger
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.sync.Semaphore
 
 /**
@@ -28,16 +26,16 @@ object TransferRuntime {
     private const val LOW_POWER_SMALL_FILE_WORKERS = 2
     private const val IDLE_THREAD_KEEPALIVE_SECONDS = 30L
 
-    private val budgets = java.util.concurrent.ConcurrentHashMap<String, Semaphore>()
+    private val budgets = ConcurrentHashMap<String, Semaphore>()
 
     /** Each device has its own budget: streams to one device never wait for streams to another. */
     fun streamBudget(host: String): Semaphore = budgets.getOrPut(host.trim().lowercase()) { Semaphore(TOTAL_STREAM_BUDGET) }
 
     // Sized above the stream budget: relay segments hold a reader and a writer thread each,
     // and fan-out writers sit outside the budget.
-    val outbound: CoroutineDispatcher = boundedPool("fileapex-transfer-out", 64)
+    val outbound: CoroutineDispatcher = boundedDispatcher("fileapex-transfer-out", 64, IDLE_THREAD_KEEPALIVE_SECONDS)
 
-    val inbound: CoroutineDispatcher = boundedPool("fileapex-transfer-in", 48)
+    val inbound: CoroutineDispatcher = boundedDispatcher("fileapex-transfer-in", 48, IDLE_THREAD_KEEPALIVE_SECONDS)
 
     fun segmentsFor(sizeBytes: Long): Int = when {
         sizeBytes < LARGE_FILE_THRESHOLD_BYTES -> 1
@@ -49,21 +47,6 @@ object TransferRuntime {
         if (isTransferLowPowerMode()) LOW_POWER_SMALL_FILE_WORKERS else SMALL_FILE_WORKERS
 
     fun isLargeFile(sizeBytes: Long): Boolean = sizeBytes >= LARGE_FILE_THRESHOLD_BYTES
-
-    private fun boundedPool(name: String, threads: Int): CoroutineDispatcher {
-        val counter = AtomicInteger(0)
-        val executor = ThreadPoolExecutor(
-            threads,
-            threads,
-            IDLE_THREAD_KEEPALIVE_SECONDS,
-            TimeUnit.SECONDS,
-            LinkedBlockingQueue()
-        ) { runnable ->
-            Thread(runnable, "$name-${counter.incrementAndGet()}").apply { isDaemon = true }
-        }
-        executor.allowCoreThreadTimeOut(true)
-        return executor.asCoroutineDispatcher()
-    }
 }
 
 internal inline fun <T> transferCatching(what: String? = null, block: () -> T): Result<T> = cancellableCatching(what, block)

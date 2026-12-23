@@ -35,7 +35,6 @@ actual object CloudAuthBackend {
     actual suspend fun patchDeviceName(
         uid: String,
         deviceId: String,
-        deviceName: String,
         updatedAtEpochMs: Long,
         sealed: Map<String, String>
     ) {

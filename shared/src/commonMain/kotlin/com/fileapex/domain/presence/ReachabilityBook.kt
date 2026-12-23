@@ -1,5 +1,6 @@
 package com.fileapex.domain.presence
 
+import com.fileapex.concurrent.ConcurrentHashMap
 import com.fileapex.util.TimeUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,8 +16,8 @@ internal class ReachabilityBook {
     private val _onlineIds = MutableStateFlow<Set<String>>(emptySet())
     private val _snapshotEpochMs = MutableStateFlow(0L)
     private val _via = MutableStateFlow<Map<String, RouteKind>>(emptyMap())
-    private val routeConfirmedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val downAtEpochById = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val routeConfirmedAt = ConcurrentHashMap<String, Long>()
+    private val downAtEpochById = ConcurrentHashMap<String, Long>()
 
     val epochMs: StateFlow<Map<String, Long>> = _epochMs.asStateFlow()
     val onlineIds: StateFlow<Set<String>> = _onlineIds.asStateFlow()

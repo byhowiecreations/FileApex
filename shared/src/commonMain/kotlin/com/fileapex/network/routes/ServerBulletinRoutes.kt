@@ -1,20 +1,24 @@
 package com.fileapex.network.routes
 
+import io.ktor.utils.io.writeFully
+import com.fileapex.data.bulletin.BulletinAttachmentSource
 import com.fileapex.di.FileApexServices
 import com.fileapex.i18n.AppI18n
 import com.fileapex.network.FileApexServer
 import com.fileapex.network.SocketFileStreamer
+import com.fileapex.platform.PhotosAssets
 import com.fileapex.util.cancellableCatching
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.call
 import io.ktor.server.response.respond
-import io.ktor.server.response.respondOutputStream
+import io.ktor.server.response.respondBytesWriter
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -85,24 +89,37 @@ internal fun Route.registerBulletinRoutes(server: FileApexServer) {
                     call.respond(HttpStatusCode.NotFound, "bulletin_file_metadata_missing")
                     return@cancellableCatching
                 }
-            val localPath = meta.localPath?.takeIf { it.isNotBlank() }
-                ?: run {
-                    call.respond(HttpStatusCode.NotFound, "bulletin_file_unavailable")
-                    return@cancellableCatching
+            when (val source = BulletinAttachmentSource.of(message.originDeviceId, meta, server.identityProvider().deviceId)) {
+                null -> call.respond(HttpStatusCode.NotFound, "bulletin_file_unavailable")
+                is BulletinAttachmentSource.LocalFile -> {
+                    val path = Path(source.path)
+                    if (!SystemFileSystem.exists(path)) {
+                        call.respond(HttpStatusCode.NotFound, "bulletin_file_missing_on_disk")
+                        return@cancellableCatching
+                    }
+                    call.respondBytesWriter(
+                        contentType = ContentType.Application.OctetStream,
+                        status = HttpStatusCode.OK,
+                        contentLength = SystemFileSystem.metadataOrNull(path)?.size ?: 0L
+                    ) {
+                        SocketFileStreamer.streamFromOffset(source.path, 0L) { buffer, length ->
+                            writeFully(buffer, 0, length)
+                        }
+                    }
                 }
-            val source = Path(localPath)
-            if (!SystemFileSystem.exists(source)) {
-                call.respond(HttpStatusCode.NotFound, "bulletin_file_missing_on_disk")
-                return@cancellableCatching
-            }
-            val size = SystemFileSystem.metadataOrNull(source)?.size ?: 0L
-            call.respondOutputStream(
-                contentType = ContentType.Application.OctetStream,
-                status = HttpStatusCode.OK,
-                contentLength = size
-            ) {
-                SocketFileStreamer.streamFromOffset(localPath, 0L) { buffer, length ->
-                    write(buffer, 0, length)
+                // The size was counted when the post was made; the receiver checks size and SHA-256 before keeping the file.
+                is BulletinAttachmentSource.PhotosItem -> {
+                    if (!PhotosAssets.exists(source.id)) {
+                        call.respond(HttpStatusCode.NotFound, "bulletin_file_missing_on_disk")
+                        return@cancellableCatching
+                    }
+                    call.respondBytesWriter(
+                        contentType = ContentType.Application.OctetStream,
+                        status = HttpStatusCode.OK,
+                        contentLength = meta.sizeBytes
+                    ) {
+                        PhotosAssets.read(source.id) { chunk -> writeFully(chunk, 0, chunk.size) }
+                    }
                 }
             }
         }.onFailure { error ->

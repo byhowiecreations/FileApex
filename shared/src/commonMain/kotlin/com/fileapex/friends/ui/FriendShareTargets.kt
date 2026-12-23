@@ -26,7 +26,7 @@ import com.fileapex.friends.data.FriendLinkEntity
 import com.fileapex.friends.FriendsHub
 import com.fileapex.friends.transfer.FriendSharedQueueException
 import com.fileapex.i18n.stringRes
-import java.io.File
+import com.fileapex.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch

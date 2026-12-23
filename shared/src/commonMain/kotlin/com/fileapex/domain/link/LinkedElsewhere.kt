@@ -1,7 +1,7 @@
 package com.fileapex.domain.link
 
 import com.fileapex.util.TimeUtils
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 
 /** Peers that said, in a health answer, which device they are showing, so a guess does not pick a peer that is taken. */
 class LinkedElsewhere {

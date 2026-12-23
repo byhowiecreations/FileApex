@@ -128,6 +128,10 @@ interface MemberStore {
     @Query("UPDATE member_local SET pendingAdmitAt = 0 WHERE deviceId IN (:deviceIds)")
     suspend fun clearPendingAdmits(deviceIds: List<String>)
 
+    /** Runs in the transaction that takes a device off the roster, so a secret never outlives the membership. */
+    @Query("DELETE FROM pair_secrets WHERE deviceId NOT IN (SELECT deviceId FROM members WHERE state = 'ACTIVE')")
+    suspend fun deletePairSecretsOfFormerMembers()
+
     /** The chain this device follows, walked from the stored records. */
     suspend fun chainView(): ChainView {
         val store = InMemoryChainStore()
@@ -162,6 +166,7 @@ interface MemberStore {
             .filter { current[it.deviceId] != it }
             .sortedBy { it.state == MemberState.ACTIVE.name }
         for (row in changed) writeMember(row.deviceId, row.state, row.publicKey, row.eventActor, row.eventReason)
+        deletePairSecretsOfFormerMembers()
         // An admit the chain has taken is no longer owed.
         local.filter { it.pendingAdmitAt != 0L && view.state.member(it.deviceId) != null }.map { it.deviceId }.chunked(500).forEach { clearPendingAdmits(it) }
     }
@@ -206,8 +211,13 @@ interface MembershipDao : MemberStore {
     )
     suspend fun putHold(deviceId: String, now: Long, seq: Long)
 
+    @Query("DELETE FROM pair_secrets WHERE deviceId = :deviceId")
+    suspend fun deletePairSecrets(deviceId: String)
+
+    /** The user paired [deviceId] in person: an older removal of it is held back, and the pair agrees on a new secret. */
     @Transaction
     suspend fun holdRemoval(deviceId: String, now: Long, seq: Long) {
+        deletePairSecrets(deviceId)
         putHold(deviceId, now, seq)
         refreshMembers()
     }
@@ -271,22 +281,22 @@ object MembershipSchema {
         """.trimIndent(),
         """
         CREATE TRIGGER IF NOT EXISTS members_one_active_pin_insert AFTER INSERT ON members
-        WHEN NEW.state = 'ACTIVE' AND ${SAME_PIN_ACTIVE.format("NEW.deviceId")}
+        WHEN NEW.state = 'ACTIVE' AND ${SAME_PIN_ACTIVE.replace("%s", "NEW.deviceId")}
         BEGIN SELECT RAISE(ABORT, 'a pin is held by another active member'); END
         """.trimIndent(),
         """
         CREATE TRIGGER IF NOT EXISTS members_one_active_pin_update AFTER UPDATE ON members
-        WHEN NEW.state = 'ACTIVE' AND ${SAME_PIN_ACTIVE.format("NEW.deviceId")}
+        WHEN NEW.state = 'ACTIVE' AND ${SAME_PIN_ACTIVE.replace("%s", "NEW.deviceId")}
         BEGIN SELECT RAISE(ABORT, 'a pin is held by another active member'); END
         """.trimIndent(),
         """
         CREATE TRIGGER IF NOT EXISTS member_local_one_active_pin_insert AFTER INSERT ON member_local
-        WHEN ${SAME_PIN_ACTIVE.format("NEW.deviceId")}
+        WHEN ${SAME_PIN_ACTIVE.replace("%s", "NEW.deviceId")}
         BEGIN SELECT RAISE(ABORT, 'a pin is held by another active member'); END
         """.trimIndent(),
         """
         CREATE TRIGGER IF NOT EXISTS member_local_one_active_pin_update AFTER UPDATE ON member_local
-        WHEN ${SAME_PIN_ACTIVE.format("NEW.deviceId")}
+        WHEN ${SAME_PIN_ACTIVE.replace("%s", "NEW.deviceId")}
         BEGIN SELECT RAISE(ABORT, 'a pin is held by another active member'); END
         """.trimIndent()
     )

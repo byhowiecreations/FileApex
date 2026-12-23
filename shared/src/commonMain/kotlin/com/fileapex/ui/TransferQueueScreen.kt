@@ -109,8 +109,8 @@ fun TransferQueueScreen(
                 }
             }
 
-            // Incoming and Drive transfers have no queue row; they still need a Cancel here.
-            val liveOnly = liveStats.isActive && liveStats.cancelable && state.items.none { it.isSending }
+            // Incoming and Drive transfers have no queue row; show them whenever active.
+            val liveOnly = liveStats.isActive && state.items.none { it.isSending }
             val models = buildList {
                 if (liveOnly) add(TransferRowMappers.fromLive(liveStats, 0L, stringRes("sending"), DefaultTranslate))
                 state.items.forEach { add(TransferRowMappers.fromPending(it, liveStats, DefaultTranslate)) }

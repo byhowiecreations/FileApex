@@ -1,10 +1,13 @@
 package com.fileapex.data.settings
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import com.fileapex.util.Base64Std
+import kotlin.concurrent.Volatile
+import com.fileapex.security.crypto.secureRandomBytes
 import com.fileapex.data.db.seal.FieldSealer
 import com.fileapex.util.cancellableCatching
-import java.security.SecureRandom
-import java.util.Base64
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 
 /**
  * The key that seals every setting value. It is 32 random bytes made once and kept in the settings file itself,
@@ -34,14 +37,14 @@ class SettingsMasterKey(
      */
     fun sealer(): FieldSealer? {
         cached?.let { return it }
-        return synchronized(PROCESS_LOCK) { cached ?: openOrCreate() }
+        return PROCESS_LOCK.withLock { cached ?: openOrCreate() }
     }
 
     private fun openOrCreate(): FieldSealer? {
         val stored = inner.getString(KEY, "")
         var replacing = false
         if (stored.startsWith(PREFIX)) {
-            val opened = cancellableCatching("SealedValuesKvStore openOrCreate") { wrapper.open(Base64.getDecoder().decode(stored.removePrefix(PREFIX))) }
+            val opened = cancellableCatching("SealedValuesKvStore openOrCreate") { wrapper.open(Base64Std.decode(stored.removePrefix(PREFIX))) }
             opened.getOrNull()?.takeIf { it.size == KEY_BYTES }?.let {
                 outcome = Outcome.Opened
                 SecretAvailability.markAvailable(KEY)
@@ -57,21 +60,21 @@ class SettingsMasterKey(
             log("SettingsMasterKey: the settings key is gone; a new one is made and the sealed settings read as missing")
             replacing = true
         }
-        val bytes = ByteArray(KEY_BYTES).also { SecureRandom().nextBytes(it) }
+        val bytes = secureRandomBytes(KEY_BYTES)
         val wrapped = cancellableCatching("SealedValuesKvStore openOrCreate 2") { wrapper.seal(bytes) }.getOrElse {
-            log("SettingsMasterKey: a settings key could not be made now (${it.javaClass.simpleName}); tried again later")
+            log("SettingsMasterKey: a settings key could not be made now (${it::class.simpleName}); tried again later")
             outcome = Outcome.Unavailable
             SecretAvailability.markUnavailable(KEY)
             return null
         }
-        inner.putString(KEY, PREFIX + Base64.getEncoder().encodeToString(wrapped))
+        inner.putString(KEY, PREFIX + Base64Std.encode(wrapped))
         outcome = if (replacing) Outcome.Replaced else Outcome.Created
         SecretAvailability.markAvailable(KEY)
         return FieldSealer(bytes).also { cached = it }
     }
 
     companion object {
-        private val PROCESS_LOCK = Any()
+        private val PROCESS_LOCK = Lock()
         const val KEY = "settings_master_v1"
         private const val PREFIX = "sealed:1:"
         private const val KEY_BYTES = 32
@@ -253,8 +256,8 @@ class SealedValuesKvStore(
             }
             if (wrapper != null && cur.startsWith(PREFIX_SEALED)) {
                 val b64 = cur.removePrefix(PREFIX_SEALED)
-                val blob = cancellableCatching("SealedValuesKvStore unwrapLegacyNested") { Base64.getDecoder().decode(b64) }.getOrNull()
-                val opened = if (blob != null) cancellableCatching("SealedValuesKvStore unwrapLegacyNested 2") { String(wrapper.open(blob), Charsets.UTF_8) }.getOrNull() else null
+                val blob = cancellableCatching("SealedValuesKvStore unwrapLegacyNested") { Base64Std.decode(b64) }.getOrNull()
+                val opened = if (blob != null) cancellableCatching("SealedValuesKvStore unwrapLegacyNested 2") { wrapper.open(blob).decodeToString() }.getOrNull() else null
                 if (opened != null) {
                     cur = opened
                     continue

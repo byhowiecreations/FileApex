@@ -56,6 +56,7 @@ class DeviceDetailsPreferencesTest {
         assertTrue(DeviceDiagnosticsFormatter.appVersionSummary(AppDiagnostics("0.19.2", 210, "fdroid")).contains("F-Droid"))
         assertTrue(DeviceDiagnosticsFormatter.appVersionSummary(AppDiagnostics("0.19.2", 210, "play")).contains("Play Store"))
         assertEquals("0.19.6a (Docker, build 214)", DeviceDiagnosticsFormatter.appVersionSummary(AppDiagnostics("0.19.6a", 214, "docker")))
+        assertEquals("0.24.1 (App Store, build 252)", DeviceDiagnosticsFormatter.appVersionSummary(AppDiagnostics("0.24.1", 252, "appstore")))
     }
 
     @Test

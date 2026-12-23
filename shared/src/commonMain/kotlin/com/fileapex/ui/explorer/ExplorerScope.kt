@@ -2,6 +2,8 @@ package com.fileapex.ui.explorer
 
 import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.runtime.Composable
+import com.fileapex.data.settings.ExplorerSort
+import com.fileapex.data.settings.ExplorerSortMode
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -9,6 +11,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import com.fileapex.presentation.LocalRecursiveSearch
 import com.fileapex.presentation.LocalSearchListing
@@ -62,7 +65,12 @@ internal fun rememberExplorerScope(inputs: ExplorerInputs): ExplorerScope {
         !splitOpen && paneId == ExplorerPaneId.Primary -> true
         else -> paneFocus.active == paneId
     }
-        val sort by FileApexServices.settings.explorer.sort.collectAsState()
+        val savedSort by FileApexServices.settings.explorer.sort.collectAsState()
+        val photosRoot = com.fileapex.platform.ExternalFolders.access?.photosRoot
+        val inPhotos = target is BrowseTarget.Local && photosRoot != null && com.fileapex.util.PathUtils.isWithinRoot(com.fileapex.util.PathUtils.normalize(state.currentPath), photosRoot)
+        // A library reads newest first until the owner picks another order there; the folder sort stays theirs everywhere else.
+        var photosSort by remember { mutableStateOf(ExplorerSort(ExplorerSortMode.Date)) }
+        val sort = if (inPhotos) photosSort else savedSort
         val showHiddenSetting by FileApexServices.settings.explorer.showHidden.collectAsState()
         val gridSize by FileApexServices.settings.explorer.gridSize.collectAsState()
         val includeHidden = target is BrowseTarget.Local && showHiddenSetting
@@ -111,7 +119,7 @@ internal fun rememberExplorerScope(inputs: ExplorerInputs): ExplorerScope {
             state, toolsAvailable, favoritesAvailable, showCopyFabs, topBarTitle, paneFocus, splitOpen, folderPane, backEnabled, visibleDirectories, visibleFiles,
             openActionLabel, showInFolderLabel, undoLabel, ownedFocus, jadedOrbital, filterQueryState, searchSubfoldersState, canSearchSubfolders,
             sort = sort,
-            onSortSelect = { mode -> FileApexServices.settings.explorer.setSort(sort.select(mode)) },
+            onSortSelect = { mode -> if (inPhotos) photosSort = photosSort.select(mode) else FileApexServices.settings.explorer.setSort(sort.select(mode)) },
             showHidden = if (target is BrowseTarget.Local) showHiddenSetting else null,
             onShowHiddenChange = FileApexServices.settings.explorer::setShowHidden,
             onNewFolder = if (target is BrowseTarget.Local || target is BrowseTarget.Remote) viewModel.mutations::createFolder else null,
@@ -151,6 +159,10 @@ internal object ExplorerSplitPolicy {
         isPicker: Boolean,
         splitOpen: Boolean
     ): Boolean = layoutExpanded && isPrimaryPane && !isPicker && !splitOpen
+
+    /** Stacked phone split view gets compact pane chrome across all themes so file rows stay usable. */
+    fun isCompactStackedSplit(splitOpen: Boolean, layoutExpanded: Boolean): Boolean =
+        splitOpen && !layoutExpanded
 
     /** This device's files sit on the left and the remote device on the right, whichever pane was opened first. */
     fun primaryPaneFirst(primary: BrowseTarget, secondary: BrowseTarget): Boolean =

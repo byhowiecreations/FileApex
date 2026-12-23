@@ -3,7 +3,7 @@ package com.fileapex.domain.presence
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.tailscale.isTailscaleIPv4
 import com.fileapex.util.TimeUtils
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 
 enum class RouteKind { Lan, Tailnet, Iroh }
 

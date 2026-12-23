@@ -35,6 +35,28 @@ class DeviceDetailRowsTest {
     }
 
     @Test
+    fun aPhoneThatCannotReportGraphicsShowsNoGraphicsRow() {
+        val all = DeviceDetailsDisplayPreferences(DeviceDetailsFieldId.entries.map { DeviceDetailsFieldPreference(it.name, true) })
+        fun hasGraphics(platform: String) = DeviceDiagnosticsFormatter
+            .detailFieldRows(PeerDeviceDiagnostics(collectedAtEpochMs = 100, platform = platform), all)
+            .any { it.field == DeviceDetailsFieldId.Graphics }
+        assertFalse(hasGraphics("iOS"))
+        assertTrue(hasGraphics("Android"))
+    }
+
+    /** Apple allows no app to report how long an iPhone has been running, and its storage figures only with a permission of their own. */
+    @Test
+    fun anIphoneShowsNoStorageUptimeOrLastBootRow() {
+        val all = DeviceDetailsDisplayPreferences(DeviceDetailsFieldId.entries.map { DeviceDetailsFieldPreference(it.name, true) })
+        val withheld = setOf(DeviceDetailsFieldId.Storage, DeviceDetailsFieldId.Uptime, DeviceDetailsFieldId.LastBoot)
+        fun shown(platform: String) = DeviceDiagnosticsFormatter
+            .detailFieldRows(PeerDeviceDiagnostics(collectedAtEpochMs = 100, platform = platform), all).map { it.field }.toSet()
+        assertEquals(emptySet<DeviceDetailsFieldId>(), shown("iOS") intersect withheld)
+        assertEquals(withheld, shown("Android") intersect withheld)
+        assertTrue(DeviceDetailsFieldId.Memory in shown("iOS"))
+    }
+
+    @Test
     fun aMacNeverShowsWifiRows() {
         val wifiOn = DeviceDetailsDisplayPreferences(DeviceDetailsFieldId.entries.map { DeviceDetailsFieldPreference(it.name, true) })
         val network = NetworkDiagnostics(interfaceType = "Wi-Fi", ssid = "home")

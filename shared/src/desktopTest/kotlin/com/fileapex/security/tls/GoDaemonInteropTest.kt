@@ -20,6 +20,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.Socket
+import java.net.URI
 import java.net.URL
 import java.util.Base64
 
@@ -43,7 +44,7 @@ class GoDaemonInteropTest {
         fun fileapex_lan_http_free(ptr: Pointer?)
     }
 
-    private fun getText(url: String): String = URL(url).openStream().readBytes().decodeToString()
+    private fun getText(url: String): String = URI(url).toURL().openStream().readBytes().decodeToString()
 
     @Test
     fun announceThenUseTlsAgainstTheGoDaemon() {
@@ -62,7 +63,7 @@ class GoDaemonInteropTest {
 
         val payload = """{"pin":"${mine.pin}","tlsPort":5555,"issuedAtEpochMs":${System.currentTimeMillis()}}"""
         val ann = TlsPinAnnouncement(me, aPubB64, ClipboardCrypto.encrypt(payload.encodeToByteArray(), aPriv, bPub, salt))
-        val conn = URL("http://127.0.0.1:18080/api/v1/tls/pin").openConnection() as HttpURLConnection
+        val conn = URI("http://127.0.0.1:18080/api/v1/tls/pin").toURL().openConnection() as HttpURLConnection
         conn.requestMethod = "POST"; conn.doOutput = true
         conn.setRequestProperty("Content-Type", "application/json")
         conn.outputStream.use { it.write(json.encodeToString(TlsPinAnnouncement.serializer(), ann).encodeToByteArray()) }
@@ -72,10 +73,10 @@ class GoDaemonInteropTest {
         val opened = ClipboardCrypto.decrypt(reply.ciphertext, aPriv, bPub, salt).decodeToString()
         assertTrue(opened.contains(goPinClaim))
 
-        val plain = URL("http://127.0.0.1:18080/api/v1/files/capabilities?from=$me").openConnection() as HttpURLConnection
+        val plain = URI("http://127.0.0.1:18080/api/v1/files/capabilities?from=$me").toURL().openConnection() as HttpURLConnection
         assertEquals(403, plain.responseCode)
         assertEquals("tls_required", plain.errorStream.readBytes().decodeToString().trim())
-        assertEquals(200, (URL("http://127.0.0.1:18080/api/v1/identity?from=$me").openConnection() as HttpURLConnection).responseCode)
+        assertEquals(200, (URI("http://127.0.0.1:18080/api/v1/identity?from=$me").toURL().openConnection() as HttpURLConnection).responseCode)
 
         PeerTlsRoutes.update(listOf(PairedDeviceEntity(
             deviceId = goId, deviceName = "Go", lastKnownIp = "127.0.0.1", port = 18080, publicKeyHash = "", rootPath = "/",

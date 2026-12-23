@@ -285,17 +285,19 @@ internal fun ColumnScope.ExplorerPanes(
                     } else {
                         PaneSourceLabel(leftLabel)
                     }
-                    Spacer(modifier = Modifier.height(3.dp))
-                    ExplorerLocationMenu(
+                    val compactSplit = LocalCompactStackedSplit.current
+                    if (!compactSplit) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                    }
+                    CompactLocationRow(
                         target = target,
                         view = LocationView.SplitView,
                         path = state.currentPath,
                         loadPlaces = viewModel.browser::places,
                         browseRoot = viewModel.browseRootPath(),
                         onJump = viewModel::openPath,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                        frame = notes.frame,
+                        compactSplit = compactSplit
                     )
                     ExplorerFilterBarWithSubfolders(frame = notes.frame)
                     AdaptiveExplorerView(
@@ -377,10 +379,12 @@ internal fun ColumnScope.ExplorerPanes(
                     if (primaryFirst) RightPane(Modifier.weight(1f).fillMaxHeight()) else LeftPane(Modifier.weight(1f).fillMaxHeight())
                 }
             } else {
-                Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    if (primaryFirst) LeftPane(Modifier.weight(1f).fillMaxWidth()) else RightPane(Modifier.weight(1f).fillMaxWidth())
-                    HorizontalDivider()
-                    if (primaryFirst) RightPane(Modifier.weight(1f).fillMaxWidth()) else LeftPane(Modifier.weight(1f).fillMaxWidth())
+                CompositionLocalProvider(LocalCompactStackedSplit provides ExplorerSplitPolicy.isCompactStackedSplit(splitOpen, layoutExpanded)) {
+                    Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        if (primaryFirst) LeftPane(Modifier.weight(1f).fillMaxWidth()) else RightPane(Modifier.weight(1f).fillMaxWidth())
+                        HorizontalDivider()
+                        if (primaryFirst) RightPane(Modifier.weight(1f).fillMaxWidth()) else LeftPane(Modifier.weight(1f).fillMaxWidth())
+                    }
                 }
             }
         } else {
@@ -392,7 +396,7 @@ internal fun ColumnScope.ExplorerPanes(
 @Composable
 internal fun ColumnScope.ExplorerSingleFolderView(notes: ExplorerScope, breadcrumbLabel: String?) {
     with(notes) { with(inputs) { with(frame) { with(live) {
-        ExplorerLocationMenu(
+        CompactLocationRow(
             target = target,
             view = when {
                 splitOpen || paneId == ExplorerPaneId.Secondary -> LocationView.SplitView
@@ -403,9 +407,8 @@ internal fun ColumnScope.ExplorerSingleFolderView(notes: ExplorerScope, breadcru
             loadPlaces = viewModel.browser::places,
             browseRoot = viewModel.browseRootPath(),
             onJump = viewModel::openPath,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
+            frame = frame,
+            compactSplit = LocalCompactStackedSplit.current
         )
         ExplorerFilterBarWithSubfolders(frame = frame, leading = filterBarLeading)
         AdaptiveExplorerView(

@@ -1,11 +1,14 @@
 package com.fileapex.network.routes
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.transfer.TransferActivityGuard
 import com.fileapex.network.RangeLedger
 import com.fileapex.network.TransferRanges
-import java.util.concurrent.atomic.AtomicLong
+import com.fileapex.concurrent.AtomicLong
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
 private val inboundUploadSeq = AtomicLong(0L)
@@ -52,7 +55,7 @@ internal suspend fun <T> trackInboundUpload(
 /** Aggregates concurrent upload-segment writers for one part file into a single receive stream. */
 internal object InboundSegmentProgress {
     private val reqSeq = AtomicLong(0L)
-    private val lock = Any()
+    private val lock = Lock()
     private val entries = HashMap<String, Entry>()
 
     private class Entry(
@@ -76,7 +79,7 @@ internal object InboundSegmentProgress {
     ): T {
         val reqId = reqSeq.incrementAndGet()
         val peerName = resolveInboundPeerName(senderId)
-        val (entry, isFirst, initialDone) = synchronized(lock) {
+        val (entry, isFirst, initialDone) = lock.withLock {
             val existing = entries[partPath]
             if (existing == null) {
                 val baseCovered = TransferRanges.coveredBytes(RangeLedger.read(partPath, totalSize))
@@ -106,7 +109,7 @@ internal object InboundSegmentProgress {
         }
         return try {
             block { received ->
-                val done = synchronized(lock) {
+                val done = lock.withLock {
                     entry.inFlight[reqId] = received
                     entry.totalDone()
                 }
@@ -115,7 +118,7 @@ internal object InboundSegmentProgress {
                 }
             }
         } finally {
-            val (isLast, finalDone) = synchronized(lock) {
+            val (isLast, finalDone) = lock.withLock {
                 val written = entry.inFlight.remove(reqId) ?: 0L
                 entry.finishedDelta += written
                 entry.refCount -= 1

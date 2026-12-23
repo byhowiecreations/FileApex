@@ -328,7 +328,7 @@ class PeerBoundHttpClientTest {
             Thread.sleep(30_000)
         }
         val gotFirst = kotlinx.coroutines.CompletableDeferred<Unit>()
-        val job = kotlinx.coroutines.GlobalScope.async(kotlinx.coroutines.Dispatchers.IO) {
+        val job = async(kotlinx.coroutines.Dispatchers.IO) {
             peerHttpGetStreaming("127.0.0.1", p.port, open, 5_000, 20_000, { _, _ -> gotFirst.complete(Unit) }, null)
         }
         kotlinx.coroutines.withTimeout(5_000) { gotFirst.await() }
@@ -368,7 +368,7 @@ class PeerBoundHttpClientTest {
 
     @Test fun cancellingTheCoroutineEndsAnUploadBlockedOnASlowPeer() = runBlocking {
         val p = slowSink()
-        val job = kotlinx.coroutines.GlobalScope.async(kotlinx.coroutines.Dispatchers.IO) {
+        val job = async(kotlinx.coroutines.Dispatchers.IO) {
             coroutineScope {
                 peerHttpUploadFromChannel("127.0.0.1", p.port, open, "application/octet-stream", bigChunks(400), 5_000, 20_000, 400L * (1 shl 20))
             }
@@ -384,7 +384,7 @@ class PeerBoundHttpClientTest {
     @Test fun theUsersCancelClosesAnInFlightUploadAsACancellation() = runBlocking {
         com.fileapex.domain.transfer.TransferActivityGuard.reset()
         val p = slowSink()
-        val job = kotlinx.coroutines.GlobalScope.async(kotlinx.coroutines.Dispatchers.IO) {
+        val job = async(kotlinx.coroutines.Dispatchers.IO) {
             coroutineScope {
                 peerHttpUploadFromChannel("127.0.0.1", p.port, open, "application/octet-stream", bigChunks(400), 5_000, 20_000, 400L * (1 shl 20))
             }

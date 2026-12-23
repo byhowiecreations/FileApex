@@ -29,14 +29,17 @@ internal object BulletinFileContent {
     }
 
     /**
-     * A peer sends a file message without a path, because its path means nothing here. The copy this device already
-     * holds keeps the path it has, so a message coming back from a peer cannot erase where the file is.
+     * A peer sends a file message without a path or Photos id, because they mean nothing here. The copy this device already
+     * holds keeps what it has, so a message coming back from a peer cannot erase where the file is.
      */
     fun keepStoredPath(existing: MessageEntity?, incoming: MessageEntity): String {
         if (existing == null || !isFile(incoming.contentType) || !isFile(existing.contentType)) return incoming.content
-        val stored = decode(existing.content)?.localPath?.takeIf { it.isNotBlank() } ?: return incoming.content
+        val stored = decode(existing.content) ?: return incoming.content
+        val storedPath = stored.localPath?.takeIf { it.isNotBlank() }
+        val storedPhotosId = stored.photosAssetId?.takeIf { it.isNotBlank() }
+        if (storedPath == null && storedPhotosId == null) return incoming.content
         val meta = decode(incoming.content) ?: return incoming.content
-        if (!meta.localPath.isNullOrBlank()) return incoming.content
-        return rebuild(incoming.content, meta.copy(localPath = stored))
+        if (!meta.localPath.isNullOrBlank() || !meta.photosAssetId.isNullOrBlank()) return incoming.content
+        return rebuild(incoming.content, meta.copy(localPath = storedPath, photosAssetId = storedPhotosId))
     }
 }

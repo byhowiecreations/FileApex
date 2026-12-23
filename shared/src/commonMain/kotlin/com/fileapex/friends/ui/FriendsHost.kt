@@ -1,5 +1,6 @@
 package com.fileapex.friends.ui
 
+import com.fileapex.platform.formatDecimal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import com.fileapex.ui.motion.FileApexMotion
@@ -141,7 +142,7 @@ fun FriendsHost() {
 
 private fun fileTypeLabel(name: String): String {
     val ext = name.substringAfterLast('.', "").lowercase()
-    val mime = java.net.URLConnection.guessContentTypeFromName(name)
+    val mime = com.fileapex.platform.guessContentTypeFromName(name)
     return when {
         mime != null && ext.isNotEmpty() -> "$mime (.$ext)"
         mime != null -> mime
@@ -151,8 +152,8 @@ private fun fileTypeLabel(name: String): String {
 }
 
 internal fun formatSize(bytes: Long): String = when {
-    bytes >= 1L shl 30 -> "%.1f GB".format(bytes / (1024.0 * 1024 * 1024))
-    bytes >= 1L shl 20 -> "%.1f MB".format(bytes / (1024.0 * 1024))
-    bytes >= 1L shl 10 -> "%.0f KB".format(bytes / 1024.0)
+    bytes >= 1L shl 30 -> formatDecimal(bytes / (1024.0 * 1024 * 1024), 1) + " GB"
+    bytes >= 1L shl 20 -> formatDecimal(bytes / (1024.0 * 1024), 1) + " MB"
+    bytes >= 1L shl 10 -> formatDecimal(bytes / 1024.0, 0) + " KB"
     else -> "$bytes B"
 }

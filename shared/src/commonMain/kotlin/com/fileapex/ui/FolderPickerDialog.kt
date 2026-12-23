@@ -32,6 +32,7 @@ import com.fileapex.platform.defaultStorageRoot
 import com.fileapex.platform.fastScanDirectory
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
 /** Browse folders on this device and pick one. Never goes above the storage root; drives sit beside it at the top. */

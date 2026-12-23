@@ -1,9 +1,11 @@
 package com.fileapex.cloud.drive
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import com.fileapex.io.*
+import com.fileapex.security.crypto.Sha256Digest
 import com.fileapex.util.TimeUtils
-import java.io.File
-import java.security.MessageDigest
-import java.util.UUID
+import com.fileapex.util.randomUuidString
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -56,17 +58,17 @@ class DriveUploadJournal(
     private val outboxDir: File,
     private val clock: () -> Long = { TimeUtils.now() }
 ) {
-    private val lock = Any()
+    private val lock = Lock()
 
     fun fingerprint(sources: List<DriveUploadSource>, targetDeviceIds: List<String>): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        sources.map { "${it.path}|${it.sizeBytes}|${it.modifiedMs}" }.sorted().forEach { digest.update("$it\n".toByteArray()) }
-        digest.update("#".toByteArray())
-        targetDeviceIds.sorted().forEach { digest.update("$it\n".toByteArray()) }
-        return digest.digest().joinToString("") { "%02x".format(it) }
+        val digest = Sha256Digest()
+        sources.map { "${it.path}|${it.sizeBytes}|${it.modifiedMs}" }.sorted().forEach { digest.update("$it\n".encodeToByteArray()) }
+        digest.update("#".encodeToByteArray())
+        targetDeviceIds.sorted().forEach { digest.update("$it\n".encodeToByteArray()) }
+        return digest.digest().toHexString()
     }
 
-    fun find(fingerprint: String): DriveUploadJob? = synchronized(lock) { load().jobs.firstOrNull { it.fingerprint == fingerprint } }
+    fun find(fingerprint: String): DriveUploadJob? = lock.withLock { load().jobs.firstOrNull { it.fingerprint == fingerprint } }
 
     /** Starts a job; an earlier job over the same files (changed, or for other targets) and its copies are dropped first. */
     fun open(
@@ -74,17 +76,17 @@ class DriveUploadJournal(
         sources: List<DriveUploadSource>,
         targetDeviceIds: List<String>,
         files: List<DriveUploadFile>
-    ): DriveUploadJob = synchronized(lock) {
+    ): DriveUploadJob = lock.withLock {
         val paths = sources.map { it.path }.toSet()
         val state = load()
         val (replaced, kept) = state.jobs.partition { job -> job.sources.map { it.path }.toSet() == paths }
         replaced.forEach(::deleteCopies)
-        val job = DriveUploadJob(UUID.randomUUID().toString(), fingerprint, clock(), targetDeviceIds, sources, files)
+        val job = DriveUploadJob(randomUuidString(), fingerprint, clock(), targetDeviceIds, sources, files)
         save(JournalState(kept + job))
         job
     }
 
-    fun updateFile(jobId: String, index: Int, transform: (DriveUploadFile) -> DriveUploadFile) = synchronized(lock) {
+    fun updateFile(jobId: String, index: Int, transform: (DriveUploadFile) -> DriveUploadFile) = lock.withLock {
         val state = load()
         val jobs = state.jobs.map { job ->
             if (job.jobId != jobId) job else job.copy(files = job.files.mapIndexed { i, f -> if (i == index) transform(f) else f })
@@ -96,13 +98,13 @@ class DriveUploadJournal(
 
     fun finish(jobId: String) = discard(jobId)
 
-    fun discard(jobId: String) = synchronized(lock) {
+    fun discard(jobId: String) = lock.withLock {
         val state = load()
         state.jobs.filter { it.jobId == jobId }.forEach(::deleteCopies)
         save(JournalState(state.jobs.filterNot { it.jobId == jobId }))
     }
 
-    fun discardForPaths(paths: List<String>) = synchronized(lock) {
+    fun discardForPaths(paths: List<String>) = lock.withLock {
         val wanted = paths.toSet()
         val state = load()
         val (dropped, kept) = state.jobs.partition { job -> job.sources.any { it.path in wanted } }
@@ -110,12 +112,13 @@ class DriveUploadJournal(
         if (dropped.isNotEmpty()) save(JournalState(kept))
     }
 
-    fun discardAll() = synchronized(lock) {
+    fun discardAll() = lock.withLock {
         save(JournalState())
-        outboxDir.deleteRecursively()
+        outboxDir.listFiles()?.forEach { it.delete() }
+        outboxDir.deleteIfExists()
     }
 
-    fun purgeExpired() = synchronized(lock) {
+    fun purgeExpired() = lock.withLock {
         val now = clock()
         val state = load()
         val (expired, kept) = state.jobs.partition { now - it.createdAtEpochMs >= DriveRelayPolicy.PURGE_AFTER_MS }
@@ -124,7 +127,7 @@ class DriveUploadJournal(
     }
 
     /** Run at launch, before any upload: removes copies and half-written copies that no job owns. */
-    fun sweepOrphans() = synchronized(lock) {
+    fun sweepOrphans() = lock.withLock {
         val owned = load().jobs.flatMap { job -> job.files.indices.map { outboxFile(job.jobId, it).name } }.toSet()
         outboxDir.listFiles()?.filter { it.name !in owned }?.forEach { it.delete() }
     }

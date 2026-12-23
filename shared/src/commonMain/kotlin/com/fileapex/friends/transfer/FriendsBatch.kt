@@ -1,8 +1,10 @@
 package com.fileapex.friends.transfer
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import com.fileapex.iroh.IrohStream
 import com.fileapex.util.TimeUtils
-import java.io.IOException
+import kotlinx.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
@@ -42,38 +44,43 @@ enum class BatchAnswer { Accepted, Refused, Unsupported }
  * A file still has to fit the friend's size limit and the disk; this only replaces the per-file question.
  */
 class FriendBatchGrants(private val now: () -> Long = { TimeUtils.now() }, private val ttlMs: Long = TTL_MS) {
+    private val monitor = Lock()
     private class Grant(val friendKey: String, var countLeft: Int, var bytesLeft: Long, val expiresAtMs: Long) {
         val accepted = HashMap<String, Long>()
     }
 
     private val grants = LinkedHashMap<Pair<String, String>, Grant>()
 
-    @Synchronized fun grant(friendKey: String, batch: FriendBatch) {
-        dropExpired()
-        val key = friendKey to batch.id
-        if (key in grants) return
-        grants[key] = Grant(friendKey, batch.count, batch.totalBytes, now() + ttlMs)
-        while (grants.size > MAX_GRANTS) grants.remove(grants.keys.first())
+    fun grant(friendKey: String, batch: FriendBatch) {
+        monitor.withLock {
+            dropExpired()
+            val key = friendKey to batch.id
+            if (key in grants) return
+            grants[key] = Grant(friendKey, batch.count, batch.totalBytes, now() + ttlMs)
+            while (grants.size > MAX_GRANTS) grants.remove(grants.keys.first())
+        }
     }
 
     /** True when [offer] belongs to a live grant of [friendKey] with room left; counts the file against it. */
-    @Synchronized fun allows(friendKey: String, offer: FriendOffer): Boolean {
-        if (offer.batchId.isEmpty()) return false
-        dropExpired()
-        val g = grants[friendKey to offer.batchId] ?: return false
-        val earlier = g.accepted[offer.transferId]
-        // The same file offered again after an interruption does not use the grant twice.
-        if (earlier != null) return offer.sizeBytes <= earlier
-        if (g.countLeft <= 0 || offer.sizeBytes > g.bytesLeft) return false
-        g.countLeft--
-        g.bytesLeft -= offer.sizeBytes
-        g.accepted[offer.transferId] = offer.sizeBytes
-        return true
+    fun allows(friendKey: String, offer: FriendOffer): Boolean {
+        monitor.withLock {
+            if (offer.batchId.isEmpty()) return false
+            dropExpired()
+            val g = grants[friendKey to offer.batchId] ?: return false
+            val earlier = g.accepted[offer.transferId]
+            // The same file offered again after an interruption does not use the grant twice.
+            if (earlier != null) return offer.sizeBytes <= earlier
+            if (g.countLeft <= 0 || offer.sizeBytes > g.bytesLeft) return false
+            g.countLeft--
+            g.bytesLeft -= offer.sizeBytes
+            g.accepted[offer.transferId] = offer.sizeBytes
+            return true
+        }
     }
 
-    @Synchronized fun revoke(friendKey: String) { grants.values.removeAll { it.friendKey == friendKey } }
+    fun revoke(friendKey: String) { monitor.withLock { grants.values.removeAll { it.friendKey == friendKey } } }
 
-    @Synchronized fun size(): Int = grants.size
+    fun size(): Int = monitor.withLock { grants.size }
 
     private fun dropExpired() { val t = now(); grants.values.removeAll { it.expiresAtMs < t } }
 
@@ -134,12 +141,13 @@ class FriendBatchReceiver(
  * or could not be reached), or null when the friend said no.
  */
 class FriendSendBatch(val batch: FriendBatch, private val scope: CoroutineScope, private val open: suspend () -> IrohStream) {
+    private val monitor = Lock()
     private var remaining = batch.count
     private var answer: Deferred<String?>? = null
     private val waiting = MutableStateFlow(false)
 
     suspend fun id(onWaiting: () -> Unit = {}): String? {
-        val shared = synchronized(this) {
+        val shared = monitor.withLock {
             if (remaining == 0) return null
             answer ?: scope.async(start = CoroutineStart.LAZY) { negotiate() }.also { answer = it }
         }
@@ -149,9 +157,11 @@ class FriendSendBatch(val batch: FriendBatch, private val scope: CoroutineScope,
         }
     }
 
-    @Synchronized fun release() {
-        check(remaining > 0) { "Batch file already released" }
-        if (--remaining == 0) answer?.cancel()
+    fun release() {
+        monitor.withLock {
+            check(remaining > 0) { "Batch file already released" }
+            if (--remaining == 0) answer?.cancel()
+        }
     }
 
     private suspend fun negotiate(): String? {

@@ -96,7 +96,7 @@ private fun platformMenuRow(id: String, state: SettingsUiState, openRowPage: () 
             subtitle = stringRes("share_targets_row_desc"),
             onClick = openRowPage
         )
-        SettingsMenuIds.SHARED_DRIVES -> ResolvedMenuRow(stringRes("shared_drives"), com.fileapex.ui.settings.sharedDrivesSubtitle(), openRowPage)
+        SettingsMenuIds.SHARED_DRIVES -> ResolvedMenuRow(com.fileapex.ui.settings.sharedDrivesTitle(), com.fileapex.ui.settings.sharedDrivesSubtitle(), openRowPage)
         SettingsMenuIds.BACKGROUND_SERVICE -> ResolvedMenuRow(
             title = stringRes("background_service"),
             subtitle = stringRes(if (com.fileapex.platform.BackgroundServiceControl.handler?.isOn() == true) "on" else "off"),

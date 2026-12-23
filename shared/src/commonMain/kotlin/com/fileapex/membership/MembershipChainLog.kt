@@ -1,5 +1,7 @@
 package com.fileapex.membership
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -23,7 +25,10 @@ class InMemoryChainStore : ChainStore {
 
     override suspend fun all(): List<ChainRecord> = mutex.withLock { rows.values.toList() }
 
-    override suspend fun put(record: ChainRecord): Boolean = mutex.withLock { rows.putIfAbsent(record.hash(), record) == null }
+    override suspend fun put(record: ChainRecord): Boolean = mutex.withLock { run {
+        val hash = record.hash()
+        if (hash in rows) false else { rows[hash] = record; true }
+    } }
 
     override suspend fun clear() = mutex.withLock { rows.clear() }
 
@@ -40,7 +45,7 @@ data class ChainView(val state: ChainState, val canonical: List<ChainRecord>)
 class MembershipChainLog(private val store: ChainStore, private val selfId: () -> String? = { null }) {
     private val writer = Mutex()
 
-    private val cacheLock = Any()
+    private val cacheLock = Lock()
     private var cached: ChainView? = null
     private var cacheVersion = 0L
 
@@ -48,12 +53,12 @@ class MembershipChainLog(private val store: ChainStore, private val selfId: () -
     private var cachedStrays = 0
 
     /** A write the view cannot simply follow: the next [view] walks the store again. */
-    private fun invalidate() = synchronized(cacheLock) {
+    private fun invalidate() = cacheLock.withLock {
         cached = null
         cacheVersion++
     }
 
-    private fun remember(view: ChainView, strays: Int, seen: Long) = synchronized(cacheLock) {
+    private fun remember(view: ChainView, strays: Int, seen: Long) = cacheLock.withLock {
         if (cacheVersion == seen) {
             cached = view
             cachedStrays = strays
@@ -66,11 +71,11 @@ class MembershipChainLog(private val store: ChainStore, private val selfId: () -
      * head. Anything else (a fork, an orphan, a record for an earlier place) can change which record wins, so the view
      * is dropped and walked again.
      */
-    private fun follow(records: List<ChainRecord>, state: ChainState) = synchronized(cacheLock) {
+    private fun follow(records: List<ChainRecord>, state: ChainState) = cacheLock.withLock {
         val view = cached
         val sequential = view != null && cachedStrays == 0 && records.isNotEmpty() && records.first().parentHash == view.state.head &&
             records.zipWithNext().all { (a, b) -> b.parentHash == a.hash() && b.seq == a.seq + 1 }
-        cached = if (sequential) ChainView(state, view!!.canonical + records) else null
+        cached = if (sequential) ChainView(state, view.canonical + records) else null
         cacheVersion++
     }
 
@@ -89,7 +94,7 @@ class MembershipChainLog(private val store: ChainStore, private val selfId: () -
 
     /** The chain as this device follows it. Read from the store once, then followed record by record. */
     suspend fun view(): ChainView {
-        val (hit, seen) = synchronized(cacheLock) { cached to cacheVersion }
+        val (hit, seen) = cacheLock.withLock { cached to cacheVersion }
         if (hit != null) return hit
         val (walked, strays) = walk()
         remember(walked, strays, seen)
@@ -174,7 +179,7 @@ class MembershipChainLog(private val store: ChainStore, private val selfId: () -
 
     /** Takes in records one by one on top of the cached head; the first that does not apply or does not extend it drops the cache. */
     private fun followIngested(added: List<ChainRecord>) {
-        val view = synchronized(cacheLock) { cached }
+        val view = cacheLock.withLock { cached }
         var state = view?.state
         val taken = ArrayList<ChainRecord>()
         if (view != null && state != null) {

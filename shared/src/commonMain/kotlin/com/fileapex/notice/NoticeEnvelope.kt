@@ -1,7 +1,7 @@
 package com.fileapex.notice
 
+import com.fileapex.util.Base64Std
 import kotlinx.serialization.json.JsonPrimitive
-import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 /** The two fields of `notice.json`. The signature covers the UTF-8 bytes of [payload] exactly as decoded from the JSON string. */
@@ -18,7 +18,7 @@ object NoticeEnvelopeParser {
         val payload = (root["payload"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
         val sig = (root["sig"] as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
         val signature = try {
-            Base64.decode(sig)
+            Base64Std.decode(sig)
         } catch (_: IllegalArgumentException) {
             return null
         }

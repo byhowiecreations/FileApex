@@ -1,5 +1,6 @@
 package com.fileapex.domain.clipboard
 
+import kotlin.concurrent.Volatile
 import com.fileapex.data.db.isDockerNode
 import com.fileapex.cloud.FcmWakeCoordinator
 import com.fileapex.cloud.GoogleLinkCoordinator
@@ -14,6 +15,7 @@ import com.fileapex.network.PeerLanHttpPolicy
 import com.fileapex.platform.BriefToast
 import com.fileapex.platform.ClipboardChangeMonitor
 import com.fileapex.platform.PlatformClipboard
+import com.fileapex.platform.PlatformFeatures
 import com.fileapex.platform.isActiveLanConnectivity
 import com.fileapex.platform.isWebUrl
 import com.fileapex.util.NetworkUtils
@@ -42,14 +44,18 @@ object ClipboardShareCoordinator {
     private var monitorJob: Job? = null
     private var initJob: Job? = null
 
+    /** What is on the clipboard before sharing starts is not news; it is remembered so it is not sent. */
+    private fun seedDeduper() {
+        if (!PlatformFeatures.watchesClipboardAutomatically(currentPlatformLabel())) return
+        val text = cancellableCatching("ClipboardShareCoordinator: PlatformClipboard.getSystemClipboardText") { PlatformClipboard.getSystemClipboardText() }.getOrNull()
+        if (!text.isNullOrBlank()) ClipboardPushDeduper.remember(text)
+    }
+
     fun ensureStarted() {
         if (started) return
         started = true
         ClipboardPushDeduper.beginInitialization()
-        val initialText = cancellableCatching("ClipboardShareCoordinator: PlatformClipboard.getSystemClipboardText") { PlatformClipboard.getSystemClipboardText() }.getOrNull()
-        if (!initialText.isNullOrBlank()) {
-            ClipboardPushDeduper.remember(initialText)
-        }
+        seedDeduper()
         monitorJob?.cancel()
         monitorJob = scope.launch {
             val settings = FileApexServices.settings
@@ -122,10 +128,7 @@ object ClipboardShareCoordinator {
         scope.launch {
             ClipboardChangeMonitor.onAppForegrounded()
             if (ClipboardPushDeduper.isInitializing) {
-                val initClip = cancellableCatching("ClipboardShareCoordinator: PlatformClipboard.getSystemClipboardText") { PlatformClipboard.getSystemClipboardText() }.getOrNull()
-                if (!initClip.isNullOrBlank()) {
-                    ClipboardPushDeduper.remember(initClip)
-                }
+                seedDeduper()
                 ClipboardPushDeduper.endInitialization()
                 initJob?.cancel()
                 return@launch
@@ -140,10 +143,7 @@ object ClipboardShareCoordinator {
         ClipboardChangeMonitor.onWindowFocusChanged(hasFocus)
         if (!hasFocus || currentPlatformLabel() != "Android") return
         if (ClipboardPushDeduper.isInitializing) {
-            val initClip = cancellableCatching("ClipboardShareCoordinator: PlatformClipboard.getSystemClipboardText") { PlatformClipboard.getSystemClipboardText() }.getOrNull()
-            if (!initClip.isNullOrBlank()) {
-                ClipboardPushDeduper.remember(initClip)
-            }
+            seedDeduper()
             ClipboardPushDeduper.endInitialization()
             initJob?.cancel()
             return
@@ -220,7 +220,7 @@ object ClipboardShareCoordinator {
         return com.fileapex.i18n.AppI18n.t("sending_clipboard")
     }
 
-    /** What a manual send did: the response, whether it went through the cloud, and the ack to wait for. */
+    /** What a manual send did: the response, whether it went through the cloud, and the ack to wait for (null when this device cannot receive one). */
     class ClipboardSendOutcome(
         val response: ClipboardSendResponse,
         val viaCloud: Boolean,
@@ -259,9 +259,10 @@ object ClipboardShareCoordinator {
             error(msg)
         }
         ClipboardPushDeduper.remember(dedupe)
-        if (!route.viaCloud) ack.cancel()
+        val confirmable = route.viaCloud && com.fileapex.platform.PlatformFeatures.receivesGooglePushes(currentPlatformLabel())
+        if (!confirmable) ack.cancel()
         val name = device.deviceName.ifBlank { com.fileapex.i18n.AppI18n.t("paired_device") }
-        return ClipboardSendOutcome(ClipboardSendResponse(status = "ok", recipientDeviceName = name), route.viaCloud, ack.takeIf { route.viaCloud })
+        return ClipboardSendOutcome(ClipboardSendResponse(status = "ok", recipientDeviceName = name), route.viaCloud, ack.takeIf { confirmable })
     }
 
     suspend fun sendPlaintextToDevice(deviceId: String, text: String): ClipboardSendResponse {
@@ -564,7 +565,7 @@ object ClipboardShareCoordinator {
         val settings = FileApexServices.settings
         val fcmOk = ClipboardSharePolicy.canUseCellularFcm(
             viaCellularEnabled = settings.clipboard.viaCellularEnabled.value,
-            selfIsAndroid = currentPlatformLabel() == "Android",
+            selfCanSend = com.fileapex.platform.PlatformFeatures.sendsClipboardThroughGoogle(currentPlatformLabel()),
             peerIsAndroid = PeerPlatform.isAndroid(device.os, device.platform),
             googleLinked = settings.googleAccount.linked.value
         )

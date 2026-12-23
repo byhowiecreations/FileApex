@@ -1,8 +1,11 @@
 package com.fileapex.membership
 
+import com.fileapex.util.toBigEndianBytes
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import com.fileapex.security.crypto.Sha256Digest
 import com.fileapex.domain.peer.PeerNodeState
 import com.fileapex.util.cancellableCatching
-import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,18 +49,18 @@ data class ChainStateField(val seq: Long, val head: String, val profile: String)
  */
 object ProfileDigest {
     fun of(state: PeerNodeState): String {
-        val digest = MessageDigest.getInstance("SHA-256")
+        val digest = Sha256Digest()
         listOf(
             state.deviceId, state.deviceName, state.port.toString(), state.resolvedClientVersion,
             state.resolvedClientVersionCode.toString(), state.platform, state.os, state.deviceMake, state.deviceModel,
             state.supportedProtocols.joinToString(","), state.rootPath, state.publicKeyHash, state.publicKey,
             state.pinRequired.toString(), state.tlsPin, state.tlsPort.toString(), state.tlsRotation
         ).forEach { part ->
-            val bytes = part.toByteArray(Charsets.UTF_8)
-            digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.size).array())
+            val bytes = part.encodeToByteArray()
+            digest.update(bytes.size.toBigEndianBytes())
             digest.update(bytes)
         }
-        return digest.digest().take(4).joinToString("") { "%02x".format(it) }
+        return digest.digest().copyOf(4).toHexString()
     }
 }
 
@@ -74,7 +77,7 @@ class ChainStateSource(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val ownProfile: suspend () -> PeerNodeState?
 ) {
-    private val lock = Any()
+    private val lock = Lock()
     private var digest: String? = null
     private var builtAt = 0L
     private var rebuilding = false
@@ -86,7 +89,7 @@ class ChainStateSource(
 
     private suspend fun profileDigest(): String {
         val t = now()
-        val (known, rebuild) = synchronized(lock) {
+        val (known, rebuild) = lock.withLock {
             val held = digest
             val stale = held != null && t - builtAt >= PROFILE_TTL_MS && !rebuilding
             if (stale) rebuilding = true
@@ -100,13 +103,13 @@ class ChainStateSource(
     private suspend fun build(at: Long): String? {
         try {
             val built = ownProfile()?.let(ProfileDigest::of)
-            if (built != null) synchronized(lock) {
+            if (built != null) lock.withLock {
                 digest = built
                 builtAt = at
             }
             return built
         } finally {
-            synchronized(lock) { rebuilding = false }
+            lock.withLock { rebuilding = false }
         }
     }
 

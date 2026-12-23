@@ -47,11 +47,13 @@ class PlainWriteGuardTest {
         "SettingsSecretVaults.kt" to "the wrapping key of the vault itself",
         "TlsIdentityStore.kt" to "the identity files are sealed by the vault (through VaultFile); the rotation proof is public",
         "VaultFile.kt" to "writes only what the vault sealed, with the scheme byte in front",
-        "SealedText.kt" to "the sealed text helper",
+        "SealedFiles.kt" to "the sealed file helper: writes only what SealedText sealed",
+        "FileStreams.kt" to "the generic file primitives; every caller is scanned by this guard at its own call site",
         "LocalApiFile.kt" to "local-api.json: a port and a per-launch token, owner-only; the extensions cannot unseal anything and it holds nothing about the user",
         "NativeHostRegistration.kt" to "the Firefox native messaging host manifest: the helper path and the extension id, which Firefox has to read in clear",
         "RestoreCredentials.kt" to "expect declaration only",
         "LocalIdentity.android.kt" to "writes the random device id and previous id in clear on purpose (the device name is sealed): a failed read of a sealed id would invent a new identity and break its binding to the E2EE key",
+        "ShareTextFile.kt" to "text the user is sending from the iPhone share sheet, as the short-lived file the send reads; the sheet deletes its folder when it closes",
         "PdfPreview.android.kt" to "short-lived cache copy that PdfRenderer needs as a seekable file; deleted in finally right after rendering",
         "RestoreCredentials.android.kt" to "three flags; the credential itself is held by the system credential manager"
     )

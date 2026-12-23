@@ -1,5 +1,7 @@
 package com.fileapex.tailscale
 
+import com.fileapex.io.File
+
 /**
  * Embedded userspace node. Implementations must not open a system VPN interface.
  */
@@ -26,11 +28,7 @@ internal data class TailscaleLoopbackDial(
 )
 
 /** Written on the local splice before any HTTP bytes. Empty tokens send nothing. */
-fun writeTailscaleDialToken(output: java.io.OutputStream, token: String) {
-    if (token.isEmpty()) return
-    output.write(token.encodeToByteArray())
-    output.write('\n'.code)
-}
+fun tailscaleDialTokenBytes(token: String): ByteArray = if (token.isEmpty()) ByteArray(0) else (token + "\n").encodeToByteArray()
 
 /** Keeps the existing share-server foreground service alive on Android. No-op on desktop. */
 expect fun holdTailscaleProcess()
@@ -42,6 +40,6 @@ expect fun openTailscaleLoginInBrowser(url: String)
 expect fun returnToAppAfterTailscaleLogin()
 
 /** tailscaled.state. A local read, with no network call. */
-expect fun tailscaleNodeStateFile(): java.io.File
+expect fun tailscaleNodeStateFile(): File
 
 expect fun embeddedTsnetEngine(): TailscaleUserspaceEngine

@@ -27,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.fileapex.i18n.stringRes
@@ -114,17 +116,27 @@ fun DeviceOrderDragHandle(
     modifier: Modifier = Modifier
 ) {
     val isDragging = dragState.draggingDeviceId == deviceId
+    var handleCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     Box(
         modifier = modifier
             .sizeIn(minWidth = DragHandleTouchTarget, minHeight = DragHandleTouchTarget)
+            .onGloballyPositioned { handleCoords = it }
             .pointerInput(deviceId, startIndex, itemCount) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
+                    var lastRootY = handleCoords?.takeIf { it.isAttached }?.localToRoot(down.position)?.y
                     dragState.start(deviceId, startIndex, itemCount)
                     try {
                         drag(down.id) { change ->
-                            val deltaY = change.positionChange().y
+                            val coords = handleCoords?.takeIf { it.isAttached }
+                            val currentRootY = coords?.localToRoot(change.position)?.y
+                            val deltaY = if (currentRootY != null && lastRootY != null) {
+                                (currentRootY - lastRootY!!).also { lastRootY = currentRootY }
+                            } else {
+                                lastRootY = currentRootY
+                                change.positionChange().y
+                            }
                             if (deltaY != 0f) {
                                 change.consume()
                                 dragState.applyStep(deltaY)

@@ -4,6 +4,7 @@ import com.fileapex.data.identity.LocalIdentity
 import com.fileapex.iroh.IrohBridgePorts
 import com.fileapex.util.TestPorts
 import java.io.File
+import java.net.URI
 import java.net.URL
 import java.net.URLEncoder
 import java.security.MessageDigest
@@ -61,7 +62,7 @@ class TransferIntegrityTest {
     private fun sha(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
     private fun get(peer: Peer, pathAndQuery: String): Pair<Int, String> {
-        val connection = URL("http://127.0.0.1:${peer.port}$pathAndQuery").openConnection() as java.net.HttpURLConnection
+        val connection = URI("http://127.0.0.1:${peer.port}$pathAndQuery").toURL().openConnection() as java.net.HttpURLConnection
         return try {
             val code = connection.responseCode
             code to (if (code in 200..299) connection.inputStream else connection.errorStream)?.readBytes()?.decodeToString().orEmpty()
@@ -118,7 +119,7 @@ class TransferIntegrityTest {
     fun uploadsFromOlderSendersWithoutAHashAreRefused() {
         val peer = startPeer()
         val target = URLEncoder.encode(File(peer.root, "n.txt").absolutePath, "UTF-8")
-        val connection = URL("http://127.0.0.1:${peer.port}/api/v1/files/upload?targetPath=$target&from=self-test&totalSize=3")
+        val connection = URI("http://127.0.0.1:${peer.port}/api/v1/files/upload?targetPath=$target&from=self-test&totalSize=3").toURL()
             .openConnection() as java.net.HttpURLConnection
         connection.requestMethod = "POST"
         connection.doOutput = true

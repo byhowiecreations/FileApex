@@ -1,6 +1,10 @@
 package com.fileapex.cloud.diagnostics
 
 import com.fileapex.security.E2eePrimitives.hkdfSha256
+import com.fileapex.security.PairLock
+import com.fileapex.security.crypto.AesGcm
+import com.fileapex.security.crypto.secureRandomBytes
+import com.fileapex.security.useAndWipe
 import com.fileapex.security.wipe
 import com.fileapex.security.E2eePrimitives.x25519SharedSecret
 import java.security.SecureRandom
@@ -121,6 +125,55 @@ object DiagnosticsCrypto {
     } else {
         decrypt(payload, localPrivateKey, peerPublicKey, googleUid)
     }
+
+    private const val SECRET_INFO = "FileApex-Diagnostics-v3"
+
+    /** The `v3` format: [root], the pair secret's root, goes into the key next to the X25519 secret of the diagnostics keys. */
+    fun sealWithSecret(
+        plaintext: ByteArray,
+        localPrivateKey: ByteArray,
+        peerPublicKey: ByteArray,
+        googleUid: String,
+        secretId: String,
+        root: ByteArray,
+        from: String,
+        to: String,
+        sessionId: String,
+        response: Boolean
+    ): String {
+        val nonce = secureRandomBytes(AesGcm.NONCE_BYTES)
+        val sealed = secretKey(localPrivateKey, peerPublicKey, googleUid, root).useAndWipe {
+            AesGcm.seal(it, nonce, secretBoundData(secretId, from, to, sessionId, response), plaintext)
+        }
+        return PairLock.envelope(secretId, Base64.getEncoder().encodeToString(nonce + sealed))
+    }
+
+    fun openWithSecret(
+        payload: String,
+        localPrivateKey: ByteArray,
+        peerPublicKey: ByteArray,
+        googleUid: String,
+        root: ByteArray,
+        from: String,
+        to: String,
+        sessionId: String,
+        response: Boolean
+    ): ByteArray {
+        val raw = Base64.getDecoder().decode(PairLock.body(payload))
+        require(raw.size > AesGcm.NONCE_BYTES) { "Encrypted payload too short" }
+        val aad = secretBoundData(PairLock.secretIdOf(payload).orEmpty(), from, to, sessionId, response)
+        return secretKey(localPrivateKey, peerPublicKey, googleUid, root).useAndWipe {
+            AesGcm.open(it, raw.copyOf(AesGcm.NONCE_BYTES), aad, raw, AesGcm.NONCE_BYTES, raw.size - AesGcm.NONCE_BYTES)
+        }
+    }
+
+    private fun secretBoundData(secretId: String, from: String, to: String, sessionId: String, response: Boolean): ByteArray =
+        "FileApex-Diag-v3|$secretId|${from.trim()}|${to.trim()}|$sessionId|${if (response) "response" else "request"}".encodeToByteArray()
+
+    private fun secretKey(localPrivateKey: ByteArray, peerPublicKey: ByteArray, googleUid: String, root: ByteArray): ByteArray =
+        x25519SharedSecret(localPrivateKey, peerPublicKey).useAndWipe { shared ->
+            (shared + root).useAndWipe { hkdfSha256(it, googleUid.trim().encodeToByteArray(), SECRET_INFO.encodeToByteArray(), 32) }
+        }
 
     private fun deriveAesKey(
         localPrivateKey: ByteArray,

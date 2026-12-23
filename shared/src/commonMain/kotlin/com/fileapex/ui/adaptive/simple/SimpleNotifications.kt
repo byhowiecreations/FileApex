@@ -50,6 +50,7 @@ import com.fileapex.domain.notifications.NotificationThreads
 import com.fileapex.domain.notifications.PhoneNotificationState
 import com.fileapex.domain.notifications.PhoneSettingsPage
 import com.fileapex.i18n.stringRes
+import com.fileapex.platform.PlatformFeatures
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.ui.adaptive.NotificationListDialog
 import kotlinx.coroutines.delay
@@ -418,7 +419,8 @@ internal fun SimpleSnapshotLines(snapshot: PeerDeviceDiagnostics) {
     val level = DeviceDiagnosticsFormatter.formatPercent(snapshot.battery.levelPercent)
     val charging = snapshot.battery.chargingState.takeIf { it.isNotBlank() }
     SimpleInfoLine(stringRes("simple_battery"), if (charging != null) "$level · $charging" else level)
-    SimpleInfoLine(stringRes("simple_storage"), DeviceDiagnosticsFormatter.storageSummary(snapshot.storage))
+    val storageAndUptime = PlatformFeatures.reportsStorageAndUptime(snapshot.platform)
+    if (storageAndUptime) SimpleInfoLine(stringRes("simple_storage"), DeviceDiagnosticsFormatter.storageSummary(snapshot.storage))
     val memory = snapshot.memory
     val memoryTotal = memory.totalBytes
     val memoryFree = memory.availableBytes
@@ -436,5 +438,5 @@ internal fun SimpleSnapshotLines(snapshot: PeerDeviceDiagnostics) {
     } else {
         SimpleInfoLine(stringRes("simple_memory"), "-")
     }
-    SimpleInfoLine(stringRes("simple_uptime"), DeviceDiagnosticsFormatter.formatUptime(snapshot.uptime.uptimeMs))
+    if (storageAndUptime) SimpleInfoLine(stringRes("simple_uptime"), DeviceDiagnosticsFormatter.formatUptime(snapshot.uptime.uptimeMs))
 }

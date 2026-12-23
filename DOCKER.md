@@ -1,10 +1,12 @@
 # FileApex Docker Deployment Guide
 
-Welcome to the official deployment and configuration guide for running the **FileApex Daemon** inside Docker.
+Welcome to the official deployment and configuration guide for running the **FileApex Daemon** inside Docker. The image is built for 64-bit Intel and AMD (`linux/amd64`).
 
 ---
 
 ## Quick Start & Network Configuration
+
+Pairing uses multicast, which does not reach a container on Docker's default bridge network. Run the node with **host** networking (see [Docker Compose](#1-docker-compose-recommended)) or **macvlan**.
 
 For advanced environments or dedicated setups requiring an independent IP address on your physical subnet, you can deploy using Docker's **macvlan** network driver.
 
@@ -24,7 +26,7 @@ Run the container attaching it to your macvlan network with a dedicated static I
 
 ```bash
 docker run --name fileapex-daemon --rm -it \
-  --net fileapex-macvlan --ip 172.16.16.8 \
+  --net fileapex-macvlan --ip 192.168.1.50 \
   -v fileapex-data:/app/data fileapex/fileapex-daemon:latest
 ```
 
@@ -45,9 +47,22 @@ Over the tailnet the node answers only through its TLS port, with the same pinne
 
 ### Example Usage with Flags
 ```bash
-docker run --name fileapex-daemon --rm -it \
+docker run --name fileapex-daemon --rm -it --network host \
   -v fileapex-data:/app/data fileapex/fileapex-daemon:latest --setup
 ```
+
+## Environment Variables
+
+| Variable | Purpose |
+| :--- | :--- |
+| `FILEAPEX_NAME` | Name shown on your other devices |
+| `FILEAPEX_PORT` | File port, 27080 by default |
+| `FILEAPEX_TLS_PORT` | TLS port, the file port + 1 by default |
+| `FILEAPEX_INBOX` | Folder for received files, `/app/data/inbox` by default |
+| `FILEAPEX_ADVERTISE_IP` | Address the node announces, when the one it finds is not reachable |
+| `FILEAPEX_PIN` | PIN of the device you pair with, if that device requires one |
+| `FILEAPEX_ALLOW_REMOTE_DELETE` | Set to `0` to refuse deletes from paired devices. Allowed by default, and permanent because the node has no trash |
+| `FILEAPEX_RUN_AS_ROOT` | Set to `1` to keep the daemon running as root |
 
 ---
 
@@ -59,14 +74,12 @@ For everyday users, managing raw macvlan network flags can be cumbersome. We rec
 Create a `docker-compose.yml` file in your project directory:
 
 ```yaml
-version: "3.8"
-
 services:
   fileapex-daemon:
     image: fileapex/fileapex-daemon:latest
     container_name: fileapex-daemon
     restart: unless-stopped
-    network_mode: "host" # Or standard bridge if preferred
+    network_mode: "host" # Needed for pairing; macvlan also works
     volumes:
       - fileapex-data:/app/data
 
@@ -96,27 +109,45 @@ Network type = host
 Click "Add another path"
 Container path = /app/data
 Host path = /mnt/user/appdata/fileapex
-````
+```
 
 3. Click **Apply** then start.  
 It will automatically enter pairing mode the first time, so on your other device click Add Device and generate the code.
 
 
-### 4. Interacting with Running Containers
-If you need to trigger interactive setup flags on an already deployed container via CLI:
+### 4. Changing the Setup of a Deployed Container
+The setup menu cannot run beside the running daemon, because both need the same port. Stop the container, open the menu on the same data, then start it again.
+
 ```bash
-docker exec -it fileapex-daemon /app/fileapex-daemon --setup
+docker stop fileapex-daemon
 ```
+
+```bash
+docker run --rm -it --network host --volumes-from fileapex-daemon fileapex/fileapex-daemon:latest --setup
+```
+
+When the setup is finished, press Ctrl+C and start the container:
+
+```bash
+docker start fileapex-daemon
+```
+
+For macvlan, use your macvlan `--net` and `--ip` options in place of `--network host`.
 
 ---
 
 ## Maintenance & Updates
 
-To clean up, pull the latest image updates, and redeploy:
+With Docker Compose:
+
+```bash
+docker compose pull && docker compose up -d
+```
+
+Without Compose, remove the container, pull the new image, then run your `docker run` command again. The data volume is kept:
 
 ```bash
 docker rm -f fileapex-daemon
-docker rmi fileapex/fileapex-daemon:latest
 docker pull fileapex/fileapex-daemon:latest
 ```
 
@@ -125,7 +156,7 @@ docker pull fileapex/fileapex-daemon:latest
 ## Encrypted connections (TLS)
 
 The daemon listens for files on port 27080 and for pinned mutual TLS on the file port + 1 (27081). Set `FILEAPEX_PORT` or `FILEAPEX_TLS_PORT` to use other ports. Paired devices learn the port the node announces, so nothing needs to be entered on them.
-Publish both ports when you do not use host or macvlan networking, with one flag: `-p 27080-27081:27080-27081`. Keep the host and container port numbers the same, because the node announces the port it listens on and paired devices dial exactly that. If a port is already used on the host, set `FILEAPEX_PORT` to a free port (the TLS port follows as that port + 1) and publish that same pair, for example `FILEAPEX_PORT=28080` with `-p 28080-28081:28080-28081`. The node prints the port it could not use.
+On a bridge network, which only suits a node that is already paired, publish both ports with one flag and set `FILEAPEX_ADVERTISE_IP` to the host's address: `-p 27080-27081:27080-27081`. Keep the host and container port numbers the same, because the node announces the port it listens on and paired devices dial exactly that. If a port is already used on the host, set `FILEAPEX_PORT` to a free port (the TLS port follows as that port + 1) and publish that same pair, for example `FILEAPEX_PORT=28080` with `-p 28080-28081:28080-28081`. The node prints the port it could not use.
 
 A data folder created before 0.22.3 keeps ports 8080 and 8081, so `-p 8080:8080 -p 8081:8081` keeps working. To move such a node to the new default, set `FILEAPEX_PORT=27080` and publish the new ports.
 

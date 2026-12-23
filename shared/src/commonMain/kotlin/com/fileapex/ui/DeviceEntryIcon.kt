@@ -13,8 +13,10 @@ import androidx.compose.material.icons.filled.FlipCameraAndroid
 import androidx.compose.material.icons.filled.LaptopMac
 import androidx.compose.material.icons.filled.LaptopWindows
 import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PhoneIphone
 import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.TabletAndroid
+import androidx.compose.material.icons.filled.TabletMac
 import androidx.compose.material.icons.outlined.Computer
 import androidx.compose.material.icons.outlined.DevicesFold
 import androidx.compose.material.icons.outlined.Dns
@@ -22,8 +24,10 @@ import androidx.compose.material.icons.outlined.FlipCameraAndroid
 import androidx.compose.material.icons.outlined.LaptopMac
 import androidx.compose.material.icons.outlined.LaptopWindows
 import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.PhoneIphone
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material.icons.outlined.TabletAndroid
+import androidx.compose.material.icons.outlined.TabletMac
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +40,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.ImageBitmap
 import com.fileapex.domain.devices.DeviceIconStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -184,6 +189,8 @@ fun deviceIconFillsOrb(iconStyle: ThemeIconStyle): Boolean =
 
 fun deviceIconVector(kind: DeviceIconKind): ImageVector = when (kind) {
     DeviceIconKind.MacDesktop -> Icons.Filled.LaptopMac
+    DeviceIconKind.IPhone -> Icons.Filled.PhoneIphone
+    DeviceIconKind.IPad -> Icons.Filled.TabletMac
     DeviceIconKind.WindowsPc -> Icons.Filled.LaptopWindows
     DeviceIconKind.Docker -> Icons.Filled.Dns
     DeviceIconKind.LinuxServer -> Icons.Filled.Computer
@@ -198,6 +205,8 @@ fun deviceIconVector(kind: DeviceIconKind): ImageVector = when (kind) {
 
 internal fun deviceOutlinedIconVector(kind: DeviceIconKind): ImageVector = when (kind) {
     DeviceIconKind.MacDesktop -> Icons.Outlined.LaptopMac
+    DeviceIconKind.IPhone -> Icons.Outlined.PhoneIphone
+    DeviceIconKind.IPad -> Icons.Outlined.TabletMac
     DeviceIconKind.WindowsPc -> Icons.Outlined.LaptopWindows
     DeviceIconKind.Docker -> Icons.Outlined.Dns
     DeviceIconKind.LinuxServer -> Icons.Outlined.Computer
@@ -212,6 +221,8 @@ internal fun deviceOutlinedIconVector(kind: DeviceIconKind): ImageVector = when 
 
 internal fun deviceIconDescriptionKey(kind: DeviceIconKind): String = when (kind) {
     DeviceIconKind.MacDesktop -> "icon_mac"
+    DeviceIconKind.IPhone -> "icon_iphone"
+    DeviceIconKind.IPad -> "icon_ipad"
     DeviceIconKind.WindowsPc -> "icon_windows_pc"
     DeviceIconKind.Docker -> "icon_docker"
     DeviceIconKind.LinuxServer -> "icon_linux"

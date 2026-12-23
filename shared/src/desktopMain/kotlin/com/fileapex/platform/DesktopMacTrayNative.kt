@@ -13,6 +13,7 @@ internal interface FileApexTrayNative : Library {
     fun fileapex_tray_setup()
     fun fileapex_tray_start_local_network_probe()
     fun fileapex_lan_set_peer_callback(callback: LanPeerCallback?)
+    fun fileapex_lan_set_pairing_callback(callback: PairingServiceCallback?)
     fun fileapex_lan_tls_set_routes(json: String): Int
     fun fileapex_lan_tls_take_mismatch(host: String, port: Int, out: Pointer, outLen: Int): Int
     fun fileapex_lan_tls_set_identity(p12: Pointer, p12Len: Int, password: String): Int
@@ -130,6 +131,11 @@ internal fun interface TextTrayCallback : Callback {
 
 internal fun interface LanPeerCallback : Callback {
     fun invoke(host: Pointer?, port: Int, serviceName: Pointer?)
+}
+
+/** [event] 1 is a pairing service that appeared (with address and TXT as JSON), 2 one that went away (name only). */
+internal fun interface PairingServiceCallback : Callback {
+    fun invoke(event: Int, host: Pointer?, port: Int, serviceName: Pointer?, txtJson: Pointer?)
 }
 
 internal fun interface ClipboardTextCallback : Callback {

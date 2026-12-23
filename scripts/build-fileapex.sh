@@ -1121,6 +1121,49 @@ build_site() {
     ok "Website zip for Cloudflare (drag it into Create deployment): current/fileapex-site.zip"
 }
 
+# The iPhone app: signed with the Apple ID certificate and profile Xcode keeps (override with FILEAPEX_IOS_TEAM, FILEAPEX_IOS_IDENTITY, FILEAPEX_IOS_PROFILE), then zipped into current/FileApex-v<version>.ipa.
+# A free Apple ID profile lasts 7 days; after that the app stops opening until it is built and installed again.
+build_ios() {
+    local version profiles_dir profile share_profile identity team profile_plist out_ipa staging
+    version="$(get_version)"
+    [[ -n "$version" ]] || { fail "no version in version.md"; return 1; }
+    profiles_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+    profile="${FILEAPEX_IOS_PROFILE:-}"
+    share_profile="${FILEAPEX_IOS_SHARE_PROFILE:-}"
+    if [[ -z "$profile" || -z "$share_profile" ]]; then
+        local candidate app_id
+        while IFS= read -r candidate; do
+            app_id="$(security cms -D -i "$candidate" 2>/dev/null | plutil -extract Entitlements.application-identifier raw -o - - 2>/dev/null)"
+            case "$app_id" in
+                *.com.fileapex.ios.share) [[ -n "$share_profile" ]] || share_profile="$candidate" ;;
+                *.com.fileapex.ios) [[ -n "$profile" ]] || profile="$candidate" ;;
+            esac
+        done < <(ls -t "$profiles_dir"/*.mobileprovision 2>/dev/null)
+    fi
+    [[ -f "$share_profile" ]] || { fail "No provisioning profile for com.fileapex.ios.share (run: FILEAPEX_IOS_TEAM=<your team id> xcodebuild -project iosApp/signing/HelperProj.xcodeproj -scheme HelperApp -destination generic/platform=iOS -allowProvisioningUpdates build)"; return 1; }
+    [[ -f "$profile" ]] || { fail "No provisioning profile for com.fileapex.ios in $profiles_dir (sign in to Xcode with the Apple ID and build once, or set FILEAPEX_IOS_PROFILE)"; return 1; }
+    identity="${FILEAPEX_IOS_IDENTITY:-$(security find-identity -v -p codesigning | awk '/valid identities/{next} {print $2; exit}')}"
+    [[ -n "$identity" ]] || { fail "No code signing identity in the keychain (security find-identity -v -p codesigning)"; return 1; }
+    profile_plist="$(mktemp "${TMPDIR:-/tmp}/fileapex-profile.XXXXXX")"
+    security cms -D -i "$profile" > "$profile_plist" 2>/dev/null
+    team="${FILEAPEX_IOS_TEAM:-$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$profile_plist" 2>/dev/null)}"
+    local expires; expires="$(/usr/libexec/PlistBuddy -c 'Print :ExpirationDate' "$profile_plist" 2>/dev/null)"
+    rm -f "$profile_plist"
+    [[ -n "$team" ]] || { fail "Could not read the team id from the profile"; return 1; }
+    step "Building and signing the iPhone app (profile expires: ${expires:-unknown})"
+    FILEAPEX_IOS_TEAM="$team" FILEAPEX_IOS_IDENTITY="$identity" FILEAPEX_IOS_PROFILE="$profile" FILEAPEX_IOS_SHARE_PROFILE="$share_profile" \
+        "$PROJECT_DIR/iosApp/build-device-app.sh" || { fail "iPhone app build failed"; return 1; }
+    staging="$(mktemp -d "${TMPDIR:-/tmp}/fileapex-ipa.XXXXXX")"
+    mkdir -p "$staging/Payload"
+    cp -R "$PROJECT_DIR/iosApp/build/device/FileApex.app" "$staging/Payload/"
+    mkdir -p "$CURRENT_DIR"
+    out_ipa="$CURRENT_DIR/FileApex-v$version.ipa"
+    rm -f "$out_ipa"
+    (cd "$staging" && zip -qry "$out_ipa" Payload) || { rm -rf "$staging"; fail "Could not zip the .ipa"; return 1; }
+    rm -rf "$staging"
+    ok "iPhone app: current/FileApex-v$version.ipa"
+}
+
 usage() {
     cat <<EOF
 Usage: $(basename "$0") [flag ...]
@@ -1143,6 +1186,7 @@ With one or more flags, runs the requested build(s) directly and exits:
   -linux            Build Linux .deb, .rpm, and .AppImage (on this machine or over SSH, as set up)
   -deb, -rpm, -appimage  Build only those Linux packages (combine them freely; -appimage includes its .zsync)
   -xpi, -firefox    Build Firefox extension (.xpi)
+  -ios, -ipa        Build the signed iPhone app and zip it to current/FileApex-v<version>.ipa
   -test             Run the desktop and Android unit tests and compile every target (builds never run tests; nothing is packaged)
   -relay           Build the drop relay for the Oracle VM in Docker (Linux aarch64, tests included)
   -wasm             Build the drop page's browser client in Docker (tests included)
@@ -1888,6 +1932,9 @@ if (($# > 0)); then
                 ;;
             -linux|linux|-deb|deb|-rpm|rpm|-appimage|appimage)
                 add_linux_part "$arg"
+                ;;
+            -ios|ios|-ipa|ipa)
+                build_ios || exit $?
                 ;;
             -xpi|xpi|-firefox|firefox)
                 execute_build "Firefox Extension" ":composeApp:shipFirefoxExtension" || exit $?

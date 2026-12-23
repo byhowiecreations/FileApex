@@ -1,9 +1,10 @@
 package com.fileapex.domain.pairing
 
+import kotlin.concurrent.Volatile
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.util.TimeUtils
 import kotlinx.coroutines.Deferred
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 
 /** One comparison pairing in progress on the host. Only one runs at a time. */
 class SecurePairingSession(
@@ -25,7 +26,7 @@ object SecurePairingSessions {
     /** Null when another pairing is still in progress. */
     fun open(joiner: PairedDeviceEntity, joinerPin: String, commit: String): SecurePairingSession? {
         val now = TimeUtils.now()
-        sessions.entries.removeIf { now - it.value.createdMs > TTL_MS }
+        sessions.entries.removeAll { now - it.value.createdMs > TTL_MS }
         if (sessions.isNotEmpty()) return null
         val session = SecurePairingSession(
             id = SecurePairingProof.newNonceHex(),

@@ -1,5 +1,8 @@
 package com.fileapex.util
 
+import com.fileapex.io.*
+import kotlinx.io.IOException
+
 /**
  * Path join / normalize / within-root checks.
  * Browse UI, server API path allowlists, and transfer destination joins must use this.
@@ -53,27 +56,10 @@ object PathUtils {
     fun isConfinedOnDisk(absolutePath: String, rootPath: String): Boolean {
         if (absolutePath.isBlank() || rootPath.isBlank() || hasParentSegment(absolutePath)) return false
         return try {
-            resolveOnDisk(absolutePath).startsWith(resolveOnDisk(rootPath))
-        } catch (_: java.io.IOException) {
+            File(absolutePath).isCanonicallyInside(File(rootPath))
+        } catch (_: IOException) {
             false
         }
-    }
-
-    /**
-     * The real location of [path] with every link followed, also for a file that does not exist yet (the nearest existing
-     * parent is resolved and the rest appended). A link that leads nowhere fails instead of being treated as missing.
-     * Windows does not resolve directory links in `File.canonicalFile`, `toRealPath` does on every platform.
-     */
-    private fun resolveOnDisk(path: String): java.nio.file.Path {
-        val noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
-        var existing = java.io.File(path).absoluteFile.toPath().normalize()
-        var rest = java.nio.file.Paths.get("")
-        while (!java.nio.file.Files.exists(existing, noFollow)) {
-            val parent = existing.parent ?: break
-            rest = existing.fileName.resolve(rest)
-            existing = parent
-        }
-        return existing.toRealPath().resolve(rest).normalize()
     }
 
     /** The last segment of [name] when it is a usable file name, otherwise null (blank, `.` or `..`). */

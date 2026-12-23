@@ -1,13 +1,16 @@
 package com.fileapex.cloud
 
+import com.fileapex.data.bulletin.BulletinSyncItem
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.di.FileApexServices
+import com.fileapex.domain.clipboard.ClipboardE2ee
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicLong
+import com.fileapex.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
@@ -58,7 +61,7 @@ object FcmWakeCoordinator {
         scope.launch {
             cancellableCatching("looking up push targets for a wake") {
                 val target = GoogleLinkCoordinator.fcmTargetsForDevices(selfId, listOf(deviceId))
-                    .firstOrNull() ?: return@cancellableCatching
+                    .of(deviceId) ?: return@cancellableCatching
                 FcmWakeBackend.sendPresenceWake(
                     targetFcmToken = target.fcmToken,
                     sourceDeviceId = selfId
@@ -87,53 +90,20 @@ object FcmWakeCoordinator {
         }
     }
 
-    fun dispatchNoteWakeToLinkedPeers(
-        noteId: String,
-        content: String?,
-        driveFileId: String?,
-        checksum: String?,
-        attachmentName: String? = null,
-        attachmentSizeBytes: Long = 0L
-    ) {
-        if (!FileApexServices.settings.googleAccount.linked.value) return
-        if (!FcmWakeBackend.isConfigured()) return
+    /** Sends one signed Bulletin Board item to [targetDeviceId], sealed; false when it cannot be reached this way or the item does not fit. */
+    suspend fun sendBulletinItem(targetDeviceId: String, item: BulletinSyncItem): Boolean {
+        if (!FileApexServices.settings.googleAccount.linked.value || !FcmWakeBackend.isConfigured()) return false
         val selfId = loadLocalIdentity().deviceId
-        scope.launch {
-            cancellableCatching {
-                val targets = GoogleLinkCoordinator.linkedPeerFcmTargets(selfId)
-                for (target in targets) {
-                    val contentBytes = content?.encodeToByteArray()?.size ?: 0
-                    val hasDriveFile = !driveFileId.isNullOrBlank()
-                    val hasAttachment = !attachmentName.isNullOrBlank() || attachmentSizeBytes > 0L
-                    val sealedPush = NotePushCrypto.sealForWithinLimit(
-                        target.deviceId,
-                        noteId,
-                        SealedNoteFields(
-                            content = content?.takeIf { it.isNotBlank() && contentBytes <= NotePushCrypto.MAX_SEALED_INLINE_BYTES },
-                            driveFileId = driveFileId?.takeIf { it.isNotBlank() },
-                            checksum = checksum?.takeIf { it.isNotBlank() },
-                            attachmentName = attachmentName?.takeIf { it.isNotBlank() },
-                            attachmentSize = attachmentSizeBytes
-                        )
-                    )
-                    if (sealedPush != null) {
-                        val (sealed, hasContent) = sealedPush
-                        val inline = !hasDriveFile && !hasAttachment && hasContent
-                        FcmWakeBackend.sendSealedNoteWake(
-                            targetFcmToken = target.fcmToken,
-                            sourceDeviceId = selfId,
-                            noteId = noteId,
-                            type = if (inline) FcmWakeProtocol.TYPE_NOTE_INLINE else FcmWakeProtocol.TYPE_NOTE_SYNC,
-                            sealed = sealed
-                        )
-                        continue
-                    }
-                    println("FcmWakeCoordinator: ${target.deviceId} cannot read sealed pushes, no plain push is sent")
-                }
-            }.onFailure { error ->
-                println("FcmWakeCoordinator: Note FCM wake dispatch failed - ${error.message}")
-            }
-        }
+        val target = GoogleLinkCoordinator.fcmTargetsForDevices(selfId, listOf(targetDeviceId))
+            .of(targetDeviceId) ?: return false
+        val sealed = NotePushCrypto.sealItem(targetDeviceId, item) ?: return false
+        return FcmWakeBackend.sendSealedNoteWake(
+            targetFcmToken = target.fcmToken,
+            sourceDeviceId = selfId,
+            noteId = item.payloadId,
+            type = FcmWakeProtocol.TYPE_NOTE_INLINE,
+            sealed = sealed
+        ).also { println("FcmWakeCoordinator: board push sealed as ${ClipboardE2ee.formatOf(sealed)} for $targetDeviceId sent=$it") }
     }
 
     /** Called from FCM receiver after parsing [FcmWakeProtocol]. */
@@ -142,13 +112,6 @@ object FcmWakeCoordinator {
     fun isDiagnosticsWake(type: String?): Boolean = type == FcmWakeProtocol.TYPE_DIAGNOSTICS_REQUEST
 
     fun isNoteInline(type: String?): Boolean = type == FcmWakeProtocol.TYPE_NOTE_INLINE
-
-    fun isNoteSync(type: String?): Boolean = type == FcmWakeProtocol.TYPE_NOTE_SYNC
-
-    fun isNoteDelete(type: String?, action: String? = null): Boolean =
-        type == FcmWakeProtocol.TYPE_NOTE_DELETE ||
-            type == FcmWakeProtocol.TYPE_NOTE_RETRACT ||
-            action == FcmWakeProtocol.ACTION_RETRACT_MESSAGE
 
     fun isDriveRelay(type: String?): Boolean = type == FcmWakeProtocol.TYPE_DRIVE_RELAY
 
@@ -169,7 +132,7 @@ object FcmWakeCoordinator {
         val selfId = loadLocalIdentity().deviceId
         return cancellableCatching {
             val targets = GoogleLinkCoordinator.fcmTargetsForDevices(selfId, listOf(targetDeviceId))
-            val target = targets.firstOrNull() ?: return false
+            val target = targets.of(targetDeviceId) ?: return false
             FcmWakeBackend.sendClipboardShare(
                 targetFcmToken = target.fcmToken,
                 sourceDeviceId = selfId,
@@ -177,7 +140,7 @@ object FcmWakeCoordinator {
                 senderPublicKey = senderPublicKey,
                 ciphertext = ciphertext,
                 capturedAtEpochMs = capturedAtEpochMs
-            )
+            ).also { println("FcmWakeCoordinator: clipboard push sealed as ${ClipboardE2ee.formatOf(ciphertext)} for $targetDeviceId sent=$it") }
         }.getOrElse { error ->
             println("FcmWakeCoordinator: clipboard FCM failed - ${error.message}")
             false
@@ -188,7 +151,7 @@ object FcmWakeCoordinator {
     fun cachedCloudReachable(targetDeviceId: String): Boolean {
         if (!FileApexServices.settings.googleAccount.linked.value) return false
         val selfId = loadLocalIdentity().deviceId
-        val target = GoogleLinkCoordinator.linkedPeerFcmTargets(selfId).firstOrNull { it.deviceId == targetDeviceId } ?: return false
+        val target = GoogleLinkCoordinator.linkedPeerFcmTargets(selfId).of(targetDeviceId) ?: return false
         return !CloudTargetFreshness.isStale(target.recordUpdatedAtEpochMs, com.fileapex.util.TimeUtils.now())
     }
 
@@ -198,7 +161,7 @@ object FcmWakeCoordinator {
         val selfId = loadLocalIdentity().deviceId
         val target = cancellableCatching("looking up push targets for a wake") {
             GoogleLinkCoordinator.fcmTargetsForDevices(selfId, listOf(targetDeviceId))
-        }.getOrDefault(emptyList()).firstOrNull { it.deviceId == targetDeviceId } ?: return false
+        }.getOrDefault(emptyList()).of(targetDeviceId) ?: return false
         return !CloudTargetFreshness.isStale(target.recordUpdatedAtEpochMs, com.fileapex.util.TimeUtils.now())
     }
 
@@ -208,7 +171,7 @@ object FcmWakeCoordinator {
         if (!FcmWakeBackend.isConfigured()) return false
         val selfId = loadLocalIdentity().deviceId
         return cancellableCatching {
-            val target = GoogleLinkCoordinator.fcmTargetsForDevices(selfId, listOf(senderDeviceId)).firstOrNull()
+            val target = GoogleLinkCoordinator.fcmTargetsForDevices(selfId, listOf(senderDeviceId)).of(senderDeviceId)
                 ?: return false
             FcmWakeBackend.sendClipboardAck(target.fcmToken, selfId, capturedAtEpochMs)
         }.getOrElse { error ->
@@ -227,7 +190,7 @@ object FcmWakeCoordinator {
         val selfId = loadLocalIdentity().deviceId
         return cancellableCatching {
             val targets = GoogleLinkCoordinator.fcmTargetsForDevices(selfId, listOf(targetDeviceId))
-            val target = targets.firstOrNull() ?: return false
+            val target = targets.of(targetDeviceId) ?: return false
             FcmWakeBackend.sendClipboardOptIn(
                 targetFcmToken = target.fcmToken,
                 sourceDeviceId = selfId,
@@ -274,46 +237,6 @@ object FcmWakeCoordinator {
             println("FcmWakeCoordinator: Drive relay FCM failed - ${error.message}")
         }
     }
-
-    fun dispatchNoteDeleteToLinkedPeers(
-        noteId: String,
-        driveFileId: String? = null,
-        checksum: String? = null,
-        attachmentName: String? = null
-    ) {
-        if (!FileApexServices.settings.googleAccount.linked.value) return
-        if (!FcmWakeBackend.isConfigured()) return
-        val selfId = loadLocalIdentity().deviceId
-        scope.launch {
-            cancellableCatching {
-                val targets = GoogleLinkCoordinator.linkedPeerFcmTargets(selfId)
-                for (target in targets) {
-                    val sealed = NotePushCrypto.sealFor(
-                        target.deviceId,
-                        noteId,
-                        SealedNoteFields(
-                            driveFileId = driveFileId?.takeIf { it.isNotBlank() },
-                            checksum = checksum?.takeIf { it.isNotBlank() },
-                            attachmentName = attachmentName?.takeIf { it.isNotBlank() }
-                        )
-                    )
-                    if (sealed != null) {
-                        FcmWakeBackend.sendSealedNoteWake(
-                            targetFcmToken = target.fcmToken,
-                            sourceDeviceId = selfId,
-                            noteId = noteId,
-                            type = FcmWakeProtocol.TYPE_NOTE_DELETE,
-                            sealed = sealed
-                        )
-                        continue
-                    }
-                    println("FcmWakeCoordinator: ${target.deviceId} cannot read sealed pushes, no plain push is sent")
-                }
-            }.onFailure { error ->
-                println("FcmWakeCoordinator: Note delete FCM wake dispatch failed - ${error.message}")
-            }
-        }
-    }
 }
 
 data class FcmWakeTarget(
@@ -322,6 +245,9 @@ data class FcmWakeTarget(
     /** When the device last wrote its cloud record; 0 when unknown. A linked device refreshes it every 10 minutes. */
     val recordUpdatedAtEpochMs: Long = 0L
 )
+
+/** The push address of exactly [deviceId]; a lookup may also return other devices. */
+internal fun List<FcmWakeTarget>.of(deviceId: String): FcmWakeTarget? = firstOrNull { it.deviceId == deviceId }
 
 /** A cloud record that has not been refreshed for this long belongs to a device that is no longer linked. */
 object CloudTargetFreshness {

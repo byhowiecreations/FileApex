@@ -1,6 +1,7 @@
 package com.fileapex.security.tls
 
-import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.Volatile
+import com.fileapex.concurrent.ConcurrentHashMap
 
 /** A peer authenticated by its pinned client certificate on the TLS front. */
 data class BridgedPeer(

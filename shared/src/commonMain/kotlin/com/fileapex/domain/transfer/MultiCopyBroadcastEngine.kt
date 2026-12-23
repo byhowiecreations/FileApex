@@ -1,5 +1,7 @@
 package com.fileapex.domain.transfer
 
+import com.fileapex.io.*
+import kotlinx.io.IOException
 import com.fileapex.i18n.AppI18n
 import com.fileapex.network.FileApexClient
 import com.fileapex.network.PeerUnreachableException
@@ -8,9 +10,7 @@ import com.fileapex.network.TransferCancelledException
 import com.fileapex.network.TransferRuntime
 import com.fileapex.network.transferCatching
 import com.fileapex.platform.UniqueFileNames
-import com.fileapex.platform.generateDeviceId
 import com.fileapex.util.TimeUtils
-import java.io.RandomAccessFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -35,18 +35,20 @@ class MultiCopyBroadcastEngine(
 ) {
     suspend fun broadcast(
         sources: List<MultiCopySource>,
-        destinations: List<MultiCopyDestination>
+        destinations: List<MultiCopyDestination>,
+        transferKey: String? = null
     ): List<MultiCopyResult> = withContext(TransferRuntime.outbound) {
         require(sources.isNotEmpty()) { AppI18n.t("select_at_least_one_file") }
         require(destinations.isNotEmpty()) { AppI18n.t("select_destination_device") }
         sources.map { source ->
-            broadcastOne(source, destinations)
+            broadcastOne(source, destinations, transferKey)
         }
     }
 
     private suspend fun broadcastOne(
         source: MultiCopySource,
-        destinations: List<MultiCopyDestination>
+        destinations: List<MultiCopyDestination>,
+        transferKey: String?
     ): MultiCopyResult = coroutineScope {
         val verifiedSource = when (source) {
             is MultiCopySource.Local -> source.verifiedFromDisk()
@@ -62,7 +64,7 @@ class MultiCopyBroadcastEngine(
                 val failure = transferCatching("copying to a multi-copy destination") {
                     when (destination) {
                         is MultiCopyDestination.LocalDevice -> {
-                            java.io.File(destination.absolutePath).mkdirs()
+                            File(destination.absolutePath).mkdirs()
                         }
                         is MultiCopyDestination.RemoteDevice -> {
                             client.createDirectory(destination.host, destination.port, destination.absolutePath)
@@ -75,7 +77,9 @@ class MultiCopyBroadcastEngine(
         }
 
         val txTimestamp = TimeUtils.now()
-        val txMap = distinct.associate { it.deviceId to generateDeviceId() }
+        val txMap = distinct.associate {
+            it.deviceId to TransferTransactionIds.forSend(transferKey, verifiedSource.relativeDestPath, it.deviceId)
+        }
 
         if (verifiedSource is MultiCopySource.Local || distinct.size == 1) {
             val outcomes = distinct.map { destination ->
@@ -343,13 +347,13 @@ class MultiCopyBroadcastEngine(
             }
         }
         if (totalSize > 0L && written != totalSize) {
-            throw java.io.IOException("Incomplete copy of ${resolved.substringAfterLast('/')}: $written of $totalSize bytes")
+            throw IOException("Incomplete copy of ${resolved.substringAfterLast('/')}: $written of $totalSize bytes")
         }
         if (sha256.isNotBlank()) {
             val actual = com.fileapex.platform.fileDigest(partPath, -1L)
             if (actual == null || !actual.equals(sha256, ignoreCase = true)) {
                 SocketFileStreamer.deleteQuietly(partPath)
-                throw java.io.IOException("Copy of ${resolved.substringAfterLast('/')} does not match the source")
+                throw IOException("Copy of ${resolved.substringAfterLast('/')} does not match the source")
             }
         }
         SocketFileStreamer.finalizePart(partPath, resolved)

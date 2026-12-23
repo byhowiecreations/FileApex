@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
  * else is ever sent over it. No pin is stored and no key-change prompt is raised.
  */
 internal object UnpinnedFetch {
-    const val CHAIN_PATH = "/api/v1/membership/chain"
+    const val CHAIN_PATH = UNPINNED_CHAIN_PATH
 
     /** Null when the peer could not be reached or refused this device. */
     suspend fun get(host: String, tlsPort: Int, path: String, timeoutMs: Long): PeerBoundHttpResponse? = withContext(Dispatchers.IO) {

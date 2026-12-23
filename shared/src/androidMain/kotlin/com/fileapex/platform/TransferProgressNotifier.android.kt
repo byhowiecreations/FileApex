@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.fileapex.di.FileApexServices
+import com.fileapex.domain.presence.PresenceForegroundRefresh
 import com.fileapex.domain.transfer.LiveTransferStats
 import com.fileapex.domain.transfer.TransferActivityGuard
 import com.fileapex.domain.transfer.TransferNotificationContent
@@ -48,8 +49,11 @@ object TransferProgressNotifier {
                 TransferActivityGuard.statsFlow,
                 settings.notifications.liveTransferCapsuleEnabled,
                 settings.notifications.fileTransferEnabled,
-                FileApexServices.transferQueue.pendingItems
-            ) { stats, capsule, notifications, pending -> Snapshot(stats, capsule && notifications, pending.size) }
+                FileApexServices.transferQueue.pendingItems,
+                PresenceForegroundRefresh.isForeground
+            ) { stats, capsule, notifications, pending, inForeground ->
+                Snapshot(stats, capsule && notifications && !inForeground, pending.size)
+            }
                 .collectLatest { snapshot ->
                     val manager = NotificationManagerCompat.from(appContext)
                     if (snapshot.shown && manager.areNotificationsEnabled()) {
@@ -109,7 +113,7 @@ object TransferProgressNotifier {
             .setContentText(content.text)
             .setSubText(content.subText.ifBlank { null })
             .setContentIntent(open)
-            .setOngoing(true)
+            .setOngoing(false)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setProgress(100, content.percent, content.indeterminate)

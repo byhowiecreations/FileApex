@@ -32,6 +32,7 @@ import com.fileapex.data.files.NameConflicts
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -56,7 +57,7 @@ internal class ExplorerMutationActions(
     val conflicts = NameConflictPrompt()
 
     fun renameItem(item: RemoteFileItem, newName: String) {
-        if (browser.isDriveRoot(item.absolutePath)) return
+        if (changeable(listOf(item)).isEmpty()) return
         when (target) {
             is BrowseTarget.Local -> viewModelScope.launch {
                 val renamed = withContext(Dispatchers.IO) {
@@ -138,12 +139,21 @@ internal class ExplorerMutationActions(
         com.fileapex.platform.StorageToolsEvents.changed.tryEmit(Unit)
     }
 
+    /** The items the explorer may rename, move or delete. A drive is only opened here, and pictures belong to the Photos app. */
+    private fun changeable(items: List<RemoteFileItem>): List<RemoteFileItem> {
+        val allowed = items.filterNot { browser.isDriveRoot(it.absolutePath) || browser.isInPhotos(it.absolutePath) }
+        if (allowed.isEmpty() && items.any { browser.isInPhotos(it.absolutePath) }) {
+            _uiState.update { it.copy(statusMessage = AppI18n.t("media_read_only")) }
+        }
+        return allowed
+    }
+
     fun moveItem(item: RemoteFileItem, destination: String) = moveItems(ticked(item), destination)
 
     fun moveSelected(destination: String) = moveItems(selectedItems(), destination)
 
     private fun moveItems(requested: List<RemoteFileItem>, destination: String) {
-        val items = requested.filterNot { browser.isDriveRoot(it.absolutePath) }
+        val items = changeable(requested)
         if (target !is BrowseTarget.Local || items.isEmpty()) return
         viewModelScope.launch { moveIntoFolder(items.map { it.absolutePath }, destination) }
     }
@@ -322,7 +332,7 @@ internal class ExplorerMutationActions(
     }
 
     private fun deleteItems(requested: List<RemoteFileItem>) {
-        val items = requested.filterNot { browser.isDriveRoot(it.absolutePath) }
+        val items = changeable(requested)
         if (items.isEmpty()) return
         (target as? BrowseTarget.Remote)?.let { return deleteRemoteItems(it, items) }
         if (target !is BrowseTarget.Local) return

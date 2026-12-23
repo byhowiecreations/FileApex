@@ -92,7 +92,7 @@ class BulletinChecklistTest {
             checklistItems = listOf(item("a", "milk"))
         )
         assertEquals(1, db.checklistItemDao().observeActive().first().size)
-        val wire = BulletinSyncItems(BulletinBoardRepository(db)).checklistItem(item("a", "milk", done = true))
+        val wire = BulletinSyncItems(BulletinBoardRepository(db)).checklistItem(item("a", "milk", done = true))!!
         assertEquals(BulletinPayloadType.CHECKLIST_ITEM, wire.payloadType)
         val back = BulletinChecklist.fromPayload(Json.decodeFromString(BulletinChecklistItemPayload.serializer(), wire.body))
         assertEquals(item("a", "milk", done = true), back)
@@ -106,13 +106,15 @@ class BulletinChecklistTest {
 
     @Test
     fun aNewlyPairedNewBuildGetsFlagsAndChecklistLinesAnOlderOneDoesNot() {
-        val newer = BulletinPairingResend.entries(peer(219), listOf("m"), listOf("t"), listOf("f"), listOf("i"), now = 1)
+        val flags = listOf(MessageFlagEntity("f", "m", BulletinFlags.LOCKED, true, 1, "devA"))
+        val lines = listOf(item("i", message = "m"))
+        val newer = BulletinPairingResend.entries(peer(219), listOf("m"), flags, lines, now = 1)
         assertEquals(
-            listOf(BulletinPayloadType.MESSAGE, BulletinPayloadType.TOMBSTONE, BulletinPayloadType.FLAG, BulletinPayloadType.CHECKLIST_ITEM),
+            listOf(BulletinPayloadType.MESSAGE, BulletinPayloadType.FLAG, BulletinPayloadType.CHECKLIST_ITEM),
             newer.map { it.payloadType }
         )
-        val older = BulletinPairingResend.entries(peer(218), listOf("m"), listOf("t"), listOf("f"), listOf("i"), now = 1)
-        assertEquals(listOf(BulletinPayloadType.MESSAGE, BulletinPayloadType.TOMBSTONE), older.map { it.payloadType })
+        val older = BulletinPairingResend.entries(peer(218), listOf("m"), flags, lines, now = 1)
+        assertEquals(listOf(BulletinPayloadType.MESSAGE), older.map { it.payloadType })
     }
 
     @Test

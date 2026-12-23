@@ -1,5 +1,7 @@
 package com.fileapex.domain.clipboard
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -11,7 +13,7 @@ object ClipboardAckTracker {
     /** A text pushed through the cloud is dropped by the receiver after 15 s, so waiting longer cannot help. */
     const val WAIT_MS = 25_000L
 
-    private val lock = Any()
+    private val lock = Lock()
     private val waiting = mutableMapOf<String, CompletableDeferred<Unit>>()
 
     private fun key(deviceId: String, capturedAtEpochMs: Long) = "$deviceId|$capturedAtEpochMs"
@@ -20,12 +22,12 @@ object ClipboardAckTracker {
     fun expect(deviceId: String, capturedAtEpochMs: Long): Waiter {
         val key = key(deviceId, capturedAtEpochMs)
         val deferred = CompletableDeferred<Unit>()
-        synchronized(lock) { waiting[key] = deferred }
+        lock.withLock { waiting[key] = deferred }
         return Waiter(key, deferred)
     }
 
     fun onAck(deviceId: String, capturedAtEpochMs: Long) {
-        val deferred = synchronized(lock) { waiting.remove(key(deviceId, capturedAtEpochMs)) }
+        val deferred = lock.withLock { waiting.remove(key(deviceId, capturedAtEpochMs)) }
         deferred?.complete(Unit)
     }
 
@@ -38,7 +40,7 @@ object ClipboardAckTracker {
         }
 
         fun cancel() {
-            synchronized(lock) { waiting.remove(key) }
+            lock.withLock { waiting.remove(key) }
         }
     }
 }

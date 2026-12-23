@@ -15,6 +15,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BulletinFlagsTest {
+    private val lenientJson = Json { ignoreUnknownKeys = true }
+
     private val dir: File = Files.createTempDirectory("fileapex-flags").toFile().also { it.deleteOnExit() }
 
     private fun open(): FileApexDatabase =
@@ -73,7 +75,7 @@ class BulletinFlagsTest {
         db.messageDao().upsert(message("m"))
         db.transactionDao().applyFlag(lock("m", true, 100), 1L)
         db.transactionDao().applyFlag(lock("m", false, 200), 2L)
-        val fromOldBuild = Json { ignoreUnknownKeys = true }.decodeFromString(
+        val fromOldBuild = lenientJson.decodeFromString(
             BulletinMessagePayload.serializer(),
             """{"id":"m","originDeviceId":"devA","senderName":"Desk","content":"hi","contentType":0,"timestamp":1000,"isPinned":true}"""
         )

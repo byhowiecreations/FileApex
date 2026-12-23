@@ -18,6 +18,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.CreateNewFolder
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.DesktopWindows
 import androidx.compose.material.icons.filled.Description
@@ -39,6 +42,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
@@ -63,13 +67,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fileapex.data.settings.LocalAppTheme
+import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.di.FileApexServices
+import com.fileapex.domain.peer.PeerPlatform
 import com.fileapex.domain.browse.BrowsePlace
 import com.fileapex.domain.browse.LocationMenuModel
 import com.fileapex.domain.browse.LocationView
 import com.fileapex.domain.browse.TrailMode
 import com.fileapex.domain.browse.UsualFolder
 import com.fileapex.i18n.stringRes
+import com.fileapex.cloud.currentPlatformLabel
+import com.fileapex.platform.ExternalFolders
+import com.fileapex.platform.PlatformFeatures
+import com.fileapex.platform.openPhotosOrExplain
 import com.fileapex.platform.formatHostFileSize
 import com.fileapex.platform.localPathInfo
 import com.fileapex.platform.usesDesktopFileSelection
@@ -77,8 +87,19 @@ import com.fileapex.ui.theme.CarouselPalette
 import com.fileapex.ui.theme.fileApexAccent
 import com.fileapex.data.settings.AppTheme
 import com.fileapex.util.PathUtils
+import com.fileapex.util.cancellableCatching
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.ui.theme.themedMenuShape
+
+/** The places of the menu, read when it opens and again when the granted folders change while it is open. A device that stopped answering keeps the last ones. */
+@Composable
+internal fun rememberPlaces(open: Boolean, loadPlaces: suspend () -> List<BrowsePlace>): List<BrowsePlace> {
+    val version by ExternalFolders.version.collectAsState()
+    val places by produceState(emptyList<BrowsePlace>(), loadPlaces, open, version) {
+        if (open) cancellableCatching("LocationMenu places") { loadPlaces() }.onSuccess { value = it }
+    }
+    return places
+}
 
 /** The one place to jump from: the current path opens drives, usual folders, favorites and the way back up or recent folders. */
 @Composable
@@ -95,22 +116,35 @@ internal fun ExplorerLocationMenu(
     val shape = themedMenuShape()
     var open by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf(false) }
-    val deviceIsPhone = deviceIsPhone(target)
+    var photosRefused by remember { mutableStateOf(false) }
+    val peer = rememberPeer(target)
+    val local = target is BrowseTarget.Local
+    val deviceIsPhone = if (local) !usesDesktopFileSelection() else LocationMenuModel.isPhonePlatform(peer?.platform.orEmpty())
+    val rootLabel = if (local) PlatformFeatures.sandboxRootLabel(currentPlatformLabel()) else peer?.let { PeerPlatform.sandboxRootLabel(it.os, it.platform) }
     val changes by settings.changes.collectAsState()
     val savedFavorites by FileApexServices.settings.explorerFavoritesStore.favorites.collectAsState()
     val favorites = remember(savedFavorites, open) { savedFavorites.filter { localPathInfo(it)?.isDirectory == true } }
-    val places by produceState(emptyList<BrowsePlace>(), loadPlaces, open) { if (open) value = loadPlaces() }
+    val places = rememberPlaces(open || (!local && LocationMenuModel.needsDriveNames(path, browseRoot, rootLabel)), loadPlaces)
     LaunchedEffect(target.deviceId, path) { FileApexServices.locationRecents.record(target.deviceId, path) }
-    val menu = remember(places, favorites, path, browseRoot, changes, open, deviceIsPhone, view) {
+    val externalFolders = ExternalFolders.access
+    val photosRoot = if (local) externalFolders?.photosRoot else null
+    val menu = remember(places, favorites, path, browseRoot, changes, open, deviceIsPhone, view, rootLabel) {
         LocationMenuModel.build(
             places = places,
-            favorites = if (target is BrowseTarget.Local) favorites else emptyList(),
+            favorites = if (local) favorites else emptyList(),
             recents = FileApexServices.locationRecents.list(target.deviceId),
             current = path,
             browseRoot = browseRoot,
             driveRoots = places.filter { it.isDrive }.map { it.path },
-            config = settings.config(view, deviceIsPhone)
+            config = settings.config(view, deviceIsPhone),
+            albumsAtRoot = photosRoot,
+            rootListed = rootLabel != null
         )
+    }
+    val foldersVersion by ExternalFolders.version.collectAsState()
+    val grantedRoots = remember(path, externalFolders, foldersVersion, places, local, rootLabel) {
+        if (local) externalFolders?.openFolders().orEmpty().map { BrowsePlace(if (it.path == photosRoot && rootLabel != null) rootLabel else it.label, it.path, isDrive = true) }
+        else places.filter { it.isDrive }
     }
     Box(modifier) {
         Row(
@@ -125,7 +159,7 @@ internal fun ExplorerLocationMenu(
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
-                text = path,
+                text = LocationMenuModel.displayPath(path, browseRoot, rootLabel, grantedRoots),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -146,14 +180,16 @@ internal fun ExplorerLocationMenu(
             }
             val here = PathUtils.normalize(path)
             val currentDrive = menu.drives.filter { PathUtils.isWithinRoot(here, it.path) }.maxByOrNull { it.path.length }
-            if (menu.drives.isNotEmpty() || menu.folders.isNotEmpty()) SectionTitle(stringRes("location_quick_locations"))
+            if (rootLabel != null || menu.drives.isNotEmpty() || menu.folders.isNotEmpty()) SectionTitle(stringRes("location_quick_locations"))
+            if (rootLabel != null) PlaceRow(rootLabel, Icons.Filled.Folder, current = here == PathUtils.normalize(browseRoot)) { jump(browseRoot) }
             val (external, internal) = menu.drives.partition { it.isRemovable }
             fun driveRow(drive: com.fileapex.domain.browse.BrowsePlace) = @Composable {
                 PlaceRow(
                     drive.label,
                     driveIcon(drive.kind, drive.isRemovable),
                     current = drive == currentDrive,
-                    trailing = drive.freeBytes.takeIf { free -> free >= 0 }?.let { free -> stringRes("location_free_space", formatHostFileSize(free)) }
+                    trailing = drive.freeBytes.takeIf { free -> free >= 0 }?.let { free -> stringRes("location_free_space", formatHostFileSize(free)) },
+                    onRemove = (if (local) externalFolders else null)?.let { access -> { open = false; access.forget(drive.path) } }
                 ) { jump(drive.path) }
             }
             internal.forEach { driveRow(it)() }
@@ -169,8 +205,30 @@ internal fun ExplorerLocationMenu(
             if (menu.trail.isNotEmpty()) {
                 HorizontalDivider(Modifier.padding(vertical = 4.dp, horizontal = 12.dp))
                 SectionTitle(stringRes(if (settings.trailMode() == TrailMode.Breadcrumb) "location_parent_folders" else "location_recent_paths"))
-                menu.trail.forEach { PlaceRow(it.path, Icons.Filled.Folder) { jump(it.path) } }
+                menu.trail.forEach { PlaceRow(LocationMenuModel.displayPath(it.path, browseRoot, rootLabel, grantedRoots), Icons.Filled.Folder) { jump(it.path) } }
             }
+            if (externalFolders != null && local) {
+                HorizontalDivider(Modifier.padding(vertical = 4.dp, horizontal = 12.dp))
+                DropdownMenuItem(
+                    text = { Text(stringRes("location_add_folder")) },
+                    leadingIcon = { Icon(Icons.Filled.CreateNewFolder, contentDescription = null, tint = locationTint(), modifier = Modifier.size(22.dp)) },
+                    onClick = {
+                        open = false
+                        externalFolders.pickFolder()
+                    }
+                )
+                if (places.none { it.path == photosRoot }) {
+                    DropdownMenuItem(
+                        text = { Text(stringRes("location_open_photos")) },
+                        leadingIcon = { Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = locationTint(), modifier = Modifier.size(22.dp)) },
+                        onClick = {
+                            open = false
+                            externalFolders.openPhotosOrExplain(onOpen = onJump) { photosRefused = true }
+                        }
+                    )
+                }
+            }
+            if (!local || PlatformFeatures.managesLocalPlaces(currentPlatformLabel())) {
             HorizontalDivider(Modifier.padding(vertical = 4.dp, horizontal = 12.dp))
             DropdownMenuItem(
                 text = { Text(stringRes("manage_places")) },
@@ -181,18 +239,19 @@ internal fun ExplorerLocationMenu(
                     managing = true
                 }
             )
+            }
         }
     }
     if (managing) ManagePlacesDialog(view, deviceIsPhone) { managing = false }
+    if (photosRefused) PhotosRefusedDialog { photosRefused = false }
 }
 
 @Composable
-private fun deviceIsPhone(target: BrowseTarget): Boolean {
-    if (target is BrowseTarget.Local) return !usesDesktopFileSelection()
-    val platform by produceState("", target.deviceId) {
-        value = FileApexServices.deviceRepository.getDevice(target.deviceId)?.platform.orEmpty()
+private fun rememberPeer(target: BrowseTarget): PairedDeviceEntity? {
+    val peer by produceState<PairedDeviceEntity?>(null, target.deviceId) {
+        value = if (target is BrowseTarget.Local) null else FileApexServices.deviceRepository.getDevice(target.deviceId)
     }
-    return LocationMenuModel.isPhonePlatform(platform)
+    return peer
 }
 
 @Composable
@@ -230,6 +289,7 @@ private fun PlaceRow(
     current: Boolean = false,
     star: Boolean = false,
     trailing: String? = null,
+    onRemove: (() -> Unit)? = null,
     onClick: () -> Unit
 ) {
     val tint = locationTint()
@@ -259,6 +319,11 @@ private fun PlaceRow(
         )
         if (trailing != null) {
             Text(trailing, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        if (onRemove != null) {
+            IconButton(onClick = onRemove, modifier = Modifier.size(28.dp)) {
+                Icon(Icons.Filled.Close, contentDescription = stringRes("location_remove_folder"), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            }
         }
     }
 }

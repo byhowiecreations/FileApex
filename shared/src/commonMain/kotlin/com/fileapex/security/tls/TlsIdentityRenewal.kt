@@ -1,6 +1,8 @@
 package com.fileapex.security.tls
 
-import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.Volatile
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 
 /**
  * A device the cluster removed gets a new TLS key before it can pair again. The platform installs [renew] (it builds and
@@ -15,5 +17,10 @@ object TlsIdentityRenewal {
     @Volatile
     var rotate: suspend () -> Unit = {}
 
-    val afterRenewal = CopyOnWriteArrayList<() -> Unit>()
+    private val listenersLock = Lock()
+    private var listeners = emptyList<() -> Unit>()
+
+    fun onRenewed(listener: () -> Unit) = listenersLock.withLock { listeners = listeners + listener }
+
+    fun notifyRenewed() = listenersLock.withLock { listeners }.forEach { it() }
 }

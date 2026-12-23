@@ -1,7 +1,8 @@
 package com.fileapex.cloud.device
 
-import java.security.SecureRandom
-import java.util.Base64
+import com.fileapex.util.Base64Std
+import com.fileapex.util.Base64Url
+import com.fileapex.security.crypto.secureRandomBytes
 
 /**
  * The proof a device sends with an enrol request: an HMAC under the secret it shares with the relay's X25519 key,
@@ -15,11 +16,8 @@ internal object EnrolProof {
 
     /** [authenticate] is `ClipboardE2ee.authenticate(it, deviceId, RELAY_ID, relayKey)` in the app. */
     fun tag(deviceId: String, tsSeconds: Long, nonce: String, authenticate: (ByteArray) -> ByteArray): String =
-        Base64.getEncoder().encodeToString(authenticate(message(deviceId, tsSeconds, nonce)))
+        Base64Std.encode(authenticate(message(deviceId, tsSeconds, nonce)))
 
-    fun newNonce(random: SecureRandom = SecureRandom()): String {
-        val bytes = ByteArray(24)
-        random.nextBytes(bytes)
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
-    }
+    fun newNonce(): String =
+        Base64Url.encode(secureRandomBytes(24))
 }

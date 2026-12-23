@@ -1,7 +1,10 @@
 package com.fileapex.domain.pairing
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.network.PairingBeaconTransport
+import com.fileapex.network.PairingBonjourTransport
 import com.fileapex.util.NetworkUtils
 import com.fileapex.util.TimeUtils
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -26,7 +29,7 @@ data class PairedJoiner(val deviceId: String, val deviceName: String)
  * Host pairing-mode broadcast and joiner LAN discovery for the 6-digit pairing flow.
  */
 object LanPairingDiscovery {
-    private val lock = Any()
+    private val lock = Lock()
     private var hosting = false
     private var activeSecret: String? = null
     private var failedAttempts = 0
@@ -34,7 +37,7 @@ object LanPairingDiscovery {
     private var hostTimedOut = false
     private var discoveryRefs = 0
 
-    private val seen = LinkedHashMap<String, SeenBeacon>()
+    private val peers = DiscoveredPairingPeers(localId = ::localDeviceId)
 
     private val _hostState = MutableStateFlow(HostPairingBroadcastState())
 
@@ -48,7 +51,7 @@ object LanPairingDiscovery {
 
     fun tickHost(): HostPairingBroadcastState {
         var stopTransport = false
-        val state = synchronized(lock) {
+        val state = lock.withLock {
             if (!hosting) {
                 HostPairingBroadcastState(timedOut = hostTimedOut, remainingLabel = "0:00")
             } else {
@@ -68,7 +71,7 @@ object LanPairingDiscovery {
             }
         }
         if (stopTransport) {
-            PairingBeaconTransport.stopBroadcast()
+            stopHostTransports()
         }
         _hostState.value = state
         return state
@@ -76,7 +79,7 @@ object LanPairingDiscovery {
 
     fun startHost(payload: PairingPayload) {
         val beacon = beaconFromPayload(payload) ?: return
-        synchronized(lock) {
+        lock.withLock {
             stopHostLocked(timedOut = false)
             hosting = true
             activeSecret = payload.pairingSecret.ifBlank { null }
@@ -86,6 +89,7 @@ object LanPairingDiscovery {
         }
         PairingBeaconTransport.sendBeaconOnce(beacon)
         PairingBeaconTransport.startBroadcast(beacon)
+        PairingBonjourTransport.advertise(beacon)
         _hostState.value = HostPairingBroadcastState(
             active = true,
             remainingMs = PairingBeacon.HOST_TTL_MS,
@@ -94,28 +98,28 @@ object LanPairingDiscovery {
     }
 
     fun stopHost() {
-        synchronized(lock) { stopHostLocked(timedOut = false) }
-        PairingBeaconTransport.stopBroadcast()
+        lock.withLock { stopHostLocked(timedOut = false) }
+        stopHostTransports()
         _hostState.value = HostPairingBroadcastState(remainingLabel = "0:00")
     }
 
     /** True while this device is showing its pairing code (the Add Device screen is open and not timed out). */
-    fun isHostingPairing(): Boolean = synchronized(lock) { hosting && !hostTimedOut }
+    fun isHostingPairing(): Boolean = lock.withLock { hosting && !hostTimedOut }
 
     /** The QR secret a joiner must prove it holds, or null when no pairing is open or this one has no QR. */
-    fun passwordFor(): ByteArray? = synchronized(lock) {
+    fun passwordFor(): ByteArray? = lock.withLock {
         if (!hosting || hostTimedOut) return null
         activeSecret?.let { SecurePairingProof.passwordFromSecret(it) }
     }
 
     /** A failed proof. The third one burns the code: the host has to open a new pairing. */
     fun recordFailedAttempt(): Boolean {
-        val burned = synchronized(lock) {
+        val burned = lock.withLock {
             failedAttempts++
             (failedAttempts >= MAX_FAILED_ATTEMPTS).also { if (it) stopHostLocked(timedOut = false) }
         }
         if (burned) {
-            PairingBeaconTransport.stopBroadcast()
+            stopHostTransports()
             _hostState.value = HostPairingBroadcastState(remainingLabel = "0:00")
         }
         return burned
@@ -127,55 +131,56 @@ object LanPairingDiscovery {
     }
 
     fun startDiscovery() {
-        val shouldStart = synchronized(lock) {
+        val shouldStart = lock.withLock {
             discoveryRefs++
             discoveryRefs == 1
         }
         if (shouldStart) {
             PairingBeaconTransport.startListener { beacon -> onBeaconReceived(beacon) }
+            PairingBonjourTransport.startBrowse(onFound = ::onBonjourFound, onLost = ::onBonjourLost)
         }
     }
 
     fun stopDiscovery() {
-        val shouldStop = synchronized(lock) {
+        val shouldStop = lock.withLock {
             if (discoveryRefs == 0) return
             discoveryRefs--
             discoveryRefs == 0
         }
         if (shouldStop) {
             PairingBeaconTransport.stopListener()
-            synchronized(lock) { seen.clear() }
+            PairingBonjourTransport.stopBrowse()
+            lock.withLock { peers.clear() }
             _discoveredPeers.value = emptyList()
         }
     }
 
     fun pruneStalePeers() {
-        val localId = cancellableCatching("LanPairingDiscovery: loadLocalIdentity") { loadLocalIdentity().deviceId }.getOrNull().orEmpty()
-        val now = TimeUtils.now()
-        val fresh = synchronized(lock) {
-            val iterator = seen.entries.iterator()
-            while (iterator.hasNext()) {
-                val entry = iterator.next()
-                if (now - entry.value.lastSeenMs > PairingBeacon.BEACON_STALE_MS) {
-                    iterator.remove()
-                }
-            }
-            seen.values
-                .map { it.beacon }
-                .filter { it.deviceId != localId }
-                .sortedBy { it.deviceName.lowercase() }
-        }
+        val fresh = lock.withLock { peers.fresh(TimeUtils.now()) }
         _discoveredPeers.value = fresh
     }
 
+    private fun localDeviceId(): String =
+        cancellableCatching("LanPairingDiscovery: loadLocalIdentity") { loadLocalIdentity().deviceId }.getOrNull().orEmpty()
+
     private fun onBeaconReceived(beacon: PairingBeacon) {
-        val localId = cancellableCatching("LanPairingDiscovery: loadLocalIdentity") { loadLocalIdentity().deviceId }.getOrNull().orEmpty()
-        if (beacon.deviceId == localId) return
-        if (!NetworkUtils.isUsableLanIpv4(beacon.ipAddress)) return
-        synchronized(lock) {
-            seen[beacon.deviceId] = SeenBeacon(beacon, TimeUtils.now())
-        }
+        lock.withLock { peers.sawBeacon(beacon, TimeUtils.now()) }
         pruneStalePeers()
+    }
+
+    private fun onBonjourFound(beacon: PairingBeacon) {
+        lock.withLock { peers.sawBonjour(beacon, TimeUtils.now()) }
+        pruneStalePeers()
+    }
+
+    private fun onBonjourLost(deviceIdPrefix: String) {
+        lock.withLock { peers.lost(deviceIdPrefix) }
+        pruneStalePeers()
+    }
+
+    private fun stopHostTransports() {
+        PairingBeaconTransport.stopBroadcast()
+        PairingBonjourTransport.stopAdvertise()
     }
 
     private fun expireHostLocked() {
@@ -214,9 +219,4 @@ object LanPairingDiscovery {
     }
 
     private const val MAX_FAILED_ATTEMPTS = 3
-
-    private data class SeenBeacon(
-        val beacon: PairingBeacon,
-        val lastSeenMs: Long
-    )
 }

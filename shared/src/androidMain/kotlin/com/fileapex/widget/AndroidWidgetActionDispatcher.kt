@@ -265,9 +265,9 @@ class AndroidWidgetActionDispatcher(
                         deps.configStore.saveBatteryReading(
                             deviceId = deviceId,
                             reading = CachedBatteryReading(
-                                levelPercent = pct!!,
+                                levelPercent = pct,
                                 recordedAtEpochMs = TimeUtils.now(),
-                                chargingState = battery?.chargingState.orEmpty()
+                                chargingState = battery.chargingState.orEmpty()
                             )
                         )
                     }

@@ -48,7 +48,7 @@ internal fun clipboardSettingsSubtitle(state: SettingsUiState): String {
         if (currentPlatformLabel() == "Android" && state.clipboardAccessibilityEnabled) add(AppI18n.t("accessibility"))
         if (currentPlatformLabel() == "Android" && !com.fileapex.di.FileApexServices.isPlayStoreBuild && state.clipboardShizukuEnabled) add(AppI18n.t("diag_shizuku_active"))
         if (currentPlatformLabel() != "Android" && state.clipboardAutoSendEnabled) add(AppI18n.t("auto_send"))
-        if (state.clipboardViaCellularEnabled && currentPlatformLabel() == "Android") add(AppI18n.t("cellular"))
+        if (state.clipboardViaCellularEnabled && com.fileapex.platform.PlatformFeatures.sendsClipboardThroughGoogle(currentPlatformLabel())) add(AppI18n.t("cellular"))
     }
     return if (extras.isEmpty()) {
         AppI18n.t("clipboard_on_mode", mode)

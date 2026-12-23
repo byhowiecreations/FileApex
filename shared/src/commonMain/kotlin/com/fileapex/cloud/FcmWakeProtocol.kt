@@ -34,6 +34,8 @@ object FcmWakeProtocol {
     const val KEY_CAPTURED_AT = "capturedAtEpochMs"
     /** Ciphertext holding the content fields of a Bulletin Board push (see NotePushCrypto). */
     const val KEY_SEALED = "sealed"
+    /** The signed Bulletin Board item in an opened push; only ever sent inside [KEY_SEALED]. */
+    const val KEY_BULLETIN_ITEM = "bulletinItem"
     const val KEY_SENDER_DEVICE_NAME = "senderDeviceName"
 
     object Keys {

@@ -14,7 +14,7 @@ import com.fileapex.tailscale.tailnetPeerIsOnline
 import com.fileapex.util.NetworkUtils
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 
 internal interface RouteHost {
     suspend fun liveDevice(deviceId: String): PairedDeviceEntity?

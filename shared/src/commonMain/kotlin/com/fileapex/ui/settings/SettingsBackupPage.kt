@@ -61,6 +61,7 @@ import com.fileapex.platform.defaultStorageRoot
 import com.fileapex.presentation.SettingsUiState
 import com.fileapex.ui.adaptive.FileApexPaneSectionHeader
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
 @Composable

@@ -1,11 +1,12 @@
 package com.fileapex.domain.clipboard
 
+import com.fileapex.io.*
+import kotlinx.io.IOException
 import com.fileapex.platform.defaultDownloadsDir
 import com.fileapex.util.TimeUtils
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.io.File
 
 data class ReceivedClipboardImage(
     val bytes: ByteArray,
@@ -79,7 +80,7 @@ object ClipboardImageStorage {
                 tmp.delete()
             }
             target.absolutePath
-        } catch (error: java.io.IOException) {
+        } catch (error: IOException) {
             tmp.delete()
             println("ClipboardImageStorage: could not save a received image (${error::class.simpleName})")
             null
@@ -113,10 +114,10 @@ object ClipboardImageStorage {
         val tmp = File(dir, ".${target.name}.tmp")
         return try {
             tmp.writeBytes(bytes)
-            java.nio.file.Files.move(tmp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            moveFile(tmp, target, replaceExisting = true, atomic = false)
             dir.listFiles { file -> file.name.startsWith("$CLIPBOARD_COPY_STEM.") && file != target }?.forEach { it.delete() }
             target
-        } catch (error: java.io.IOException) {
+        } catch (error: IOException) {
             tmp.delete()
             println("ClipboardImageStorage: could not write the clipboard copy (${error::class.simpleName})")
             null

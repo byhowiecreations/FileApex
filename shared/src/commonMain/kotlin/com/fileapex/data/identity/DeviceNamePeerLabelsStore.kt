@@ -1,5 +1,8 @@
 package com.fileapex.data.identity
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +30,7 @@ data class StoredPeerLabels(val labels: List<PeerDeviceNameLabel>, val readable:
  */
 object DeviceNamePeerLabelsStore {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
-    private val lock = Any()
+    private val lock = Lock()
 
     private val _labels = MutableStateFlow<List<PeerDeviceNameLabel>>(emptyList())
     val labels: StateFlow<List<PeerDeviceNameLabel>> = _labels.asStateFlow()
@@ -42,7 +45,7 @@ object DeviceNamePeerLabelsStore {
     private var writer: (List<PeerDeviceNameLabel>) -> Unit = { persistPeerDeviceNameLabels(it) }
 
     fun ensureLoaded() {
-        synchronized(lock) { loadLocked() }
+        lock.withLock { loadLocked() }
     }
 
     private fun loadLocked() {
@@ -60,7 +63,7 @@ object DeviceNamePeerLabelsStore {
         val peerId = peerDeviceId.trim()
         val name = assignedName.trim()
         if (peerId.isEmpty() || name.isEmpty()) return
-        synchronized(lock) {
+        lock.withLock {
             loadLocked()
             val entry = PeerDeviceNameLabel(
                 peerDeviceId = peerId,
@@ -75,7 +78,7 @@ object DeviceNamePeerLabelsStore {
     }
 
     fun reloadFromDisk() {
-        synchronized(lock) {
+        lock.withLock {
             val stored = reader()
             if (!stored.readable) return
             _labels.value = merge(stored.labels, held.values)
@@ -91,7 +94,7 @@ object DeviceNamePeerLabelsStore {
             .sortedByDescending { it.updatedAtEpochMs }
 
     internal fun resetForTest(reader: () -> StoredPeerLabels, writer: (List<PeerDeviceNameLabel>) -> Unit) {
-        synchronized(lock) {
+        lock.withLock {
             this.reader = reader
             this.writer = writer
             _labels.value = emptyList()

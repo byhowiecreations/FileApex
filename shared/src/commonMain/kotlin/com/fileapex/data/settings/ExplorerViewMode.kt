@@ -1,5 +1,7 @@
 package com.fileapex.data.settings
 
+import com.fileapex.io.File
+
 /**
  * File browser layout, persisted via [com.fileapex.data.settings.AppSettings].
  */

@@ -1,5 +1,7 @@
 package com.fileapex.util
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -9,17 +11,20 @@ import kotlinx.coroutines.launch
  * result must never overwrite a newer request or reappear after the user closed the screen.
  */
 class LatestJob(private val scope: CoroutineScope) {
+    private val monitor = Lock()
     private var current: Job? = null
 
-    @Synchronized
     fun launch(block: suspend CoroutineScope.() -> Unit): Job {
-        current?.cancel()
-        return scope.launch(block = block).also { current = it }
+        monitor.withLock {
+            current?.cancel()
+            return scope.launch(block = block).also { current = it }
+        }
     }
 
-    @Synchronized
     fun cancel() {
-        current?.cancel()
-        current = null
+        monitor.withLock {
+            current?.cancel()
+            current = null
+        }
     }
 }

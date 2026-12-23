@@ -1,8 +1,9 @@
 package com.fileapex.network.routes
 
+import kotlinx.coroutines.IO
 import com.fileapex.network.FileApexServer
-import com.fileapex.network.SocketFileStreamer
 import com.fileapex.network.isPathAllowed
+import com.fileapex.network.sharedPath
 import com.fileapex.util.cancellableCatching
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -36,12 +37,7 @@ internal fun Route.registerBrowseRoutes(server: FileApexServer) {
         cancellableCatching {
             if (server.denyPin(call)) return@cancellableCatching
             val rawPath = call.request.queryParameters["path"].orEmpty().trim()
-            val sharedRoot = server.identityProvider().rootPath
-            val pathStr = if (rawPath.isBlank() || rawPath == "/" || rawPath == "\\") {
-                sharedRoot
-            } else {
-                rawPath
-            }
+            val pathStr = server.sharedPath(rawPath)
             if (!server.isPathAllowed(pathStr)) {
                 call.respond(HttpStatusCode.Forbidden, "Path outside shared root")
                 return@cancellableCatching
@@ -62,7 +58,7 @@ internal fun Route.registerBrowseRoutes(server: FileApexServer) {
             // becomes a single multi-MB response. Clients without `limit` (older builds) get everything.
             val limit = call.request.queryParameters["limit"]?.toIntOrNull()?.coerceIn(1, MAX_LIST_PAGE)
             val offset = call.request.queryParameters["offset"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
-            val files = listing.files.filterNot { SocketFileStreamer.isTransferScratchFile(it.name) }
+            val files = listing.files
             val dirCount = listing.directories.size
             val total = dirCount + files.size
             val items = if (limit == null) {

@@ -1,5 +1,6 @@
 package com.fileapex.domain.notifications
 
+import com.fileapex.concurrent.AtomicLong
 import com.fileapex.data.db.isDockerNode
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.link.HealthSignal
@@ -11,7 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicReference
+import com.fileapex.concurrent.AtomicReference
 
 /**
  * Computer side of the notification companion handshake: the one phone whose notifications this computer
@@ -20,7 +21,7 @@ import java.util.concurrent.atomic.AtomicReference
 object NotificationCompanion {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val desired = AtomicReference("")
-    private val desiredAt = java.util.concurrent.atomic.AtomicLong(0L)
+    private val desiredAt = AtomicLong(0L)
 
     /** Id of the phone being shown, or empty when no Simple Home is on screen. */
     fun desiredDeviceId(): String = desired.get()

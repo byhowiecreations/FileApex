@@ -366,7 +366,7 @@ private fun readCellularBandInfo(
         val serving = cellInfoList.firstOrNull { it.isRegistered } ?: cellInfoList.firstOrNull()
         when (val info = serving) {
             is android.telephony.CellInfoLte -> {
-                val identity = info.cellIdentity as android.telephony.CellIdentityLte
+                val identity = info.cellIdentity
                 val band = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     identity.bands.firstOrNull()?.let { lteBandLabel(it) }.orEmpty()
                 } else {

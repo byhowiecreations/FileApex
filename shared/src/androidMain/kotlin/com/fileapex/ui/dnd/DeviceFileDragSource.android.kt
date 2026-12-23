@@ -144,12 +144,33 @@ private class FileCardDragShadow(
         }
         canvas.drawRoundRect(cardRect, radius, radius, border)
 
+        val badgeRadius = 11f * density
+        val badgeCx = cardRect.right - 2f * density
+        val badgeCy = cardRect.top + 2f * density
+        val badgeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF22C55E.toInt() }
+        val badgeRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f * density
+            color = Color.WHITE
+        }
+        val plusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2.2f * density
+            strokeCap = Paint.Cap.ROUND
+            color = Color.WHITE
+        }
+        canvas.drawCircle(badgeCx, badgeCy, badgeRadius, badgeFill)
+        canvas.drawCircle(badgeCx, badgeCy, badgeRadius, badgeRing)
+        val arm = 4.5f * density
+        canvas.drawLine(badgeCx - arm, badgeCy, badgeCx + arm, badgeCy, plusPaint)
+        canvas.drawLine(badgeCx, badgeCy - arm, badgeCx, badgeCy + arm, plusPaint)
+
         val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(200, 16, 22, 30)
         }
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
-            textSize = 11f * density
+            textSize = 12f * density
             textAlign = Paint.Align.CENTER
             isFakeBoldText = true
         }

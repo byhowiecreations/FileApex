@@ -45,4 +45,27 @@ class ShareOtherDrivesSettingTest {
         org.junit.Assert.assertEquals("", BaseAppSettings(store).sharing.receiveFolder.value)
         org.junit.Assert.assertTrue(BaseAppSettings(store).sharing.receiveInSubfolder.value)
     }
+
+    @Test
+    fun saveMediaToDcimDefaultsOffAndPersists() {
+        val store = MemoryKvStore()
+        val settings = BaseAppSettings(store)
+        assertFalse(settings.sharing.saveMediaToDcim.value)
+        settings.sharing.setSaveMediaToDcim(true)
+        assertTrue(BaseAppSettings(store).sharing.saveMediaToDcim.value)
+        settings.sharing.forgetInMemory()
+        assertFalse(settings.sharing.saveMediaToDcim.value)
+    }
+
+    @Test
+    fun mediaRoutingSendsOnlyImagesAndVideosToDcimWhenEnabled() {
+        val dcim = "/storage/emulated/0/DCIM/FileApex"
+        val general = "/storage/emulated/0/Download/FileApex"
+        org.junit.Assert.assertEquals(general, com.fileapex.platform.DownloadsPaths.route("photo.jpg", general, dcim, enabled = false))
+        org.junit.Assert.assertEquals(dcim, com.fileapex.platform.DownloadsPaths.route("photo.jpg", general, dcim, enabled = true))
+        org.junit.Assert.assertEquals(dcim, com.fileapex.platform.DownloadsPaths.route("clip.mp4", general, dcim, enabled = true))
+        org.junit.Assert.assertEquals(general, com.fileapex.platform.DownloadsPaths.route("doc.pdf", general, dcim, enabled = true))
+        org.junit.Assert.assertEquals(general, com.fileapex.platform.DownloadsPaths.route("song.mp3", general, dcim, enabled = true))
+        org.junit.Assert.assertEquals(general, com.fileapex.platform.DownloadsPaths.route("photo.jpg", general, null, enabled = true))
+    }
 }

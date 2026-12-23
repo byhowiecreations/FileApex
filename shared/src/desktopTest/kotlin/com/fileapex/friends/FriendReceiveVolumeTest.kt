@@ -2,8 +2,6 @@ package com.fileapex.friends
 
 import com.fileapex.friends.transfer.FriendReceiveFiles
 import java.io.File
-import java.nio.file.FileStore
-import java.nio.file.Path
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -13,7 +11,7 @@ import org.junit.rules.TemporaryFolder
 /** Android refuses `Files.getFileStore` with a SecurityException, which must not stop a phone from receiving. */
 class FriendReceiveVolumeTest {
     @get:Rule val temp = TemporaryFolder()
-    private val refused: (Path) -> FileStore = { throw SecurityException("EACCES") }
+    private val refused: (File) -> Any = { throw SecurityException("EACCES") }
 
     @Test fun aPlatformThatRefusesTheFileStoreStillReservesSpace() {
         val part = File(temp.root, "a.part")
@@ -22,7 +20,7 @@ class FriendReceiveVolumeTest {
     }
 
     @Test fun anyOtherFileStoreFailureAlsoFallsBackInsteadOfDroppingTheTransfer() {
-        listOf<(Path) -> FileStore>({ throw UnsupportedOperationException("no store") }, { throw java.io.IOException("no store") }).forEach { failing ->
+        listOf<(File) -> Any>({ throw UnsupportedOperationException("no store") }, { throw java.io.IOException("no store") }).forEach { failing ->
             val part = File(temp.root, "b.part")
             assertTrue(FriendReceiveFiles.reserve(part, 10L, { 1_000_000_000L }, failing))
             FriendReceiveFiles.release(part)

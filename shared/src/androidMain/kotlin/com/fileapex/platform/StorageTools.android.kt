@@ -1,6 +1,6 @@
 package com.fileapex.platform
 
-import com.fileapex.data.seal.SealedText
+import com.fileapex.data.seal.SealedFiles
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
@@ -233,7 +233,7 @@ private fun indexFile(root: File) = File(root, TRASH_INDEX_NAME)
 
 /** name -> (original path, trashed-at millis). */
 private fun readTrashIndex(root: File): Map<String, Pair<String, Long>> {
-    return SealedText.readFile(indexFile(root), TRASH_PURPOSE).lines().mapNotNull { line ->
+    return SealedFiles.readFile(indexFile(root), TRASH_PURPOSE).lines().mapNotNull { line ->
         val parts = line.split('\t')
         if (parts.size < 3) null else parts[0] to (parts[1] to (parts[2].toLongOrNull() ?: 0L))
     }.toMap()
@@ -242,7 +242,7 @@ private fun readTrashIndex(root: File): Map<String, Pair<String, Long>> {
 internal fun recordTrashOrigin(root: File, trashedName: String, originalPath: String) {
     cancellableCatching("StorageTools recordTrashOrigin") {
         val file = indexFile(root)
-        SealedText.writeFile(file, TRASH_PURPOSE, SealedText.readFile(file, TRASH_PURPOSE) + "$trashedName\t$originalPath\t${System.currentTimeMillis()}\n")
+        SealedFiles.writeFile(file, TRASH_PURPOSE, SealedFiles.readFile(file, TRASH_PURPOSE) + "$trashedName\t$originalPath\t${System.currentTimeMillis()}\n")
     }
 }
 
@@ -250,8 +250,8 @@ private fun removeTrashOrigin(root: File, trashedName: String) {
     cancellableCatching("StorageTools removeTrashOrigin") {
         val file = indexFile(root)
         if (!file.isFile) return
-        val kept = SealedText.readFile(file, TRASH_PURPOSE).lines().filter { it.isNotEmpty() && it.substringBefore('\t') != trashedName }
-        SealedText.writeFile(file, TRASH_PURPOSE, kept.joinToString("") { "$it\n" })
+        val kept = SealedFiles.readFile(file, TRASH_PURPOSE).lines().filter { it.isNotEmpty() && it.substringBefore('\t') != trashedName }
+        SealedFiles.writeFile(file, TRASH_PURPOSE, kept.joinToString("") { "$it\n" })
     }
 }
 

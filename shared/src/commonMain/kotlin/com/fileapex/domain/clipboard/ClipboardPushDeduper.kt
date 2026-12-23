@@ -1,5 +1,8 @@
 package com.fileapex.domain.clipboard
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.sha256Hex
 
@@ -12,7 +15,7 @@ object ClipboardPushDeduper {
     private var lastHash: String? = null
 
     private val seenHashes = mutableMapOf<String, Long>()
-    private val lock = Any()
+    private val lock = Lock()
     private var loaded = false
 
     // Changes made while the stored state could not be opened yet; applied over it when it opens.
@@ -28,7 +31,7 @@ object ClipboardPushDeduper {
     /** Reads the stored state; a state that is still locked is not an empty one, so it is read again on the next call. */
     private fun ensureLoaded() {
         if (loaded) return
-        synchronized(lock) {
+        lock.withLock {
             if (loaded) return
             val persisted = loader() ?: return
             persisted.seenHashes.forEach { (hash, at) -> if ((seenHashes[hash] ?: Long.MIN_VALUE) < at) seenHashes[hash] = at }
@@ -46,7 +49,7 @@ object ClipboardPushDeduper {
     }
 
     internal fun resetForTest(loader: () -> PersistedDeduperState?, saver: (String?, Map<String, Long>) -> Unit) {
-        synchronized(lock) {
+        lock.withLock {
             this.loader = loader
             this.saver = saver
             lastHash = null
@@ -74,7 +77,7 @@ object ClipboardPushDeduper {
         ensureLoaded()
         val hash = hashOf(trimmed)
         val now = TimeUtils.now()
-        synchronized(lock) {
+        lock.withLock {
             lastHash = hash
             seenHashes[hash] = now
             seenHashes.entries.removeAll { now - it.value > HASH_TTL_MS }
@@ -87,7 +90,7 @@ object ClipboardPushDeduper {
         if (trimmed.isEmpty()) return
         ensureLoaded()
         val hash = hashOf(trimmed)
-        synchronized(lock) {
+        lock.withLock {
             if (lastHash == hash) {
                 lastHash = null
             }
@@ -103,7 +106,7 @@ object ClipboardPushDeduper {
         ensureLoaded()
         val hash = hashOf(trimmed)
         val now = TimeUtils.now()
-        synchronized(lock) {
+        lock.withLock {
             if (lastHash == hash) return true
             val seenAt = seenHashes[hash] ?: return false
             if (now - seenAt < HASH_TTL_MS) return true
@@ -126,7 +129,7 @@ object ClipboardPushDeduper {
     fun shouldAllowManualPush(text: String): Boolean = !isDuplicate(text)
 
     fun clearSession() {
-        synchronized(lock) {
+        lock.withLock {
             lastHash = null
             seenHashes.clear()
             forgottenWhileLocked.clear()

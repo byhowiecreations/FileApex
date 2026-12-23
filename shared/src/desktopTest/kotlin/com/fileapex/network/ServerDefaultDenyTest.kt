@@ -4,6 +4,7 @@ import com.fileapex.util.TestPorts
 import com.fileapex.data.identity.LocalIdentity
 import java.net.HttpURLConnection
 import java.net.ServerSocket
+import java.net.URI
 import java.net.URL
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -39,7 +40,7 @@ class ServerDefaultDenyTest {
     }
 
     private fun headers(path: String): Pair<Int, Map<String, String>> {
-        val connection = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
+        val connection = URI("http://127.0.0.1:$port$path").toURL().openConnection() as HttpURLConnection
         connection.connectTimeout = 3000
         connection.readTimeout = 3000
         return try {
@@ -48,7 +49,7 @@ class ServerDefaultDenyTest {
     }
 
     private fun call(method: String, path: String, body: String? = null): Int {
-        val connection = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
+        val connection = URI("http://127.0.0.1:$port$path").toURL().openConnection() as HttpURLConnection
         connection.requestMethod = method
         connection.connectTimeout = 3000
         connection.readTimeout = 3000

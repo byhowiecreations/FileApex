@@ -9,6 +9,7 @@ import com.fileapex.domain.pairing.LanPairingDiscovery
 import com.fileapex.domain.pairing.PairingPayload
 import com.fileapex.network.ServerLifecycleManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow

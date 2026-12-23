@@ -1,11 +1,11 @@
 package com.fileapex.ui.explorer
 
+import com.fileapex.ui.PullToRefresh
 import com.fileapex.ui.closeSearchOnOutsidePress
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -36,7 +36,7 @@ internal fun ExplorerScope.ExplorerScaffoldContent(padding: PaddingValues) {
         if (isDesktopHost()) {
             Box(Modifier.fillMaxSize().padding(padding)) { explorerBody() }
         } else {
-            PullToRefreshBox(
+            PullToRefresh(
                 isRefreshing = state.isRefreshing,
                 onRefresh = viewModel::refresh,
                 modifier = Modifier

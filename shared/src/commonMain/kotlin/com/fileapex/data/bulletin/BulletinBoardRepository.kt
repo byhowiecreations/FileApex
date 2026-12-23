@@ -5,10 +5,12 @@ import com.fileapex.data.identity.LocalDeviceNameStore
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.data.note.NoteChecklistItem
 import com.fileapex.data.note.NoteRecord
+import com.fileapex.platform.PhotosAssetInfo
 import com.fileapex.util.cancellableCatching
 import com.fileapex.util.sha256HexFile
 import com.fileapex.util.TimeUtils
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -176,38 +178,49 @@ class BulletinBoardRepository(
         } else {
             BulletinContentType.FILE_METADATA
         }
-        val content = if (preview != null) {
-            json.encodeToString(
-                BulletinFileMetadata(
-                    fileName = fileName,
-                    sizeBytes = sizeBytes,
-                    sha256 = sha256,
-                    originNode = identity.deviceId,
-                    localPath = absolutePath,
-                    previewBase64 = preview
-                )
-            )
-        } else {
-            json.encodeToString(
-                BulletinFileMetadata(
-                    fileName = fileName,
-                    sizeBytes = sizeBytes,
-                    sha256 = sha256,
-                    originNode = identity.deviceId,
-                    localPath = absolutePath
-                )
-            )
-        }
+        val meta = BulletinFileMetadata(
+            fileName = fileName,
+            sizeBytes = sizeBytes,
+            sha256 = sha256,
+            originNode = identity.deviceId,
+            localPath = absolutePath,
+            previewBase64 = preview
+        )
+        storeOwnFile(identity.deviceId, selfName, meta, contentType, caption, messageId)
+    }
+
+    /** An own post of an iPhone Photos item: it keeps the item's library id and streams from the library whenever a peer asks. */
+    suspend fun ingestPhotosItem(
+        item: PhotosAssetInfo,
+        caption: String = "",
+        messageId: String? = null
+    ): MessageEntity = withContext(Dispatchers.IO) {
+        val identity = loadLocalIdentity()
+        val selfName = LocalDeviceNameStore.current().ifBlank { identity.deviceName }
+        val meta = BulletinPhotosItem.metadata(item, identity.deviceId)
+        val contentType = if (meta.previewBase64 != null) BulletinContentType.IMAGE_PREVIEW else BulletinContentType.FILE_METADATA
+        storeOwnFile(identity.deviceId, selfName, meta, contentType, caption, messageId)
+    }
+
+    private suspend fun storeOwnFile(
+        selfId: String,
+        selfName: String,
+        meta: BulletinFileMetadata,
+        contentType: Int,
+        caption: String,
+        messageId: String?
+    ): MessageEntity {
+        val content = json.encodeToString(meta)
         val message = MessageEntity(
             id = messageId ?: ("msg-" + TimeUtils.now() + "-" + (1000..9999).random()),
-            originDeviceId = identity.deviceId,
+            originDeviceId = selfId,
             senderName = selfName,
             content = if (caption.isNotBlank()) "$caption\n$content" else content,
             contentType = contentType,
             timestamp = TimeUtils.now()
         )
         messageDao.upsert(message.copy(updatedAt = BulletinStampClock.next()))
-        message
+        return message
     }
 
     suspend fun upsertFromSync(payload: BulletinMessagePayload): Boolean {
@@ -224,6 +237,7 @@ class BulletinBoardRepository(
             isDeleted = false,
             isPinned = locked
         )
+        if (incoming.isBlankRow()) return false
         BulletinChange.messageToStore(existing, incoming, BulletinStampClock.next())?.let { messageDao.upsert(it) }
         return true
     }
@@ -325,7 +339,7 @@ class BulletinBoardRepository(
         }.getOrNull()
     }
 
-    /** A peer's file path means nothing on this device and must never decide which local file is served. */
+    /** A peer's file path or Photos id means nothing on this device and must never decide which local file is served. */
     fun stripRemoteLocalPath(content: String, contentType: Int): String {
         if (contentType != BulletinContentType.FILE_METADATA &&
             contentType != BulletinContentType.IMAGE_PREVIEW
@@ -335,8 +349,8 @@ class BulletinBoardRepository(
         val meta = cancellableCatching("BulletinBoardRepository stripRemoteLocalPath") {
             json.decodeFromString<BulletinFileMetadata>(extractMetadataJson(content))
         }.getOrNull() ?: return content
-        if (meta.localPath.isNullOrBlank()) return content
-        return rebuildContent(content, meta.copy(localPath = null))
+        if (meta.localPath.isNullOrBlank() && meta.photosAssetId == null) return content
+        return rebuildContent(content, meta.copy(localPath = null, photosAssetId = null))
     }
 
     fun stripMissingLocalPath(content: String, contentType: Int): String {
@@ -349,12 +363,12 @@ class BulletinBoardRepository(
             json.decodeFromString<BulletinFileMetadata>(extractMetadataJson(content))
         }.getOrNull() ?: return content
         val stored = meta.localPath?.trim().orEmpty()
-        if (stored.isEmpty()) return content
-        val exists = cancellableCatching("BulletinBoardRepository stripMissingLocalPath 2") {
+        val exists = stored.isNotEmpty() && cancellableCatching("BulletinBoardRepository stripMissingLocalPath 2") {
             kotlinx.io.files.SystemFileSystem.exists(kotlinx.io.files.Path(stored))
         }.getOrDefault(false)
-        if (exists) return content
-        return rebuildContent(content, meta.copy(localPath = null))
+        if ((exists || stored.isEmpty()) && meta.photosAssetId == null) return content
+        // Content from elsewhere never names an item of this device's Photos library.
+        return rebuildContent(content, meta.copy(localPath = stored.takeIf { exists }, photosAssetId = null))
     }
 
     private fun extractMetadataJson(content: String): String = BulletinFileContent.metadataJson(content)

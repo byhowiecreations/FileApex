@@ -1,9 +1,11 @@
 package com.fileapex.network
 
+import com.fileapex.io.*
+import kotlinx.io.IOException
 import com.fileapex.i18n.AppI18n
 import com.fileapex.network.FileApexClient.Companion.PEER_CONNECT_TIMEOUT_MS
 import com.fileapex.network.FileApexClient.Companion.TRANSFER_IDLE_TIMEOUT_MS
-import java.util.concurrent.atomic.AtomicLong
+import com.fileapex.concurrent.AtomicLong
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -107,7 +109,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
         expectedSizeBytes: Long,
         onProgress: ((Long, Long) -> Unit)?
     ) {
-        var appender: java.io.RandomAccessFile? = null
+        var appender: RandomAccessFile? = null
         try {
             var bytesWritten = requestedOffset
             streamRemoteFile(
@@ -136,7 +138,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
             }
             try {
                 appender?.close()
-            } catch (_: java.io.IOException) {
+            } catch (_: IOException) {
             }
             appender = null
             verifyPart(host, port, remotePath, partPath)
@@ -144,7 +146,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
         } finally {
             try {
                 appender?.close()
-            } catch (_: java.io.IOException) {
+            } catch (_: IOException) {
             }
         }
     }
@@ -159,7 +161,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
         onProgress: ((Long, Long) -> Unit)?
     ) {
         val partPath = SocketFileStreamer.segmentPartPathFor(localTargetPath)
-        java.io.File(partPath).parentFile?.mkdirs()
+        File(partPath).parentFile?.mkdirs()
         val initial = RangeLedger.prepare(partPath, totalSize)
         val plan = TransferRanges.plan(totalSize, segments)
         val received = AtomicLong(TransferRanges.coveredBytes(initial).coerceAtMost(totalSize))
@@ -269,7 +271,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
         // The last range asks for one byte past the expected end so a file that grew since
         // listing fails loudly instead of finalizing truncated.
         val requestLength = (end - from) + if (isLast) 1L else 0L
-        java.io.RandomAccessFile(partPath, "rw").use { raf ->
+        RandomAccessFile(partPath, "rw").use { raf ->
             raf.seek(from)
             var position = from
             var recorded = from
@@ -288,15 +290,15 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
                     position += length.toLong()
                     onBytes(length.toLong())
                     if (position - recorded >= TransferRuntime.CHECKPOINT_BYTES) {
-                        raf.channel.force(false)
+                        raf.sync()
                         RangeLedger.record(partPath, totalSize, ByteSpan(from, position))
                         recorded = position
                     }
                 }
             } finally {
                 if (position > recorded) {
-                    cancellableCatching("PeerDownloadClient: raf.channel.force") {
-                        raf.channel.force(false)
+                    cancellableCatching("PeerDownloadClient: raf.sync") {
+                        raf.sync()
                         RangeLedger.record(partPath, totalSize, ByteSpan(from, position))
                     }
                 }

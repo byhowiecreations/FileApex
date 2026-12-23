@@ -1,11 +1,12 @@
 package com.fileapex.friends.transfer
 
+import com.fileapex.io.*
+import com.fileapex.security.crypto.Sha256Digest
+import com.fileapex.security.crypto.constantTimeEquals
+import com.fileapex.security.crypto.sha256
 import com.fileapex.domain.transfer.core.PiecePlan
 import com.fileapex.iroh.IrohStream
-import java.io.File
-import java.io.IOException
-import java.io.RandomAccessFile
-import java.security.MessageDigest
+import kotlinx.io.IOException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
@@ -93,7 +94,7 @@ class FriendsReceiver(
                         got += bytes.size
                         onEvent(FriendReceiveEvent.Progress(offer, offset + got))
                     }
-                    if (!MessageDigest.isEqual(MessageDigest.getInstance("SHA-256").also { it.update(piece, 0, length) }.digest(), expected)) {
+                    if (!constantTimeEquals(Sha256Digest().also { it.update(piece, 0, length) }.digest(), expected)) {
                         replyIfOpen(stream, "bad".encodeToByteArray())
                         return FriendReceiveResult.HashMismatch
                     }
@@ -112,7 +113,7 @@ class FriendsReceiver(
         }
         onEvent(FriendReceiveEvent.Verifying(offer))
         currentCoroutineContext().ensureActive()
-        if (offer.sha256.isNotEmpty() && !MessageDigest.isEqual(friendFileSha256(part).encodeToByteArray(), offer.sha256.encodeToByteArray())) {
+        if (offer.sha256.isNotEmpty() && !constantTimeEquals(friendFileSha256(part).encodeToByteArray(), offer.sha256.encodeToByteArray())) {
             if (!part.delete()) throw IOException("Could not remove corrupt friend partial file")
             FriendsWire.writeFrame(stream, "bad".encodeToByteArray())
             stream.finish()
@@ -138,17 +139,17 @@ class FriendsReceiver(
     companion object {
         /** Derived, so a sender can neither pick a path nor collide with another friend's transfer. */
         fun partName(friendKey: String, transferId: String): String {
-            val h = MessageDigest.getInstance("SHA-256").digest("$friendKey|$transferId".encodeToByteArray())
-            return ".fileapex-" + h.take(16).joinToString("") { "%02x".format(it) } + ".part"
+            val h = sha256("$friendKey|$transferId".encodeToByteArray())
+            return ".fileapex-" + h.copyOf(16).toHexString() + ".part"
         }
 
         fun sha256(file: File): String {
-            val d = MessageDigest.getInstance("SHA-256")
-            file.inputStream().use { input ->
+            val d = Sha256Digest()
+            file.openSource().use { input ->
                 val buf = ByteArray(FriendsWire.CHUNK)
-                while (true) { val n = input.read(buf); if (n < 0) break; d.update(buf, 0, n) }
+                while (true) { val n = input.readAtMostTo(buf, 0, buf.size); if (n < 0) break; d.update(buf, 0, n) }
             }
-            return d.digest().joinToString("") { "%02x".format(it) }
+            return d.digest().toHexString()
         }
     }
 }
@@ -211,7 +212,7 @@ object FriendsSender {
                     }
                     val length = plan.lengthAt(sent)
                     raf.readFully(piece, 0, length)
-                    val digest = MessageDigest.getInstance("SHA-256").also { it.update(piece, 0, length) }.digest()
+                    val digest = Sha256Digest().also { it.update(piece, 0, length) }.digest()
                     FriendsWire.writeRaw(stream, byteArrayOf(FriendsWire.TAG_CHUNK.toByte()) + digest)
                     var written = 0
                     while (written < length) {

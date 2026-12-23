@@ -1,6 +1,7 @@
 package com.fileapex.domain.diagnostics
 
 import com.fileapex.data.db.seal.FieldSealer
+import com.fileapex.data.seal.SealedFiles
 import com.fileapex.data.seal.SealedText
 import com.fileapex.platform.DesktopPlatformPaths
 import java.io.File
@@ -21,5 +22,5 @@ internal actual fun readDeviceDetailsCacheRaw(): String? {
 }
 
 internal actual fun writeDeviceDetailsCacheRaw(raw: String) {
-    cancellableCatching("DeviceDetailsCache.desktop: SealedText.writeFile") { SealedText.writeFile(cacheFile(), PURPOSE, raw) }
+    cancellableCatching("DeviceDetailsCache.desktop: SealedFiles.writeFile") { SealedFiles.writeFile(cacheFile(), PURPOSE, raw) }
 }

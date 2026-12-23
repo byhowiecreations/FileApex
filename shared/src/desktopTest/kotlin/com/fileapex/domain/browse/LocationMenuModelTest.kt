@@ -86,4 +86,61 @@ class LocationMenuModelTest {
         assertTrue(!LocationMenuModel.isPhonePlatform("macOS"))
         assertTrue(!LocationMenuModel.isPhonePlatform(""))
     }
+
+    @Test fun aSandboxedRootShowsUnderItsFolderNameNotItsContainerPath() {
+        val root = "/var/mobile/Containers/Data/Application/5F3E/Documents"
+        assertEquals("FileApex", LocationMenuModel.displayPath(root, root, "FileApex"))
+        assertEquals("FileApex/Photos/2026", LocationMenuModel.displayPath("$root/Photos/2026", root, "FileApex"))
+    }
+
+    @Test fun pathsOutsideTheSandboxedRootAndOtherPlatformsStayAsTheyAre() {
+        val root = "/var/mobile/Containers/Data/Application/5F3E/Documents"
+        assertEquals("/private/var/mobile/Other", LocationMenuModel.displayPath("/private/var/mobile/Other", root, "FileApex"))
+        assertEquals("$root/Photos", LocationMenuModel.displayPath("$root/Photos", root, null))
+        assertEquals("/Users/cliff/src", LocationMenuModel.displayPath("/Users/cliff/src", "/Users/cliff", null))
+    }
+
+    @Test fun theDriveNamesOfAPairedSandboxedDeviceAreReadOnlyOutsideItsTopFolder() {
+        val root = "/var/mobile/Containers/Data/Application/5F3E/Documents"
+        val library = "/var/mobile/Containers/Data/Application/5F3E/Library/Caches/PhotosLibrary"
+        assertTrue(LocationMenuModel.needsDriveNames("$library/Photos", root, "FileApex"))
+        assertEquals(false, LocationMenuModel.needsDriveNames("$root/Trips", root, "FileApex"))
+        assertEquals(false, LocationMenuModel.needsDriveNames("/Volumes/USB", "/Users/cliff", null))
+    }
+
+    @Test fun aSiblingFolderWithTheRootNameAsPrefixIsNotInsideTheRoot() {
+        val root = "/var/mobile/Containers/Data/Application/5F3E/Documents"
+        assertEquals("$root-old/a", LocationMenuModel.displayPath("$root-old/a", root, "FileApex"))
+    }
+
+    @Test fun aGrantedFolderOutsideTheRootShowsUnderItsOwnName() {
+        val root = "/var/mobile/Containers/Data/Application/5F3E/Documents"
+        val blip = BrowsePlace("Blip", "/var/mobile/Containers/Data/Application/9A11/Documents", isDrive = true)
+        val nested = BrowsePlace("Shots", "/var/mobile/Containers/Data/Application/9A11/Documents/Shots", isDrive = true)
+        assertEquals("Blip", LocationMenuModel.displayPath(blip.path, root, "FileApex", listOf(blip)))
+        assertEquals("Blip/a/b", LocationMenuModel.displayPath("${blip.path}/a/b", root, "FileApex", listOf(blip)))
+        assertEquals("Shots/x", LocationMenuModel.displayPath("${nested.path}/x", root, "FileApex", listOf(blip, nested)))
+    }
+
+    private val app = "/app/Documents"
+    private val library = "/app/Library/Caches/PhotosLibrary"
+    private val iphonePlaces = listOf(BrowsePlace("Media", library, isDrive = true), BrowsePlace("USB", "/usb", isDrive = true))
+
+    private fun iphoneMenu(current: String, recents: List<String> = emptyList(), mode: TrailMode = TrailMode.Breadcrumb) = LocationMenuModel.build(
+        iphonePlaces, emptyList(), recents, current, app, iphonePlaces.map { it.path },
+        LocationMenuConfig(emptySet(), emptySet(), mode), albumsAtRoot = library, rootListed = true
+    )
+
+    @Test
+    fun albumsListedAtTheTopNeedNoEntryOfTheirOwn() {
+        assertEquals(listOf("USB"), iphoneMenu(app).drives.map { it.label })
+        assertEquals(emptyList<String>(), iphoneMenu(app, recents = listOf(library), mode = TrailMode.Recent).trail.map { it.path })
+    }
+
+    @Test
+    fun theWayBackFromAnAlbumIsTheRootWhichTheMenuAlreadyLists() {
+        assertEquals(emptyList<String>(), iphoneMenu("$library/Photos").trail.map { it.path })
+        assertEquals(listOf("$app/Work"), iphoneMenu("$app/Work/2026").trail.map { it.path })
+        assertEquals(listOf("/usb"), iphoneMenu("/usb/Clips").trail.map { it.path })
+    }
 }

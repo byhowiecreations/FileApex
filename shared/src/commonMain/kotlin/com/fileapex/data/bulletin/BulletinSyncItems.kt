@@ -6,7 +6,8 @@ import kotlinx.serialization.json.Json
 internal class BulletinSyncItems(private val repository: BulletinBoardRepository) {
     private val json = Json { encodeDefaults = true }
 
-    fun message(message: MessageEntity) = BulletinSyncItem(
+    /** Null for a blank row, which is never sent. */
+    fun message(message: MessageEntity): BulletinSyncItem? = if (message.isBlankRow()) null else BulletinSyncItem(
         payloadType = BulletinPayloadType.MESSAGE,
         payloadId = message.id,
         body = json.encodeToString(
@@ -31,7 +32,7 @@ internal class BulletinSyncItems(private val repository: BulletinBoardRepository
         )
     )
 
-    fun checklistItem(item: ChecklistItemEntity) = BulletinSyncItem(
+    fun checklistItem(item: ChecklistItemEntity): BulletinSyncItem? = if (item.isBlankRow()) null else BulletinSyncItem(
         payloadType = BulletinPayloadType.CHECKLIST_ITEM,
         payloadId = item.itemId,
         body = json.encodeToString(BulletinChecklist.toPayload(item))

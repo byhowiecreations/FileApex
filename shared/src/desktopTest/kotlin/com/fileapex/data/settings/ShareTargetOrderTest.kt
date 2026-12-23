@@ -25,13 +25,13 @@ class ShareTargetOrderTest {
     }
 
     @Test
-    fun moveShiftsOneStepAndStopsAtTheEnds() {
+    fun moveToPutsADeviceAtTheNewPlaceAndIgnoresPlacesOutsideTheList() {
         val order = listOf("a", "b", "c")
-        assertEquals(listOf("b", "a", "c"), ShareTargetOrder.move(order, "b", -1))
-        assertEquals(listOf("a", "c", "b"), ShareTargetOrder.move(order, "b", 1))
-        assertEquals(order, ShareTargetOrder.move(order, "a", -1))
-        assertEquals(order, ShareTargetOrder.move(order, "c", 1))
-        assertEquals(order, ShareTargetOrder.move(order, "x", 1))
+        assertEquals(listOf("c", "a", "b"), ShareTargetOrder.moveTo(order, 2, 0))
+        assertEquals(listOf("b", "c", "a"), ShareTargetOrder.moveTo(order, 0, 2))
+        assertEquals(order, ShareTargetOrder.moveTo(order, 1, 1))
+        assertEquals(order, ShareTargetOrder.moveTo(order, -1, 1))
+        assertEquals(order, ShareTargetOrder.moveTo(order, 0, 9))
     }
 
     @Test

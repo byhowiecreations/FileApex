@@ -1,8 +1,10 @@
 package com.fileapex.domain.transfer
 
+import com.fileapex.io.*
 import com.fileapex.data.db.PendingTransferEntity
 import com.fileapex.data.db.QueuedSourceSnapshot
 import com.fileapex.data.db.QueuedTransferSourceKind
+import com.fileapex.platform.PhotosAssets
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.serialization.builtins.ListSerializer
@@ -78,8 +80,14 @@ internal object QueuedTransferSources {
             null -> null
         }
 
-    /** Name of a queued local file that no longer matches what was queued (size or modified time), or null. */
-    fun changedSourceName(entity: PendingTransferEntity): String? {
+    /**
+     * Name of a queued local file that no longer matches what was queued (size or modified time), or null.
+     * A Photos original cannot change under its library id, and its file is a copy made for the send, so its time says nothing.
+     */
+    fun changedSourceName(
+        entity: PendingTransferEntity,
+        isLibraryItem: (String) -> Boolean = { PhotosAssets.at(it) != null }
+    ): String? {
         if (cancellableCatching("QueuedTransferSources: QueuedTransferSourceKind.valueOf") { QueuedTransferSourceKind.valueOf(entity.sourceKind) }.getOrNull() !=
             QueuedTransferSourceKind.Sources
         ) {
@@ -90,20 +98,34 @@ internal object QueuedTransferSources {
         }.getOrNull() ?: return null
         return snapshots.firstOrNull { snapshot ->
             if (!snapshot.remoteHost.isNullOrBlank() || snapshot.modifiedEpochMs <= 0L) return@firstOrNull false
-            val file = java.io.File(snapshot.absolutePath)
-            file.isFile && (file.lastModified() != snapshot.modifiedEpochMs || file.length() != snapshot.sizeBytes)
+            val file = File(snapshot.absolutePath)
+            file.isFile && (file.lastModified() != snapshot.modifiedEpochMs || file.length() != snapshot.sizeBytes) && !isLibraryItem(snapshot.absolutePath)
         }?.fileName
     }
 
-    /** Name of the first queued local file that is gone from disk (after looking in the usual folders), or null. Remote sources are not checked here. */
-    fun missingSourceName(entity: PendingTransferEntity): String? {
-        val paths = when (cancellableCatching("QueuedTransferSources: QueuedTransferSourceKind.valueOf") { QueuedTransferSourceKind.valueOf(entity.sourceKind) }.getOrNull()) {
+    private fun localPathsOf(entity: PendingTransferEntity): List<String> =
+        when (cancellableCatching("QueuedTransferSources: QueuedTransferSourceKind.valueOf") { QueuedTransferSourceKind.valueOf(entity.sourceKind) }.getOrNull()) {
             QueuedTransferSourceKind.LocalRoots -> absolutePathsFromEntity(entity)
             QueuedTransferSourceKind.Sources -> cancellableCatching("QueuedTransferSources: json.decodeFromString") {
                 json.decodeFromString(ListSerializer(QueuedSourceSnapshot.serializer()), entity.sourceJson)
             }.getOrDefault(emptyList()).filter { it.remoteHost.isNullOrBlank() }.map { it.absolutePath }
             null -> emptyList()
         }
+
+    /** Makes each queued local file real first; one that cannot be made stays missing and is reported by [missingSourceName]. */
+    suspend fun prepareLocalSources(entity: PendingTransferEntity, prepare: suspend (String) -> Unit) {
+        for (path in localPathsOf(entity)) {
+            try {
+                prepare(path)
+            } catch (e: IllegalStateException) {
+                continue
+            }
+        }
+    }
+
+    /** Name of the first queued local file that is gone from disk (after looking in the usual folders), or null. Remote sources are not checked here. */
+    fun missingSourceName(entity: PendingTransferEntity): String? {
+        val paths = localPathsOf(entity)
         val gone = paths.firstOrNull { !SystemFileSystem.exists(Path(healPathIfMissing(it))) } ?: return null
         return pathSummary(listOf(gone))
     }
@@ -192,7 +214,7 @@ internal object QueuedTransferSources {
                 sizeBytes = sizeBytes,
                 absolutePath = absolutePath,
                 relativeDestPath = relativeDestPath,
-                modifiedEpochMs = java.io.File(absolutePath).lastModified().coerceAtLeast(0L)
+                modifiedEpochMs = File(absolutePath).lastModified().coerceAtLeast(0L)
             )
             is MultiCopySource.Remote -> QueuedSourceSnapshot(
                 fileName = fileName,

@@ -1,5 +1,6 @@
 package com.fileapex.membership
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import java.io.File
 import java.security.KeyPairGenerator
 import kotlinx.coroutines.runBlocking
@@ -15,6 +16,8 @@ import org.junit.Test
  * committed file wrong, so the Go side is never left behind.
  */
 class ChainVectorsTest {
+    private val lenientJson = Json { ignoreUnknownKeys = true }
+
     @Serializable
     data class Vector(val records: List<VectorRecord>, val views: List<VectorView>)
 
@@ -29,7 +32,7 @@ class ChainVectorsTest {
 
     private class Dev(val id: String) {
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        val signer = EcEventSigner(id, pair.private, pair.public)
+        val signer = EcEventSigner(id, JcaEcdsaP256Signer(pair.private, pair.public))
         val key get() = signer.publicKey
     }
 
@@ -86,7 +89,7 @@ class ChainVectorsTest {
     @Test
     fun theCommittedVectorsStillHoldForKotlin() = runBlocking {
         assertTrue("the vectors are missing: run writeTheVectors with CHAIN_VECTORS_OUT=${file.path}", file.isFile)
-        val vector = Json { ignoreUnknownKeys = true }.decodeFromString(Vector.serializer(), file.readText())
+        val vector = lenientJson.decodeFromString(Vector.serializer(), file.readText())
         for (entry in vector.records) {
             assertEquals("hash of ${entry.record.kind} ${entry.record.seq}", entry.hash, entry.record.hash())
             assertTrue("signature of ${entry.record.kind} ${entry.record.seq}", ChainRecords.verify(entry.record))

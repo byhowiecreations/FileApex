@@ -283,7 +283,7 @@ class ClipboardAccessibilityService : AccessibilityService() {
         return try {
             if (source?.isPassword == true) return null
             ClipboardCopySignals.textFromNodeEvent(
-                eventTexts = event.text?.mapNotNull { it?.toString() },
+                eventTexts = event.text.mapNotNull { it?.toString() },
                 sourceText = source?.text?.toString(),
                 fromIndex = event.fromIndex,
                 toIndex = event.toIndex,

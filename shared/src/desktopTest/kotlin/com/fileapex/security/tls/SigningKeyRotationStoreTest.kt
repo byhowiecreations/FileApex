@@ -103,7 +103,7 @@ class SigningKeyRotationStoreTest {
         val oldFormat = java.nio.ByteBuffer.allocate(8 + private.size + public.size).putInt(private.size).put(private).putInt(public.size).put(public).array()
         VaultFile(dir(), "signing_key.v1", emptyList(), "test").write(oldFormat)
         val s = store()
-        assertEquals(MembershipKeys.encode(pair.public), keyOf(s))
+        assertEquals(MembershipKeys.encode(pair.public.encoded), keyOf(s))
         assertEquals(KeyAlgorithm.EC_P256, MembershipKeys.algorithmOf(keyOf(s)))
         assertEquals("rotating keeps working from the old format", keyOf(s), s.signer("mac").publicKey)
         s.stageRotation()

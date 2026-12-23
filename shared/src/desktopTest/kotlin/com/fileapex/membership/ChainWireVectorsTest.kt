@@ -1,5 +1,6 @@
 package com.fileapex.membership
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import com.fileapex.domain.peer.PeerNodeState
 import com.fileapex.network.FileApexHttpClientFactory
 import java.io.File
@@ -25,7 +26,7 @@ class ChainWireVectorsTest {
 
     private class Dev(val id: String) {
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        val signer = EcEventSigner(id, pair.private, pair.public)
+        val signer = EcEventSigner(id, JcaEcdsaP256Signer(pair.private, pair.public))
     }
 
     private fun profile(id: String, name: String) = PeerNodeState(

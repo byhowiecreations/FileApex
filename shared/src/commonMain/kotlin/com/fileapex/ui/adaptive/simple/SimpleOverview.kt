@@ -1,5 +1,6 @@
 package com.fileapex.ui.adaptive.simple
 
+import com.fileapex.io.*
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +55,6 @@ import com.fileapex.ui.DemoModeBanner
 import com.fileapex.ui.devices.ReachedByField
 import com.fileapex.ui.dnd.deviceFileDropTarget
 import com.fileapex.util.cancellableCatching
-import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -119,7 +119,7 @@ internal fun SimpleOverview(
             .fillMaxSize()
             .deviceFileDropTarget(onHoverChange = { dropHover = it }, onFilesDropped = onFilesDropped)
     ) {
-        val showDropHint = currentPlatformLabel() != "Android" && rows.isEmpty() && !isDemoActive
+        val showDropHint = com.fileapex.platform.PlatformFeatures.homeTakesDroppedFiles(currentPlatformLabel()) && rows.isEmpty() && !isDemoActive
         Column(
             modifier = Modifier
                 .fillMaxSize()

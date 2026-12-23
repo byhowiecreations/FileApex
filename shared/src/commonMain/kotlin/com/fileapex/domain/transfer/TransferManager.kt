@@ -19,6 +19,7 @@ import com.fileapex.network.TransferCancelledException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.async
@@ -185,7 +186,8 @@ class TransferManager(
     suspend fun sendToDevices(
         sources: List<MultiCopySource>,
         selectedDevices: List<MultiCopyDeviceOption>,
-        skipTransferPrepare: Boolean = false
+        skipTransferPrepare: Boolean = false,
+        transferKey: String? = null
     ): TransferBatchResult {
         awaitReady()
         require(sources.isNotEmpty()) { AppI18n.t("select_at_least_one_file") }
@@ -195,7 +197,7 @@ class TransferManager(
         try {
             return coroutineScope {
                 // A child job, so a user cancel stops this batch without cancelling the caller (queue drain).
-                val work = async { sendPrepared(sources, selectedDevices, skipTransferPrepare) }
+                val work = async { sendPrepared(sources, selectedDevices, skipTransferPrepare, transferKey) }
                 val unregisterCancel = TransferActivityGuard.registerCancelable(
                     work,
                     currentCoroutineContext()[TransferOwner]?.id.orEmpty()
@@ -220,7 +222,8 @@ class TransferManager(
     private suspend fun sendPrepared(
         sources: List<MultiCopySource>,
         selectedDevices: List<MultiCopyDeviceOption>,
-        skipTransferPrepare: Boolean
+        skipTransferPrepare: Boolean,
+        transferKey: String?
     ): TransferBatchResult {
         val verifiedSources = sources.verifiedFromDisk()
         val remoteTargets = selectedDevices.filter { !it.isLocal }
@@ -241,11 +244,11 @@ class TransferManager(
                 directDevices
             }
         }
-        val firstPass = transferService.multiCopyToDevices(verifiedSources, devicesForTransfer)
+        val firstPass = transferService.multiCopyToDevices(verifiedSources, devicesForTransfer, transferKey)
         val results = if (skipTransferPrepare) {
             firstPass
         } else {
-            retryMovedPeers(verifiedSources, firstPass, devicesForTransfer)
+            retryMovedPeers(verifiedSources, firstPass, devicesForTransfer, transferKey)
         }
         return TransferBatchResult.from(results, verifiedSources, devicesForTransfer)
     }
@@ -308,7 +311,8 @@ class TransferManager(
     private suspend fun retryMovedPeers(
         sources: List<MultiCopySource>,
         results: List<MultiCopyResult>,
-        devices: List<MultiCopyDeviceOption>
+        devices: List<MultiCopyDeviceOption>,
+        transferKey: String?
     ): List<MultiCopyResult> {
         val unreachableIds = results.flatMapTo(HashSet()) { it.unreachableDeviceIds }
         if (unreachableIds.isEmpty() || results.size != sources.size) return results
@@ -328,7 +332,7 @@ class TransferManager(
             moved.map { device ->
                 async {
                     val indexes = results.indices.filter { device.deviceId in results[it].unreachableDeviceIds }
-                    val retried = transferService.multiCopyToDevices(indexes.map { sources[it] }, listOf(device))
+                    val retried = transferService.multiCopyToDevices(indexes.map { sources[it] }, listOf(device), transferKey)
                     indexes.zip(retried)
                 }
             }.awaitAll()

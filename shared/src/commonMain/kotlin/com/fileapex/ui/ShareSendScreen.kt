@@ -1,5 +1,6 @@
 package com.fileapex.ui
 
+import com.fileapex.io.File
 import com.fileapex.ui.transfer.TransferRowDensity
 import com.fileapex.ui.transfer.LiveTransferRow
 import com.fileapex.i18n.stringRes
@@ -269,7 +270,7 @@ fun ShareSendScreen(
                 ready = state.filesReady && !state.isDirectSend && !state.isSending && !state.isPreparing,
                 devicesSelected = state.selectedDeviceIds.isNotEmpty(),
                 share = friendShare,
-                files = { payload.files.map { java.io.File(it.absolutePath) } },
+                files = { payload.files.map { File(it.absolutePath) } },
                 sendToDevices = viewModel::send,
                 finishWithoutDevices = { viewModel.cancelCleanup(); onFinished() }
             )
@@ -294,11 +295,11 @@ private fun SharePreparingContent(modifier: Modifier = Modifier) {
 @Composable
 private fun SingleFileShareLinkRow(payload: IncomingSharePayload, eligible: Boolean) {
     val singleShareFile = if (eligible && payload.files.size == 1) {
-        java.io.File(payload.files[0].absolutePath)
+        File(payload.files[0].absolutePath)
     } else {
         null
     } ?: return
-    var shareLinkTarget by remember { mutableStateOf<java.io.File?>(null) }
+    var shareLinkTarget by remember { mutableStateOf<File?>(null) }
     shareLinkTarget?.let { targetFile ->
         com.fileapex.drop.ui.GuestDropDialog(
             file = targetFile,

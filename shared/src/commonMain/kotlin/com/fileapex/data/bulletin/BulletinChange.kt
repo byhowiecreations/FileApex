@@ -6,8 +6,9 @@ package com.fileapex.data.bulletin
  * once and keeps its stamp. Otherwise two devices would keep re-sending each other the same rows.
  */
 object BulletinChange {
-    /** The row to write, or null when [existing] already holds the same message. */
+    /** The row to write, or null when [existing] already holds the same message or [incoming] is blank. */
     fun messageToStore(existing: MessageEntity?, incoming: MessageEntity, nowMs: Long): MessageEntity? {
+        if (incoming.isBlankRow()) return null
         val merged = incoming.copy(content = BulletinFileContent.keepStoredPath(existing, incoming))
         if (existing != null && existing.copy(updatedAt = 0L) == merged.copy(updatedAt = 0L)) return null
         return merged.copy(updatedAt = nowMs)

@@ -1,9 +1,9 @@
 package com.fileapex.domain.clipboard
 
+import com.fileapex.util.Base64Std
 import com.fileapex.i18n.AppI18n
 import com.fileapex.platform.BriefToast
 import com.fileapex.platform.PlatformClipboard
-import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 import com.fileapex.util.cancellableCatching
 
@@ -23,7 +23,7 @@ object ClipboardImageEnvelope {
     fun encode(imageBytes: ByteArray, mimeType: String = "image/png"): String? {
         if (imageBytes.isEmpty() || imageBytes.size > MAX_RAW_IMAGE_BYTES) return null
         val safeMime = mimeType.trim().lowercase().takeIf { it.startsWith("image/") } ?: "image/png"
-        val body = Base64.encode(imageBytes)
+        val body = Base64Std.encode(imageBytes)
         return "$PREFIX$safeMime\n$body"
     }
 
@@ -37,7 +37,7 @@ object ClipboardImageEnvelope {
         if (!mime.startsWith("image/")) return null
         val b64 = rest.substring(newline + 1).trim()
         if (b64.isEmpty()) return null
-        val decoded = cancellableCatching("ClipboardImageEnvelope: Base64.decode") { Base64.decode(b64) }.getOrNull() ?: return null
+        val decoded = cancellableCatching("ClipboardImageEnvelope: Base64.decode") { Base64Std.decode(b64) }.getOrNull() ?: return null
         if (decoded.isEmpty() || decoded.size > MAX_RAW_IMAGE_BYTES) return null
         return DecodedImage(mimeType = mime, bytes = decoded)
     }

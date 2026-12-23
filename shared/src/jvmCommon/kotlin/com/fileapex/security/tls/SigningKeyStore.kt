@@ -1,5 +1,6 @@
 package com.fileapex.security.tls
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import com.fileapex.membership.DeviceSigningKeys
 import com.fileapex.membership.EcEventSigner
 import com.fileapex.membership.Ed25519EventSigner
@@ -96,7 +97,7 @@ class SigningKeyStore(directory: File, vaults: List<TlsSecretVault>) : DeviceSig
     private fun slotSigner(deviceId: String, slot: Slot): EventSigner = when (slot.algorithm) {
         KeyAlgorithm.EC_P256 -> {
             val factory = KeyFactory.getInstance("EC")
-            EcEventSigner(deviceId, factory.generatePrivate(PKCS8EncodedKeySpec(slot.secret)), factory.generatePublic(X509EncodedKeySpec(slot.publicKey)))
+            EcEventSigner(deviceId, JcaEcdsaP256Signer(factory.generatePrivate(PKCS8EncodedKeySpec(slot.secret)), factory.generatePublic(X509EncodedKeySpec(slot.publicKey))))
         }
         KeyAlgorithm.ED25519 -> Ed25519EventSigner(deviceId, slot.secret)
     }

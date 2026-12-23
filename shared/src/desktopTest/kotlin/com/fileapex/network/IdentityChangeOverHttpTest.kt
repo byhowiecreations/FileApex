@@ -1,5 +1,6 @@
 package com.fileapex.network
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import com.fileapex.util.TestPorts
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.device.DeviceRepository
@@ -59,7 +60,7 @@ class IdentityChangeOverHttpTest {
 
     private class Dev(val id: String) {
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        val signer = EcEventSigner(id, pair.private, pair.public)
+        val signer = EcEventSigner(id, JcaEcdsaP256Signer(pair.private, pair.public))
     }
 
     private val macId = "mac"
@@ -141,7 +142,7 @@ class IdentityChangeOverHttpTest {
         front = TlsFrontServer({ serverIdentity }, directory, lanIp!!, 0, bridgePort) { _, _ -> }
         tlsPort = front!!.start()
         val macEntry = PairedDeviceEntity(
-            deviceId = macId, deviceName = "Mac", lastKnownIp = lanIp!!, port = httpPort,
+            deviceId = macId, deviceName = "Mac", lastKnownIp = lanIp, port = httpPort,
             publicKeyHash = "", rootPath = "/", tlsPin = serverIdentity.pin, tlsPort = tlsPort
         )
         PeerTlsRoutes.update(listOf(macEntry))
@@ -184,7 +185,7 @@ class IdentityChangeOverHttpTest {
         run.join()
         assertEquals(IdentityChangeRequester.State.Done(macId), req.state.value)
         assertEquals(macId, asked!!.peerId)
-        assertEquals(memberCode, asked!!.code)
+        assertEquals(memberCode, asked.code)
         val state = log.view().state
         assertFalse(state.member(oldId)!!.active)
         assertTrue(state.member(newId)!!.active)

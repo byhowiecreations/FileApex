@@ -1,5 +1,11 @@
 package com.fileapex.friends
 
+import com.fileapex.io.*
+import kotlinx.coroutines.IO
+import com.fileapex.concurrent.concurrentSet
+import com.fileapex.concurrent.AtomicReference
+import com.fileapex.util.Base64Std
+import com.fileapex.security.crypto.secureRandomBytes
 import com.fileapex.data.db.FileApexDatabase
 import com.fileapex.data.settings.BaseAppSettings
 import com.fileapex.data.settings.AppSettings
@@ -17,12 +23,9 @@ import com.fileapex.iroh.IrohStream
 import com.fileapex.platform.defaultDownloadsDir
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.sha256Hex
-import java.io.File
-import java.io.IOException
-import java.security.SecureRandom
-import java.util.Base64
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.io.IOException
+import com.fileapex.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.AtomicInteger
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.*
@@ -58,7 +61,7 @@ object FriendsHub {
     private val receiveJobs = ConcurrentHashMap<String, Job>()
     private val streams = ConcurrentHashMap<String, IrohStream>()
     private val partFiles = ConcurrentHashMap<String, File>()
-    private val userCanceled = ConcurrentHashMap.newKeySet<String>()
+    private val userCanceled = concurrentSet<String>()
 
     /** Offers waiting for the user's Accept. */
     val pendingOffers: StateFlow<List<PendingFriendOffer>> = offers.pendingOffers
@@ -78,7 +81,7 @@ object FriendsHub {
             .take(max).map { FriendShareTarget(it.friendKey, it.label, it.groupName) }
     }
 
-    private val preselectedShare = java.util.concurrent.atomic.AtomicReference<String?>(null)
+    private val preselectedShare = AtomicReference<String?>(null)
     /** A friend picked in the system share sheet; the share screen opens with that friend ticked. */
     fun preselectShare(friendKey: String) { preselectedShare.set(friendKey) }
     fun takePreselectedShare(): String? = preselectedShare.getAndSet(null)
@@ -124,11 +127,11 @@ object FriendsHub {
 
     private fun friendsKey(): ByteArray {
         val settings = settingsProvider()
-        val stored = com.fileapex.util.cancellableCatching("reading the stored Friends key") { Base64.getDecoder().decode(settings.friends.secretKeyBase64()) }.getOrNull()
+        val stored = com.fileapex.util.cancellableCatching("reading the stored Friends key") { Base64Std.decode(settings.friends.secretKeyBase64()) }.getOrNull()
         if (stored != null && stored.size == 32) return stored
         SecretAvailability.requireAvailable(BaseAppSettings.KEY_FRIENDS_SECRET_KEY)
-        val fresh = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        settings.friends.setSecretKeyBase64(Base64.getEncoder().encodeToString(fresh))
+        val fresh = secureRandomBytes(32)
+        settings.friends.setSecretKeyBase64(Base64Std.encode(fresh))
         return fresh
     }
 
@@ -162,7 +165,7 @@ object FriendsHub {
             try {
                 val inbound = ep.accept() ?: return
                 scope.launch {
-                    try { handle(inbound) } catch (e: CancellationException) { throw e } catch (e: Exception) { println("FriendsHub: stream ended :: ${e::class.simpleName} ${e.stackTrace.take(5).joinToString(">") { it.className.substringAfterLast('.') + "." + it.methodName }}") }
+                    try { handle(inbound) } catch (e: CancellationException) { throw e } catch (e: Exception) { println("FriendsHub: stream ended :: ${e::class.simpleName}") }
                 }.invokeOnCompletion { inboundSlots.release() }
                 handedOff = true
             } finally { if (!handedOff) inboundSlots.release() }
@@ -328,7 +331,7 @@ object FriendsHub {
                     is FriendReceiveEvent.Progress -> id?.let { board.progress(it, event.received) }
                     is FriendReceiveEvent.Verifying -> id?.let { board.status(it, FriendTransferStatus.VERIFYING) }
                     is FriendReceiveEvent.Declined -> board.put(
-                        FriendTransfer("d" + SecureRandom().nextLong().toString(16), link.friendKey, link.label, FriendTransferDirection.RECEIVE, FriendsWire.safeName(event.offer.fileName), event.offer.sizeBytes, 0L, FriendTransferStatus.REFUSED, note = event.reason)
+                        FriendTransfer("d" + secureRandomBytes(8).toHexString(), link.friendKey, link.label, FriendTransferDirection.RECEIVE, FriendsWire.safeName(event.offer.fileName), event.offer.sizeBytes, 0L, FriendTransferStatus.REFUSED, note = event.reason)
                             .also { scope.launch { delay(FINISHED_KEEP_MS); board.drop(it.id) } }
                     )
                 }
@@ -349,7 +352,7 @@ object FriendsHub {
                     }
                     db().putIncoming(
                         FriendIncomingEntity(
-                            "r" + SecureRandom().nextLong().toString(16), link.friendKey, result.file.name, result.file.length(),
+                            "r" + secureRandomBytes(8).toHexString(), link.friendKey, result.file.name, result.file.length(),
                             FriendsReceiver.sha256(result.file), "RECEIVED", result.file.length(), result.file.absolutePath, TimeUtils.now()
                         )
                     )
@@ -439,7 +442,7 @@ object FriendsHub {
         return s
     }
 
-    private suspend fun sendOne(item: FriendsSendQueue.Item) = sendSlots.withPermit {
+    private suspend fun sendOne(item: FriendsSendQueue.Item): Unit = sendSlots.withPermit {
         val id = item.id
         var stream: IrohStream? = null; var reason = FriendFailure.LOST
         fun end(status: FriendTransferStatus, note: String = "") = board.status(id, if (id in userCanceled) FriendTransferStatus.CANCELED else status, note)

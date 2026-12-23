@@ -3,6 +3,7 @@ package com.fileapex.ui.adaptive
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.fileapex.data.settings.DesktopNavPosition
 import com.fileapex.data.settings.DesktopNavPositionPolicy
 import com.fileapex.data.settings.LocalAppTheme
@@ -48,6 +50,7 @@ internal fun ThemeCompactNavScaffold(
     val showSideRail = !currentTheme.traits.canvasHome && navPosition != DesktopNavPosition.Bottom
     Scaffold(
         containerColor = if (isCustomGlass) Color.Transparent else MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0.dp),
         bottomBar = {
             if (showBottomBar) {
                 FileApexBottomBar(

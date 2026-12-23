@@ -1,20 +1,23 @@
 package com.fileapex.domain.presence
 
+import com.fileapex.util.merge
+import com.fileapex.concurrent.concurrentSet
+import com.fileapex.concurrent.AtomicInteger
 import com.fileapex.data.bulletin.BulletinPeerBackoff
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.db.isDockerNode
 import com.fileapex.domain.notifications.NotificationCompanion
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 
 /** Devices that answered recently are asked what they have seen of the others, so the others can skip a ping. */
 internal class DigestRound(val sourceIds: Set<String>) {
     val hints = ConcurrentHashMap<String, Long>()
     val done = CompletableDeferred<Unit>()
-    private val waiting = java.util.concurrent.atomic.AtomicInteger(sourceIds.size)
-    private val finished = ConcurrentHashMap.newKeySet<String>()
+    private val waiting = AtomicInteger(sourceIds.size)
+    private val finished = concurrentSet<String>()
 
     fun finish(id: String) {
         if (id in sourceIds && finished.add(id) && waiting.decrementAndGet() == 0) done.complete(Unit)

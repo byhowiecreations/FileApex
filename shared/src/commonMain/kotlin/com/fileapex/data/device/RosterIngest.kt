@@ -69,6 +69,7 @@ internal class RosterIngest(
                     removedAt = null,
                     clusterVersion = active.clusterVersion,
                     lastSeenEpochMs = active.lastSeenEpochMs,
+                    rootPath = active.rootPath,
                     supportedProtocolsJson = RosterMerge.knownProtocols(normalized.supportedProtocolsJson, active.supportedProtocolsJson)
                 ),
                 active

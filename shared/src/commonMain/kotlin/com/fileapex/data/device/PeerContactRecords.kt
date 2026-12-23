@@ -50,14 +50,16 @@ internal class PeerContactRecords(
 
     /**
      * A profile that came with the chain: names, address, ports and keys of a device this device already holds as an
-     * active member. Only profile columns are written; a relayed profile never supplies presence, never evicts a usable
-     * address with one from another subnet, and never touches membership. [ownProfile] is true when the device sent it
+     * active member. Only profile columns are written; a profile never supplies presence, never evicts a usable
+     * address with one from another subnet, and never touches membership. A relayed copy may be days old, so it gives an
+     * address and ports only to a device that has none here. [ownProfile] is true when the device sent it
      * about itself; a relayed copy may fill a placeholder name but never replaces a name already held, or a stale name
      * spread by one member would undo a rename on every device.
      */
     suspend fun applyChainProfile(state: com.fileapex.domain.peer.PeerNodeState, ownProfile: Boolean): Boolean {
         val id = state.deviceId.trim()
         if (id.isEmpty()) return false
+        var endpointTaken = false
         val changed = mutex.withLock {
             val existing = deviceDao.getDevice(id)?.takeUnless { it.isRemoved } ?: return@withLock null
             val mapped = com.fileapex.domain.peer.PeerNodeStateMapper.toEntity(state, existing)
@@ -68,8 +70,10 @@ internal class PeerContactRecords(
                 DeviceDisplayNames.isPlaceholder(existing.deviceName) -> mapped
                 else -> mapped.copy(deviceName = existing.deviceName)
             }
-            val keepEndpoint = RosterMerge.hasUsableEndpoint(existing) && incoming.lastKnownIp != existing.lastKnownIp &&
-                !com.fileapex.util.NetworkUtils.sameIpv4Slash24(incoming.lastKnownIp, existing.lastKnownIp)
+            val held = RosterMerge.hasUsableEndpoint(existing)
+            endpointTaken = !held || ownProfile
+            val keepEndpoint = held && (!ownProfile || incoming.lastKnownIp != existing.lastKnownIp &&
+                !com.fileapex.util.NetworkUtils.sameIpv4Slash24(incoming.lastKnownIp, existing.lastKnownIp))
             val next = RosterMerge.normalize(
                 incoming.copy(
                     lastSeenEpochMs = existing.lastSeenEpochMs,
@@ -85,7 +89,7 @@ internal class PeerContactRecords(
             }
             true
         } ?: return false
-        if (state.tlsPort in 1..65535) pins.recordPort(id, state.tlsPort)
+        if (endpointTaken && state.tlsPort in 1..65535) pins.recordPort(id, state.tlsPort)
         return changed
     }
 

@@ -3,6 +3,7 @@ package com.fileapex.domain.presence
 import com.fileapex.di.FileApexServices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.fileapex.util.cancellableCatching

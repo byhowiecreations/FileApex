@@ -1,6 +1,7 @@
 package com.fileapex.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -157,7 +158,7 @@ internal fun ExplorerNavigationAction(
         else -> null
     }
     if (label != null) {
-        TextButton(onClick = onNavigate) {
+        TextButton(onClick = onNavigate, modifier = Modifier.height(40.dp)) {
             Text(
                 label,
                 color = if (jadedOrbital) KineticStyleLook.steel else if (embeddedInCompactShell && isFileApexCleanCurved()) Color.White else Color.Unspecified

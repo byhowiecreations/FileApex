@@ -1146,6 +1146,7 @@ private fun CompactHomeContent(
         onFiles = onOpenLocalFiles,
         onSettings = onOpenSettings,
         onExitApp = { confirmExit = true },
+        onOpenTransferQueue = onOpenTransferQueue,
         tealStripActions = {
             QueuedFilesButton(onClick = onOpenTransferQueue)
             when {

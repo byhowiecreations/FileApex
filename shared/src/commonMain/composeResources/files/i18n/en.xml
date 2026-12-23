@@ -217,6 +217,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="clipboard_target_not_linked">%1$s isn\'t linked to Google, it can\'t receive cloud messages.</string>
     <string name="clipboard_sent_cloud_waiting">Sent to %1$s through the cloud, waiting for confirmation...</string>
     <string name="clipboard_cloud_unconfirmed">Sent to %1$s through the cloud, but there is no confirmation yet. It may be offline or not linked to Google.</string>
+    <string name="clipboard_sent_cloud_no_confirmation">Sent to %1$s through the cloud. A computer gets no confirmation back.</string>
     <string name="automatically_send">Automatically send</string>
     <string name="automatically_send_subtitle">Automatically send clipboard content to below selection</string>
     <string name="share_clipboard_with">Share clipboard with:</string>
@@ -279,8 +280,6 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="share_targets_automatic_desc">Most used devices first.</string>
     <string name="share_targets_shown">Shown</string>
     <string name="share_targets_hidden">Hidden</string>
-    <string name="share_targets_up">Move up</string>
-    <string name="share_targets_down">Move down</string>
     <string name="share_targets_show">Show</string>
     <string name="share_targets_hide">Hide</string>
     <string name="share_targets_none">No paired devices yet.</string>
@@ -308,15 +307,20 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="share_port_invalid">Enter a number from 1024 to 65534.</string>
     <string name="share_port_extension_hint">The browser extension asks for this port in its own settings. Enter the port shown above there.</string>
     <string name="shared_drives">Drives and receive folder</string>
+    <string name="shared_iphone_locations">Sharing %1$s locations</string>
+    <string name="shared_iphone_locations_switch">Share added folders with paired devices</string>
+    <string name="shared_iphone_locations_desc">Paired devices can open the folders you added from the Files app, from the top of this device's file list. Turn this off to share only the FileApex folder.</string>
     <string name="shared_drives_switch">Share other drives with paired devices</string>
     <string name="shared_drives_desc">Paired devices can open this computer's other drives, including external and USB drives, from the top of its file list. Turn this off to share only your home folder.</string>
     <string name="shared_drives_delete_note">Deleting a file on another device's drive always asks first.</string>
     <string name="receive_folder">Receive folder</string>
-    <string name="receive_folder_desc">Received files are saved in %1$s. Choose another folder, on any drive, to save them there instead. Files already received stay where they are.</string>
-    <string name="receive_folder_missing">The chosen folder is not available (a drive may be unplugged), so received files are saved in %1$s for now.</string>
+    <string name="receive_folder_desc">New files are saved to %1$s.\nPreviously received files are not moved.</string>
+    <string name="receive_folder_missing">Chosen folder unavailable. Using %1$s.</string>
     <string name="receive_folder_choose">Choose a folder</string>
     <string name="receive_folder_use">Use this folder</string>
     <string name="receive_folder_reset">Back to Downloads</string>
+    <string name="save_media_to_photos">Save received photos and videos to Photos</string>
+    <string name="save_media_to_photos_desc">Pictures and videos sent from your other devices are also added to your Photos library.</string>
     <string name="receive_folder_ask">Receive into</string>
     <string name="receive_folder_ask_subfolder">FileApex folder</string>
     <string name="receive_folder_ask_direct">This folder</string>
@@ -1097,6 +1101,8 @@ Tap Central Hub (+) to Pair</string>
     <string name="switch_to_compact_layout">Switch to compact layout</string>
     <string name="switch_to_expanded_layout">Switch to expanded layout</string>
     <string name="icon_mac">Mac</string>
+    <string name="icon_iphone">iPhone</string>
+    <string name="icon_ipad">iPad</string>
     <string name="icon_windows_pc">Windows PC</string>
     <string name="icon_foldable_phone">Foldable phone</string>
     <string name="icon_flip_phone">Flip phone</string>
@@ -1658,6 +1664,7 @@ Tap Central Hub (+) to Pair</string>
     <string name="device_details_advanced_desc">Network, signal, thermal, display, uptime and other technical rows. Turn on the ones you want.</string>
     <string name="settings_show_advanced">Show advanced settings</string>
     <string name="settings_show_advanced_desc">Remote access (Tailscale, Iroh, Drive Relay), PIN to browse, backup and cluster tools. Anything you already use stays visible.</string>
+    <string name="settings_show_advanced_desc_ios">PIN to browse and cluster tools. Anything you already use stays visible.</string>
     <string name="about_title">About</string>
     <string name="about_desc">Open-source credits and licences</string>
     <string name="about_fileapex_heading">FileApex</string>
@@ -1819,7 +1826,6 @@ Tap Central Hub (+) to Pair</string>
     <string name="friends_scan_invalid">This is not a friend invite.</string>
     <string name="friends_share_queued">Files queued for your friend</string>
     <string name="friends_share_failed">Could not queue files for a friend. Review transfers before retrying.</string>
-    <string name="share_targets_none">Open FileApex and add a device or friend, then try again.</string>
     <string name="share_targets_count">%1$s destinations</string>
     <string name="friends_rename_failed">Could not rename. Finish transfers and check the destination folder.</string>
     <string name="friends_remove_failed">Removal could not finish. Check the friend list; some temporary files may remain.</string>
@@ -2073,7 +2079,20 @@ Tap Central Hub (+) to Pair</string>
     <string name="dock_icon_style_bar">Bar</string>
     <string name="dock_icon_style_ring">Ring</string>
     <string name="tls_unavailable_banner">This device cannot open its security key, so your paired devices will refuse it. Restart FileApex. If this stays, remove this device from the cluster and add it again.</string>
+    <string name="local_network_denied_banner">FileApex is not allowed on the local network, so it cannot find or reach your devices. Turn on Local Network for FileApex in Settings.</string>
+    <string name="local_network_open_settings">Open Settings</string>
+    <string name="photos_denied_message">FileApex is not allowed to see your photos. Turn on Photos for FileApex in Settings.</string>
+    <string name="camera_denied_message">Camera access is off, so pairing codes cannot be scanned. Turn on Camera for FileApex in Settings, or join with the 6-digit code.</string>
     <string name="manage_places">Manage Places...</string>
+    <string name="location_add_folder">Add Folder...</string>
+    <string name="location_open_photos">Media</string>
+    <string name="media_drive">Media</string>
+    <string name="media_all_photos">Photos</string>
+    <string name="share_photos_switch">Share Photos with paired devices</string>
+    <string name="share_photos_desc">Paired devices can browse your pictures, videos and screenshots. Off by default.</string>
+    <string name="clear_cache">Clear Cache</string>
+    <string name="clear_cache_desc">Exported photos and videos kept for sending: %1$s. They are exported again when needed.</string>
+    <string name="location_remove_folder">Remove folder</string>
     <string name="manage_places_title">Manage Places</string>
     <string name="manage_places_row_desc">Choose the folders, favorites and recent paths in the location menu.</string>
     <string name="manage_places_page_intro">Choose what the location menu above the file list shows. The gear in that menu changes the same settings.</string>
@@ -2102,5 +2121,9 @@ Tap Central Hub (+) to Pair</string>
     <string name="location_free_space">%1$s free</string>
     <string name="location_more_below">More below</string>
     <string name="location_favorites_none">No favorite folders yet. Choose Favorite in a folder\'s menu to add one here.</string>
+    <string name="media_read_only">Pictures and videos in Media can only be changed in the Photos app.</string>
+    <string name="save_media_to_dcim">Save photos and videos to DCIM</string>
+    <string name="save_media_to_dcim_desc_off">Photos and videos are saved to the receive folder above.</string>
+    <string name="save_media_to_dcim_desc_on">Photos and videos are saved to DCIM/FileApex.</string>
 </resources>
 

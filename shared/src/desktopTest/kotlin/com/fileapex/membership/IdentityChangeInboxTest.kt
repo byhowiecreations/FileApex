@@ -1,5 +1,6 @@
 package com.fileapex.membership
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import com.fileapex.membership.IdentityChangeInbox.Intake
 import com.fileapex.membership.IdentityChangeInbox.Status
 import com.fileapex.security.IdentityBinding
@@ -12,7 +13,7 @@ import org.junit.Test
 
 class IdentityChangeInboxTest {
     private val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-    private val signer = EcEventSigner("fx-old", pair.private, pair.public)
+    private val signer = EcEventSigner("fx-old", JcaEcdsaP256Signer(pair.private, pair.public))
     private val member = ChainMember(signer.publicKey, MembershipKeys.pin(signer.publicKey), true)
     private val e2ee = Base64.getEncoder().encodeToString(KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair().public.encoded)
     private val newId = IdentityBinding.deriveDeviceId(e2ee)

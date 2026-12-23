@@ -1,9 +1,12 @@
 package com.fileapex.security.tls
 
+import com.fileapex.concurrent.ConcurrentHashMap
+import com.fileapex.cloud.seal.ClusterKeyHandover
 import com.fileapex.cloud.seal.ClusterRecordKey
 import com.fileapex.cloud.seal.ClusterRecordKeys
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.device.DeviceRepository
+import com.fileapex.di.FileApexServices
 import com.fileapex.domain.clipboard.ClipboardE2ee
 import com.fileapex.membership.memberCanCommandMembership
 import kotlinx.serialization.Serializable
@@ -29,7 +32,7 @@ internal data class TlsPinPayload(
     val issuedAtEpochMs: Long,
     val subjectDeviceId: String = "",
     val rotation: String = "",
-    /** The cluster key for cloud device records ([ClusterRecordKey] as JSON); blank from older builds. */
+    /** The cluster key for cloud device records as [ClusterKeyHandover.forRecipient] writes it; blank from older builds. */
     val clusterKey: String = ""
 )
 
@@ -54,7 +57,7 @@ enum class TlsAnnouncementOutcome {
  * Hands a device's TLS pin to an already paired peer. The sender is authenticated by the clipboard key
  * stored for it at pairing, never by the key carried in the request, so a LAN attacker cannot forge one.
  */
-/** The pair key operations the announcement needs; the clipboard E2EE in production. */
+/** The pair key operations the announcement needs; in production the lock from the two X25519 keys, which works before a pair has a secret. */
 interface PairCrypto {
     fun publicKeyBase64(): String
     fun encrypt(plaintext: ByteArray, localDeviceId: String, peerDeviceId: String, peerPublicKeyBase64: String): String
@@ -64,21 +67,21 @@ interface PairCrypto {
 object ClipboardPairCrypto : PairCrypto {
     override fun publicKeyBase64() = ClipboardE2ee.publicKeyBase64()
     override fun encrypt(plaintext: ByteArray, localDeviceId: String, peerDeviceId: String, peerPublicKeyBase64: String) =
-        ClipboardE2ee.encrypt(plaintext, localDeviceId, peerDeviceId, peerPublicKeyBase64)
+        ClipboardE2ee.encryptClassical(plaintext, localDeviceId, peerDeviceId, peerPublicKeyBase64)
 
     override fun decrypt(ciphertextBase64: String, localDeviceId: String, peerDeviceId: String, peerPublicKeyBase64: String) =
-        ClipboardE2ee.decrypt(ciphertextBase64, localDeviceId, peerDeviceId, peerPublicKeyBase64)
+        ClipboardE2ee.decryptClassical(ciphertextBase64, localDeviceId, peerDeviceId, peerPublicKeyBase64)
 }
 
 object TlsPinAnnouncements {
     private val json = Json { ignoreUnknownKeys = true }
     internal const val MAX_SKEW_MS = 24L * 60L * 60L * 1000L
-    private val lastIssued = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val lastIssued = ConcurrentHashMap<String, Long>()
 
     internal fun forgetSeenForTests() = lastIssued.clear()
 
     /** Null when this device has no TLS identity or the peer has no clipboard key to seal with. */
-    /** [clusterKey] is what [com.fileapex.cloud.seal.ClusterKeyHandover.forRecipient] allows for [peer], blank otherwise. */
+    /** [clusterKey] is what [ClusterKeyHandover.forRecipient] allows for [peer], blank otherwise. */
     fun build(
         localDeviceId: String,
         peer: PairedDeviceEntity,
@@ -125,6 +128,7 @@ object TlsPinAnnouncements {
         nowMs: Long,
         crypto: PairCrypto = ClipboardPairCrypto,
         chainOwnsPin: suspend (String) -> Boolean = { TlsPinAnnouncements.chainOwnsPin(it) },
+        takeClusterKey: (ClusterRecordKey) -> Unit = { ClusterRecordKeys.adopt(it) },
         senderMayCommand: suspend (String) -> Boolean = { senderMayCommandMembership(it) }
     ): TlsAnnouncementOutcome {
         val device = repository.getDevice(announcement.senderDeviceId) ?: return TlsAnnouncementOutcome.UnknownPeer
@@ -151,7 +155,7 @@ object TlsPinAnnouncements {
         if (payload.issuedAtEpochMs < (seen ?: 0L)) return TlsAnnouncementOutcome.Invalid
         val mayCommand = senderMayCommand(device.deviceId)
         if (payload.subjectDeviceId.isBlank() && mayCommand) {
-            ClusterRecordKey.fromJson(payload.clusterKey)?.let(ClusterRecordKeys::adopt)
+            ClusterKeyHandover.fromSender(FileApexServices.pairSecrets, payload.clusterKey, device.deviceId, localDeviceId)?.let(takeClusterKey)
         }
         if (payload.subjectDeviceId.isNotBlank()) {
             if (!mayCommand) return TlsAnnouncementOutcome.NoAuthority
@@ -165,11 +169,11 @@ object TlsPinAnnouncements {
 
     /** True when [deviceId] is an active member with a real chain key: its pin comes only from its signed chain records. */
     internal suspend fun chainOwnsPin(deviceId: String): Boolean =
-        com.fileapex.di.FileApexServices.membershipHub?.chainLog?.view()?.state?.memberCanCommandMembership(deviceId) == true
+        FileApexServices.membershipHub?.chainLog?.view()?.state?.memberCanCommandMembership(deviceId) == true
 
     /** No chain yet: pairing still works. A leftover `legacy:` member cannot rotate a pin or hand over the cluster key. */
     internal suspend fun senderMayCommandMembership(deviceId: String): Boolean {
-        val state = com.fileapex.di.FileApexServices.membershipHub?.chainLog?.view()?.state ?: return true
+        val state = FileApexServices.membershipHub?.chainLog?.view()?.state ?: return true
         if (state.seq == 0L) return true
         return state.memberCanCommandMembership(deviceId)
     }

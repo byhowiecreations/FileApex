@@ -1,5 +1,8 @@
 package com.fileapex.membership
 
+
+import kotlin.concurrent.Volatile
+
 /** The signing identity for the membership chain, published by the platform. Its key is not the TLS key. */
 object ChainSigning {
     @Volatile
@@ -44,6 +47,12 @@ class MembershipHub(
     val tlsRotation: com.fileapex.security.tls.TlsKeyRotation? = null,
     /** Replaces this device's E2EE key on schedule and publishes it on the chain. */
     val e2eeSchedule: com.fileapex.security.E2eeKeySchedule? = null,
+    /** Keeps the cloud record key equal on all active members; null where no peer is talked to. */
+    val clusterKeySync: com.fileapex.cloud.seal.ClusterKeySync? = null,
+    /** Agrees on a post-quantum secret with each member; null where this device's TLS is not post-quantum. */
+    val pairSecrets: PairSecrets? = null,
+    /** Replaces the cloud record key once every member can get it under a pair secret; null like [pairSecrets]. */
+    val clusterKeyRenewal: com.fileapex.cloud.seal.ClusterKeyRenewal? = null,
     val applyChain: suspend () -> Unit
 ) {
     /** This device was the joiner of an in-person pairing with [hostId]: the host's cluster wins, then the normal join follows. */

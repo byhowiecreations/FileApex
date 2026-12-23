@@ -11,10 +11,14 @@ internal interface MdnsRosterHost {
     suspend fun applyNodeState(state: PeerNodeState, rosterDeviceId: String)
 }
 
-internal class MdnsPeerMatcher(private val roster: MdnsRosterHost) {
+internal class MdnsPeerMatcher(
+    private val roster: MdnsRosterHost,
+    /** False where a named announcement for an id outside the roster belongs to another cluster and is never asked for its identity. */
+    private val probeUnknownIds: Boolean = true
+) {
     /**
      * Map an mDNS-resolved endpoint to a roster row. Hinted ids can carry Bonjour conflict
-     * suffixes; blank-IP rows are matched by probing /identity at the resolved host.
+     * suffixes; any other endpoint is matched by probing /identity there.
      */
     suspend fun resolve(host: String, port: Int, hintedDeviceId: String?): PairedDeviceEntity? {
         val matched = find(host, port, hintedDeviceId)
@@ -27,7 +31,9 @@ internal class MdnsPeerMatcher(private val roster: MdnsRosterHost) {
         if (hint.isNotEmpty()) {
             roster.device(hint)?.let { return it }
         }
-        roster.devices().firstOrNull { device -> device.lastKnownIp.trim() == host }?.let { return it }
+        // The address alone names nobody: two installs on one computer share it and differ only in the port.
+        roster.devices().firstOrNull { device -> device.lastKnownIp.trim() == host && device.port == port }?.let { return it }
+        if (hint.isNotEmpty() && !probeUnknownIds) return null
 
         val state = cancellableCatching("MdnsPeerMatcher: roster.fetchNodeState") {
             roster.fetchNodeState(host, port, LanPresenceTiming.ON_DEMAND_HEALTH_TIMEOUT_MS)

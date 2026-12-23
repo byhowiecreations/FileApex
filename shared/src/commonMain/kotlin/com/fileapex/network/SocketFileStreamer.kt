@@ -1,8 +1,11 @@
 package com.fileapex.network
 
+import com.fileapex.io.*
+import kotlinx.io.IOException
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import com.fileapex.platform.MediaScanHooks
 import com.fileapex.platform.UniqueFileNames
-import java.io.File
-import java.io.RandomAccessFile
 import com.fileapex.util.cancellableCatching
 import com.fileapex.util.deleteLogged
 
@@ -42,6 +45,14 @@ object SocketFileStreamer {
             if (ch.isLetterOrDigit() || ch == '-' || ch == '_') ch else '_'
         }.joinToString("")
 
+    /** Removes the parts and range ledgers [transactionId] left in [directory], whatever free name the target was given. */
+    fun discardTransfer(directory: String, transactionId: String) {
+        val key = transferKey(transactionId).ifEmpty { return }
+        File(directory).listFiles().orEmpty()
+            .filter { it.name.endsWith(".$key$PART_SUFFIX") || ".$key$SEGMENT_PART_SUFFIX" in it.name && isTransferScratchFile(it.name.removeSuffix(".tmp")) }
+            .forEach { deleteQuietly(it.path) }
+    }
+
     fun isTransferScratchFile(name: String): Boolean =
         name.endsWith(PART_SUFFIX) ||
             name.endsWith(SEGMENT_PART_SUFFIX) ||
@@ -73,7 +84,7 @@ object SocketFileStreamer {
         } catch (error: Throwable) {
             try {
                 raf.close()
-            } catch (_: java.io.IOException) {
+            } catch (_: IOException) {
             }
             throw error
         }
@@ -82,7 +93,7 @@ object SocketFileStreamer {
     /**
      * [write] must consume [buffer][0, length) before returning, the array is reused.
      */
-    fun streamFromOffset(
+    inline fun streamFromOffset(
         sourcePath: String,
         offset: Long,
         byteLimit: Long = Long.MAX_VALUE,
@@ -108,18 +119,19 @@ object SocketFileStreamer {
         }
     }
 
-    private val finalizeLock = Any()
+    private val finalizeLock = Lock()
 
     fun finalizePart(partPath: String, preferredFinalPath: String, overwrite: Boolean = false): String {
         // Picking the free name and moving onto it must be one step: two uploads of the same
         // name finishing together would otherwise both pick the same free name.
-        synchronized(finalizeLock) {
+        finalizeLock.withLock {
             val destPath = if (overwrite) preferredFinalPath else UniqueFileNames.resolve(preferredFinalPath)
             val part = File(partPath)
             val dest = File(destPath)
             dest.parentFile?.mkdirs()
             if (overwrite && dest.exists()) dest.delete()
             if (part.renameTo(dest)) {
+                MediaScanHooks.notifyWritten(destPath)
                 return destPath
             }
             RandomAccessFile(part, "r").use { input ->
@@ -134,6 +146,7 @@ object SocketFileStreamer {
                 }
             }
             part.delete()
+            MediaScanHooks.notifyWritten(destPath)
             return destPath
         }
     }

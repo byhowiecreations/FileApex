@@ -13,6 +13,7 @@ import io.ktor.server.response.respondBytes
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -30,14 +31,18 @@ internal fun Route.registerFileThumbnailRoute(server: FileApexServer) {
                 call.respond(HttpStatusCode.Forbidden, "Path outside shared root")
                 return@cancellableCatching
             }
+            val requestedEdge = call.request.queryParameters["edge"]?.toIntOrNull()
+                ?: RemoteThumbnailPolicy.DEFAULT_EDGE
+            val clampedEdge = RemoteThumbnailPolicy.clampEdge(requestedEdge)
+            val photosItem = withContext(Dispatchers.IO) { server.photosThumbnail(rawPath, clampedEdge) }
+            if (photosItem != null && photosItem.isNotEmpty()) {
+                return@cancellableCatching call.respondBytes(bytes = photosItem, contentType = ContentType.Image.JPEG)
+            }
             val filePath = Path(rawPath)
             val metadata = SystemFileSystem.metadataOrNull(filePath)
             if (!SystemFileSystem.exists(filePath) || metadata?.isDirectory == true) {
                 return@cancellableCatching call.respond(HttpStatusCode.NotFound)
             }
-            val requestedEdge = call.request.queryParameters["edge"]?.toIntOrNull()
-                ?: RemoteThumbnailPolicy.DEFAULT_EDGE
-            val clampedEdge = RemoteThumbnailPolicy.clampEdge(requestedEdge)
             val inferredMime = RemoteThumbnailPolicy.inferMimeType(filePath.name, "")
             if (RemoteThumbnailPolicy.kindOf(filePath.name, inferredMime, metadata?.size ?: 0L) == null) {
                 return@cancellableCatching call.respond(HttpStatusCode.NotFound)

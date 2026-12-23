@@ -1,5 +1,9 @@
 package com.fileapex.ui.explorer
 
+import com.fileapex.cloud.currentPlatformLabel
+import com.fileapex.platform.PlatformFeatures
+import com.fileapex.platform.ExternalFolders
+import com.fileapex.io.File
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -36,6 +40,7 @@ import com.fileapex.platform.isDesktopHost
 import com.fileapex.update.ApkInstallPolicy
 import com.fileapex.update.ApkInstallRoute
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.fileapex.util.cancellableCatching
@@ -43,7 +48,6 @@ import com.fileapex.platform.readLocalFileDetails
 import com.fileapex.platform.LocalFileDetails
 import androidx.compose.runtime.LaunchedEffect
 import com.fileapex.ui.ExplorerIcon
-import com.fileapex.ui.FolderPickerDialog
 import com.fileapex.ui.LocalExplorerBrowseTarget
 import com.fileapex.ui.LocalExplorerItemInspector
 import com.fileapex.ui.LocalExplorerMutations
@@ -88,6 +92,7 @@ internal fun ItemContextMenu(
     }
     val favorites by FileApexServices.settings.explorerFavoritesStore.favorites.collectAsState()
     val local = item != null && !isRemoteTarget && mutations != null
+    val changeable = local && !ExternalFolders.isInPhotos(item.absolutePath)
     PointerMenu(
         expanded = expanded,
         anchor = anchor,
@@ -113,7 +118,7 @@ internal fun ItemContextMenu(
                 onCopy()
             }
         )
-        if (local) {
+        if (changeable && PlatformFeatures.movesLocalFiles(currentPlatformLabel())) {
             DropdownMenuItem(
                 text = { Text(stringRes("move_action")) },
                 leadingIcon = { MenuGlyph(ExplorerIcon.Move) },
@@ -162,7 +167,7 @@ internal fun ItemContextMenu(
                 }
             )
         }
-        if (item != null && mutations != null && (local || isRemoteTarget)) {
+        if (item != null && mutations != null && (changeable || isRemoteTarget)) {
             DropdownMenuItem(
                 text = { Text(stringRes("rename")) },
                 leadingIcon = { MenuGlyph(ExplorerIcon.Rename) },
@@ -175,7 +180,7 @@ internal fun ItemContextMenu(
                 }
             )
         }
-        if (local) {
+        if (changeable) {
             val zip = item.name.endsWith(".zip", ignoreCase = true)
             DropdownMenuItem(
                 text = { Text(stringRes(if (zip) "uncompress" else "compress")) },
@@ -210,7 +215,7 @@ internal fun ItemContextMenu(
                 }
             )
         }
-        if ((local || isRemoteTarget) && item != null && mutations != null) {
+        if ((changeable || isRemoteTarget) && item != null && mutations != null) {
             Spacer(Modifier.height(14.dp))
             HorizontalDivider()
             DropdownMenuItem(
@@ -225,22 +230,13 @@ internal fun ItemContextMenu(
         }
     }
     if (shareLinkOpen && item != null) {
-        GuestDropDialog(java.io.File(item.absolutePath), onDismiss = { shareLinkOpen = false })
+        GuestDropDialog(File(item.absolutePath), onDismiss = { shareLinkOpen = false })
     }
     if (remoteDeleteOpen && item != null && mutations != null) {
         RemoteDeleteConfirm(item.name, onDismiss = { remoteDeleteOpen = false }, onConfirm = { remoteDeleteOpen = false; mutations.delete(item) })
     }
     if (moveOpen && item != null && mutations != null) {
-        FolderPickerDialog(
-            startPath = item.absolutePath.substringBeforeLast('/'),
-            title = stringRes("move_to_title", item.name),
-            confirmLabel = stringRes("move_here"),
-            onPick = { destination ->
-                moveOpen = false
-                mutations.move(item, destination)
-            },
-            onDismiss = { moveOpen = false }
-        )
+        MoveToFolderDialog(item, item.name, onDismiss = { moveOpen = false }) { mutations.move(item, it) }
     }
     if (infoOpen && item != null) ItemInfoDialog(item, local) { infoOpen = false }
     if (checksumOpen && item != null) ItemChecksumDialog(item) { checksumOpen = false }

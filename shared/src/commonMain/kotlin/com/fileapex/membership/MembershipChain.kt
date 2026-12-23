@@ -1,10 +1,13 @@
 package com.fileapex.membership
 
-import java.io.ByteArrayOutputStream
-import java.nio.ByteBuffer
-import java.security.MessageDigest
-import java.security.Signature
-import java.util.Base64
+import com.fileapex.util.AccessOrderedMap
+import com.fileapex.util.toBigEndianBytes
+import kotlinx.io.readByteArray
+import kotlinx.io.Buffer
+import com.fileapex.concurrent.AtomicLong
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import com.fileapex.security.crypto.Sha256Digest
 
 @kotlinx.serialization.Serializable
 enum class RecordKind { GENESIS, ADMIT, REMOVE, LEAVE, TLS_PIN, KEY_COMMIT, KEY_ROTATE, E2EE_KEY }
@@ -30,25 +33,25 @@ data class ChainRecord(
     val nextKeyHash: String = ""
 ) {
     /** Every field is length-prefixed, so no two different records have the same bytes. */
-    fun canonicalBytes(): ByteArray = ByteArrayOutputStream().also { out ->
+    fun canonicalBytes(): ByteArray = Buffer().also { out ->
         fun put(text: String) {
-            val bytes = text.toByteArray(Charsets.UTF_8)
-            out.write(ByteBuffer.allocate(4).putInt(bytes.size).array())
+            val bytes = text.encodeToByteArray()
+            out.write(bytes.size.toBigEndianBytes())
             out.write(bytes)
         }
         put(if (carriesKeyCommitment) DOMAIN_V2 else DOMAIN)
         put(seq.toString())
         listOf(parentHash, kind.name, actor, actorKey, subject, subjectKey, tlsPin, reason).forEach(::put)
         if (carriesKeyCommitment) put(nextKeyHash)
-    }.toByteArray()
+    }.readByteArray()
 
     private val carriesKeyCommitment: Boolean get() = kind == RecordKind.KEY_COMMIT || kind == RecordKind.KEY_ROTATE || kind == RecordKind.E2EE_KEY
 
     /** SHA-256 over the signed bytes and the signature, as lowercase hex: the id of this record and the parent hash of the next. */
-    fun hash(): String = MessageDigest.getInstance("SHA-256").run {
+    fun hash(): String = Sha256Digest().run {
         update(canonicalBytes())
-        update(signature.toByteArray(Charsets.UTF_8))
-        digest().joinToString("") { "%02x".format(it) }
+        update(signature.encodeToByteArray())
+        digest().toHexString()
     }
 
     private companion object {
@@ -66,10 +69,9 @@ object ChainRecords {
     /** Most records whose signature is remembered as good. A chain is a few dozen records; the bound only stops a flood of valid records from growing it. */
     const val VERIFIED_LIMIT = 4096
 
-    private val verified = object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?) = size > VERIFIED_LIMIT
-    }
-    private val signatureChecks = java.util.concurrent.atomic.AtomicLong()
+    private val verifiedLock = Lock()
+    private val verified = AccessOrderedMap<String, Boolean>(VERIFIED_LIMIT)
+    private val signatureChecks = AtomicLong()
 
     /**
      * True when the record's signature holds. A good answer is remembered by the record's hash, which covers every signed
@@ -78,9 +80,9 @@ object ChainRecords {
     fun verify(record: ChainRecord): Boolean {
         if (record.signature.isEmpty()) return false
         val id = record.hash()
-        synchronized(verified) { if (verified[id] == true) return true }
+        verifiedLock.withLock { if (verified[id] == true) return true }
         val good = signatureHolds(record)
-        if (good) synchronized(verified) { verified[id] = true }
+        if (good) verifiedLock.withLock { verified[id] = true }
         return good
     }
 
@@ -94,10 +96,10 @@ object ChainRecords {
 
     internal fun verificationsForTest(): Long = signatureChecks.get()
 
-    internal fun verifiedSizeForTest(): Int = synchronized(verified) { verified.size }
+    internal fun verifiedSizeForTest(): Int = verifiedLock.withLock { verified.size }
 
     internal fun resetVerificationCacheForTest() {
-        synchronized(verified) { verified.clear() }
+        verifiedLock.withLock { verified.clear() }
         signatureChecks.set(0L)
     }
 }

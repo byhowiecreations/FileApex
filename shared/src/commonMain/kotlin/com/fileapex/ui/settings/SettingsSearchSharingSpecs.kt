@@ -23,10 +23,11 @@ internal val sharingSearchSpecs: Map<String, SearchEntrySpec> = mapOf(
         SettingsMenuIds.SHARED_DRIVES to SearchEntrySpec(
             titleKey = "shared_drives",
             fallbackTitle = "Drives and receive folder",
-            docKeywords = listOf("drive", "drives", "disk", "volume", "external", "usb", "d:", "partition", "share", "browse", "receive", "save", "download", "folder", "location"),
+            docKeywords = listOf("drive", "drives", "disk", "volume", "external", "usb", "d:", "partition", "share", "browse", "receive", "save", "download", "downloads", "folder", "location", "dcim", "photos", "videos", "gallery"),
             subFeatures = listOf(
                 SubFeatureIndex("shared_drives_switch", "Share other drives with paired devices", listOf("external", "usb", "disk", "partition", "volume")),
-                SubFeatureIndex("receive_folder", "Receive folder", listOf("save", "download", "location", "folder", "default"))
+                SubFeatureIndex("receive_folder", "Receive folder", listOf("save", "download", "downloads", "location", "folder", "default")),
+                SubFeatureIndex("save_media_to_dcim", "Save photos and videos to DCIM", listOf("dcim", "photos", "images", "videos", "gallery"))
             )
         ),
         SettingsMenuIds.SHARE_LINK to SearchEntrySpec(

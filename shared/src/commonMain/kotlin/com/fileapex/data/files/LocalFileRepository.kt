@@ -1,6 +1,10 @@
 package com.fileapex.data.files
 
+import com.fileapex.network.SocketFileStreamer
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import com.fileapex.domain.model.RemoteFileItem
+import com.fileapex.platform.ExternalFolders
 import com.fileapex.platform.fastScanDirectory
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
@@ -9,13 +13,14 @@ import kotlinx.io.files.Path
 class LocalFileRepository : com.fileapex.platform.Trimmable {
     private data class CachedListing(
         val timestampEpochMs: Long,
-        val listing: DirectoryListing
+        val listing: DirectoryListing,
+        val version: Int
     )
 
     private data class CacheKey(val path: String, val includeHidden: Boolean)
 
     private val cache = mutableMapOf<CacheKey, CachedListing>()
-    private val cacheLock = Any()
+    private val cacheLock = Lock()
 
     init {
         com.fileapex.platform.MemoryTrim.register(this)
@@ -28,16 +33,18 @@ class LocalFileRepository : com.fileapex.platform.Trimmable {
         return cancellableCatching("LocalFileRepository listDirectory") {
             val now = TimeUtils.now()
             val key = CacheKey(absolutePath, includeHidden)
+            val version = ExternalFolders.versionOf(absolutePath)
             if (!bypassCache) {
-                synchronized(cacheLock) {
+                cacheLock.withLock {
                     val cached = cache[key]
-                    if (cached != null && (now - cached.timestampEpochMs) < CACHE_TTL_MS) {
+                    if (cached != null && cached.version == version && (now - cached.timestampEpochMs) < CACHE_TTL_MS) {
                         return@cancellableCatching cached.listing
                     }
                 }
             }
 
-            val (directories, files) = fastScanDirectory(absolutePath, includeHidden)
+            val (directories, scanned) = fastScanDirectory(absolutePath, includeHidden)
+            val files = if (includeHidden) scanned else scanned.filterNot { SocketFileStreamer.isTransferScratchFile(it.name) }
             val parent = Path(absolutePath).parent?.toString()
 
             val listing = DirectoryListing(
@@ -47,8 +54,8 @@ class LocalFileRepository : com.fileapex.platform.Trimmable {
                 files = files
             )
 
-            synchronized(cacheLock) {
-                cache[key] = CachedListing(now, listing)
+            cacheLock.withLock {
+                cache[key] = CachedListing(now, listing, version)
                 if (cache.size > 100) {
                     val cutoff = now - CACHE_TTL_MS
                     cache.entries.removeAll { it.value.timestampEpochMs < cutoff }
@@ -64,7 +71,7 @@ class LocalFileRepository : com.fileapex.platform.Trimmable {
     }
 
     fun invalidateCache(path: String? = null) {
-        synchronized(cacheLock) {
+        cacheLock.withLock {
             if (path == null) {
                 cache.clear()
             } else {

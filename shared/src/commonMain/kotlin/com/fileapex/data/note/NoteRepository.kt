@@ -1,6 +1,5 @@
 package com.fileapex.data.note
 
-import com.fileapex.cloud.FcmWakeCoordinator
 import com.fileapex.cloud.drive.DriveRelayPolicy
 import com.fileapex.data.bulletin.BulletinBoardRepository
 import com.fileapex.data.bulletin.BulletinBoardSyncEngine
@@ -8,10 +7,12 @@ import com.fileapex.data.bulletin.BulletinContentType
 import com.fileapex.data.bulletin.BulletinMessageKind
 import com.fileapex.data.bulletin.BulletinSenderPolicy
 import com.fileapex.data.bulletin.BulletinFileMetadata
+import com.fileapex.data.bulletin.ingestComposed
 import com.fileapex.data.bulletin.toNoteRecord
 import com.fileapex.data.identity.LocalDeviceNameStore
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.di.FileApexServices
+import com.fileapex.platform.PhotosAssets
 import com.fileapex.platform.UniqueFileNames
 import com.fileapex.platform.defaultDownloadsDir
 import com.fileapex.platform.textContainsWebUrl
@@ -22,6 +23,7 @@ import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -125,16 +127,7 @@ class NoteRepository {
         val bulletin = bulletinRepository
         val syncEngine = bulletinSyncEngine
         if (bulletin != null && syncEngine != null) {
-            val message = if (!attachmentPath.isNullOrBlank()) {
-                val display = attachmentFileName
-                    ?: attachmentPath.substringAfterLast('/').substringAfterLast('\\')
-                val fileLen = SystemFileSystem.metadataOrNull(Path(attachmentPath))?.size
-                    ?: error("Attachment file not found")
-                bulletin.ingestLocalFile(attachmentPath, display, fileLen, content.trim(), assignedNoteId)
-            } else {
-                val link = textContainsWebUrl(content.trim())
-                bulletin.ingestLocalText(content.trim(), link = link)
-            }
+            val message = bulletin.ingestComposed(content.trim(), attachmentPath, attachmentFileName, assignedNoteId)
             syncEngine.publishMessage(message)
             return@withContext mutex.withLock {
                 _notes.value.firstOrNull { it.noteId == message.id }
@@ -224,29 +217,6 @@ class NoteRepository {
             onBulletinMessagesRetracted(retractedIds)
             return
         }
-    }
-
-    suspend fun applyRemoteRetract(
-        noteId: String,
-        driveFileId: String? = null,
-        checksum: String? = null,
-        attachmentName: String? = null
-    ) {
-        val bulletin = bulletinRepository
-        if (bulletin != null && noteId.isNotBlank()) {
-            retractedKeys += noteId
-            bulletin.applyTombstone(
-                com.fileapex.data.bulletin.BulletinTombstonePayload(
-                    id = noteId,
-                    deletedAt = TimeUtils.now(),
-                    originDeviceId = ""
-                )
-            )
-            val snapshot = mutex.withLock { _notes.value.firstOrNull { it.noteId == noteId } }
-            retractNotifications(snapshot, noteId, attachmentName)
-            return
-        }
-        applyRemoteRetractLegacy(noteId, attachmentName)
     }
 
     fun isRetracted(noteId: String?, driveFileId: String?, checksum: String?): Boolean {
@@ -346,6 +316,7 @@ class NoteRepository {
                 }
             }
             ?: return null
+        note.attachmentPhotosAssetId?.let { return exportNotePhotosItem(noteId, it) }
         resolveLocalAttachmentPath(note)?.let { return it }
         if (noteId in _downloadingAttachmentIds.value) return null
 
@@ -370,6 +341,7 @@ class NoteRepository {
 
     fun attachmentNeedsDownload(note: NoteRecord): Boolean {
         if (note.attachmentFileName.isNullOrBlank()) return false
+        note.attachmentPhotosAssetId?.let { return !PhotosAssets.exists(it) }
         return resolveLocalAttachmentPath(note) == null
     }
 
@@ -652,7 +624,6 @@ class NoteRepository {
 
     private suspend fun deleteNoteFromAllDevicesLegacy(noteId: String) {
         applyRemoteRetractLegacy(noteId)
-        FcmWakeCoordinator.dispatchNoteDeleteToLinkedPeers(noteId = noteId)
     }
 
     private suspend fun applyRemoteRetractLegacy(

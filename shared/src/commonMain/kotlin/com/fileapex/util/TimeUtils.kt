@@ -95,3 +95,6 @@ internal expect fun localizeNoteListStamp(epochMs: Long, zoneId: String): NoteLi
 
 /** The device's own zone (not the notes default), for labels that show the user's local time. */
 expect fun systemZoneId(): String
+
+/** `HH:mm:ss.SSS` of [epochMs] in the device's time zone, for diagnostic log lines. */
+expect fun formatClockTime(epochMs: Long): String

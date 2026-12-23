@@ -1,5 +1,7 @@
 package com.fileapex.network
 
+import com.fileapex.io.*
+import kotlinx.io.IOException
 import com.fileapex.i18n.AppI18n
 import kotlinx.io.write
 import com.fileapex.network.FileApexClient.Companion.PEER_CONNECT_TIMEOUT_MS
@@ -55,7 +57,7 @@ class PeerBulletinClient internal constructor(private val http: FileApexClient) 
             fileName
         )
         val partPath = SocketFileStreamer.partPathFor(preferredFinal, messageId)
-        var appender: java.io.RandomAccessFile? = null
+        var appender: RandomAccessFile? = null
         var finished = false
         try {
             PeerLanHttpPolicy.ensureRoute(host)
@@ -88,16 +90,16 @@ class PeerBulletinClient internal constructor(private val http: FileApexClient) 
             }
             try {
                 appender?.close()
-            } catch (_: java.io.IOException) {
+            } catch (_: IOException) {
             }
             appender = null
             return finishDownload(partPath, preferredFinal, expectedSizeBytes, expectedSha256).also { finished = true }
         } finally {
             try {
                 appender?.close()
-            } catch (_: java.io.IOException) {
+            } catch (_: IOException) {
             }
-            if (!finished) java.io.File(partPath).deleteLogged("removing a partial Bulletin download")
+            if (!finished) File(partPath).deleteLogged("removing a partial Bulletin download")
         }
     }
 
@@ -106,12 +108,12 @@ class PeerBulletinClient internal constructor(private val http: FileApexClient) 
         internal fun finishDownload(partPath: String, preferredFinal: String, expectedSizeBytes: Long, expectedSha256: String): String {
             val size = SocketFileStreamer.fileLength(partPath)
             if (expectedSizeBytes > 0L && size != expectedSizeBytes) {
-                java.io.File(partPath).delete()
+                File(partPath).delete()
                 error("Bulletin file size mismatch (expected $expectedSizeBytes, got $size)")
             }
             val hash = com.fileapex.util.sha256HexFile(partPath)
             if (expectedSha256.isNotBlank() && !hash.equals(expectedSha256, ignoreCase = true)) {
-                java.io.File(partPath).delete()
+                File(partPath).delete()
                 error("Bulletin file checksum mismatch")
             }
             return SocketFileStreamer.finalizePart(partPath, preferredFinal)

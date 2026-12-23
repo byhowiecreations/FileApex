@@ -248,9 +248,9 @@ internal fun ExplorerScope.ExplorerPreviewDialog() {
             position = preview?.let { FileViewerLogic.position(files, it) },
             body = when {
                 state.isPreviewLoading -> ViewerBody.Loading
-                state.previewImage != null -> ViewerBody.Image(state.previewImage!!)
+                state.previewImage != null -> ViewerBody.Image(state.previewImage)
                 state.previewPages.isNotEmpty() -> ViewerBody.Pages(state.previewPages)
-                state.previewText != null -> ViewerBody.Text(state.previewText!!)
+                state.previewText != null -> ViewerBody.Text(state.previewText)
                 else -> ViewerBody.Unsupported
             },
             canDownload = state.canDownloadPreview,
@@ -259,7 +259,9 @@ internal fun ExplorerScope.ExplorerPreviewDialog() {
             onDownload = viewModel::downloadPreview,
             onClose = viewModel::dismissPreview,
             onPrevious = neighbours?.previous?.let { target -> { viewModel.activateFile(target) } },
-            onNext = neighbours?.next?.let { target -> { viewModel.activateFile(target) } }
+            onNext = neighbours?.next?.let { target -> { viewModel.activateFile(target) } },
+            onShare = preview?.takeIf { LocalFileActions.viewerCanShare(com.fileapex.platform.usesDesktopFileSelection(), target is com.fileapex.presentation.BrowseTarget.Local) }
+                ?.let { item -> { com.fileapex.platform.shareLocalFiles(listOf(item.absolutePath)) } }
         )
     }
     } } }

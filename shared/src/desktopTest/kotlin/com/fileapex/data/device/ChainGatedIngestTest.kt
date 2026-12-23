@@ -98,4 +98,26 @@ class ChainGatedIngestTest {
         assertEquals("REMOVED", db.membershipDao().get("phone")!!.state)
         assertNull(repo.getDevice("phone"))
     }
+
+    /** The cloud list holds no folder, and the platform default must not stand in for one this device already knows. */
+    @Test
+    fun aCloudSeedNeverReplacesAKnownStartFolder() = runBlocking {
+        for ((id, platform, folder) in listOf(Triple("mac", "macOS", "/Users/someone"), Triple("phone", "android", "/storage/emulated/10"))) {
+            member(id)
+            effects.ensureProfile(id)
+            repo.applyPeerNodeState(state(id).copy(platform = platform, rootPath = folder), observedDirectly = true)
+            repo.applyCloudSeed(cloud(id, "FromCloud").copy(platform = platform, publicKeyHash = "hash-$id"), TimeUtils.now(), 2, TimeUtils.now())
+            assertEquals(folder, db.deviceDao().getDevice(id)!!.rootPath)
+        }
+    }
+
+    @Test
+    fun aDeviceSeededOnlyFromTheCloudGetsItsStartFolderAtTheFirstDirectContact() = runBlocking {
+        member("mac")
+        effects.ensureProfile("mac")
+        repo.applyCloudSeed(cloud("mac").copy(platform = "macOS"), TimeUtils.now(), 2, TimeUtils.now())
+        assertEquals("/", repo.getDevice("mac")!!.rootPath)
+        repo.applyPeerNodeState(state("mac").copy(platform = "macOS", rootPath = "/Users/someone"), observedDirectly = true)
+        assertEquals("/Users/someone", repo.getDevice("mac")!!.rootPath)
+    }
 }

@@ -4,7 +4,7 @@ import java.io.File
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
-/** The Bulletin Board moves by pull only: no push-style sender, no push routes, no size gate in front of a post. */
+/** Between devices the Bulletin Board moves by signed batches and pulls: no old push routes, no size gate in front of a post. Google pushes are BulletinCloudPushTest. */
 class BulletinPullOnlyTest {
     private val main = File("src/commonMain/kotlin/com/fileapex")
 

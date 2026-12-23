@@ -225,12 +225,12 @@ private fun buildPopoverSubtitle(
     val transport = when (row.reachedBy) {
         RouteKind.Tailnet -> "Tailscale"
         RouteKind.Iroh -> "Iroh"
-        RouteKind.Lan, null -> snapshot.network?.interfaceType?.takeIf { it.isNotBlank() && it != "Unknown" } ?: if (row.online) "LAN" else "Offline"
+        RouteKind.Lan, null -> snapshot.network.interfaceType.takeIf { it.isNotBlank() && it != "Unknown" } ?: if (row.online) "LAN" else "Offline"
     }
     parts += transport
-    snapshot.battery?.levelPercent?.let { parts += "$it%" }
-    val total = snapshot.storage?.totalBytes
-    val used = snapshot.storage?.usedBytes
+    snapshot.battery.levelPercent?.let { parts += "$it%" }
+    val total = snapshot.storage.totalBytes
+    val used = snapshot.storage.usedBytes
     if (total != null && used != null && total > used) {
         parts += "${DeviceDiagnosticsFormatter.formatBytes(total - used)} free"
     }

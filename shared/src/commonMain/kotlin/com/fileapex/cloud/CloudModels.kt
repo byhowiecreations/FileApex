@@ -2,7 +2,7 @@ package com.fileapex.cloud
 
 /**
  * Privacy-safe peer advertisement published to Firestore.
- * Never includes file paths beyond the shared browse root marker, nor file contents.
+ * Never includes a folder path (a home folder holds the computer username) nor file contents.
  */
 data class CloudDeviceRecord(
     val deviceId: String,
@@ -10,7 +10,6 @@ data class CloudDeviceRecord(
     val lastKnownIp: String,
     val port: Int,
     val publicKeyHash: String,
-    val rootPath: String,
     val platform: String,
     val clientVersion: String,
     val clientVersionCode: Int,
@@ -41,7 +40,6 @@ data class CloudDevicePresence(
     val lastKnownIp: String,
     val port: Int,
     val publicKeyHash: String,
-    val rootPath: String,
     val platform: String,
     val clientVersion: String,
     val clientVersionCode: Int,

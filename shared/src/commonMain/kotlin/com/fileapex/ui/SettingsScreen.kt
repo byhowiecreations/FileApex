@@ -241,11 +241,12 @@ internal fun SettingsRootPage(
                     .padding(bottom = 48.dp)
             ) {
                 val tailscale by TailscaleNodeRuntime.state.collectAsState()
+                val onIphone = com.fileapex.cloud.currentPlatformLabel() == "iOS"
                 val searchOptions = SettingsMenuOptions(
                     playStoreBuild = com.fileapex.di.FileApexServices.managedByStore,
-                    googleCloud = !com.fileapex.di.FileApexServices.isFdroidBuild,
-                    tailscale = !com.fileapex.di.FileApexServices.isFdroidBuild,
-                    iroh = !com.fileapex.di.FileApexServices.isFdroidBuild,
+                    googleCloud = !com.fileapex.di.FileApexServices.isFdroidBuild && !onIphone,
+                    tailscale = !com.fileapex.di.FileApexServices.isFdroidBuild && !onIphone,
+                    iroh = !com.fileapex.di.FileApexServices.isFdroidBuild && !onIphone,
                     groups = com.fileapex.friends.FriendsHub.available,
                     shareLink = com.fileapex.drop.GuestDropHub.available,
                     desktopFileSelection = usesDesktopFileSelection(),
@@ -257,7 +258,10 @@ internal fun SettingsRootPage(
                     dockIcon = com.fileapex.platform.dockIconSupported(),
                     dropFiles = com.fileapex.platform.dropFilesSettingsSupported(),
                     sharePort = com.fileapex.platform.SharePortControl.available,
-                    sharedDrives = usesDesktopFileSelection(),
+                    backgroundPersistence = !onIphone,
+                    bootLaunch = !onIphone,
+                    managePlaces = !onIphone,
+                    sharedDrives = true,
                     shareTargets = com.fileapex.cloud.currentPlatformLabel() == "Android",
                     backgroundService = usesDesktopFileSelection(),
                     showAdvancedSettings = state.showAdvancedSettings,
@@ -308,7 +312,7 @@ internal fun SettingsRootPage(
                             inputs.MenuRow(entry, tailscale) { showFeedbackDialog = true }
                         }
                     }
-                    SettingsQuitAppSection(onExitApp)
+                    if (com.fileapex.platform.PlatformFeatures.quitsFromSettings(com.fileapex.cloud.currentPlatformLabel())) SettingsQuitAppSection(onExitApp)
                     Spacer(modifier = Modifier.height(56.dp))
                 }
             }

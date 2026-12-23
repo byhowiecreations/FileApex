@@ -52,6 +52,7 @@ fun collectAppDiagnostics(): AppDiagnostics = AppDiagnostics(
     versionName = currentAppVersionName(),
     versionCode = currentAppVersionCode(),
     source = when {
+        currentPlatformLabel() == "iOS" -> "appstore"
         FileApexServices.isPlayStoreBuild -> "play"
         FileApexServices.isFdroidBuild -> "fdroid"
         else -> "github"

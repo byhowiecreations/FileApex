@@ -380,6 +380,26 @@ class SettingsMenuTest {
     }
 
     @Test
+    fun anIphoneHasNoAutoLaunchRowBecauseIosCannotStartAnAppAtBoot() {
+        fun ids(autoLaunch: Boolean) = settingsMenuEntries(
+            playStoreBuild = false, desktopFileSelection = false, deviceNamePage = true, windowsFluent = false,
+            bootLaunch = autoLaunch
+        ).map { it.id }
+        assertTrue(SettingsMenuIds.AUTO_LAUNCH in ids(true))
+        assertFalse(SettingsMenuIds.AUTO_LAUNCH in ids(false))
+    }
+
+    @Test
+    fun anIphoneHasNoBackgroundPersistencePageBecauseIosDecidesWhenAnAppRuns() {
+        fun ids(backgroundPersistence: Boolean) = settingsMenuEntries(
+            playStoreBuild = false, desktopFileSelection = false, deviceNamePage = true, windowsFluent = false,
+            backgroundPersistence = backgroundPersistence
+        ).map { it.id }
+        assertTrue(SettingsMenuIds.BACKGROUND_PERSISTENCE in ids(true))
+        assertFalse(SettingsMenuIds.BACKGROUND_PERSISTENCE in ids(false))
+    }
+
+    @Test
     fun theBackgroundPersistencePageIsAndroidOnlyAndDesktopGetsTheBackgroundServicePageInstead() {
         fun ids(desktop: Boolean) = settingsMenuEntries(
             playStoreBuild = false, desktopFileSelection = desktop, deviceNamePage = true, windowsFluent = false,
@@ -418,5 +438,18 @@ class SettingsMenuTest {
         assertFalse(SettingsMenuIds.SHARE_TARGETS in ids(false))
         assertEquals(SettingsPage.ShareTargets, settingsPageFor(SettingsMenuIds.SHARE_TARGETS))
         assertTrue(SettingsMenuIds.SHARE_TARGETS in ADVANCED_IDS)
+    }
+
+    @Test
+    fun managePlacesIsLeftOutWhereTheAppCannotReachOtherFolders() {
+        fun hasRow(managePlaces: Boolean) = settingsMenuEntries(
+            playStoreBuild = false,
+            desktopFileSelection = false,
+            deviceNamePage = true,
+            windowsFluent = false,
+            managePlaces = managePlaces
+        ).any { it.id == SettingsMenuIds.MANAGE_PLACES }
+        assertTrue(hasRow(true))
+        assertFalse(hasRow(false))
     }
 }

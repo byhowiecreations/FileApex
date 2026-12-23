@@ -5,6 +5,7 @@ import com.fileapex.network.ServerLifecycleManager
 import com.fileapex.session.DeviceSessionManager
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +39,15 @@ object ClusterResetManager {
 
     private suspend fun runLeaveClusterAndReset(): Boolean {
         cancellableCatching("ClusterResetManager: leave") { FileApexServices.membershipHub?.chainTick?.leave() }
+        FileApexServices.pauseMembership()
+        try {
+            return wipeAfterLeave()
+        } finally {
+            if (ClusterResetPlatform.keepsAppRunning) FileApexServices.resumeMembership()
+        }
+    }
 
+    private suspend fun wipeAfterLeave(): Boolean {
         // The Tailscale login belongs to the cluster identity being wiped.
         cancellableCatching { com.fileapex.tailscale.TailscaleNodeRuntime.clearForWipe() }
             .onFailure { println("ClusterResetManager: Tailscale was not cleared (${it::class.simpleName})") }

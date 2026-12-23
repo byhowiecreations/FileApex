@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>com.fileapex.ios.share</string>
+    <key>CFBundleName</key><string>FileApex</string>
+    <key>CFBundleDisplayName</key><string>FileApex</string>
+    <key>CFBundleExecutable</key><string>FileApexShare</string>
+    <key>CFBundlePackageType</key><string>XPC!</string>
+    <key>CFBundleShortVersionString</key><string>0.24.0</string>
+    <key>CFBundleVersion</key><string>251</string>
+    <key>MinimumOSVersion</key><string>14.0</string>
+    <key>NSLocalNetworkUsageDescription</key><string>FileApex finds and talks to your paired devices on the local network.</string>
+    <key>NSBonjourServices</key><array><string>_fileapex._tcp</string></array>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key><string>com.apple.share-services</string>
+        <key>NSExtensionPrincipalClass</key><string>FileApexShare.ShareViewController</string>
+        <key>NSExtensionAttributes</key>
+        <dict>
+            <key>NSExtensionActivationRule</key>
+            <dict>
+                <key>NSExtensionActivationSupportsImageWithMaxCount</key><integer>100</integer>
+                <key>NSExtensionActivationSupportsMovieWithMaxCount</key><integer>100</integer>
+                <key>NSExtensionActivationSupportsFileWithMaxCount</key><integer>100</integer>
+                <key>NSExtensionActivationSupportsText</key><true/>
+                <key>NSExtensionActivationSupportsWebURLWithMaxCount</key><integer>1</integer>
+            </dict>
+        </dict>
+    </dict>
+</dict>
+</plist>

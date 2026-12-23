@@ -1,6 +1,6 @@
 package com.fileapex.data.bulletin
 
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 
 /** Per-peer exponential backoff for outbox drains; reset on the first successful batch. */
 internal class BulletinPeerBackoff(

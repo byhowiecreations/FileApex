@@ -1,19 +1,16 @@
 package com.fileapex.network
 
+import kotlin.concurrent.Volatile
+import com.fileapex.security.crypto.secureRandomBytes
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.util.TimeUtils
-import java.net.DatagramPacket
-import java.net.DatagramSocket
-import java.net.InetAddress
-import java.security.SecureRandom
 import com.fileapex.util.cancellableCatching
 
 /** What goes out on UDP 8888: one signed hello per paired peer. There is no unsigned wake any more. */
 object WakeHelloOutbox {
     @Volatile
     private var recipients: List<WakeRecipient> = emptyList()
-    private val random = SecureRandom()
 
     fun setRoster(devices: List<PairedDeviceEntity>) {
         recipients = devices
@@ -30,7 +27,7 @@ object WakeHelloOutbox {
             identity.sharePort,
             recipients,
             TimeUtils.now(),
-            ByteArray(8).also { random.nextBytes(it) },
+            secureRandomBytes(8),
             ClipboardPairAuthenticator
         )
     }.getOrDefault(emptyList())
@@ -43,14 +40,11 @@ object WakeHelloOutbox {
             identity.sharePort,
             listOf(WakeRecipient(to.deviceId, to.publicKey)),
             TimeUtils.now(),
-            ByteArray(8).also { random.nextBytes(it) },
+            secureRandomBytes(8),
             ClipboardPairAuthenticator,
             ack = true
         )
         if (packets.isEmpty()) return
-        DatagramSocket().use { socket ->
-            val address = InetAddress.getByName(host)
-            for (payload in packets) socket.send(DatagramPacket(payload, payload.size, address, WakeProtocol.PORT))
-        }
+        sendUdp(host, WakeProtocol.PORT, packets)
     }
 }

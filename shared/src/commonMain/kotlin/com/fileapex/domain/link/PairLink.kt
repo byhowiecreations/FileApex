@@ -53,17 +53,17 @@ object PairLink {
         val live = existing != null && (existing.active || now < existing.expiresAtEpochMs)
         if (!signal.active) {
             if (signal.chosenAtEpochMs == 0L) return existing
-            if (live && existing!!.active) {
+            if (live && existing.active) {
                 if (existing.peerId != peerId || signal.chosenAtEpochMs < existing.chosenAtEpochMs) return existing
             }
             return LinkRecord(peerId, false, signal.chosenAtEpochMs, now + LEASE_MS)
         }
         val incoming = LinkRecord(peerId, true, signal.chosenAtEpochMs, now + LEASE_MS)
-        if (live && existing!!.peerId == peerId && existing.active && signal.chosenAtEpochMs == 0L) {
+        if (live && existing.peerId == peerId && existing.active && signal.chosenAtEpochMs == 0L) {
             // A plain renewal (older builds send nothing else) does not forget when the choice was made.
             return incoming.copy(chosenAtEpochMs = existing.chosenAtEpochMs)
         }
-        if (!live || existing!!.peerId == peerId || !existing.active) return incoming
+        if (!live || existing.peerId == peerId || !existing.active) return incoming
         return if (signal.chosenAtEpochMs > existing.chosenAtEpochMs) incoming else existing
     }
 

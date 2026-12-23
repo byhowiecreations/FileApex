@@ -1,5 +1,6 @@
 package com.fileapex.network
 
+import com.fileapex.concurrent.ConcurrentHashMap
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.di.FileApexServices
 import com.fileapex.util.NetworkUtils
@@ -7,6 +8,7 @@ import com.fileapex.util.TimeUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.fileapex.util.cancellableCatching
@@ -77,7 +79,7 @@ object WakeHelloReceiver {
 
     private const val REPEAT = "repeat or too soon"
     private const val REJECT_LOG_GAP_MS = 60_000L
-    private val rejectShownAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private val rejectShownAt = ConcurrentHashMap<String, Long>()
 
     /** One visible line per reason per minute, so packets from a stranger cannot fill the log. */
     private fun shouldShowReject(reason: String): Boolean {

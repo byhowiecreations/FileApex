@@ -168,4 +168,53 @@ class SealedDatabaseTest {
         db.close()
         assertEquals(listOf("Amy", "bob", "zed"), labels)
     }
+
+    // Builds from 2026-12-15 to 0.24.3 erased the key array the sealer was using, so they sealed with zeros.
+    private val zeros = FieldSealer(ByteArray(FieldSealer.KEY_BYTES))
+
+    private fun post(id: String, text: String) = MessageEntity(id, "devA", "Ann Phone", text, BulletinContentType.TEXT, 1000L)
+
+    @Test
+    fun rowsSealedWithTheErasedKeyAreSealedAgainWithTheRealOneAndTheOlderOnesStayReadable() = runBlocking {
+        open(sealer).let { it.messageDao().upsert(post("older", "with the real key")); it.close() }
+        Room.databaseBuilder<FileApexDatabase>(file.absolutePath)
+            .setDriver(SealingSqliteDriver(BundledSQLiteDriver(), { zeros })).build()
+            .let { it.messageDao().upsert(post("affected", "with zeros")); it.close() }
+        val olderOnDisk = rawRows("SELECT content FROM messages WHERE id = 'older'")
+
+        val db = open(sealer)
+        assertEquals("with the real key", db.messageDao().getById("older")!!.content)
+        assertEquals("with zeros", db.messageDao().getById("affected")!!.content)
+        assertEquals("Ann Phone", db.messageDao().getById("affected")!!.senderName)
+        db.close()
+
+        assertEquals(olderOnDisk, rawRows("SELECT content FROM messages WHERE id = 'older'"))
+        rawRows("SELECT senderName, content FROM messages").forEach { row ->
+            assertNull(zeros.open("messages", "senderName", row[0]!!))
+            assertNull(zeros.open("messages", "content", row[1]!!))
+        }
+    }
+
+    @Test
+    fun deviceProfilesSealedWithTheErasedKeyAreRepairedUnderTheirOwnContextName() = runBlocking {
+        val device = PairedDeviceEntity("d1", "Kitchen", "192.168.1.5", 8080, "h", publicKey = "k", rootPath = "/home/x", clusterVersion = 1L)
+        Room.databaseBuilder<FileApexDatabase>(file.absolutePath)
+            .setDriver(SealingSqliteDriver(BundledSQLiteDriver(), { zeros })).build()
+            .let { it.deviceDao().upsertDevice(device); it.close() }
+        open(sealer).let { it.deviceDao().getAllDevicesIncludingTombstonesUnordered(); it.close() }
+        val row = rawRows("SELECT deviceName, lastKnownIp FROM member_profiles").single()
+        assertEquals("Kitchen", sealer.open("paired_devices", "deviceName", row[0]!!))
+        assertEquals("192.168.1.5", sealer.open("paired_devices", "lastKnownIp", row[1]!!))
+    }
+
+    @Test
+    fun aValueThatNoKnownKeyOpensIsLeftAsItIs() = runBlocking {
+        val lost = FieldSealer(ByteArray(FieldSealer.KEY_BYTES) { 7 })
+        Room.databaseBuilder<FileApexDatabase>(file.absolutePath)
+            .setDriver(SealingSqliteDriver(BundledSQLiteDriver(), { lost })).build()
+            .let { it.messageDao().upsert(post("lost", "text")); it.close() }
+        val before = rawRows("SELECT content FROM messages")
+        open(sealer).let { it.messageDao().getById("lost"); it.close() }
+        assertEquals(before, rawRows("SELECT content FROM messages"))
+    }
 }

@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.browse.BrowserCoordinator
 import com.fileapex.platform.DirectoryWatch
+import com.fileapex.platform.ExternalFolders
 import com.fileapex.platform.watchLocalDirectory
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.ExplorerUiState
@@ -47,7 +48,16 @@ internal class ExplorerWatchActions(
                     reloadListing(true)
                 }
             }
+            viewModelScope.launch {
+                ExternalFolders.photosChanges(::photosPathOnScreen).collect { onLocalFolderChanged() }
+            }
         }
+    }
+
+    /** The top of the device lists the albums too, so it follows the library like a folder inside it. */
+    private fun photosPathOnScreen(): String {
+        val shown = _uiState.value.currentPath
+        return if (browser.showsPhotos(shown)) ExternalFolders.access?.photosRoot ?: shown else shown
     }
 
     fun syncLocalWatch(contentPath: String, panePath: String) {
@@ -59,6 +69,7 @@ internal class ExplorerWatchActions(
         paneWatch = null
         watchedContent = contentPath
         watchedPane = panePath
+        browser.keepOnlyWatched(contentPath, panePath)
         contentWatch = openLocalWatch(contentPath)
         if (panePath != contentPath) {
             paneWatch = openLocalWatch(panePath)

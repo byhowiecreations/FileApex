@@ -55,8 +55,9 @@ interface MessageFlagDao {
     @Query("SELECT * FROM message_flags WHERE updatedAt > :since ORDER BY updatedAt ASC")
     suspend fun getChangedSince(since: Long): List<MessageFlagEntity>
 
-    @Query("SELECT * FROM message_flags")
-    suspend fun getAll(): List<MessageFlagEntity>
+    /** Flags of posts that are still on the board; a device that just joined has no use for the rest. */
+    @Query("SELECT f.* FROM message_flags f JOIN messages m ON m.id = f.messageId WHERE m.isDeleted = 0 ORDER BY f.updatedAt ASC")
+    suspend fun getOnLiveMessages(): List<MessageFlagEntity>
 
     @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM message_flags")
     suspend fun latestChange(): Long
@@ -79,8 +80,9 @@ interface ChecklistItemDao {
     @Query("SELECT * FROM checklist_items WHERE updatedAt > :since ORDER BY updatedAt ASC")
     suspend fun getChangedSince(since: Long): List<ChecklistItemEntity>
 
-    @Query("SELECT * FROM checklist_items")
-    suspend fun getAll(): List<ChecklistItemEntity>
+    /** Lines of checklists that are still on the board; a device that just joined has no use for the rest. */
+    @Query("SELECT c.* FROM checklist_items c JOIN messages m ON m.id = c.messageId WHERE m.isDeleted = 0 ORDER BY c.updatedAt ASC")
+    suspend fun getOnLiveMessages(): List<ChecklistItemEntity>
 
     @Query("SELECT COALESCE(MAX(updatedAt), 0) FROM checklist_items")
     suspend fun latestChange(): Long
@@ -102,9 +104,6 @@ interface TombstoneDao {
 
     @Query("SELECT * FROM tombstones WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): TombstoneEntity?
-
-    @Query("SELECT * FROM tombstones WHERE deletedAt > :cutoff ORDER BY deletedAt ASC")
-    suspend fun getRecentOnce(cutoff: Long): List<TombstoneEntity>
 
     @Query("SELECT * FROM tombstones WHERE updatedAt > :since ORDER BY updatedAt ASC")
     suspend fun getChangedSince(since: Long): List<TombstoneEntity>

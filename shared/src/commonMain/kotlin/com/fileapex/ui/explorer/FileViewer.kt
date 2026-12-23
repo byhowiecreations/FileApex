@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -107,7 +108,8 @@ internal fun FileViewer(
     onDownload: () -> Unit,
     onClose: () -> Unit,
     onPrevious: (() -> Unit)?,
-    onNext: (() -> Unit)?
+    onNext: (() -> Unit)?,
+    onShare: (() -> Unit)? = null
 ) {
     val focus = remember { FocusRequester() }
     var zoomCommand by remember { mutableStateOf<ZoomCommand?>(null) }
@@ -178,7 +180,8 @@ internal fun FileViewer(
                     onDownload = onDownload,
                     onClose = onClose,
                     onPrevious = onPrevious,
-                    onNext = onNext
+                    onNext = onNext,
+                    onShare = onShare
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 ViewerDownloadFeedback(download)
@@ -226,7 +229,8 @@ private fun ViewerBar(
     onDownload: () -> Unit,
     onClose: () -> Unit,
     onPrevious: (() -> Unit)?,
-    onNext: (() -> Unit)?
+    onNext: (() -> Unit)?,
+    onShare: (() -> Unit)?
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
@@ -239,6 +243,9 @@ private fun ViewerBar(
             if (meta.isNotBlank()) {
                 Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
+        }
+        if (onShare != null) {
+            IconButton(onClick = onShare) { Icon(Icons.Filled.Share, contentDescription = stringRes("share_action")) }
         }
         if (onPrevious != null) {
             IconButton(onClick = onPrevious) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringRes("viewer_previous")) }

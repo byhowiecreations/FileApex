@@ -62,9 +62,10 @@ import com.fileapex.presentation.DeviceListRow
 import com.fileapex.ui.formatBytes
 import com.fileapex.util.cancellableCatching
 import com.fileapex.util.sha256HexFileStreaming
-import java.io.File
+import com.fileapex.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
 @Composable

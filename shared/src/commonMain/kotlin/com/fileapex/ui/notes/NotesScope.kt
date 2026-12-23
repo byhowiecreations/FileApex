@@ -1,5 +1,6 @@
 package com.fileapex.ui.notes
 
+import com.fileapex.io.*
 import com.fileapex.ui.theme.fileApexAccent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.size
@@ -18,7 +19,6 @@ import com.fileapex.data.settings.AppTheme
 import com.fileapex.data.settings.LocalAppTheme
 import com.fileapex.data.settings.traits
 import com.fileapex.friends.ui.rememberFriendFilePicker
-import com.fileapex.platform.PickedLocalFile
 import com.fileapex.presentation.NotesListRow
 import com.fileapex.presentation.NotesNewDivider
 import com.fileapex.presentation.NotesViewModel
@@ -26,6 +26,7 @@ import com.fileapex.ui.theme.FluxGlassPalette
 import com.fileapex.ui.theme.KineticPalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -95,7 +96,7 @@ private fun rememberNotesLaunchers(
         scope.launch {
             val single = files.singleOrNull()
             if (single != null) {
-                val picked = withContext(Dispatchers.IO) { PickedLocalFile(single.name, single.length(), single.absolutePath) }
+                val picked = withContext(Dispatchers.IO) { pickedFileFromDroppedPath(single.absolutePath) } ?: return@launch
                 holder[0]!!.acceptPickedAttachment(picked)
             } else if (files.isNotEmpty()) {
                 holder[0]!!.handleDroppedPaths(files.map { it.absolutePath }, null)

@@ -8,11 +8,22 @@ public typealias FileApexLanPeerCallback = @convention(c) (
     UnsafePointer<CChar>?
 ) -> Void
 
+public typealias FileApexPairingCallback = @convention(c) (
+    Int32,
+    UnsafePointer<CChar>?,
+    Int32,
+    UnsafePointer<CChar>?,
+    UnsafePointer<CChar>?
+) -> Void
+
 /// Advertise and browse `_fileapex-ln._tcp` so a Finder/Dock launch is evaluated
 /// by Local Network Privacy. HTTP I/O stays on a background queue.
 enum LocalNetworkProbe {
     static let policyType = "_fileapex-ln._tcp"
     private static let peerType = "_fileapex._tcp"
+    private static let pairingType = "_fileapex-pair._tcp"
+    private static var pairingBrowser: NWBrowser?
+    private static var pairingCallback: FileApexPairingCallback?
     private static let policyDomain = "local."
     private static var peerBrowser: NWBrowser?
     private static var policyBrowser: NWBrowser?
@@ -31,6 +42,20 @@ enum LocalNetworkProbe {
             startPolicyBrowser()
             if callback != nil {
                 startPeerBrowser()
+            }
+        }
+    }
+
+    static func setPairingCallback(_ callback: FileApexPairingCallback?) {
+        ioQueue.async {
+            gate.lock()
+            defer { gate.unlock() }
+            pairingCallback = callback
+            if callback == nil {
+                pairingBrowser?.cancel()
+                pairingBrowser = nil
+            } else {
+                startPairingBrowser()
             }
         }
     }
@@ -119,7 +144,13 @@ enum LocalNetworkProbe {
         }
         instance.browseResultsChangedHandler = { results, _ in
             for result in results {
-                resolve(result)
+                resolve(result) { ip, port, name in
+                    ip.withCString { ipPtr in
+                        name.withCString { namePtr in
+                            peerCallback?(ipPtr, port, namePtr)
+                        }
+                    }
+                }
             }
         }
         instance.start(queue: ioQueue)
@@ -127,7 +158,60 @@ enum LocalNetworkProbe {
         log("FileApex LocalNetworkProbe: browsing \(peerType)")
     }
 
-    private static func resolve(_ result: NWBrowser.Result) {
+    /// Pairing services carry their fields in the TXT record; the address is resolved by connecting, like peers.
+    private static func startPairingBrowser() {
+        if pairingBrowser != nil { return }
+        let params = NWParameters()
+        params.includePeerToPeer = true
+        let instance = NWBrowser(
+            for: .bonjour(type: pairingType, domain: policyDomain),
+            using: params
+        )
+        instance.stateUpdateHandler = { state in
+            if case .failed(let error) = state {
+                log("FileApex LocalNetworkProbe pairing: \(error.localizedDescription)")
+            }
+        }
+        instance.browseResultsChangedHandler = { _, changes in
+            for change in changes {
+                switch change {
+                case .added(let result):
+                    let txt = txtJson(result)
+                    resolve(result) { ip, port, name in
+                        ip.withCString { ipPtr in
+                            name.withCString { namePtr in
+                                txt.withCString { txtPtr in
+                                    pairingCallback?(1, ipPtr, port, namePtr, txtPtr)
+                                }
+                            }
+                        }
+                    }
+                case .removed(let result):
+                    if case .service(let name, _, _, _) = result.endpoint {
+                        name.withCString { namePtr in
+                            pairingCallback?(2, nil, 0, namePtr, nil)
+                        }
+                    }
+                default:
+                    break
+                }
+            }
+        }
+        instance.start(queue: ioQueue)
+        pairingBrowser = instance
+        log("FileApex LocalNetworkProbe: browsing \(pairingType)")
+    }
+
+    private static func txtJson(_ result: NWBrowser.Result) -> String {
+        guard case .bonjour(let record) = result.metadata else { return "{}" }
+        var fields: [String: String] = [:]
+        for (key, value) in record.dictionary { fields[key] = value }
+        guard let data = try? JSONSerialization.data(withJSONObject: fields),
+              let text = String(data: data, encoding: .utf8) else { return "{}" }
+        return text
+    }
+
+    private static func resolve(_ result: NWBrowser.Result, deliver: @escaping (String, Int32, String) -> Void) {
         guard case .service(let name, _, _, _) = result.endpoint else { return }
         gate.lock()
         if resolving[name] != nil {
@@ -159,7 +243,7 @@ enum LocalNetworkProbe {
             }
             switch state {
             case .ready:
-                deliverIfPossible(serviceName: name, connection: connection)
+                deliverIfPossible(serviceName: name, connection: connection, deliver: deliver)
                 cleanup()
             case .failed, .cancelled:
                 cleanup()
@@ -174,7 +258,7 @@ enum LocalNetworkProbe {
         }
     }
 
-    private static func deliverIfPossible(serviceName: String, connection: NWConnection) {
+    private static func deliverIfPossible(serviceName: String, connection: NWConnection, deliver: (String, Int32, String) -> Void) {
         guard case .hostPort(let host, let port) = connection.currentPath?.remoteEndpoint else {
             return
         }
@@ -187,11 +271,7 @@ enum LocalNetworkProbe {
         }
         let portValue = Int32(port.rawValue)
         guard portValue > 0, !ip.isEmpty else { return }
-        ip.withCString { ipPtr in
-            serviceName.withCString { namePtr in
-                peerCallback?(ipPtr, portValue, namePtr)
-            }
-        }
+        deliver(ip, portValue, serviceName)
     }
 
     /// TN3179: connected UDP to link-local IPv6 triggers the Local Network alert
@@ -235,4 +315,9 @@ enum LocalNetworkProbe {
 @_cdecl("fileapex_lan_set_peer_callback")
 public func fileapex_lan_set_peer_callback(_ callback: FileApexLanPeerCallback?) {
     LocalNetworkProbe.setPeerCallback(callback)
+}
+
+@_cdecl("fileapex_lan_set_pairing_callback")
+public func fileapex_lan_set_pairing_callback(_ callback: FileApexPairingCallback?) {
+    LocalNetworkProbe.setPairingCallback(callback)
 }

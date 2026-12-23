@@ -1,5 +1,6 @@
 package com.fileapex.cloud.device
 
+import kotlin.concurrent.Volatile
 import com.fileapex.cloud.CloudAuthBackend
 import com.fileapex.cloud.FcmWakeBackend
 import com.fileapex.data.identity.loadLocalIdentity

@@ -4,7 +4,7 @@ import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.peer.PeerPlatform
 import com.fileapex.util.cancellableCatching
-import java.util.concurrent.atomic.AtomicReference
+import com.fileapex.concurrent.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

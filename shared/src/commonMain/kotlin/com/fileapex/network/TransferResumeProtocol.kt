@@ -1,5 +1,8 @@
 package com.fileapex.network
 
+import com.fileapex.io.*
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import com.fileapex.platform.UniqueFileNames
 import kotlinx.serialization.Serializable
 
@@ -34,7 +37,7 @@ object TransferTransactionJournal {
     private const val MAX_ENTRIES = 200
     private const val SESSION_TTL_MS = 15 * 60 * 1000L
     private val records = mutableListOf<TransferTransactionRecord>()
-    private val lock = Any()
+    private val lock = Lock()
 
     fun recordCompleted(
         transactionId: String,
@@ -55,7 +58,7 @@ object TransferTransactionJournal {
             timestampEpochMs = timestampEpochMs,
             completedAtEpochMs = now
         )
-        synchronized(lock) {
+        lock.withLock {
             records.removeAll { now - it.completedAtEpochMs > SESSION_TTL_MS }
             if (records.size >= MAX_ENTRIES) {
                 records.removeAt(0)
@@ -72,13 +75,13 @@ object TransferTransactionJournal {
     ): TransferTransactionRecord? {
         if (transactionId.isBlank()) return null
         val now = com.fileapex.util.TimeUtils.now()
-        val inMemory = synchronized(lock) {
+        val inMemory = lock.withLock {
             records.removeAll { now - it.completedAtEpochMs > SESSION_TTL_MS }
             records.firstOrNull { record ->
                 record.transactionId == transactionId &&
                     (senderDeviceId.isBlank() || record.senderDeviceId.isBlank() || record.senderDeviceId.equals(senderDeviceId, ignoreCase = true)) &&
                     (expectedSize <= 0L || record.byteSize == expectedSize) &&
-                    cancellableCatching("TransferResumeProtocol: java.io.File") { java.io.File(record.finalPath).exists() || SystemFileSystem.exists(Path(record.finalPath)) }.getOrDefault(false)
+                    cancellableCatching("TransferResumeProtocol: File") { File(record.finalPath).exists() || SystemFileSystem.exists(Path(record.finalPath)) }.getOrDefault(false)
             }
         }
         if (inMemory != null) return inMemory
@@ -87,9 +90,9 @@ object TransferTransactionJournal {
         if (persisted != null &&
             (senderDeviceId.isBlank() || persisted.senderDeviceId.isBlank() || persisted.senderDeviceId.equals(senderDeviceId, ignoreCase = true)) &&
             (expectedSize <= 0L || persisted.byteSize == expectedSize) &&
-            cancellableCatching("TransferResumeProtocol: java.io.File") { java.io.File(persisted.finalPath).exists() || SystemFileSystem.exists(Path(persisted.finalPath)) }.getOrDefault(false)
+            cancellableCatching("TransferResumeProtocol: File") { File(persisted.finalPath).exists() || SystemFileSystem.exists(Path(persisted.finalPath)) }.getOrDefault(false)
         ) {
-            synchronized(lock) { records.add(persisted) }
+            lock.withLock { records.add(persisted) }
             return persisted
         }
         return null
@@ -97,7 +100,7 @@ object TransferTransactionJournal {
 
     fun findRecordByFilePath(filePath: String): TransferTransactionRecord? {
         if (filePath.isBlank()) return null
-        val inMem = synchronized(lock) {
+        val inMem = lock.withLock {
             records.firstOrNull { it.finalPath == filePath || it.targetPath == filePath }
         }
         if (inMem != null) return inMem
@@ -106,7 +109,7 @@ object TransferTransactionJournal {
 
     fun markInstallAttempted(transactionId: String) {
         if (transactionId.isBlank()) return
-        synchronized(lock) {
+        lock.withLock {
             val index = records.indexOfFirst { it.transactionId == transactionId }
             if (index >= 0) {
                 records[index] = records[index].copy(installAttempted = true)
@@ -117,7 +120,7 @@ object TransferTransactionJournal {
 
     fun markInstalled(transactionId: String) {
         if (transactionId.isBlank()) return
-        synchronized(lock) {
+        lock.withLock {
             val index = records.indexOfFirst { it.transactionId == transactionId }
             if (index >= 0) {
                 records[index] = records[index].copy(installAttempted = true, installed = true)
@@ -128,7 +131,7 @@ object TransferTransactionJournal {
 
     fun isInstalled(transactionId: String): Boolean {
         if (transactionId.isBlank()) return false
-        val inMem = synchronized(lock) {
+        val inMem = lock.withLock {
             records.firstOrNull { it.transactionId == transactionId }?.installed
         }
         if (inMem == true) return true
@@ -137,7 +140,7 @@ object TransferTransactionJournal {
 
     fun purgeTransaction(transactionId: String) {
         if (transactionId.isBlank()) return
-        synchronized(lock) {
+        lock.withLock {
             records.removeAll { it.transactionId == transactionId }
         }
         com.fileapex.update.PendingUpdateStore.purgeTransaction(transactionId)
@@ -145,7 +148,7 @@ object TransferTransactionJournal {
 
     fun purgeInstalledForSender(senderDeviceId: String) {
         if (senderDeviceId.isBlank()) return
-        val toPurge = synchronized(lock) {
+        val toPurge = lock.withLock {
             records.filter { it.senderDeviceId == senderDeviceId && it.installed }
                 .map { it.transactionId }
         }

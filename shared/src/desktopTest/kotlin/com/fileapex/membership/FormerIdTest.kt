@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class FormerIdTest {
-    private fun key() = MembershipKeys.encode(KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair().public)
+    private fun key() = MembershipKeys.encode(KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair().public.encoded)
     private val honorKey = key()
     private val pin = "ab".repeat(32)
 

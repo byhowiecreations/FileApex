@@ -1,5 +1,6 @@
 package com.fileapex.ui
 
+import kotlin.concurrent.Volatile
 import androidx.compose.ui.graphics.ImageBitmap
 import com.fileapex.data.settings.ThemeIconStyle
 import com.fileapex.platform.decodeImageBytes
@@ -38,8 +39,8 @@ import fileapex.shared.generated.resources.opt_fs_clipboard
 import fileapex.shared.generated.resources.opt_fs_folder
 import fileapex.shared.generated.resources.opt_fs_qrcode
 import fileapex.shared.generated.resources.opt_fs_settings
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
+import com.fileapex.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers

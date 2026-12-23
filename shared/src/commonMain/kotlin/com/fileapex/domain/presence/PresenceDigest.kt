@@ -1,9 +1,11 @@
 package com.fileapex.domain.presence
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import com.fileapex.security.crypto.secureRandomBytes
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.security.tls.ClipboardPairCrypto
 import com.fileapex.security.tls.PairCrypto
-import java.security.SecureRandom
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import com.fileapex.util.cancellableCatching
@@ -46,9 +48,8 @@ object PresenceDigests {
     private val json = Json { ignoreUnknownKeys = true }
 
     fun newStamp(): String {
-        val bytes = ByteArray(16)
-        SecureRandom().nextBytes(bytes)
-        return bytes.joinToString("") { "%02x".format(it) }
+        val bytes = secureRandomBytes(16)
+        return bytes.toHexString()
     }
 
     fun buildAsk(
@@ -123,13 +124,14 @@ object PresenceDigests {
 
 /** A peer may be skipped once on a digest's word and must then be reached directly. */
 internal class DigestSkipLog {
+    private val monitor = Lock()
     private val skipped = HashSet<String>()
 
-    @Synchronized
-    fun trySkip(deviceId: String): Boolean = skipped.add(deviceId)
+    fun trySkip(deviceId: String): Boolean = monitor.withLock { skipped.add(deviceId) }
 
-    @Synchronized
     fun directContact(deviceId: String) {
-        skipped.remove(deviceId)
+        monitor.withLock {
+            skipped.remove(deviceId)
+        }
     }
 }

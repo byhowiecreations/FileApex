@@ -1,5 +1,10 @@
 package com.fileapex.ui.adaptive
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import com.fileapex.ui.LocalShowsTransferBanner
+import com.fileapex.ui.LiveTransferBanner
 import com.fileapex.ui.theme.fileApexHeaderSubtitleStyle
 import com.fileapex.ui.theme.fileApexHeaderTitleStyle
 import androidx.compose.foundation.background
@@ -61,6 +66,7 @@ fun CompactPrimaryShell(
     onFiles: () -> Unit,
     onSettings: () -> Unit,
     onExitApp: () -> Unit,
+    onOpenTransferQueue: () -> Unit,
     tealStripActions: @Composable RowScope.() -> Unit = {},
     content: @Composable () -> Unit
 ) {
@@ -69,8 +75,20 @@ fun CompactPrimaryShell(
         onDevices = onDevices,
         onFiles = onFiles,
         onSettings = onSettings,
-        content = content
+        content = { WithTransferBanner(onOpenTransferQueue, content) }
     )
+}
+
+/** The home screens with the live transfer banner floating over their lower edge. */
+@Composable
+private fun WithTransferBanner(onOpenTransferQueue: () -> Unit, content: @Composable () -> Unit) {
+    val clearOfTheHomeBar = if (LocalAppTheme.current.traits.canvasHome) Modifier.navigationBarsPadding() else Modifier
+    CompositionLocalProvider(LocalShowsTransferBanner provides true) {
+        Box(Modifier.fillMaxSize()) {
+            content()
+            LiveTransferBanner(Modifier.align(Alignment.BottomCenter).then(clearOfTheHomeBar), onOpenTransferQueue)
+        }
+    }
 }
 
 enum class CompactHomeTitleStyle {

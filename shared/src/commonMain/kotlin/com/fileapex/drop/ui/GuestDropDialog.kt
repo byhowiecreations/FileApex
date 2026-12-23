@@ -1,5 +1,6 @@
 package com.fileapex.drop.ui
 
+import com.fileapex.io.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +49,6 @@ import com.fileapex.platform.isDesktopHost
 import com.fileapex.util.TimeUtils
 import io.github.alexzhirkevich.qrose.options.QrErrorCorrectionLevel
 import io.github.alexzhirkevich.qrose.rememberQrCodePainter
-import java.io.File
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 

@@ -1,5 +1,7 @@
 package com.fileapex.data.device
 
+import com.fileapex.util.merge
+import kotlin.concurrent.Volatile
 import com.fileapex.data.db.getAllDevicesOnce
 import com.fileapex.data.db.DeviceDao
 import com.fileapex.data.db.PairedDeviceEntity
@@ -42,11 +44,11 @@ internal class RosterTombstones(
         val byHash = HashMap<String, Long>()
         for (row in deviceDao.getAllRemovedDevices()) {
             val version = row.removedAtEpochMs.coerceAtLeast(1L)
-            byId.merge(row.deviceId.trim(), version, ::maxOf)
-            row.publicKeyHash.trim().takeIf { it.isNotEmpty() }?.let { byHash.merge(it, version, ::maxOf) }
+            byId.merge(row.deviceId.trim(), version, { a, b -> maxOf(a, b) })
+            row.publicKeyHash.trim().takeIf { it.isNotEmpty() }?.let { byHash.merge(it, version, { a, b -> maxOf(a, b) }) }
         }
         for (row in deviceDao.getTombstonedDevices()) {
-            byId.merge(row.deviceId.trim(), row.membershipVersion().coerceAtLeast(1L), ::maxOf)
+            byId.merge(row.deviceId.trim(), row.membershipVersion().coerceAtLeast(1L), { a, b -> maxOf(a, b) })
         }
         return TombstoneIndex(byId, byHash).also { tombstoneIndex = it }
     }

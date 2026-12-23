@@ -8,6 +8,7 @@ import com.fileapex.data.files.FolderItemCounts
 import com.fileapex.di.FileApexServices
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.i18n.AppI18n

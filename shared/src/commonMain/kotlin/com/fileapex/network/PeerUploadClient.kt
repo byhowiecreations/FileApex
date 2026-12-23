@@ -1,5 +1,6 @@
 package com.fileapex.network
 
+import com.fileapex.concurrent.updateAndGet
 import com.fileapex.i18n.AppI18n
 import com.fileapex.network.FileApexClient.Companion.PEER_CONNECT_TIMEOUT_MS
 import com.fileapex.network.FileApexClient.Companion.PEER_REQUEST_TIMEOUT_MS
@@ -7,7 +8,7 @@ import com.fileapex.network.FileApexClient.Companion.TRANSFER_IDLE_TIMEOUT_MS
 import com.fileapex.platform.generateDeviceId
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
-import java.util.concurrent.atomic.AtomicLong
+import com.fileapex.concurrent.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -66,6 +67,22 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
     }
 
     suspend fun uploadFromLocal(
+        host: String,
+        port: Int,
+        localSourcePath: String,
+        remoteTargetPath: String,
+        knownResumeOffset: Long? = null,
+        transactionId: String? = null,
+        transactionTimestampEpochMs: Long? = null,
+        backup: Boolean = false,
+        onProgress: ((sentBytes: Long, totalBytes: Long) -> Unit)? = null
+    ) {
+        com.fileapex.platform.withLocalFile(localSourcePath) {
+            sendLocalFile(host, port, localSourcePath, remoteTargetPath, knownResumeOffset, transactionId, transactionTimestampEpochMs, backup, onProgress)
+        }
+    }
+
+    private suspend fun sendLocalFile(
         host: String,
         port: Int,
         localSourcePath: String,
@@ -247,32 +264,33 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
                     poller.cancel()
                 }
             }
-            val response = http.boundPost(
-                host = host,
-                port = port,
-                pathWithQuery = segmentPath(
-                    basePath = "/api/v1/files/upload-complete",
-                    host = host,
-                    port = port,
-                    remoteTargetPath = remoteTargetPath,
-                    totalSize = totalSize,
-                    transactionId = transactionId,
-                    extra = buildMap {
-                        put(TransferResumeProtocol.TIMESTAMP_QUERY, transactionTimestamp.toString())
-                        if (sha256.isNotBlank()) put(TransferResumeProtocol.SHA256_QUERY, sha256)
-                    }
-                ),
-                body = "",
-                contentType = "text/plain",
-                timeoutMs = PEER_REQUEST_TIMEOUT_MS
+            val finished = UploadCompletion.finish(
+                post = {
+                    http.boundPost(
+                        host = host,
+                        port = port,
+                        pathWithQuery = segmentPath(
+                            basePath = "/api/v1/files/upload-complete",
+                            host = host,
+                            port = port,
+                            remoteTargetPath = remoteTargetPath,
+                            totalSize = totalSize,
+                            transactionId = transactionId,
+                            extra = buildMap {
+                                put(TransferResumeProtocol.TIMESTAMP_QUERY, transactionTimestamp.toString())
+                                if (sha256.isNotBlank()) put(TransferResumeProtocol.SHA256_QUERY, sha256)
+                            }
+                        ),
+                        body = "",
+                        contentType = "text/plain",
+                        timeoutMs = UploadCompletion.timeoutMs(totalSize)
+                    )
+                },
+                state = { querySegmentState(host, port, remoteTargetPath, totalSize, transactionId, prepare = false) }
             )
-            when {
-                response.statusCode in 200..299 -> {
-                    onProgress?.invoke(totalSize, totalSize)
-                    return
-                }
-                response.statusCode == 403 -> error(AppI18n.t("pin_required_open_device"))
-                response.statusCode != 409 -> error("${AppI18n.t("upload_failed")} (${response.statusCode})")
+            if (finished) {
+                onProgress?.invoke(totalSize, totalSize)
+                return
             }
         }
         error("${AppI18n.t("upload_failed")} (segments_missing)")

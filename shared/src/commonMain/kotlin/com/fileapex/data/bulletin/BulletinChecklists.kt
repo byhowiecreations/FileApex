@@ -2,6 +2,7 @@ package com.fileapex.data.bulletin
 
 import com.fileapex.di.FileApexServices
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
 object BulletinChecklists {

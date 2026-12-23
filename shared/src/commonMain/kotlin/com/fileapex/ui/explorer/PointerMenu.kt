@@ -26,14 +26,15 @@ import androidx.compose.ui.window.PopupProperties
 object ContextMenuPlacement {
     /**
      * The menu opens with its top-left corner at the pointer. Where that would run past the right or bottom edge of
-     * the window it opens to the left of, or above, the pointer, and it is never moved outside the window.
+     * the window it opens to the left of, or above, the pointer when that side has room, otherwise it stays against
+     * the window edge nearest the pointer. It is never moved outside the window.
      */
     fun place(anchor: IntRect, press: IntOffset?, menu: IntSize, window: IntSize): IntOffset {
         if (press == null) return IntOffset(anchor.left, anchor.bottom).fitted(menu, window)
         var x = anchor.left + press.x
         var y = anchor.top + press.y
-        if (x + menu.width > window.width) x -= menu.width
-        if (y + menu.height > window.height) y -= menu.height
+        if (x + menu.width > window.width && x - menu.width >= 0) x -= menu.width
+        if (y + menu.height > window.height && y - menu.height >= 0) y -= menu.height
         return IntOffset(x, y).fitted(menu, window)
     }
 

@@ -1,6 +1,8 @@
 package com.fileapex.cloud.device
 
-import java.util.concurrent.atomic.AtomicBoolean
+import com.fileapex.platform.currentTimeMillis
+import kotlin.concurrent.Volatile
+import com.fileapex.concurrent.AtomicBoolean
 import kotlinx.coroutines.delay
 
 /**
@@ -12,7 +14,7 @@ internal class RecheckWatch(
     private val check: suspend () -> Unit,
     private val keepGoing: () -> Boolean,
     private val pause: suspend (Long) -> Unit = { delay(it) },
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::currentTimeMillis,
     private val delaysMs: List<Long> = listOf(0L, 5_000L, 30_000L, 120_000L),
     private val quietMs: Long = 60_000L
 ) {

@@ -1,5 +1,6 @@
 package com.fileapex.presentation.devices
 
+import com.fileapex.concurrent.ConcurrentHashMap
 import androidx.lifecycle.viewModelScope
 import com.fileapex.cloud.diagnostics.DiagnosticsCloudRelay
 import com.fileapex.cloud.diagnostics.DiagnosticsRelayErrors
@@ -21,6 +22,7 @@ import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -145,7 +147,7 @@ internal class DevicesDetailsActions(
         return DiagnosticsCloudRelay.fetchPeerDiagnostics(device.deviceId)
     }
 
-    private val batteryCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, BatteryDiagnostics>>()
+    private val batteryCache = ConcurrentHashMap<String, Pair<Long, BatteryDiagnostics>>()
 
     /** A second tap a few seconds later reuses the first answer instead of polling every device again. */
     private fun cachedBattery(deviceId: String): BatteryDiagnostics? {

@@ -227,7 +227,6 @@ class MainActivity : ComponentActivity() {
                     pendingOpenFriends = pendingOpenFriends,
                     onOpenFriendsConsumed = { pendingOpenFriends = false }
                 )
-                com.fileapex.platform.LiveTransferCapsuleOverlay()
             }
         }
 

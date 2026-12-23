@@ -1,5 +1,7 @@
 package com.fileapex.util
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -12,12 +14,12 @@ import kotlinx.coroutines.launch
  * is done, so a burst of events costs one extra run. A slow, dead or failing key therefore holds up nobody else.
  */
 class PerKeyRunner(private val scope: CoroutineScope) {
-    private val lock = Any()
+    private val lock = Lock()
     private val running = HashMap<String, Job>()
     private val again = HashSet<String>()
 
     fun launch(key: String, work: suspend () -> Unit) {
-        synchronized(lock) {
+        lock.withLock {
             if (running[key]?.isActive == true) {
                 again += key
                 return
@@ -27,7 +29,7 @@ class PerKeyRunner(private val scope: CoroutineScope) {
                 try {
                     var goAgain = true
                     while (goAgain) {
-                        synchronized(lock) { again.remove(key) }
+                        lock.withLock { again.remove(key) }
                         try {
                             work()
                         } catch (cancelled: CancellationException) {
@@ -36,7 +38,7 @@ class PerKeyRunner(private val scope: CoroutineScope) {
                             println("PerKeyRunner: work for a device failed - ${error::class.simpleName}")
                         }
                         // Deciding to stop and leaving the table is one step, so a request made in between is never lost.
-                        goAgain = synchronized(lock) {
+                        goAgain = lock.withLock {
                             if (again.remove(key)) {
                                 true
                             } else {
@@ -46,11 +48,11 @@ class PerKeyRunner(private val scope: CoroutineScope) {
                         }
                     }
                 } finally {
-                    synchronized(lock) { if (running[key] === me) running.remove(key) }
+                    lock.withLock { if (running[key] === me) running.remove(key) }
                 }
             }
         }
     }
 
-    fun isRunning(key: String): Boolean = synchronized(lock) { running[key]?.isActive == true }
+    fun isRunning(key: String): Boolean = lock.withLock { running[key]?.isActive == true }
 }

@@ -7,7 +7,6 @@ import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 import java.math.BigInteger
 import java.security.KeyPair
 import java.security.KeyPairGenerator
-import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.SecureRandom
@@ -22,16 +21,14 @@ class TlsIdentity(val privateKey: PrivateKey, val certificate: X509Certificate) 
 
 object TlsPin {
     /** SHA-256 of the SubjectPublicKeyInfo, lowercase hex. */
-    fun of(publicKey: PublicKey): String =
-        MessageDigest.getInstance("SHA-256").digest(publicKey.encoded).joinToString("") { "%02x".format(it) }
+    fun of(publicKey: PublicKey): String = TlsPinFormat.ofSpki(publicKey.encoded)
 
     fun of(certificate: X509Certificate): String = of(certificate.publicKey)
 
     /** Pins are only ever logged truncated. */
-    fun forLog(pin: String): String = pin.take(8)
+    fun forLog(pin: String): String = TlsPinFormat.forLog(pin)
 
-    fun matches(expected: String, actual: String): Boolean =
-        MessageDigest.isEqual(expected.lowercase().toByteArray(), actual.lowercase().toByteArray())
+    fun matches(expected: String, actual: String): Boolean = TlsPinFormat.matches(expected, actual)
 }
 
 object TlsIdentityFactory {

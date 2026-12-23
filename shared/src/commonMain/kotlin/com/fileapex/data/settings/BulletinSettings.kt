@@ -11,6 +11,8 @@ class BulletinSettings(private val store: SettingsKvStore) {
 
     fun hasBackfilled(): Boolean = store.keys(DELTA_CURSOR_PREFIX).any { store.getLong(it, 0L) > 0L }
 
+    fun restartDeltaCursorsAt(cursor: Long) = store.keys(DELTA_CURSOR_PREFIX).forEach { store.putLong(it, cursor) }
+
     fun clearDeltaCursors() = store.keys(DELTA_CURSOR_PREFIX).forEach(store::remove)
 
     private val seenAt = MutableStateFlow(store.getLong("bulletin_seen_at", 0L))

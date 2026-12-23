@@ -1,5 +1,6 @@
 package com.fileapex.security.tls
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -13,7 +14,7 @@ class TlsRotationTest {
     private val fresh = TlsIdentityFactory.generate(now)
 
     private fun proof(issuedAt: Long = now) =
-        TlsRotation.sign(old.privateKey, old.certificate.publicKey, fresh.pin, issuedAt)
+        TlsRotation.sign(JcaEcdsaP256Signer(old.privateKey, old.certificate.publicKey), fresh.pin, issuedAt)
 
     @Test
     fun theOldKeyVouchesForTheNewPin() {
@@ -26,7 +27,7 @@ class TlsRotationTest {
         val stranger = TlsIdentityFactory.generate(now)
         assertFalse(TlsRotation.verify(proof(), setOf(stranger.pin), fresh.pin, now))
         assertFalse(TlsRotation.verify(proof(), setOf(old.pin), stranger.pin, now))
-        val forged = TlsRotation.sign(stranger.privateKey, old.certificate.publicKey, fresh.pin, now)
+        val forged = TlsRotation.sign(JcaEcdsaP256Signer(stranger.privateKey, old.certificate.publicKey), fresh.pin, now)
         assertFalse(TlsRotation.verify(forged, setOf(old.pin), fresh.pin, now))
         assertFalse(TlsRotation.verify(proof().copy(issuedAtEpochMs = now + 1), setOf(old.pin), fresh.pin, now))
         assertFalse(TlsRotation.verify(null, setOf(old.pin), fresh.pin, now))

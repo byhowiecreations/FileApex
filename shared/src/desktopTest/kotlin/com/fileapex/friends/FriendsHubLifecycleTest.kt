@@ -119,7 +119,9 @@ class FriendsHubLifecycleTest {
     private fun clearRemovedYou() {
         val field = FriendsHub::class.java.getDeclaredField("removalNotice").apply { isAccessible = true }.get(FriendsHub)
         val flow = field.javaClass.getDeclaredField("removedYouInternal").apply { isAccessible = true }.get(field) as MutableStateFlow<*>
-        @Suppress("UNCHECKED_CAST") (flow as MutableStateFlow<Set<String>>).value = emptySet()
+        @Suppress("UNCHECKED_CAST")
+        val removedYou = flow as MutableStateFlow<Set<String>>
+        removedYou.value = emptySet()
     }
 
     @Test fun aGoodbyeFromAFriendMarksItRemovedYouAndKeepsTheFriend() = runBlocking {

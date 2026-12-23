@@ -1,8 +1,10 @@
 package com.fileapex.friends.transfer
 
 import com.fileapex.iroh.IrohStream
-import java.io.IOException
-import java.nio.ByteBuffer
+import kotlinx.io.IOException
+import com.fileapex.util.readBigEndianInt
+import com.fileapex.util.readBigEndianLong
+import com.fileapex.util.toBigEndianBytes
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What a sender announces before any file byte moves. Nothing else about the sender's device is ever sent. */
@@ -43,11 +45,11 @@ object FriendsWire {
 
     suspend fun writeFrame(stream: IrohStream, bytes: ByteArray) {
         require(bytes.size <= MAX_FRAME) { "frame too large" }
-        writeRaw(stream, ByteBuffer.allocate(4).putInt(bytes.size).array() + bytes)
+        writeRaw(stream, bytes.size.toBigEndianBytes() + bytes)
     }
 
     suspend fun readFrame(stream: IrohStream, timeoutMs: Long = 150_000L): ByteArray = withTimeoutOrNull(timeoutMs) {
-        val len = ByteBuffer.wrap(readExact(stream, 4, timeoutMs)).int
+        val len = readExact(stream, 4, timeoutMs).readBigEndianInt(0)
         if (len < 0 || len > MAX_FRAME) throw IOException("frame too large")
         readExact(stream, len, timeoutMs)
     } ?: throw IOException("friend reply timed out")
@@ -82,12 +84,11 @@ object FriendsWire {
     }
 
     /** Receiver reply: 0 = refuse, 1 = accept and send from this offset. */
-    fun encodeReply(accept: Boolean, offset: Long): ByteArray = ByteBuffer.allocate(9).put(if (accept) 1 else 0).putLong(offset).array()
+    fun encodeReply(accept: Boolean, offset: Long): ByteArray = byteArrayOf(if (accept) 1 else 0) + offset.toBigEndianBytes()
 
     fun decodeReply(bytes: ByteArray): Pair<Boolean, Long>? {
         if (bytes.size != 9) return null
-        val b = ByteBuffer.wrap(bytes)
-        return (b.get().toInt() == 1) to b.long
+        return (bytes[0].toInt() == 1) to bytes.readBigEndianLong(1)
     }
 
     /** A flat, printable file name: no folders, no control characters, no reserved device names, bounded length. */

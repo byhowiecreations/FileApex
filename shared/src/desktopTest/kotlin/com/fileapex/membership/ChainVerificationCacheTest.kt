@@ -1,5 +1,6 @@
 package com.fileapex.membership
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import java.security.KeyPairGenerator
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -12,7 +13,7 @@ import org.junit.Test
 class ChainVerificationCacheTest {
     private class Dev(val id: String) {
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        val signer = EcEventSigner(id, pair.private, pair.public)
+        val signer = EcEventSigner(id, JcaEcdsaP256Signer(pair.private, pair.public))
         val key get() = signer.publicKey
         val pin get() = MembershipKeys.pin(key)
     }

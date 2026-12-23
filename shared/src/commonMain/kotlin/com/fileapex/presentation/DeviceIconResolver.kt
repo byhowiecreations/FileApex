@@ -9,6 +9,8 @@ import com.fileapex.domain.peer.publishesPresence
  */
 enum class DeviceIconKind {
     MacDesktop,
+    IPhone,
+    IPad,
     WindowsPc,
     Docker,
     LinuxServer,
@@ -27,6 +29,13 @@ data class DeviceIconProfile(
     val hardware: DeviceHardwareProfile = DeviceHardwareProfile(),
     val clientVersion: String = ""
 )
+
+/** An iPhone and an iPad both report their system as iOS; the hardware identifier, such as `iPad17,3`, tells them apart. */
+private fun appleMobileKind(os: String, model: String): DeviceIconKind? = when {
+    os != "ios" && os != "ipados" -> null
+    os == "ipados" || model.trim().startsWith("iPad", ignoreCase = true) -> DeviceIconKind.IPad
+    else -> DeviceIconKind.IPhone
+}
 
 /**
  * Maps platform identifiers and hardware strings to a specific device icon kind.
@@ -61,6 +70,8 @@ fun resolveDeviceIconKind(profile: DeviceIconProfile): DeviceIconKind {
     ) {
         return DeviceIconKind.Docker
     }
+
+    appleMobileKind(os, profile.hardware.deviceModel)?.let { return it }
 
     if (os == "macos" || make == "apple" ||
         "macbook" in haystack || "imac" in haystack ||
@@ -140,7 +151,9 @@ fun resolveFluxDrawable(profile: DeviceIconProfile): DrawableResource {
 
         DeviceIconKind.FoldablePhone -> Res.drawable.dev_flux_folding
         DeviceIconKind.FlipPhone -> Res.drawable.dev_flux_flip
+        DeviceIconKind.IPad,
         DeviceIconKind.AndroidTablet -> Res.drawable.dev_flux_tablet
+        DeviceIconKind.IPhone,
         DeviceIconKind.PixelPhone,
         DeviceIconKind.SamsungPhone,
         DeviceIconKind.AndroidPhone -> Res.drawable.dev_flux_slab
@@ -180,6 +193,12 @@ fun resolveFreestyleDrawable(profile: DeviceIconProfile): DrawableResource {
 
     if (os == "linux" || platform == "linux") {
         return Res.drawable.dev_fs_server
+    }
+
+    when (appleMobileKind(os, profile.hardware.deviceModel)) {
+        DeviceIconKind.IPad -> return Res.drawable.dev_flux_tablet
+        DeviceIconKind.IPhone -> return Res.drawable.dev_fs_generic
+        else -> Unit
     }
 
     if (os == "macos" || make == "apple" ||

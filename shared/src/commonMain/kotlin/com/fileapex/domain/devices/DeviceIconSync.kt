@@ -1,6 +1,6 @@
 package com.fileapex.domain.devices
 
-import java.util.Base64
+import com.fileapex.util.Base64Std
 import kotlinx.serialization.Serializable
 
 /** "Show this picture for [targetDeviceId]" from a paired device; an empty [png] clears the icon. The picture is a PNG in base64. */
@@ -35,7 +35,7 @@ object DeviceIconSyncPolicy {
         if (request.png.isEmpty()) return Verdict.Clear
         if (request.png.length > MAX_PNG_BYTES * 4 / 3 + 8) return Verdict.Rejected("too_large")
         val bytes = try {
-            Base64.getDecoder().decode(request.png)
+            Base64Std.decode(request.png)
         } catch (_: IllegalArgumentException) {
             return Verdict.Rejected("bad_image")
         }

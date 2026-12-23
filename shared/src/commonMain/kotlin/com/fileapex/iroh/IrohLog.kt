@@ -1,22 +1,25 @@
 package com.fileapex.iroh
 
+import com.fileapex.util.TimeUtils
+import com.fileapex.util.formatClockTime
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import com.fileapex.util.AddressRedaction
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 object IrohLog {
+    private val monitor = Lock()
     private const val MAX_LINES = 60
-    private val stamp = DateTimeFormatter.ofPattern("HH:mm:ss.SSS")
     private val lines = MutableStateFlow<List<String>>(emptyList())
     val entries: StateFlow<List<String>> = lines.asStateFlow()
 
     fun add(message: String) {
-        val line = "${LocalTime.now().format(stamp)} ${AddressRedaction.redact(message)}"
+        val line = "${formatClockTime(TimeUtils.now())} ${AddressRedaction.redact(message)}"
         println("Iroh: $line")
-        synchronized(this) {
+        monitor.withLock {
             lines.value = (lines.value + line).takeLast(MAX_LINES)
         }
     }

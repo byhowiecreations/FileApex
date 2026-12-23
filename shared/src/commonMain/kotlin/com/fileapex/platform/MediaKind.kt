@@ -13,4 +13,4 @@ fun mediaKindOf(mime: String?): MediaKind? {
     }
 }
 
-fun mediaKindOfName(fileName: String): MediaKind? = mediaKindOf(java.net.URLConnection.guessContentTypeFromName(fileName))
+fun mediaKindOfName(fileName: String): MediaKind? = mediaKindOf(guessContentTypeFromName(fileName))

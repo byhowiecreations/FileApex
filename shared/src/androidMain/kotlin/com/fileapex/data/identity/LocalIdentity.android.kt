@@ -3,6 +3,7 @@ package com.fileapex.data.identity
 import android.content.Context
 import com.fileapex.data.seal.SealedStrings
 import com.fileapex.platform.PrefsStringSlots
+import com.fileapex.platform.SharePortSelection
 import com.fileapex.platform.defaultStorageRoot
 import com.fileapex.platform.generateDeviceId
 import com.fileapex.platform.platformDeviceName
@@ -31,7 +32,7 @@ actual fun loadLocalIdentity(): LocalIdentity {
         deviceId = deviceId,
         deviceName = storedName.ifBlank { platformDeviceName() },
         rootPath = defaultStorageRoot(),
-        sharePort = LocalIdentity.DEFAULT_SHARE_PORT,
+        sharePort = SharePortSelection.parse(prefs.getString(KEY_SHARE_PORT, null)),
         previousDeviceId = prefs.getString(KEY_PREVIOUS_ID, null)?.trim().orEmpty(),
         deviceNameReadable = storedName.isNotBlank() || !prefs.contains(KEY_NAME)
     )
@@ -47,6 +48,16 @@ actual fun keepIdentityAcrossRotation(deviceId: String, publicKeyBase64: String)
     val saved = identityContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         .putString(KEY_KEPT, com.fileapex.security.KeptIdentity.encode(deviceId, publicKeyBase64)).commit()
     check(saved) { "The kept identity could not be saved" }
+}
+
+fun storeLocalSharePort(port: Int) {
+    check(::identityContext.isInitialized) {
+        "Call initAndroidLocalIdentity(context) before storeLocalSharePort()"
+    }
+    require(SharePortSelection.isValid(port)) { "share port out of range" }
+    val saved = identityContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        .putString(KEY_SHARE_PORT, port.toString()).commit()
+    check(saved) { "The share port could not be saved" }
 }
 
 actual fun updateLocalDeviceName(newName: String) {
@@ -68,3 +79,4 @@ private const val KEY_ID = "device_id"
 private const val KEY_PREVIOUS_ID = "previous_device_id"
 private const val KEY_KEPT = "kept_identity"
 private const val KEY_NAME = "device_name"
+private const val KEY_SHARE_PORT = "share_port"

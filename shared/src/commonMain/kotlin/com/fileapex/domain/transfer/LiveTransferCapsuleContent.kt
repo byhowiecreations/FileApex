@@ -49,3 +49,7 @@ fun liveTransferCapsuleContent(
         isReceiving = stats.isReceiving
     )
 }
+
+/** The capsule says "complete" only for a run whose last known progress reached its total; a send that never started or fell short is not a completion. */
+fun transferRunCompleted(lastActiveStats: LiveTransferStats?): Boolean =
+    lastActiveStats != null && lastActiveStats.totalBytes > 0L && lastActiveStats.sentBytes >= lastActiveStats.totalBytes

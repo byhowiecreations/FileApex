@@ -94,9 +94,7 @@ internal object RosterMerge {
             publicKeyHash = keptKeyHash(existing, primary.publicKeyHash.ifBlank { secondary.publicKeyHash }),
             publicKey = keptPublicKey(primary.deviceId, existing.publicKey, incoming.publicKey),
             e2eeEnabled = incoming.e2eeEnabled || primary.e2eeEnabled || secondary.e2eeEnabled,
-            rootPath = primary.rootPath.ifBlank {
-                secondary.rootPath.ifBlank { "/" }
-            },
+            rootPath = knownRoot(primary) ?: knownRoot(secondary) ?: "/",
             clientVersion = firstNonBlank(
                 incoming.clientVersion,
                 primary.clientVersion,
@@ -189,6 +187,9 @@ internal object RosterMerge {
         return endpoint in local.endpoints
     }
 
+    /** The start folder a row knows, or null when it only holds the "/" placeholder. */
+    private fun knownRoot(device: PairedDeviceEntity): String? = device.rootPath.trim().takeIf { it.isNotEmpty() && it != "/" }
+
     internal fun normalize(
         device: PairedDeviceEntity,
         preserveFrom: PairedDeviceEntity? = null
@@ -196,16 +197,12 @@ internal object RosterMerge {
         val platformStr = device.platform.trim().ifBlank { preserveFrom?.platform.orEmpty() }
         val isAndroid = platformStr.trim().equals("android", ignoreCase = true)
         val defaultRoot = if (isAndroid) "/storage/emulated/0" else "/"
-        val preservedRoot = preserveFrom?.rootPath?.trim()?.takeIf { it.isNotEmpty() && it != "/" }
-        val rootPathCandidate = device.rootPath.trim().takeIf { it.isNotEmpty() && it != "/" }
-            ?: preservedRoot
-            ?: defaultRoot
         val trimmed = device.copy(
             deviceId = device.deviceId.trim(),
             deviceName = device.deviceName.trim(),
             lastKnownIp = device.lastKnownIp.trim(),
             publicKeyHash = device.publicKeyHash.trim(),
-            rootPath = rootPathCandidate,
+            rootPath = knownRoot(device) ?: preserveFrom?.let(::knownRoot) ?: defaultRoot,
             clientVersion = device.clientVersion.trim(),
             platform = platformStr,
             os = device.os.trim(),
@@ -232,7 +229,6 @@ internal object RosterMerge {
             publicKeyHash = if (preserveFrom == null) trimmed.publicKeyHash else keptKeyHash(preserveFrom, trimmed.publicKeyHash),
             lastKnownIp = trimmed.lastKnownIp.ifBlank { preserveFrom?.lastKnownIp.orEmpty() },
             port = trimmed.port.takeIf { it > 0 } ?: preserveFrom?.port ?: 0,
-            rootPath = trimmed.rootPath.takeIf { it.isNotEmpty() && it != "/" } ?: preservedRoot ?: defaultRoot,
             clientVersion = trimmed.clientVersion.ifBlank { preserveFrom?.clientVersion.orEmpty() },
             clientVersionCode = trimmed.clientVersionCode.takeIf { it > 0 }
                 ?: preserveFrom?.clientVersionCode

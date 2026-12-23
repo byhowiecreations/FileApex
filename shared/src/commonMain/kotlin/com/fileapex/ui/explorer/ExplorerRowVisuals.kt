@@ -30,6 +30,7 @@ import com.fileapex.ui.JadedFileGlyph
 import com.fileapex.ui.theme.fileApexAccent
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
 @Composable

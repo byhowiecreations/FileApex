@@ -1,13 +1,15 @@
 package com.fileapex.drop
 
+import kotlinx.io.Source
+import com.fileapex.io.*
 import com.fileapex.domain.transfer.TransferActivityGuard
 import com.fileapex.friends.transfer.FriendsWire
 import com.fileapex.iroh.IrohStream
+import kotlinx.io.IOException
 import com.fileapex.util.sha256Hex
-import java.io.File
-import java.io.IOException
-import java.security.MessageDigest
+import com.fileapex.security.crypto.constantTimeEquals
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -118,7 +120,7 @@ object GuestDropServer {
             if (!intact) return refuse(stream, GONE, DropServe.Failed("file changed"))
             val token = lease.lastModifiedMs?.let { GuestDropWire.fileToken(lease.id, lease.sizeBytes, it) }.orEmpty()
             val start = request.resume?.offset ?: 0L
-            if (start > 0L && (token.isEmpty() || !MessageDigest.isEqual(token.encodeToByteArray(), request.resume!!.token.encodeToByteArray()))) {
+            if (start > 0L && (token.isEmpty() || !constantTimeEquals(token.encodeToByteArray(), request.resume!!.token.encodeToByteArray()))) {
                 return refuse(stream, CHANGED, DropServe.Failed(CHANGED))
             }
             if (start > lease.sizeBytes) return refuse(stream, BAD, DropServe.BadRequest)
@@ -131,8 +133,8 @@ object GuestDropServer {
             TransferActivityGuard.beginTransfer(fileName = lease.name, streamKey = guardKey(lease))
             counted = true
             val sent = withContext(Dispatchers.IO) {
-                java.io.FileInputStream(file).use { input ->
-                    input.channel.position(start)
+                file.openSource().use { input ->
+                    input.skip(start)
                     push(stream, file, input, lease, start)
                 }
             }
@@ -160,12 +162,12 @@ object GuestDropServer {
     private fun unchanged(file: File, lease: DropLease): Boolean = lease.lastModifiedMs?.let { it == file.lastModified() } ?: true
 
     /** Null when every byte went out; otherwise the reason it stopped. */
-    private suspend fun push(stream: IrohStream, file: File, input: java.io.InputStream, lease: DropLease, start: Long): String? {
+    private suspend fun push(stream: IrohStream, file: File, input: Source, lease: DropLease, start: Long): String? {
         val buffer = ByteArray(CHUNK)
         var left = lease.sizeBytes - start
         while (left > 0) {
             if (lease.expired()) return "time limit"
-            val n = input.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+            val n = input.readFully(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
             if (n < 0) return "file changed"
             FriendsWire.writeRaw(stream, buffer.copyOf(n))
             left -= n

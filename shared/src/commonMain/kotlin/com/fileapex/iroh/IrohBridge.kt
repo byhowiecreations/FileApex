@@ -1,17 +1,23 @@
 package com.fileapex.iroh
 
-import java.io.IOException
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.ServerSocket
-import java.net.Socket
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
+import com.fileapex.util.monotonicNanos
+import com.fileapex.network.loopback.connectLoopback
+import com.fileapex.network.loopback.openLoopbackServer
+import com.fileapex.network.loopback.LoopbackServer
+import com.fileapex.network.loopback.LoopbackConnection
+import com.fileapex.concurrent.concurrentSet
+import com.fileapex.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlinx.io.IOException
+import com.fileapex.concurrent.AtomicInteger
+import com.fileapex.concurrent.AtomicLong
 import com.fileapex.security.tls.BridgedPeer
 import com.fileapex.security.tls.TlsBridgeRegistry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -34,27 +40,30 @@ class IrohBridge(
     private val pathOf: (String) -> String? = { null },
     private val onPeerSeen: (String) -> Unit = {}
 ) {
-    private class Listener(val socket: ServerSocket, val job: Job)
+    private val monitor = Lock()
+    private class Listener(val server: LoopbackServer, val job: Job)
 
     private val listeners = mutableMapOf<String, Listener>()
     private val listenersLock = Mutex()
     private val activeInbound = AtomicInteger()
-    private val openStreams = java.util.concurrent.ConcurrentHashMap<String, MutableSet<() -> Unit>>()
+    private val openStreams = ConcurrentHashMap<String, MutableSet<() -> Unit>>()
     private var acceptJob: Job? = null
 
-    @Synchronized fun start() {
-        if (acceptJob != null) return
-        acceptJob = scope.launch(Dispatchers.IO) {
-            while (isActive) {
-                val inbound = link.accept() ?: break
-                handleInbound(inbound)
+    fun start() {
+        monitor.withLock {
+            if (acceptJob != null) return
+            acceptJob = scope.launch(Dispatchers.IO) {
+                while (isActive) {
+                    val inbound = link.accept() ?: break
+                    handleInbound(inbound)
+                }
             }
         }
     }
 
     /** Loopback port that reaches [peerId]. The same port comes back on repeat calls. */
     suspend fun portFor(peerId: String): Int = listenersLock.withLock {
-        listeners.getOrPut(peerId) { openListener(peerId) }.socket.localPort
+        listeners.getOrPut(peerId) { openListener(peerId) }.server.port
     }
 
     suspend fun stop() {
@@ -62,10 +71,10 @@ class IrohBridge(
         acceptJob = null
         val open = listenersLock.withLock { listeners.values.toList().also { listeners.clear() } }
         for (listener in open) {
-            IrohBridgePorts.remove(listener.socket.localPort)
+            IrohBridgePorts.remove(listener.server.port)
             try {
-                listener.socket.close()
-            } catch (_: java.io.IOException) {
+                listener.server.close()
+            } catch (_: IOException) {
             }
             listener.job.cancel()
         }
@@ -79,9 +88,9 @@ class IrohBridge(
     suspend fun revoke(peerId: String) {
         val listener = listenersLock.withLock { listeners.remove(peerId) }
         if (listener != null) {
-            IrohBridgePorts.remove(listener.socket.localPort)
+            IrohBridgePorts.remove(listener.server.port)
             try {
-                listener.socket.close()
+                listener.server.close()
             } catch (_: IOException) {
             }
             listener.job.cancel()
@@ -90,27 +99,27 @@ class IrohBridge(
     }
 
     private fun trackOpen(peerId: String, drop: () -> Unit): () -> Unit {
-        openStreams.computeIfAbsent(peerId) { java.util.concurrent.ConcurrentHashMap.newKeySet() }.add(drop)
+        openStreams.computeIfAbsent(peerId) { concurrentSet() }.add(drop)
         return { openStreams[peerId]?.remove(drop) }
     }
 
     private fun openListener(peerId: String): Listener {
-        val socket = ServerSocket(0, BACKLOG, LOOPBACK_V4)
-        IrohBridgePorts.add(socket.localPort)
+        val server = openLoopbackServer(BACKLOG)
+        IrohBridgePorts.add(server.port)
         val job = scope.launch(Dispatchers.IO) {
-            while (isActive && !socket.isClosed) {
+            while (isActive && !server.isClosed) {
                 val client = try {
-                    socket.accept()
+                    server.accept()
                 } catch (_: IOException) {
                     break
                 }
                 scope.launch(Dispatchers.IO) { carryOutbound(client, peerId) }
             }
         }
-        return Listener(socket, job)
+        return Listener(server, job)
     }
 
-    private suspend fun carryOutbound(client: Socket, peerId: String) {
+    private suspend fun carryOutbound(client: LoopbackConnection, peerId: String) {
         if (!isPeerAllowed(peerId)) {
             IrohLog.add("bridge refused a request to ${IrohLog.short(peerId)}: no longer paired")
             client.closeQuietly()
@@ -167,12 +176,10 @@ class IrohBridge(
                 val peer = identify(inbound.peerId)
                 val bridge = bridgePort()
                 val viaBridge = peer != null && bridge > 0
-                val server = Socket()
-                try {
-                    server.connect(InetSocketAddress(LOOPBACK_V4, if (viaBridge) bridge else serverPort), CONNECT_TIMEOUT_MS)
+                val server = try {
+                    connectLoopback(if (viaBridge) bridge else serverPort, CONNECT_TIMEOUT_MS)
                 } catch (e: IOException) {
                     logDrop("server", e)
-                    server.closeQuietly()
                     inbound.stream.abort()
                     return@launch
                 }
@@ -199,10 +206,10 @@ class IrohBridge(
     }
 
     /** Copies both ways until each side has finished, then closes. A failure on either side drops both. */
-    private suspend fun pump(socket: Socket, stream: IrohStream, requestsFromSocket: Boolean, peerId: String) {
+    private suspend fun pump(socket: LoopbackConnection, stream: IrohStream, requestsFromSocket: Boolean, peerId: String) {
         val label = IrohLog.short(peerId)
         val direction = if (requestsFromSocket) "to" else "from"
-        val startedAt = System.nanoTime()
+        val startedAt = monotonicNanos()
         var answered = false
         val lastActivity = AtomicLong(startedAt)
         val sniffer = HttpExchangeSniffer(
@@ -216,13 +223,12 @@ class IrohBridge(
             }
         ) {
             answered = true
-            IrohLog.add("${IrohActivity.describe(it)} ($direction $label, ${IrohPathKind.logLabel(pathOf(peerId))}) after ${(System.nanoTime() - startedAt) / 1_000_000} ms")
+            IrohLog.add("${IrohActivity.describe(it)} ($direction $label, ${IrohPathKind.logLabel(pathOf(peerId))}) after ${(monotonicNanos() - startedAt) / 1_000_000} ms")
         }
-        socket.tcpNoDelay = true
         val watchdog = scope.launch(Dispatchers.IO) {
             while (isActive) {
                 delay(WATCHDOG_TICK_MS)
-                val idleMs = (System.nanoTime() - lastActivity.get()) / 1_000_000
+                val idleMs = (monotonicNanos() - lastActivity.get()) / 1_000_000
                 if (IrohStallPolicy.isStalled(0L, idleMs)) {
                     IrohLog.add("request ($direction $label) moved no bytes for ${idleMs / 1000} s: closing it")
                     socket.closeQuietly()
@@ -235,13 +241,12 @@ class IrohBridge(
             coroutineScope {
                 launch(Dispatchers.IO) {
                     guarded(socket, stream) {
-                        val input = socket.getInputStream()
                         val buffer = ByteArray(bufferSize)
                         while (true) {
-                            val n = input.read(buffer)
+                            val n = socket.read(buffer)
                             if (n < 0) break
                             val chunk = buffer.copyOf(n)
-                            lastActivity.set(System.nanoTime())
+                            lastActivity.set(monotonicNanos())
                             if (requestsFromSocket) sniffer.onRequest(chunk) else sniffer.onResponse(chunk)
                             stream.write(chunk)
                         }
@@ -250,13 +255,11 @@ class IrohBridge(
                 }
                 launch(Dispatchers.IO) {
                     guarded(socket, stream) {
-                        val output = socket.getOutputStream()
                         while (true) {
                             val chunk = stream.read(bufferSize) ?: break
-                            lastActivity.set(System.nanoTime())
+                            lastActivity.set(monotonicNanos())
                             if (requestsFromSocket) sniffer.onResponse(chunk) else sniffer.onRequest(chunk)
-                            output.write(chunk)
-                            output.flush()
+                            socket.write(chunk)
                         }
                         finishOutput(socket)
                     }
@@ -265,14 +268,14 @@ class IrohBridge(
         } finally {
             watchdog.cancel()
             if (!answered) {
-                IrohLog.add("no HTTP response ${if (requestsFromSocket) "from" else "sent to"} $label after ${(System.nanoTime() - startedAt) / 1_000_000} ms")
+                IrohLog.add("no HTTP response ${if (requestsFromSocket) "from" else "sent to"} $label after ${(monotonicNanos() - startedAt) / 1_000_000} ms")
             }
             socket.closeQuietly()
         }
     }
 
     /** Coroutine boundary: closing the socket also wakes the sibling blocked on a read. */
-    private suspend fun guarded(socket: Socket, stream: IrohStream, body: suspend () -> Unit) {
+    private suspend fun guarded(socket: LoopbackConnection, stream: IrohStream, body: suspend () -> Unit) {
         try {
             body()
         } catch (e: CancellationException) {
@@ -295,7 +298,7 @@ class IrohBridge(
         IrohLog.add("bridge $stage dropped: ${error::class.simpleName} ${error.message.orEmpty().take(80)}")
     }
 
-    private fun Socket.closeQuietly() {
+    private fun LoopbackConnection.closeQuietly() {
         try {
             close()
         } catch (_: IOException) {
@@ -308,10 +311,10 @@ class IrohBridge(
          * needed and tore the connection down, which Android reports as ENOTCONN) leaves nothing to close: that is the
          * normal end of a request, not a dropped one.
          */
-        internal fun finishOutput(socket: Socket) {
+        internal fun finishOutput(socket: LoopbackConnection) {
             try {
                 socket.shutdownOutput()
-            } catch (_: java.io.IOException) {
+            } catch (_: IOException) {
                 // The connection is already gone, so the half-close has no effect to report.
             }
         }
@@ -320,8 +323,6 @@ class IrohBridge(
         const val DEFAULT_MAX_STREAMS = 64
         private const val WATCHDOG_TICK_MS = 10_000L
         const val DEFAULT_BUFFER_BYTES = 64 * 1024
-        /** Always IPv4: the HTTP client dials the literal 127.0.0.1, and some Android versions report ::1 as the loopback address. */
-        internal val LOOPBACK_V4: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
         private const val BACKLOG = 50
         private const val CONNECT_TIMEOUT_MS = 5_000
     }

@@ -1,5 +1,7 @@
 package com.fileapex.domain.device
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.notifications.NotificationCompanion
 import com.fileapex.domain.notifications.NotificationCompanionGrant
@@ -17,6 +19,7 @@ import kotlinx.coroutines.launch
 
 /** Rings one phone until it is stopped there, stopped here, or five minutes pass. */
 object PhoneLocator {
+    private val monitor = Lock()
     /** The phone also stops itself after this long. */
     const val TIMEOUT_MS = 5 * 60 * 1000L
 
@@ -48,7 +51,7 @@ object PhoneLocator {
         NotificationDebugLog.log("locate answered $status")
         if (status !in 200..299) return false
         ringing.value = Ringing(deviceId, deviceName)
-        synchronized(this) {
+        monitor.withLock {
             timeout?.cancel()
             timeout = scope.launch {
                 delay(TIMEOUT_MS)
@@ -62,7 +65,7 @@ object PhoneLocator {
     fun markFound(deviceId: String) {
         if (ringing.value?.deviceId != deviceId) return
         ringing.value = null
-        synchronized(this) {
+        monitor.withLock {
             timeout?.cancel()
             timeout = null
         }
@@ -82,7 +85,7 @@ object PhoneLocator {
     fun cancel() {
         val target = ringing.value ?: return
         ringing.value = null
-        synchronized(this) {
+        monitor.withLock {
             timeout?.cancel()
             timeout = null
         }

@@ -45,6 +45,7 @@ import com.fileapex.platform.decodeLocalImageFile
 import com.fileapex.platform.rememberDownloadsFilePicker
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 

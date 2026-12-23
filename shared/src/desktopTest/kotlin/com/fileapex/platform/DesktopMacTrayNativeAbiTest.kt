@@ -13,7 +13,7 @@ class DesktopMacTrayNativeAbiTest {
     @Test
     fun noNativeCallTakesABoolean() {
         val booleanCalls = FileApexTrayNative::class.java.methods
-            .filter { m -> m.parameterTypes.any { it == java.lang.Boolean.TYPE || it == java.lang.Boolean::class.java } }
+            .filter { m -> m.parameterTypes.any { it == Boolean::class.javaPrimitiveType || it == Boolean::class.javaObjectType } }
             .map { it.name }
             .sorted()
         assertEquals(emptyList<String>(), booleanCalls)

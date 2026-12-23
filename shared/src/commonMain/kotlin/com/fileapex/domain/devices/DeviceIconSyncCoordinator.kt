@@ -1,5 +1,6 @@
 package com.fileapex.domain.devices
 
+import com.fileapex.util.Base64Std
 import androidx.compose.ui.graphics.ImageBitmap
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.identity.LocalIdentity
@@ -9,7 +10,6 @@ import com.fileapex.domain.clipboard.ClipboardE2ee
 import com.fileapex.domain.presence.PeerLanReachabilityVerdict
 import com.fileapex.platform.encodePng
 import com.fileapex.util.cancellableCatching
-import java.util.Base64
 
 /** Sends a device's custom icon to this device's paired peers, once, when the user chose to share it. */
 object DeviceIconSyncCoordinator {
@@ -36,7 +36,7 @@ object DeviceIconSyncCoordinator {
         postIcon: suspend (host: String, port: Int, DeviceIconSyncRequest) -> Boolean,
         pngEncoder: (ImageBitmap) -> ByteArray? = ::encodePng
     ): Result {
-        val png = if (bitmap == null) "" else Base64.getEncoder().encodeToString(pngEncoder(bitmap) ?: return Result(0, 0, 0))
+        val png = if (bitmap == null) "" else Base64Std.encode(pngEncoder(bitmap) ?: return Result(0, 0, 0))
         val identity = identityProvider()
         val request = DeviceIconSyncRequest(
             senderDeviceId = identity.deviceId,

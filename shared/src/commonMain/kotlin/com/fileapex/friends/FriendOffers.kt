@@ -3,7 +3,7 @@ package com.fileapex.friends
 import com.fileapex.friends.data.FriendLinkEntity
 import com.fileapex.friends.data.FriendsDao
 import com.fileapex.util.TimeUtils
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

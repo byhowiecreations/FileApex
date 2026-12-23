@@ -1,5 +1,6 @@
 package com.fileapex.membership
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import com.fileapex.membership.IdentityChangeRequester.State
 import com.fileapex.security.IdentityBinding
 import java.security.KeyPairGenerator
@@ -11,7 +12,7 @@ import org.junit.Test
 
 class IdentityChangeRequesterTest {
     private val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-    private val signer = EcEventSigner("fx-new", pair.private, pair.public)
+    private val signer = EcEventSigner("fx-new", JcaEcdsaP256Signer(pair.private, pair.public))
     private val e2ee = Base64.getEncoder().encodeToString(KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair().public.encoded)
     private val newId = IdentityBinding.deriveDeviceId(e2ee)
     private val asked = mutableListOf<String>()

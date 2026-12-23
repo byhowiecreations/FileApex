@@ -1,7 +1,10 @@
 package com.fileapex.data.settings
 
-import java.util.Base64
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.concurrentSet
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import com.fileapex.util.Base64Std
+import com.fileapex.concurrent.ConcurrentHashMap
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -32,7 +35,8 @@ object SecretAvailability {
     /** How long a secret must stay unavailable before the user is told; a keystore that is still starting is not news. */
     const val NOTICE_GRACE_MS = 120_000L
 
-    private val unavailable = ConcurrentHashMap.newKeySet<String>()
+    private val unavailable = concurrentSet<String>()
+    private val unavailableLock = Lock()
     private val anyFlag = MutableStateFlow(false)
 
     /** True while at least one stored secret cannot be opened right now. */
@@ -50,12 +54,12 @@ object SecretAvailability {
     fun noticeVisible(graceMs: Long = NOTICE_GRACE_MS): Flow<Boolean> =
         anyUnavailable.mapLatest { if (it) { delay(graceMs); true } else false }.distinctUntilChanged()
 
-    internal fun markUnavailable(key: String) = synchronized(unavailable) {
+    internal fun markUnavailable(key: String) = unavailableLock.withLock {
         unavailable.add(key)
         anyFlag.value = true
     }
 
-    internal fun markAvailable(key: String) = synchronized(unavailable) {
+    internal fun markAvailable(key: String) = unavailableLock.withLock {
         unavailable.remove(key)
         anyFlag.value = unavailable.isNotEmpty()
     }
@@ -75,7 +79,7 @@ class SealingKvStore(
     private val log: (String) -> Unit = { println(it) }
 ) : SettingsKvStore {
     private val opened = ConcurrentHashMap<String, String>()
-    private val pendingSeal = ConcurrentHashMap.newKeySet<String>()
+    private val pendingSeal = concurrentSet<String>()
 
     /** True while [key] was set but could not be sealed yet, so it exists in memory only. */
     fun isPendingSeal(key: String): Boolean = key in pendingSeal
@@ -111,13 +115,13 @@ class SealingKvStore(
         val stored = inner.getString(key, "")
         if (stored.isEmpty()) return default
         if (stored.startsWith(PREFIX)) {
-            val blob = cancellableCatching("SealingKvStore getString") { Base64.getDecoder().decode(stored.removePrefix(PREFIX)) }.getOrNull()
-            val plain = cancellableCatching("SealingKvStore getString 2") { String(sealer.open(checkNotNull(blob)), Charsets.UTF_8) }.getOrElse {
+            val blob = cancellableCatching("SealingKvStore getString") { Base64Std.decode(stored.removePrefix(PREFIX)) }.getOrNull()
+            val plain = cancellableCatching("SealingKvStore getString 2") { sealer.open(checkNotNull(blob)).decodeToString() }.getOrElse {
                 if (generateSequence(it) { e -> e.cause }.any { e -> e is SecretUnavailableException }) {
                     SecretAvailability.markUnavailable(key)
-                    log("SealingKvStore: a stored secret cannot be opened right now (${it.javaClass.simpleName}); it is kept and tried again")
+                    log("SealingKvStore: a stored secret cannot be opened right now (${it::class.simpleName}); it is kept and tried again")
                 } else {
-                    log("SealingKvStore: a stored secret could not be opened (${it.javaClass.simpleName}); treating it as missing")
+                    log("SealingKvStore: a stored secret could not be opened (${it::class.simpleName}); treating it as missing")
                 }
                 return default
             }
@@ -148,18 +152,18 @@ class SealingKvStore(
     }
 
     private fun sealInto(key: String, plain: String, legacyPlain: Boolean) {
-        val sealed = cancellableCatching("SealingKvStore sealInto") { sealer.seal(plain.toByteArray(Charsets.UTF_8)) }.getOrElse {
+        val sealed = cancellableCatching("SealingKvStore sealInto") { sealer.seal(plain.encodeToByteArray()) }.getOrElse {
             if (legacyPlain) {
                 // Already in clear text from an older version: leave it until it can be sealed.
-                log("SealingKvStore: a secret could not be sealed (${it.javaClass.simpleName}); it stays as stored for now")
+                log("SealingKvStore: a secret could not be sealed (${it::class.simpleName}); it stays as stored for now")
             } else {
                 pendingSeal.add(key)
-                log("SealingKvStore: a secret could not be sealed (${it.javaClass.simpleName}); it is kept in memory and tried again")
+                log("SealingKvStore: a secret could not be sealed (${it::class.simpleName}); it is kept in memory and tried again")
             }
             return
         }
         pendingSeal.remove(key)
-        inner.putString(key, PREFIX + Base64.getEncoder().encodeToString(sealed))
+        inner.putString(key, PREFIX + Base64Std.encode(sealed))
     }
 
     private companion object {

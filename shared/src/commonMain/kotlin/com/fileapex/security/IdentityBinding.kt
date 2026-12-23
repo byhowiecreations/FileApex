@@ -1,9 +1,9 @@
 package com.fileapex.security
 
+import com.fileapex.util.Base64Std
+import com.fileapex.security.crypto.sha256
 import com.fileapex.domain.clipboard.ClipboardE2ee
 import com.fileapex.util.DeviceIdentityMarkers
-import java.security.MessageDigest
-import java.util.Base64
 import com.fileapex.util.cancellableCatching
 
 /**
@@ -36,7 +36,7 @@ object IdentityBinding {
     /** True for a base64 key of the 32 bytes an identity key has. */
     fun isWellFormedKey(publicKeyBase64: String): Boolean =
         try {
-            Base64.getDecoder().decode(publicKeyBase64.trim()).size == KEY_BYTES
+            Base64Std.decode(publicKeyBase64.trim()).size == KEY_BYTES
         } catch (_: IllegalArgumentException) {
             false
         }
@@ -56,8 +56,8 @@ object IdentityBinding {
         hashFor(deviceId, cancellableCatching("IdentityBinding: ClipboardE2ee.publicKeyBase64") { ClipboardE2ee.publicKeyBase64() }.getOrDefault(""))
 
     private fun digestHex(publicKeyBase64: String): String {
-        val raw = Base64.getDecoder().decode(publicKeyBase64.trim())
-        return MessageDigest.getInstance("SHA-256").digest(raw).joinToString("") { "%02x".format(it) }
+        val raw = Base64Std.decode(publicKeyBase64.trim())
+        return sha256(raw).toHexString()
     }
 }
 

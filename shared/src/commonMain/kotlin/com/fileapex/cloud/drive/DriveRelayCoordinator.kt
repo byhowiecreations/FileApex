@@ -1,5 +1,6 @@
 package com.fileapex.cloud.drive
 
+import com.fileapex.io.*
 import com.fileapex.security.useAndWipe
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.data.note.NoteRecord
@@ -17,6 +18,7 @@ import com.fileapex.util.cancellableCatching
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
@@ -422,10 +424,10 @@ object DriveRelayCoordinator {
             val senderKey = FileApexServices.deviceRepository.getDevice(entry.sourceDeviceId)
                 ?.publicKey?.takeIf { it.isNotBlank() }
                 ?: error("sender key is not known yet")
-            val result = ClipboardE2ee.decrypt(wrapped, selfId, entry.sourceDeviceId, senderKey).useAndWipe { fileKey ->
+            val result = ClipboardE2ee.decrypt(wrapped, selfId, entry.sourceDeviceId, senderKey, waiting = true).useAndWipe { fileKey ->
                 DriveRelayCrypto.decryptFile(
-                    java.io.File(cipherPath),
-                    java.io.File(plainPath),
+                    File(cipherPath),
+                    File(plainPath),
                     fileKey
                 ) { job?.ensureActive() }
             }
@@ -480,7 +482,7 @@ object DriveRelayCoordinator {
             plainBytes = finalSize,
             storedBytes = entry.sizeBytes,
             encrypted = entry.encryption != null,
-            freeBytes = freeBytesAt(java.io.File(destPath)),
+            freeBytes = freeBytesAt(File(destPath)),
             alreadyOnDiskBytes = SystemFileSystem.metadataOrNull(Path(partPath))?.size ?: 0L
         )
         DriveRelaySpace.explain(spaceVerdict)?.let { reason ->
@@ -639,8 +641,8 @@ private enum class RetrieveResult {
 }
 
 /** Free bytes on the volume that holds [target], found from its nearest existing parent; null when it cannot be read. */
-internal fun freeBytesAt(target: java.io.File): Long? {
-    var dir: java.io.File? = target.absoluteFile.parentFile
+internal fun freeBytesAt(target: File): Long? {
+    var dir: File? = target.absoluteFile.parentFile
     while (dir != null && !dir.exists()) dir = dir.parentFile
     return dir?.usableSpace?.takeIf { it > 0L }
 }

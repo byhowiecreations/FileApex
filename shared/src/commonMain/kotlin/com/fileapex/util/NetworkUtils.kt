@@ -1,5 +1,6 @@
 package com.fileapex.util
 
+import kotlin.concurrent.Volatile
 import com.fileapex.data.identity.LocalIdentity
 import com.fileapex.platform.activeLanIpv4Addresses
 import com.fileapex.platform.localIpv4Addresses

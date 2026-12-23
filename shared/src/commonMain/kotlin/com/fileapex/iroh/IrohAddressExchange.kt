@@ -1,9 +1,9 @@
 package com.fileapex.iroh
 
+import com.fileapex.security.crypto.secureRandomBytes
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.security.tls.ClipboardPairCrypto
 import com.fileapex.security.tls.PairCrypto
-import java.security.SecureRandom
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -54,9 +54,8 @@ object IrohAddressExchange {
     private val directAddress = Regex("^[0-9A-Fa-f:.\\[\\]]+:[0-9]{1,5}$")
 
     fun newStamp(): String {
-        val bytes = ByteArray(16)
-        SecureRandom().nextBytes(bytes)
-        return bytes.joinToString("") { "%02x".format(it) }
+        val bytes = secureRandomBytes(16)
+        return bytes.toHexString()
     }
 
     fun isValidAddress(address: String): Boolean {

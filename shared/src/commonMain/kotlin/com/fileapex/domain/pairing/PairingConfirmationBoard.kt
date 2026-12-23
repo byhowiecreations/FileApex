@@ -1,5 +1,7 @@
 package com.fileapex.domain.pairing
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,17 +28,17 @@ class PairingConfirmationBoard {
     private val hostPending = MutableStateFlow<PendingJoin?>(null)
     val pendingJoin: StateFlow<PendingJoin?> = hostPending.asStateFlow()
     private var hostDecision: CompletableDeferred<Boolean>? = null
-    private val hostLock = Any()
+    private val hostLock = Lock()
 
     private val joinerPending = MutableStateFlow<JoinerCheck?>(null)
     val joinerCheck: StateFlow<JoinerCheck?> = joinerPending.asStateFlow()
     private var joinerDecision: CompletableDeferred<Boolean>? = null
-    private val joinerLock = Any()
+    private val joinerLock = Lock()
 
     /** True when the host user accepted, false on decline or no answer in time, null when another joiner is already waiting. */
     suspend fun askHost(join: PendingJoin, timeoutMs: Long): Boolean? {
         val decision = CompletableDeferred<Boolean>()
-        synchronized(hostLock) {
+        hostLock.withLock {
             if (hostDecision != null) return null
             hostDecision = decision
             hostPending.value = join
@@ -44,7 +46,7 @@ class PairingConfirmationBoard {
         try {
             return withTimeoutOrNull(timeoutMs) { decision.await() } ?: false
         } finally {
-            synchronized(hostLock) {
+            hostLock.withLock {
                 if (hostDecision === decision) {
                     hostDecision = null
                     hostPending.value = null
@@ -54,14 +56,14 @@ class PairingConfirmationBoard {
     }
 
     fun decideHost(accepted: Boolean) {
-        val decision = synchronized(hostLock) { hostDecision } ?: return
+        val decision = hostLock.withLock { hostDecision } ?: return
         decision.complete(accepted)
     }
 
     /** True when the joining user confirmed the code matches; false on a refusal or no answer in time, so a joining device that nobody answers does not wait for ever. */
     suspend fun askJoiner(check: JoinerCheck, timeoutMs: Long): Boolean {
         val decision = CompletableDeferred<Boolean>()
-        synchronized(joinerLock) {
+        joinerLock.withLock {
             joinerDecision?.complete(false)
             joinerDecision = decision
             joinerPending.value = check
@@ -69,7 +71,7 @@ class PairingConfirmationBoard {
         try {
             return withTimeoutOrNull(timeoutMs) { decision.await() } ?: false
         } finally {
-            synchronized(joinerLock) {
+            joinerLock.withLock {
                 if (joinerDecision === decision) {
                     joinerDecision = null
                     joinerPending.value = null
@@ -79,7 +81,7 @@ class PairingConfirmationBoard {
     }
 
     fun decideJoiner(confirmed: Boolean) {
-        val decision = synchronized(joinerLock) { joinerDecision } ?: return
+        val decision = joinerLock.withLock { joinerDecision } ?: return
         decision.complete(confirmed)
     }
 }

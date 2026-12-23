@@ -16,6 +16,8 @@ data class NoteRecord(
     val attachmentSizeBytes: Long = 0L,
     val attachmentPinned: Boolean = false,
     val attachmentLocalPath: String? = null,
+    /** Set on this device's own post of an iPhone Photos item: the file is read from the library, never from a path. */
+    val attachmentPhotosAssetId: String? = null,
     /** Compressed inline preview for bulletin image messages (not the full file). */
     val attachmentPreviewBase64: String? = null,
     val contentType: Int = 0,

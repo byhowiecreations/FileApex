@@ -1,12 +1,15 @@
 package com.fileapex.i18n
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -15,6 +18,7 @@ object AppI18n {
     @Volatile
     private var localeValue: AppLocale = AppLocale.EN
     private val catalogs = ConcurrentHashMap<AppLocale, StringCatalog>()
+    private val catalogsLock = Lock()
     // A flow, not a Compose state: a global mutableStateOf created the first time this object is touched belongs to
     // whatever snapshot touched it, and a composition that reads it later can fail with "Reading a state that was
     // created after the snapshot was taken" (seen at startup on the Mac).
@@ -32,7 +36,7 @@ object AppI18n {
     }
 
     private fun catalog(locale: AppLocale): StringCatalog =
-        catalogs[locale] ?: synchronized(catalogs) {
+        catalogs[locale] ?: catalogsLock.withLock {
             catalogs.getOrPut(locale) { parseStringXml(readI18nXml(locale)) }
         }
 

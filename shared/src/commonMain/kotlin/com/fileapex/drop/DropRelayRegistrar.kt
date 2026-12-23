@@ -1,5 +1,6 @@
 package com.fileapex.drop
 
+import kotlinx.io.IOException
 import io.ktor.client.HttpClient
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
@@ -40,7 +41,7 @@ class KtorDropRelayRegistrar(
                 }
             }
             response?.status?.isSuccess() == true
-        } catch (_: java.io.IOException) {
+        } catch (_: IOException) {
             false
         }
     }

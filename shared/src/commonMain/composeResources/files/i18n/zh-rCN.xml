@@ -207,6 +207,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="clipboard_target_not_linked">%1$s 未关联 Google，无法接收云消息。</string>
     <string name="clipboard_sent_cloud_waiting">已通过云端发送到 %1$s，等待确认…</string>
     <string name="clipboard_cloud_unconfirmed">已通过云端发送到 %1$s，但尚未收到确认。对方可能已离线或未关联 Google。</string>
+    <string name="clipboard_sent_cloud_no_confirmation">已通过云端发送到 %1$s。电脑无法收到确认。</string>
     <string name="automatically_send">自动发送</string>
     <string name="automatically_send_subtitle">自动将剪贴板内容发送到下方所选设备</string>
     <string name="share_clipboard_with">将剪贴板共享给：</string>
@@ -269,8 +270,6 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="share_targets_automatic_desc">常用设备优先。</string>
     <string name="share_targets_shown">显示</string>
     <string name="share_targets_hidden">隐藏</string>
-    <string name="share_targets_up">上移</string>
-    <string name="share_targets_down">下移</string>
     <string name="share_targets_show">显示</string>
     <string name="share_targets_hide">隐藏</string>
     <string name="share_targets_none">还没有配对设备。</string>
@@ -298,15 +297,20 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="share_port_invalid">请输入 1024 至 65534 之间的数字。</string>
     <string name="share_port_extension_hint">浏览器扩展会在它自己的设置中要求输入此端口。请在那里输入上方显示的端口。</string>
     <string name="shared_drives">驱动器与接收文件夹</string>
+    <string name="shared_iphone_locations">共享 %1$s 位置</string>
+    <string name="shared_iphone_locations_switch">与已配对设备共享已添加的文件夹</string>
+    <string name="shared_iphone_locations_desc">已配对的设备可以从此设备文件列表的顶部打开你从“文件”App 添加的文件夹。关闭后仅共享 FileApex 文件夹。</string>
     <string name="shared_drives_switch">与已配对设备共享其他驱动器</string>
     <string name="shared_drives_desc">已配对的设备可以从文件列表顶部打开此电脑的其他驱动器，包括外置和 USB 驱动器。关闭后仅共享你的主文件夹。</string>
     <string name="shared_drives_delete_note">在其他设备的驱动器上删除文件时，始终会先询问。</string>
     <string name="receive_folder">接收文件夹</string>
-    <string name="receive_folder_desc">收到的文件保存在 %1$s。选择任意驱动器上的其他文件夹即可改存到那里。已收到的文件保持原位。</string>
-    <string name="receive_folder_missing">所选文件夹不可用（驱动器可能已拔出），因此目前收到的文件保存在 %1$s。</string>
+    <string name="receive_folder_desc">新接收的文件将保存到 %1$s。\n之前接收的文件不会被移动。</string>
+    <string name="receive_folder_missing">所选文件夹不可用，当前使用 %1$s。</string>
     <string name="receive_folder_choose">选择文件夹</string>
     <string name="receive_folder_use">使用此文件夹</string>
     <string name="receive_folder_reset">恢复为下载文件夹</string>
+    <string name="save_media_to_photos">将收到的照片和视频保存到照片</string>
+    <string name="save_media_to_photos_desc">从其他设备发来的图片和视频也会添加到你的照片图库。</string>
     <string name="receive_folder_ask">接收到</string>
     <string name="receive_folder_ask_subfolder">FileApex 文件夹</string>
     <string name="receive_folder_ask_direct">此文件夹</string>
@@ -1076,6 +1080,8 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="switch_to_compact_layout">切换到紧凑布局</string>
     <string name="switch_to_expanded_layout">切换到展开布局</string>
     <string name="icon_mac">Mac</string>
+    <string name="icon_iphone">iPhone</string>
+    <string name="icon_ipad">iPad</string>
     <string name="icon_windows_pc">Windows 电脑</string>
     <string name="icon_foldable_phone">折叠屏手机</string>
     <string name="icon_flip_phone">翻盖手机</string>
@@ -1639,6 +1645,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="device_details_advanced_desc">网络、信号、温度、显示、运行时间等技术行。打开你需要的行。</string>
     <string name="settings_show_advanced">显示高级设置</string>
     <string name="settings_show_advanced_desc">远程访问（Tailscale、Iroh、Drive 中继）、浏览 PIN、备份和集群工具。你已在使用的项目仍会显示。</string>
+    <string name="settings_show_advanced_desc_ios">浏览 PIN 和集群工具。你已在使用的项目仍会显示。</string>
     <string name="about_title">关于</string>
     <string name="about_desc">开源致谢与许可证</string>
     <string name="about_fileapex_heading">FileApex</string>
@@ -1800,7 +1807,6 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="friends_scan_invalid">这不是好友邀请。</string>
     <string name="friends_share_queued">已将文件加入好友发送队列</string>
     <string name="friends_share_failed">无法为好友将文件加入队列。重试前请检查传输。</string>
-    <string name="share_targets_none">请打开 FileApex 并添加设备或好友，然后重试。</string>
     <string name="share_targets_count">%1$s 个目标</string>
     <string name="friends_rename_failed">无法重命名。请先完成传输并检查目标文件夹。</string>
     <string name="friends_remove_failed">移除未能完成。请检查好友列表，可能仍有临时文件。</string>
@@ -2054,7 +2060,20 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="dock_icon_style_bar">进度条</string>
     <string name="dock_icon_style_ring">圆环</string>
     <string name="tls_unavailable_banner">此设备无法打开其安全密钥，已配对的设备会拒绝它。请重新启动 FileApex。如果问题依旧，请将此设备从集群中移除后重新添加。</string>
+    <string name="local_network_denied_banner">FileApex 未获准使用本地网络，因此无法找到或连接您的设备。请在“设置”中为 FileApex 打开“本地网络”。</string>
+    <string name="local_network_open_settings">打开设置</string>
+    <string name="photos_denied_message">FileApex 未获准查看您的照片。请在“设置”中为 FileApex 打开“照片”。</string>
+    <string name="camera_denied_message">相机权限已关闭，无法扫描配对码。请在“设置”中为 FileApex 打开“相机”，或使用 6 位数代码加入。</string>
     <string name="manage_places">管理位置...</string>
+    <string name="location_add_folder">添加文件夹...</string>
+    <string name="location_open_photos">媒体</string>
+    <string name="media_drive">媒体</string>
+    <string name="media_all_photos">照片</string>
+    <string name="share_photos_switch">与已配对设备共享照片</string>
+    <string name="share_photos_desc">已配对设备可以浏览你的图片、视频和截图。默认关闭。</string>
+    <string name="clear_cache">清除缓存</string>
+    <string name="clear_cache_desc">为发送而导出的照片和视频：%1$s。需要时会重新导出。</string>
+    <string name="location_remove_folder">移除文件夹</string>
     <string name="manage_places_title">管理位置</string>
     <string name="manage_places_row_desc">选择位置菜单中显示的文件夹、收藏和最近路径。</string>
     <string name="manage_places_page_intro">选择文件列表上方的位置菜单显示的内容。该菜单中的齿轮会修改同样的设置。</string>
@@ -2083,5 +2102,9 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="location_free_space">可用 %1$s</string>
     <string name="location_more_below">下方还有更多</string>
     <string name="location_favorites_none">还没有收藏的文件夹。在文件夹菜单中选择收藏即可添加到这里。</string>
+    <string name="media_read_only">媒体中的照片和视频只能在“照片”App 中更改。</string>
+    <string name="save_media_to_dcim">将照片和视频保存到 DCIM</string>
+    <string name="save_media_to_dcim_desc_off">照片和视频将保存到上方文件夹。</string>
+    <string name="save_media_to_dcim_desc_on">照片和视频将保存到 DCIM/FileApex。</string>
 </resources>
 

@@ -212,7 +212,7 @@ internal fun SimpleConnectedOverview(
             }
         }
 
-        if (isPhonePeer) {
+        if (PeerPlatform.canShareNotifications(active.os, active.platform)) {
             notificationContent()
         }
 

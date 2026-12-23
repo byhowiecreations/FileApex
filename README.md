@@ -78,31 +78,37 @@ Pair your phone, Mac and PC once, then move files, share the clipboard, send mes
 | **Linux** | `.deb`, `.rpm`, or AppImage from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
 | **Firefox Extension** | Installer from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
 
-Builds from GitHub can check for updates and install them from inside the app (opt-in), after checking the file's SHA-256. Play builds update through Google Play.
+Builds from GitHub check for updates and can install them from inside the app, after checking the file's SHA-256. The check is on by default and can be turned off in Settings. Play builds update through Google Play.
 
 ### Linux Installation
 
 Download one file from the release page.
 
-**Ubuntu, Debian, ChromeOS Linux container (`.deb`):**
+**Ubuntu, Debian (`.deb`):**
 
 ```bash
-sudo apt install ./FileApex-<version>-amd64.deb
+sudo apt install ./FileApex-v<version>-amd64.deb
 ```
 
 Start FileApex from the application menu.
 
-**Fedora, openSUSE (`.rpm`):**
+**Fedora (`.rpm`):**
 
 ```bash
-sudo dnf install ./FileApex-<version>-x86_64.rpm
+sudo dnf install ./FileApex-v<version>-x86_64.rpm
+```
+
+**openSUSE (`.rpm`):**
+
+```bash
+sudo zypper install --allow-unsigned-rpm ./FileApex-v<version>-x86_64.rpm
 ```
 
 **Any distribution (AppImage):**
 
 ```bash
-chmod +x FileApex-<version>-x86_64.AppImage
-./FileApex-<version>-x86_64.AppImage
+chmod +x FileApex-v<version>-x86_64.AppImage
+./FileApex-v<version>-x86_64.AppImage
 ```
 
 Nothing is installed: the file is the app, and deleting it removes the app. The first launch adds a FileApex entry to the application menu and a shortcut on the desktop, both pointing at that file, so keep it where it is or launch it again from its new location.
@@ -111,11 +117,11 @@ If the AppImage does not start and mentions FUSE, install the FUSE 2 library (`s
 
 Received files go to the Downloads folder under `FileApex`.
 
-Updating: download the new file and replace the old one (AppImage) or install the new package over it. Quit FileApex first; an AppImage that is already running keeps running the old version.
+Updating: when the app finds a new version, an AppImage replaces its own file, and a `.deb` or `.rpm` install downloads the new package to your Downloads folder and opens it in your system installer. To update by hand, quit FileApex, then replace the AppImage or install the new package over the old one.
 
-The AppImage also carries update information, so AppImageUpdate and AppImage catalogs can update it from the GitHub release. Linux rpm/deb builds do not update themselves.
+The AppImage also carries update information, so AppImageUpdate and AppImage catalogs can update it from the GitHub release.
 
-Chromebook: the Linux container sits behind its own network, so other devices cannot reach it yet. Use FileApex on a Chromebook only after the container port forwarding and address override are added.
+Chromebook: the Linux app is not supported there, because the Linux container sits behind its own network and other devices cannot reach it.
 
 ---
 
@@ -127,16 +133,16 @@ Chromebook: the Linux container sits behind its own network, so other devices ca
 * **Receive folder:** Incoming files land in `Download/FileApex` on Android and `~/Downloads/FileApex` on desktop.
 * **System sharing:** macOS Finder and Share extension, Windows Share and Send To, Android Direct Share targets for paired devices, and desktop drag-and-drop (plus a menu-bar / system-tray Drop Box). The menu-bar and tray menu lists your devices by type, sends your clipboard to one, opens its files, checks batteries when you tap, and posts to the Bulletin Board.
 * **Clipboard sharing (opt-in):** Send your clipboard or a link to any paired device, in any direction. Links open in the default browser, and copied images sync too.
-* **Friends and Groups:** Invite contacts for file-only sending over Iroh without pairing them into your personal device cluster.
-* **Share as a link (opt-in):** Turn one file into a link that works once, so someone without FileApex can download it in a browser. It goes from your device through a relay that stores nothing, end-to-end encrypted, and asks for your OK first.
+* **Friends and Groups:** Invite contacts for file-only sending over Iroh without pairing them into your personal device cluster. Not available on Intel Macs.
+* **Share as a link (opt-in):** Turn one file into a link that works once, so someone without FileApex can download it in a browser. It goes from your device through a relay that stores nothing, end-to-end encrypted, and asks for your OK first. Not available on Intel Macs.
 * **Device details:** Battery, charging state, processor, storage, RAM and network for every paired device, and which key exchange each one supports.
-* **Backup & Sync:** Automatically copy chosen folders, such as Camera and Screenshots on a phone, to one of your devices. Unchanged files are never sent again.
+* **Backup & Sync (Android):** Automatically copy chosen folders, such as Camera and Screenshots, from your phone to one of your devices. Unchanged files are never sent again.
 * **Android widgets:** Home-screen widgets for quick actions, a device card with a battery check, a drop target for sending files and your Bulletin Board.
 * **Locate phone:** Make a paired phone ring from your computer.
 * **Themes and layouts:** Pick the layout that suits you, including Simple, built for one phone and one computer.
 * **Background persistence (Android):** Keeps the share server reachable, with battery guidance, a watchdog and optional restart after reboot.
-* **Command line:** A CLI and terminal dashboard on desktop for scripting and headless use.
-* **Browser extension:** Send the active browser tab to your Bulletin Board or to one device, from a popup that lists your devices.
+* **Command line:** A CLI and terminal dashboard on desktop for scripting. On Mac and Linux, FileApex can also run as a background service with no window.
+* **Firefox extension:** Send the active browser tab to your Bulletin Board or to one device, from a popup that lists your devices.
 
 ---
 
@@ -162,21 +168,22 @@ No typing IP addresses. Generate a QR code on one device, then on the other use 
 | --- | --- |
 | **Same network** | Discovery and transfer over Wi-Fi or Ethernet, after paired. |
 | **Tailscale** | Reach paired devices across networks through your tailnet, using [Tailscale](https://tailscale.com)'s embedded `tsnet`. Tailscale 1.106 and later adds a hybrid ML-KEM-768 handshake to its own tunnel, and FileApex's mutual TLS runs inside it. |
-| **Iroh** | Reach paired devices over the internet by device key, with no IP address needed (public or self-hosted relay), using [Iroh](https://www.iroh.computer) from [n0 computer](https://n0.computer). |
+| **Iroh** | Reach paired devices over the internet by device key, with no IP address needed (public or self-hosted relay), using [Iroh](https://www.iroh.computer) from [n0 computer](https://n0.computer). Not available on Intel Macs. |
 | **Docker** | Run the FileApex daemon as an always-on node. See [DOCKER.md](DOCKER.md). |
-| **Google account (opt-in)** | Cloud presence and wake signals, plus optional Drive relay for Bulletin Board files. Files stay on your devices otherwise. |
+| **Google account (opt-in)** | Cloud presence and wake signals, plus an optional Google Drive relay for sending files to a device on another network. Files stay on your devices otherwise. |
 
 ---
 
 ## Security
 
-* **Post-quantum key exchange.** Connections between your devices use mutual TLS 1.3 with pinned device keys and a hybrid post-quantum key exchange: ML-KEM combined with a classical curve, so traffic recorded today cannot be opened by a future quantum computer. Desktop and Docker nodes offer SecP384r1MLKEM1024 first, then X25519MLKEM768, and refuse a peer that offers only classical groups. Android offers X25519MLKEM768. The Iroh relay and one-time links use the same hybrid exchange.
-* **AES-256 where a desktop is an end.** A desktop end pins TLS_AES_256_GCM_SHA384. Android-to-Android and Docker connections may use AES-128-GCM, because those stacks do not let FileApex restrict the suite. The key exchange is the post-quantum risk, and it is hybrid on every connection.
+* **Post-quantum key exchange.** Connections between your devices use mutual TLS 1.3 with pinned device keys and a hybrid post-quantum key exchange: ML-KEM combined with a classical curve, so traffic recorded today cannot be opened by a future quantum computer. Desktop and Docker nodes offer SecP384r1MLKEM1024 first, then X25519MLKEM768, and refuse a peer that offers only classical groups. Android offers X25519MLKEM768, and Iroh connections between your devices prefer it too. Two things use a classical exchange: the end-to-end layer of a one-time link, although FileApex's own relay also offers the hybrid exchange on the outer connection from each side.
+* **Messages through Google.** With a Google Account linked, small encrypted messages can go through Google push. From 0.24.3, two paired devices agree on a shared secret over their direct post-quantum connection and mix it into the lock on these messages, so breaking the classical curve alone does not open them. Until both devices are on 0.24.3 and have connected directly once, the classical lock is used for clipboard text, and Bulletin Board text is not sent this way.
+* **AES-256 where a desktop is an end.** A desktop end pins TLS_AES_256_GCM_SHA384. Android-to-Android and Docker connections may use AES-128-GCM, because those stacks do not let FileApex restrict the suite. The key exchange is what a future quantum computer threatens, and it is hybrid on every direct connection between these devices.
 * **Peers must be on 0.22.1 or later.** A peer on an older build is shown as "update required" and is refused file and API routes, because older builds cannot be held to the post-quantum exchange and the file checks.
 * **Every file is checked.** Uploads, resumes and downloads carry a SHA-256 that must match before a file is finished. Incoming data stays in a scratch file until then, and a move or copy never deletes the source before the destination is verified.
 * **Removed devices lose access at once.** Removing a device closes its open connections on the LAN, tailnet, Iroh and Docker nodes, replaces the cloud record key, and asks you to review the Iroh relay token. Removal is a signed record in the cluster's membership chain, not a local flag.
 * **Keys rotate.** Chain signing keys (Ed25519, with a committed next key), the mTLS key and the end-to-end key rotate every 90 days. The device keeps its id, and peers accept a new key only from a record the old key signed.
-* **Also:** Bulletin Board items are signed by the device that wrote them and checked by every receiver, private keys are sealed by the platform key store and never kept in plain text, and logs never contain file paths.
+* **Also:** Bulletin Board items are signed by the device that wrote them and checked by every receiver, private keys in the apps are sealed and never kept in plain text (Android Keystore, macOS Keychain, Windows DPAPI, and on Linux a key file only your user can read), and file paths are removed from logs. The Docker node keeps its keys in its data volume, so protect that volume.
 
 To report a vulnerability privately, see [SECURITY.md](SECURITY.md).
 

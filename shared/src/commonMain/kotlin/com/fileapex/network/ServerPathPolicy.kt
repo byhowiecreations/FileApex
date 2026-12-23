@@ -9,10 +9,16 @@ internal fun FileApexServer.isPathAllowed(absolutePath: String): Boolean {
     if (normalized == "/" || PathUtils.hasParentSegment(absolutePath)) return false
     // Resolved on disk, so a link must not lead out. The receive folder is this device's own choice and is always allowed.
     val inbox = receiveFolder()
+    val mediaInbox = com.fileapex.platform.DownloadsPaths.mediaInbox()
     return PathUtils.isConfinedOnDisk(absolutePath, root) ||
         (inbox.isNotBlank() && PathUtils.normalize(inbox) != "/" && PathUtils.isConfinedOnDisk(absolutePath, inbox)) ||
+        (!mediaInbox.isNullOrBlank() && PathUtils.normalize(mediaInbox) != "/" && PathUtils.isConfinedOnDisk(absolutePath, mediaInbox)) ||
         SharedDrives.holds(sharedVolumes(), absolutePath)
 }
+
+/** The path a browse or download asks for; blank, "/" and "\\" mean the shared root. */
+internal fun FileApexServer.sharedPath(rawPath: String): String =
+    if (rawPath.isBlank() || rawPath == "/" || rawPath == "\\") identityProvider().rootPath else rawPath
 
 /** Strictly inside the shared root or a shared drive: a root, a drive, blank and "/" are never deletable. */
 internal fun FileApexServer.isDeletablePath(absolutePath: String): Boolean =
@@ -23,8 +29,13 @@ internal fun FileApexServer.isDeletablePath(absolutePath: String): Boolean =
  * so the sender never needs to know this device's folders; null when missing or when it climbs out of the folder.
  */
 internal fun FileApexServer.targetPathParam(call: io.ktor.server.application.ApplicationCall): String? {
-    val raw = call.request.queryParameters["targetPath"] ?: return null
-    return InboxTarget.resolve(raw.trim(), receiveFolder())
+    val raw = call.request.queryParameters["targetPath"]?.trim() ?: return null
+    val landing = if (InboxTarget.isInbox(raw)) {
+        com.fileapex.platform.DownloadsPaths.landingFolder(raw, receiveFolder())
+    } else {
+        receiveFolder()
+    }
+    return InboxTarget.resolve(raw, landing)
 }
 
 /** After a change made for another device, so the next listing it asks for shows the change instead of the cached folder. */

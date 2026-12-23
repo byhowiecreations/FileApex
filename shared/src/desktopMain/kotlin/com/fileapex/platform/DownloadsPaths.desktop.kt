@@ -13,3 +13,5 @@ actual fun defaultDownloadsDir(): String {
     val sharing = FileApexServices.settings.sharing
     return ReceiveFolder.resolve(sharing.receiveFolder.value, systemDownloads, sharing.receiveInSubfolder.value).absolutePath
 }
+
+actual fun defaultMediaReceiveDir(): String? = null

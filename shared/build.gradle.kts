@@ -43,11 +43,23 @@ fun org.gradle.api.Project.resolvedFirebaseProjectId(): String =
     firebaseProjectIdFromGoogleServices()
         .ifBlank { providers.gradleProperty("fileapex.firebase.project.id").orElse("").get().trim() }
 
-fun org.gradle.api.Project.resolvedFirebaseApiKey(): String =
+/** The desktop app's own key. The key in google-services.json is no substitute: Google accepts it only from the Android app. */
+fun org.gradle.api.Project.desktopFirebaseApiKey(): String =
     providers.gradleProperty("fileapex.firebase.desktop.api.key").orElse("").get().trim()
         .ifBlank { providers.environmentVariable("FIREBASE_DESKTOP_API_KEY").orElse("").get().trim() }
-        .ifBlank { firebaseApiKeyFromGoogleServices() }
-        .ifBlank { providers.gradleProperty("fileapex.firebase.api.key").orElse("").get().trim() }
+
+/** A checkout without google-services.json builds without Google sign-in and needs no key. */
+fun org.gradle.api.Project.requireDesktopFirebaseApiKey(key: String) {
+    val androidKey = firebaseApiKeyFromGoogleServices()
+    if (androidKey.isBlank()) return
+    if (key.isBlank() || key == androidKey) {
+        error(
+            "The desktop app needs its own Firebase key, or every Google sign-in answers 403. " +
+                (if (key.isBlank()) "It is missing" else "The Android key is set instead") +
+                ": set fileapex.firebase.desktop.api.key in ~/.gradle/gradle.properties (see gradle.user.properties.example)."
+        )
+    }
+}
 
 fun org.gradle.api.Project.hasAndroidOAuthClientInGoogleServices(): Boolean =
     googleServicesOAuthClients().any { (it["client_type"] as? Number)?.toInt() == 1 }
@@ -181,6 +193,63 @@ kotlin {
 
     jvm("desktop")
 
+    // iOS 14 is the floor (Compose Multiplatform 1.11 minimum); Kotlin/Native would otherwise link for its own default.
+    iosSimulatorArm64 {
+        compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_simulator_arm64=14.0")
+        // The simulator only gives a process Keychain access when its binary carries entitlements; the test binary is spawned bare, so they go in a Mach-O section.
+        binaries.getTest(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.DEBUG).linkerOpts(
+            "-sectcreate", "__TEXT", "__entitlements", project.file("native/apple-crypto/simulator-test.entitlements").absolutePath
+        )
+    }
+    // The iPhone itself: a device build links this target, the simulator one the target above.
+    iosArm64 {
+        compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_arm64=14.0")
+    }
+    macosArm64()
+
+    // CryptoKit is Swift only, so a small Swift package (native/apple-crypto) is built to a static library per Apple
+    // target and imported through cinterop. Only on a Mac; other hosts never build the Apple targets.
+    if (org.gradle.internal.os.OperatingSystem.current().isMacOsX) {
+        val swiftBuilds = mapOf(
+            "macosArm64" to listOf("macosx", "arm64-apple-macos13.0"),
+            "iosSimulatorArm64" to listOf("iphonesimulator", "arm64-apple-ios14.0-simulator"),
+            "iosArm64" to listOf("iphoneos", "arm64-apple-ios14.0")
+        )
+        swiftBuilds.forEach { (targetName, config) ->
+            val outDir = layout.buildDirectory.dir("apple-crypto/$targetName")
+            val buildSwift = tasks.register<Exec>("buildAppleCrypto${targetName.replaceFirstChar { it.uppercase() }}") {
+                val sources = layout.projectDirectory.dir("native/apple-crypto")
+                inputs.dir(sources)
+                outputs.dir(outDir)
+                inputs.property("swiftTarget", config.joinToString())
+                inputs.property("swiftFlags", "disable-autolinking-runtime-compatibility-v1")
+                doFirst { outDir.get().asFile.mkdirs() }
+                commandLine(
+                    "xcrun", "--sdk", config[0], "swiftc", "-emit-library", "-static", "-parse-as-library",
+                    "-module-name", "FACrypto", "-target", config[1], "-O", "-Xfrontend", "-disable-autolinking-runtime-compatibility",
+                    "-Xfrontend", "-disable-autolinking-runtime-compatibility-concurrency",
+                    "-Xfrontend", "-disable-autolinking-runtime-compatibility-dynamic-replacements",
+                    sources.file("FACrypto.swift").asFile.absolutePath,
+                    sources.file("FATls.swift").asFile.absolutePath,
+                    sources.file("FAKeychain.swift").asFile.absolutePath,
+                    sources.file("FABonjour.swift").asFile.absolutePath,
+                    "-o", outDir.get().file("libFACrypto.a").asFile.absolutePath
+                )
+            }
+            targets.getByName(targetName).let { target ->
+                (target as org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget).compilations.getByName("main").cinterops.create("FACrypto") {
+                    defFile(project.file("src/nativeInterop/cinterop/FACrypto.def"))
+                    includeDirs(project.file("native/apple-crypto"))
+                    extraOpts("-libraryPath", outDir.get().asFile.absolutePath)
+                    tasks.named(interopProcessingTaskName) {
+                        dependsOn(buildSwift)
+                        inputs.file(outDir.get().file("libFACrypto.a"))
+                    }
+                }
+            }
+        }
+    }
+
     sourceSets {
         val commonMain by getting {
             kotlin.srcDir(layout.buildDirectory.dir("generated/fileapexAppVersion/kotlin"))
@@ -198,6 +267,24 @@ kotlin {
             // The Play bundle leaves it out too until its arm64 library is 16 KB aligned (see settings.gradle.kts).
             if (!fileapexFdroid) kotlin.srcDir(if (fileapexNoIroh) "src/irohStub/kotlin" else "src/irohMain/kotlin")
         }
+
+        val appleMain by creating {
+            dependsOn(commonMain)
+        }
+        getByName("commonTest").dependencies { implementation(kotlin("test")) }
+        val appleTest by creating {
+            dependsOn(getByName("commonTest"))
+        }
+        // UIKit exists only on iOS and AppKit only on the Mac, so what talks to either lives in its own set.
+        val iosMain by creating { dependsOn(appleMain) }
+        val macosMain by creating { dependsOn(appleMain) }
+        listOf("iosSimulatorArm64", "iosArm64", "macosArm64").forEach { target ->
+            getByName(target + "Main").dependsOn(appleMain)
+            getByName(target + "Test").dependsOn(appleTest)
+        }
+        getByName("iosSimulatorArm64Main").dependsOn(iosMain)
+        getByName("iosArm64Main").dependsOn(iosMain)
+        getByName("macosArm64Main").dependsOn(macosMain)
 
         jvmCommon.dependencies {
             implementation(libs.okhttp)
@@ -326,6 +413,9 @@ android {
 dependencies {
     add("kspAndroid", libs.room3.compiler)
     add("kspDesktop", libs.room3.compiler)
+    add("kspIosSimulatorArm64", libs.room3.compiler)
+    add("kspIosArm64", libs.room3.compiler)
+    add("kspMacosArm64", libs.room3.compiler)
 }
 
 room3 {
@@ -341,13 +431,15 @@ val generateDesktopCloudConfig = tasks.register("generateDesktopCloudConfig") {
     val desktopClientSecret = providers.gradleProperty("fileapex.google.desktop.client.secret").orElse("")
     inputs.property("desktopClientId", desktopClientId)
     inputs.property("desktopClientSecret", desktopClientSecret)
+    val firebaseApiKey = desktopFirebaseApiKey()
+    inputs.property("firebaseApiKey", firebaseApiKey)
     outputs.dir(outDir)
     doLast {
+        requireDesktopFirebaseApiKey(firebaseApiKey)
         val webClientId = resolvedWebClientId()
         val webClientSecret = resolvedWebClientSecret()
         val desktopClientId = resolvedDesktopClientId()
         val desktopClientSecret = resolvedDesktopClientSecret()
-        val firebaseApiKey = resolvedFirebaseApiKey()
         val firebaseProjectId = resolvedFirebaseProjectId()
         val dir = outDir.get().asFile.resolve("com/fileapex/cloud")
         dir.mkdirs()
@@ -465,6 +557,15 @@ val themeGoldenDir = layout.projectDirectory.dir("src/desktopTest/resources/them
 val recordThemeGoldens = providers.gradleProperty("recordThemeGoldens").getOrElse("false")
 
 val hybridTlsTestClass = "com.fileapex.security.tls.HybridTlsHandshakeTest"
+
+// Desktop tests never see the settings or files of the FileApex installed on this machine. On macOS Preferences ignore
+// user.home, so they need their own store as well.
+tasks.withType<Test>().matching { it.name.startsWith("desktop") }.configureEach {
+    systemProperty("java.util.prefs.PreferencesFactory", "com.fileapex.testsupport.MemoryPreferencesFactory")
+    val home = layout.buildDirectory.dir("test-home").get().asFile
+    systemProperty("user.home", home.absolutePath)
+    doFirst { home.mkdirs() }
+}
 apply(from = rootProject.file("gradle/runtime-jdk.gradle.kts"))
 val runtimeJdkHome = rootProject.extra["fileapex.runtime.jdk.home"] as String
 val runtimeJdkExpected = rootProject.extra["fileapex.runtime.jdk.expected"] as String
@@ -550,7 +651,7 @@ tasks.register("verifyGoogleOAuthProjectAlignment") {
 }
 
 fun org.gradle.api.Project.releaseKeystoreSha1(): String {
-    val keystoreFile = file("${System.getProperty("user.home")}/AndroidStudioProjects/signed_files/FileApex/fileapex-release.jks")
+    val keystoreFile = file("${System.getProperty("user.home")}/All-projects/signed_files/FileApex/fileapex-release.jks")
     if (!keystoreFile.isFile) return "(fileapex-release.jks not found)"
     val storePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
         ?: return "(set KEYSTORE_PASSWORD to print release SHA-1)"
@@ -685,3 +786,15 @@ tasks.register<JavaExec>("runDesktopNetworkingSmoke") {
     standardInput = System.`in`
 }
 
+
+// Keychain and Network.framework need a booted simulator; a standalone spawn has neither.
+tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+    standalone.set(false)
+    device.set("iPhone 17")
+    doFirst {
+        ProcessBuilder("xcrun", "simctl", "bootstatus", device.get(), "-b").redirectErrorStream(true).start().let { process ->
+            process.inputStream.readBytes()
+            check(process.waitFor() == 0) { "Could not boot the ${device.get()} simulator" }
+        }
+    }
+}

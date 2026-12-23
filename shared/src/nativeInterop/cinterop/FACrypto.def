@@ -1,0 +1,5 @@
+language = Objective-C
+headers = FACrypto.h FATls.h FAKeychain.h FABonjour.h
+package = com.fileapex.applecrypto
+staticLibraries = libFACrypto.a
+linkerOpts = -L/usr/lib/swift -rpath /usr/lib/swift -framework CryptoKit -framework Network -framework Security -framework Foundation

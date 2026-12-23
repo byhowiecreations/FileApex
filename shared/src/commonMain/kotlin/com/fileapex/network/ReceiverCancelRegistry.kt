@@ -1,7 +1,7 @@
 package com.fileapex.network
 
 import com.fileapex.util.TimeUtils
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 
 /**
  * Transfers the receiving user cancelled. The sender learns of it from a 410 on its next request
@@ -16,7 +16,7 @@ object ReceiverCancelRegistry {
     fun mark(key: String) {
         if (key.isBlank()) return
         val now = TimeUtils.now()
-        cancelledAtMs.entries.removeIf { now - it.value > TTL_MS }
+        cancelledAtMs.entries.removeAll { now - it.value > TTL_MS }
         cancelledAtMs[key] = now
     }
 

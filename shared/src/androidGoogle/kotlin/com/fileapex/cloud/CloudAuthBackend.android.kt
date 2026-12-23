@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.ListenerRegistration
@@ -69,58 +70,23 @@ actual object CloudAuthBackend {
     }
 
     actual suspend fun registerDevice(uid: String, record: CloudDeviceRecord) {
-        val data = mapOf(
-            "deviceId" to record.deviceId,
-            "deviceName" to record.deviceName,
-            "lastKnownIp" to record.lastKnownIp,
-            "port" to record.port,
-            "publicKeyHash" to record.publicKeyHash,
-            "rootPath" to record.rootPath,
-            "platform" to record.platform,
-            "clientVersion" to record.clientVersion,
-            "clientVersionCode" to record.clientVersionCode,
-            "updatedAtEpochMs" to record.updatedAtEpochMs,
-            "hardwareFingerprint" to record.hardwareFingerprint,
-            "membershipVersion" to record.membershipVersion,
-            "membershipProtocol" to record.membershipProtocol
-        ) + record.sealed
         deviceDoc(uid, record.deviceId)
-            .set(data, SetOptions.merge())
+            .set(record.firestoreWrite().toFirestore(), SetOptions.merge())
             .await()
     }
 
     actual suspend fun patchDevicePresence(uid: String, presence: CloudDevicePresence) {
-        val fields = mapOf(
-            "deviceId" to presence.deviceId,
-            "lastKnownIp" to presence.lastKnownIp,
-            "port" to presence.port,
-            "publicKeyHash" to presence.publicKeyHash,
-            "rootPath" to presence.rootPath,
-            "platform" to presence.platform,
-            "clientVersion" to presence.clientVersion,
-            "clientVersionCode" to presence.clientVersionCode,
-            "updatedAtEpochMs" to presence.updatedAtEpochMs,
-            "hardwareFingerprint" to presence.hardwareFingerprint,
-            "membershipVersion" to presence.membershipVersion,
-            "membershipProtocol" to presence.membershipProtocol
-        ) + presence.sealed
         val ref = deviceDoc(uid, presence.deviceId)
-        updateOrCreate(ref, fields)
+        updateOrCreate(ref, presence.firestoreWrite().toFirestore())
     }
 
     actual suspend fun patchDeviceName(
         uid: String,
         deviceId: String,
-        deviceName: String,
         updatedAtEpochMs: Long,
         sealed: Map<String, String>
     ) {
-        val fields = mapOf(
-            "deviceName" to deviceName,
-            "updatedAtEpochMs" to updatedAtEpochMs
-        ) + sealed
-        val ref = deviceDoc(uid, deviceId)
-        updateOrCreate(ref, fields)
+        updateOrCreate(deviceDoc(uid, deviceId), renameWrite(updatedAtEpochMs, sealed).toFirestore())
     }
 
     actual suspend fun deleteDevice(uid: String, deviceId: String) {
@@ -166,7 +132,7 @@ actual object CloudAuthBackend {
         val snapshot = relayDoc(uid, sessionId).get().await()
         if (!snapshot.exists()) return null
         @Suppress("UNCHECKED_CAST")
-        val data = snapshot.data as? Map<String, Any?> ?: return null
+        val data = snapshot.data ?: return null
         return DiagnosticsRelaySession.fromFirestore(data)
     }
 
@@ -195,7 +161,7 @@ actual object CloudAuthBackend {
         val snapshot = deviceDoc(uid, deviceId).get().await()
         if (!snapshot.exists()) return null
         @Suppress("UNCHECKED_CAST")
-        val data = snapshot.data as? Map<String, Any?> ?: return null
+        val data = snapshot.data ?: return null
         return CloudDeviceRecordParsing.fromFirestoreMap(data, snapshot.id)
     }
 
@@ -206,7 +172,7 @@ actual object CloudAuthBackend {
             .get().await()
         return snapshot.documents.mapNotNull { doc ->
             @Suppress("UNCHECKED_CAST")
-            val data = doc.data as? Map<String, Any?> ?: return@mapNotNull null
+            val data = doc.data ?: return@mapNotNull null
             CloudDeviceRecordParsing.fromFirestoreMap(data, doc.id)
         }
     }
@@ -233,7 +199,7 @@ actual object CloudAuthBackend {
                 if (state.stopped) return@addSnapshotListener
                 snapshot?.documents.orEmpty().forEach { doc ->
                     @Suppress("UNCHECKED_CAST")
-                    val data = doc.data as? Map<String, Any?> ?: return@forEach
+                    val data = doc.data ?: return@forEach
                     val session = DiagnosticsRelaySession.fromFirestore(data) ?: return@forEach
                     if (!state.stopped) onSession(session)
                 }
@@ -269,6 +235,8 @@ actual object CloudAuthBackend {
      * registration finished) is created with a merge, which leaves a name another client already wrote alone. Any other
      * failure is the caller's to handle.
      */
+    private fun CloudDeviceWrite.toFirestore(): Map<String, Any> = fields + removed.associateWith { FieldValue.delete() }
+
     private suspend fun updateOrCreate(ref: DocumentReference, fields: Map<String, Any?>) {
         try {
             ref.update(fields).await()
@@ -302,7 +270,7 @@ actual object CloudAuthBackend {
                 if (state.stopped) return@addSnapshotListener
                 val records = snapshot?.documents.orEmpty().map { doc ->
                     @Suppress("UNCHECKED_CAST")
-                    val data = doc.data as? Map<String, Any?> ?: emptyMap()
+                    val data = doc.data ?: emptyMap()
                     CloudDeviceRecordParsing.fromFirestoreMap(data, doc.id)
                 }
                 if (!state.stopped) onDevices(records)

@@ -1,5 +1,6 @@
 package com.fileapex.membership
 
+import com.fileapex.concurrent.ConcurrentHashMap
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -90,7 +91,7 @@ class ChainReplicator(
     private val report: (String) -> Unit = {}
 ) {
     /** The head each peer last showed, from its answers. A hint only: a wrong one costs one more push. */
-    private val peerHeads = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val peerHeads = ConcurrentHashMap<String, String>()
 
     /** [removed] are the devices the change removes; they get the notice like everyone else and any answer from one counts as its ack. */
     suspend fun announce(peerIds: List<String>, removed: Set<String> = emptySet()) {

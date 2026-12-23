@@ -26,7 +26,7 @@ data class PeerDeviceDiagnostics(
 data class AppDiagnostics(
     val versionName: String = "",
     val versionCode: Int = 0,
-    /** Where the install came from: `github`, `fdroid` or `play`. */
+    /** Where the install came from: `github`, `fdroid`, `play`, `docker` or `appstore`. */
     val source: String = ""
 )
 

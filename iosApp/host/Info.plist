@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>com.fileapex.ios</string>
+    <key>CFBundleName</key><string>FileApex</string>
+    <key>CFBundleDisplayName</key><string>FileApex</string>
+    <key>CFBundleExecutable</key><string>FileApex</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.24.0</string>
+    <key>CFBundleVersion</key><string>251</string>
+    <key>MinimumOSVersion</key><string>14.0</string>
+    <key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+    <key>UILaunchScreen</key><dict/>
+    <key>CADisableMinimumFrameDurationOnPhone</key><true/>
+    <key>UIApplicationSceneManifest</key>
+    <dict>
+        <key>UIApplicationSupportsMultipleScenes</key><false/>
+        <key>UISceneConfigurations</key>
+        <dict>
+            <key>UIWindowSceneSessionRoleApplication</key>
+            <array><dict>
+                <key>UISceneConfigurationName</key><string>Default</string>
+                <key>UISceneDelegateClassName</key><string>FileApex.SceneDelegate</string>
+            </dict></array>
+        </dict>
+    </dict>
+    <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
+    <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+    <key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+    <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
+    <key>ITSAppUsesNonExemptEncryption</key><false/>
+    <key>NSCameraUsageDescription</key><string>FileApex scans the QR code on another device to pair with it.</string>
+    <key>NSPhotoLibraryUsageDescription</key><string>FileApex shows your pictures, videos and screenshots as a drive so you can browse and send them.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key><string>FileApex saves pictures and videos sent from your other devices into Photos.</string>
+    <key>NSLocalNetworkUsageDescription</key><string>FileApex finds and talks to your paired devices on the local network.</string>
+    <key>NSBonjourServices</key><array><string>_fileapex._tcp</string><string>_fileapex-pair._tcp</string></array>
+    <key>UIFileSharingEnabled</key><true/>
+    <key>LSSupportsOpeningDocumentsInPlace</key><true/>
+</dict>
+</plist>

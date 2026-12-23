@@ -1,5 +1,6 @@
 package com.fileapex.security.tls
 
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /** This device's own TLS pin and listener port, published by the platform once the identity is loaded. */

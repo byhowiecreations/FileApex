@@ -1,10 +1,12 @@
 package com.fileapex.domain.presence
 
-import java.util.concurrent.atomic.AtomicLong
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import com.fileapex.concurrent.AtomicLong
 
 internal class SweepWakeGate {
     private val lastSweepWakeAtMs = AtomicLong(0L)
-    private val helloLock = Any()
+    private val helloLock = Lock()
     private var lastHello: Pair<String, Long>? = null
 
     /** Sweep-driven UDP wakes are floored; on-demand prime and connect wakes are not. */
@@ -16,7 +18,7 @@ internal class SweepWakeGate {
 
     /** False when a hello went out for the same network inside the floor. A hello also holds back the sweep's own wake. */
     fun claimHello(networkKey: String, now: Long): Boolean {
-        synchronized(helloLock) {
+        helloLock.withLock {
             val last = lastHello
             if (last != null && last.first == networkKey && now - last.second < LanPresenceTiming.SWEEP_WAKE_FLOOR_MS) return false
             lastHello = networkKey to now

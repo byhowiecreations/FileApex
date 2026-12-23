@@ -1,5 +1,6 @@
 package com.fileapex.domain.pairing
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import com.fileapex.data.device.DeviceRepository
 import com.fileapex.data.device.InMemoryDeviceDao
 import com.fileapex.data.device.LocalDeviceRef
@@ -30,7 +31,7 @@ class KickedByPeerWipeTest {
     @Test
     fun wipingTheClusterClearsTheMembershipChainSoTheNextPairingStartsClean() = runBlocking {
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        val signer = EcEventSigner("mac", pair.private, pair.public)
+        val signer = EcEventSigner("mac", JcaEcdsaP256Signer(pair.private, pair.public))
         val log = MembershipChainLog(InMemoryChainStore())
         val transport = object : ChainTransport {
             override suspend fun push(peerId: String, records: List<com.fileapex.membership.ChainRecord>, profiles: List<com.fileapex.domain.peer.PeerNodeState>) = null

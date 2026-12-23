@@ -11,6 +11,7 @@ import com.fileapex.security.tls.TlsIdentityStore
 import com.fileapex.security.tls.TlsPeerDirectory
 import java.io.File
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.nio.file.Files
 import java.security.KeyStore
@@ -70,7 +71,7 @@ internal class PinnedPeerFixture(
         val context = SSLContext.getInstance("TLS").apply {
             init(keys.keyManagers, arrayOf<TrustManager>(PinnedServerTrustManager(setOf(serverIdentity.pin))), null)
         }
-        return (URL("https://127.0.0.1:$tlsPort$pathAndQuery").openConnection() as HttpsURLConnection).apply {
+        return (URI("https://127.0.0.1:$tlsPort$pathAndQuery").toURL().openConnection() as HttpsURLConnection).apply {
             sslSocketFactory = context.socketFactory
             setHostnameVerifier { _, _ -> true }
         }
@@ -78,7 +79,7 @@ internal class PinnedPeerFixture(
 
     /** A plain-HTTP request straight to the share port: nobody has proved who is calling. */
     fun anonymous(pathAndQuery: String): HttpURLConnection =
-        URL("http://127.0.0.1:$httpPort$pathAndQuery").openConnection() as HttpURLConnection
+        URI("http://127.0.0.1:$httpPort$pathAndQuery").toURL().openConnection() as HttpURLConnection
 
     private companion object {
         /** One client identity for every fixture in the process, as a real device has one. */

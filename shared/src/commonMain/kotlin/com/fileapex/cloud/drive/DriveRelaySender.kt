@@ -8,6 +8,7 @@ import com.fileapex.domain.transfer.MultiCopySource
 import com.fileapex.domain.transfer.TransferActivityGuard
 import com.fileapex.domain.transfer.TransferOwner
 import com.fileapex.i18n.AppI18n
+import com.fileapex.io.*
 import com.fileapex.platform.driveRelayOutboxDirectory
 import com.fileapex.platform.generateDeviceId
 import com.fileapex.security.useAndWipe
@@ -15,6 +16,7 @@ import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -30,7 +32,7 @@ object DriveRelaySender {
         DriveUploadJournal(
             read = { FileApexServices.settings.driveRelay.pendingUploadsText() },
             write = { FileApexServices.settings.driveRelay.setPendingUploadsText(it) },
-            outboxDir = java.io.File(driveRelayOutboxDirectory())
+            outboxDir = File(driveRelayOutboxDirectory())
         )
     }
 
@@ -55,12 +57,12 @@ object DriveRelaySender {
                 driveLogError("Drive free space unknown, sending anyway", error)
             }
             .getOrNull()
-        val senderFree = if (encrypt && !copiesAlreadyHeld) freeBytesAt(java.io.File(driveRelayOutboxDirectory(), "x")) else null
+        val senderFree = if (encrypt && !copiesAlreadyHeld) freeBytesAt(File(driveRelayOutboxDirectory(), "x")) else null
         return DriveRelaySpace.explain(DriveRelaySpace.checkSend(plainSizes, encrypt, driveFree, senderFree))
     }
 
     private fun uploadSource(source: MultiCopySource) =
-        DriveUploadSource(source.absolutePath, source.sizeBytes, java.io.File(source.absolutePath).lastModified())
+        DriveUploadSource(source.absolutePath, source.sizeBytes, File(source.absolutePath).lastModified())
 
     /** The queue row for these files is gone (delivered, removed or aged out), so a half-finished relay send is not needed. */
     fun discardUploadsFor(absolutePaths: List<String>) {
@@ -206,7 +208,7 @@ object DriveRelaySender {
                         it.copy(uploadPath = source.absolutePath, uploadSizeBytes = source.sizeBytes, remoteName = DriveRelayCoordinator.uniqueRemoteName(source.fileName))
                     }
                 }
-            } else if (!DriveUploadJournal.copyIsUsable(file)) {
+            } else if (!DriveUploadJournal.copyIsUsable(file) || hasOlderLock(file)) {
                 sealIntoOutbox(job, index, source, selfId, targetKeys)
             }
             file = uploads.find(job.fingerprint)?.files?.get(index) ?: error("Drive upload job is gone")
@@ -223,7 +225,7 @@ object DriveRelaySender {
             uploads.updateFile(job.jobId, index) {
                 it.copy(driveFileId = uploaded.id, contentHash = uploaded.contentHash, uploadSizeBytes = uploaded.sizeBytes, sessionUrl = null)
             }
-            if (file.encrypted) java.io.File(file.uploadPath).delete()
+            if (file.encrypted) File(file.uploadPath).delete()
             driveLog("upload ok id=${uploaded.id} bytes=${uploaded.sizeBytes}")
             file = uploads.find(job.fingerprint)?.files?.get(index) ?: error("Drive upload job is gone")
         }
@@ -262,6 +264,10 @@ object DriveRelaySender {
         return file.uploadSizeBytes
     }
 
+    /** The copy was sealed before a target agreed on a pair secret: its file key is in the older lock, so the copy is made again. */
+    private suspend fun hasOlderLock(file: DriveUploadFile): Boolean =
+        file.encryption?.let { FileApexServices.pairSecrets?.hasOlderLock(it.wrappedKeys) } == true
+
     /** Seals the source into the outbox under a fresh key, written as `.part` and renamed so a half copy is never used. */
     private suspend fun sealIntoOutbox(
         job: DriveUploadJob,
@@ -271,12 +277,12 @@ object DriveRelaySender {
         targetKeys: Map<String, String>
     ) {
         val finalCopy = uploads.outboxFile(job.jobId, index)
-        val partCopy = java.io.File(finalCopy.path + ".part")
+        val partCopy = File(finalCopy.path + ".part")
         finalCopy.parentFile?.mkdirs()
         val currentJob = currentCoroutineContext()[Job]
         val encryption = DriveRelayCrypto.newKey().useAndWipe { fileKey ->
             val sealed = withContext(Dispatchers.IO) {
-                DriveRelayCrypto.encryptFile(java.io.File(source.absolutePath), partCopy, fileKey) { currentJob?.ensureActive() }
+                DriveRelayCrypto.encryptFile(File(source.absolutePath), partCopy, fileKey) { currentJob?.ensureActive() }
             }
             DriveEntryEncryption(
                 plainSizeBytes = sealed.plainSizeBytes,
@@ -284,12 +290,7 @@ object DriveRelaySender {
                 wrappedKeys = targetKeys.mapValues { (id, publicKey) -> ClipboardE2ee.encrypt(fileKey, selfId, id, publicKey) }
             )
         }
-        java.nio.file.Files.move(
-            partCopy.toPath(),
-            finalCopy.toPath(),
-            java.nio.file.StandardCopyOption.ATOMIC_MOVE,
-            java.nio.file.StandardCopyOption.REPLACE_EXISTING
-        )
+        moveFile(partCopy, finalCopy, replaceExisting = true, atomic = true)
         uploads.updateFile(job.jobId, index) {
             it.copy(
                 uploadPath = finalCopy.absolutePath,

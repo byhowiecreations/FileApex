@@ -1,5 +1,7 @@
 package com.fileapex.membership
 
+import com.fileapex.platform.currentTimeMillis
+
 /**
  * What one device does for the chain on each tick: the lowest-id device among those that answer for the chain (a peer on
  * an older build does not) writes the genesis, but only after it has pulled from the others and found no chain, every
@@ -17,7 +19,7 @@ class ChainTick(
     private val trustedPeers: suspend () -> List<TrustedPeer> = { emptyList() },
     /** Gives this device a new signing key. Used only when the user pairs it in person after the chain removed it under its current key. */
     private val renewSigningKey: suspend () -> Unit = {},
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long = ::currentTimeMillis,
     private val marks: PairingMarks = InMemoryPairingMarks(),
     /** Reads peers' state fields and decides which peers still need a request; without one every peer is asked each tick. */
     private val watch: ChainStateWatch? = null,

@@ -41,6 +41,7 @@ internal fun ExplorerFilterBarWithSubfolders(
             }
         )
     }
+    if (LocalCompactStackedSplit.current) return
     val hasChips = frame.typeChips.isNotEmpty()
     val chipsBesideSearch = leading == null && ExplorerFilterBarPolicy.usesExpandableSearch(LocalAppTheme.current, hasLeading = false)
     val chips: @Composable () -> Unit = {

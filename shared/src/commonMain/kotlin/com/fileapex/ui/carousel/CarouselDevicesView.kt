@@ -1,5 +1,6 @@
 package com.fileapex.ui.carousel
 
+import com.fileapex.platform.currentTimeMillis
 import com.fileapex.ui.motion.FileApexMotion
 import com.fileapex.ui.motion.LocalReducedMotion
 import androidx.compose.animation.core.Animatable
@@ -126,7 +127,7 @@ fun CarouselDevicesView(
                         if (event.type != PointerEventType.Scroll || CarouselFlip.flippedId.value != null) continue
                         val delta = event.changes.firstOrNull()?.scrollDelta ?: continue
                         val amount = if (abs(delta.x) > abs(delta.y)) delta.x else delta.y
-                        target += gate.onScroll(amount, System.currentTimeMillis())
+                        target += gate.onScroll(amount, currentTimeMillis())
                     }
                 }
             }

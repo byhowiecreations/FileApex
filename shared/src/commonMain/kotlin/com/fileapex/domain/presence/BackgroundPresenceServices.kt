@@ -1,5 +1,8 @@
 package com.fileapex.domain.presence
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import com.fileapex.cloud.FcmTokenRegistrar
 import com.fileapex.cloud.CloudPresenceHeartbeat
 import com.fileapex.cloud.GoogleLinkCoordinator
@@ -15,37 +18,42 @@ import com.fileapex.util.cancellableCatching
  * Started with the share server (FGS on Android, desktop controller on Mac).
  */
 object BackgroundPresenceServices {
+    private val monitor = Lock()
     @Volatile
     private var started = false
 
-    @Synchronized fun start() {
-        if (started) return
-        started = true
-        if (ServerLifecycleManager.isRunning) {
-            val identity = loadLocalIdentity()
-            FileApexMdnsAdvertiser.start(identity.sharePort, identity.deviceId)
-        }
-        FileApexMdnsBrowser.start { host, port, hintedDeviceId ->
-            if (FileApexServices.isDatabaseReady()) {
-                FileApexServices.presenceMonitor.onMdnsPeerDiscovered(host, port, hintedDeviceId)
+    fun start() {
+        monitor.withLock {
+            if (started) return
+            started = true
+            if (ServerLifecycleManager.isRunning) {
+                val identity = loadLocalIdentity()
+                FileApexMdnsAdvertiser.start(identity.sharePort, identity.deviceId)
             }
+            FileApexMdnsBrowser.start { host, port, hintedDeviceId ->
+                if (FileApexServices.isDatabaseReady()) {
+                    FileApexServices.presenceMonitor.onMdnsPeerDiscovered(host, port, hintedDeviceId)
+                }
+            }
+            PresenceNetworkRevalidator.ensureRegistered()
+            FcmTokenRegistrar.start()
+            CloudPresenceHeartbeat.start()
+            if (FileApexServices.isDatabaseReady()) {
+                FileApexServices.presenceMonitor.ensureLanPollLoop()
+            }
+            cancellableCatching("BackgroundPresenceServices: GoogleLinkCoordinator.invalidatePublishedP") { GoogleLinkCoordinator.invalidatePublishedPresenceCache() }
         }
-        PresenceNetworkRevalidator.ensureRegistered()
-        FcmTokenRegistrar.start()
-        CloudPresenceHeartbeat.start()
-        if (FileApexServices.isDatabaseReady()) {
-            FileApexServices.presenceMonitor.ensureLanPollLoop()
-        }
-        cancellableCatching("BackgroundPresenceServices: GoogleLinkCoordinator.invalidatePublishedP") { GoogleLinkCoordinator.invalidatePublishedPresenceCache() }
     }
 
-    @Synchronized fun stop(fast: Boolean = false) {
-        if (!started) return
-        started = false
-        FileApexMdnsAdvertiser.stop(fast = fast)
-        FileApexMdnsBrowser.stop(fast = fast)
-        FcmTokenRegistrar.stop()
-        CloudPresenceHeartbeat.stop()
+    fun stop(fast: Boolean = false) {
+        monitor.withLock {
+            if (!started) return
+            started = false
+            FileApexMdnsAdvertiser.stop(fast = fast)
+            FileApexMdnsBrowser.stop(fast = fast)
+            FcmTokenRegistrar.stop()
+            CloudPresenceHeartbeat.stop()
+        }
     }
 
     fun onShareServerStarted(port: Int, deviceId: String) {

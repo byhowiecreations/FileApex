@@ -207,6 +207,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="clipboard_target_not_linked">%1$s no está vinculado a Google, no puede recibir mensajes de la nube.</string>
     <string name="clipboard_sent_cloud_waiting">Enviado a %1$s a través de la nube, esperando confirmación...</string>
     <string name="clipboard_cloud_unconfirmed">Enviado a %1$s a través de la nube, pero aún no hay confirmación. Puede estar sin conexión o no vinculado a Google.</string>
+    <string name="clipboard_sent_cloud_no_confirmation">Enviado a %1$s a través de la nube. Un ordenador no recibe confirmación.</string>
     <string name="automatically_send">Enviar automáticamente</string>
     <string name="automatically_send_subtitle">Enviar automáticamente el portapapeles a la selección de abajo</string>
     <string name="share_clipboard_with">Compartir portapapeles con:</string>
@@ -269,8 +270,6 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="share_targets_automatic_desc">Primero los más usados.</string>
     <string name="share_targets_shown">Visibles</string>
     <string name="share_targets_hidden">Ocultos</string>
-    <string name="share_targets_up">Subir</string>
-    <string name="share_targets_down">Bajar</string>
     <string name="share_targets_show">Mostrar</string>
     <string name="share_targets_hide">Ocultar</string>
     <string name="share_targets_none">Aún no hay dispositivos vinculados.</string>
@@ -298,15 +297,20 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="share_port_invalid">Escribe un número de 1024 a 65534.</string>
     <string name="share_port_extension_hint">La extensión del navegador pide este puerto en sus propios ajustes. Introduce allí el puerto mostrado arriba.</string>
     <string name="shared_drives">Unidades y carpeta de recepción</string>
+    <string name="shared_iphone_locations">Ubicaciones del %1$s compartidas</string>
+    <string name="shared_iphone_locations_switch">Compartir las carpetas añadidas con los dispositivos vinculados</string>
+    <string name="shared_iphone_locations_desc">Los dispositivos vinculados pueden abrir las carpetas que añadiste desde la app Archivos, desde el principio de la lista de archivos de este dispositivo. Desactívalo para compartir solo la carpeta FileApex.</string>
     <string name="shared_drives_switch">Compartir otras unidades con los dispositivos vinculados</string>
     <string name="shared_drives_desc">Los dispositivos vinculados pueden abrir las otras unidades de este equipo, incluidas las externas y USB, desde el principio de su lista de archivos. Desactívalo para compartir solo tu carpeta personal.</string>
     <string name="shared_drives_delete_note">Borrar un archivo en la unidad de otro dispositivo siempre pide confirmación.</string>
     <string name="receive_folder">Carpeta de recepción</string>
-    <string name="receive_folder_desc">Los archivos recibidos se guardan en %1$s. Elige otra carpeta, en cualquier unidad, para guardarlos allí. Los archivos ya recibidos se quedan donde están.</string>
-    <string name="receive_folder_missing">La carpeta elegida no está disponible (puede que una unidad esté desconectada), así que por ahora los archivos recibidos se guardan en %1$s.</string>
+    <string name="receive_folder_desc">Los archivos nuevos se guardan en %1$s.\nLos archivos recibidos antes no se mueven.</string>
+    <string name="receive_folder_missing">Carpeta no disponible. Usando %1$s.</string>
     <string name="receive_folder_choose">Elegir carpeta</string>
     <string name="receive_folder_use">Usar esta carpeta</string>
     <string name="receive_folder_reset">Volver a Descargas</string>
+    <string name="save_media_to_photos">Guardar fotos y vídeos recibidos en Fotos</string>
+    <string name="save_media_to_photos_desc">Las imágenes y vídeos enviados desde tus otros dispositivos también se añaden a tu biblioteca de Fotos.</string>
     <string name="receive_folder_ask">Recibir en</string>
     <string name="receive_folder_ask_subfolder">Carpeta FileApex</string>
     <string name="receive_folder_ask_direct">Esta carpeta</string>
@@ -1083,6 +1087,8 @@ Toca el hub central (+) para emparejar</string>
     <string name="switch_to_compact_layout">Cambiar a diseño compacto</string>
     <string name="switch_to_expanded_layout">Cambiar a diseño ampliado</string>
     <string name="icon_mac">Mac</string>
+    <string name="icon_iphone">iPhone</string>
+    <string name="icon_ipad">iPad</string>
     <string name="icon_windows_pc">PC con Windows</string>
     <string name="icon_foldable_phone">Teléfono plegable</string>
     <string name="icon_flip_phone">Teléfono de tapa</string>
@@ -1658,6 +1664,7 @@ Toca el hub central (+) para emparejar</string>
     <string name="device_details_advanced_desc">Filas de red, señal, térmicas, pantalla, tiempo activo y otras técnicas. Activa las que quieras.</string>
     <string name="settings_show_advanced">Mostrar ajustes avanzados</string>
     <string name="settings_show_advanced_desc">Acceso remoto (Tailscale, Iroh, Drive Relay), PIN para explorar, copias de seguridad y herramientas del clúster. Lo que ya usas sigue visible.</string>
+    <string name="settings_show_advanced_desc_ios">PIN para explorar y herramientas del clúster. Lo que ya usas sigue visible.</string>
     <string name="about_title">Acerca de</string>
     <string name="about_desc">Créditos de código abierto y licencias</string>
     <string name="about_fileapex_heading">FileApex</string>
@@ -1819,7 +1826,6 @@ Toca el hub central (+) para emparejar</string>
     <string name="friends_scan_invalid">Esto no es una invitación de amistad.</string>
     <string name="friends_share_queued">Archivos en cola para tu amigo</string>
     <string name="friends_share_failed">No se pudieron poner archivos en cola para un amigo. Revisa las transferencias antes de reintentar.</string>
-    <string name="share_targets_none">Abre FileApex y añade un dispositivo o amigo. Luego vuelve a intentarlo.</string>
     <string name="share_targets_count">%1$s destinos</string>
     <string name="friends_rename_failed">No se pudo cambiar el nombre. Finaliza las transferencias y revisa la carpeta de destino.</string>
     <string name="friends_remove_failed">No se pudo completar la eliminación. Revisa la lista de amigos; pueden quedar archivos temporales.</string>
@@ -2073,7 +2079,20 @@ Toca el hub central (+) para emparejar</string>
     <string name="dock_icon_style_bar">Barra</string>
     <string name="dock_icon_style_ring">Anillo</string>
     <string name="tls_unavailable_banner">Este dispositivo no puede abrir su clave de seguridad, así que tus dispositivos vinculados lo rechazarán. Reinicia FileApex. Si sigue igual, quita este dispositivo del clúster y añádelo de nuevo.</string>
+    <string name="local_network_denied_banner">FileApex no tiene permiso para usar la red local, así que no puede encontrar tus dispositivos ni conectarse a ellos. Activa Red local para FileApex en Ajustes.</string>
+    <string name="local_network_open_settings">Abrir Ajustes</string>
+    <string name="photos_denied_message">FileApex no tiene permiso para ver tus fotos. Activa Fotos para FileApex en Ajustes.</string>
+    <string name="camera_denied_message">El acceso a la cámara está desactivado, así que no se pueden escanear códigos. Activa Cámara para FileApex en Ajustes o únete con el código de 6 dígitos.</string>
     <string name="manage_places">Administrar lugares...</string>
+    <string name="location_add_folder">Añadir carpeta...</string>
+    <string name="location_open_photos">Multimedia</string>
+    <string name="media_drive">Multimedia</string>
+    <string name="media_all_photos">Fotos</string>
+    <string name="share_photos_switch">Compartir Fotos con dispositivos vinculados</string>
+    <string name="share_photos_desc">Los dispositivos vinculados pueden ver tus imágenes, vídeos y capturas. Desactivado por defecto.</string>
+    <string name="clear_cache">Borrar caché</string>
+    <string name="clear_cache_desc">Fotos y vídeos exportados para enviar: %1$s. Se vuelven a exportar cuando hacen falta.</string>
+    <string name="location_remove_folder">Quitar carpeta</string>
     <string name="manage_places_title">Administrar lugares</string>
     <string name="manage_places_row_desc">Elige las carpetas, favoritos y rutas recientes del menú de ubicación.</string>
     <string name="manage_places_page_intro">Elige qué muestra el menú de ubicación sobre la lista de archivos. El engranaje de ese menú cambia los mismos ajustes.</string>
@@ -2102,5 +2121,9 @@ Toca el hub central (+) para emparejar</string>
     <string name="location_free_space">%1$s libres</string>
     <string name="location_more_below">Hay más abajo</string>
     <string name="location_favorites_none">Aún no hay carpetas favoritas. Elige Favorito en el menú de una carpeta para añadirla aquí.</string>
+    <string name="media_read_only">Las fotos y los vídeos de Multimedia solo se pueden cambiar en la app Fotos.</string>
+    <string name="save_media_to_dcim">Guardar fotos y videos en DCIM</string>
+    <string name="save_media_to_dcim_desc_off">Las fotos y videos se guardan en la carpeta de arriba.</string>
+    <string name="save_media_to_dcim_desc_on">Las fotos y videos se guardan en DCIM/FileApex.</string>
 </resources>
 

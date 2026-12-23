@@ -6,6 +6,7 @@ import com.fileapex.data.db.QueuedSourceSnapshot
 import com.fileapex.data.db.QueuedTransferSourceKind
 import com.fileapex.domain.transfer.QueuedTransferSources.missingSourceName
 import java.io.File
+import kotlin.io.path.createTempDirectory
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
@@ -45,7 +46,7 @@ class MissingQueuedSourceTest {
 
     @Test
     fun aDeletedQueuedFileIsNamed() {
-        val dir = createTempDir("queued")
+        val dir = createTempDirectory("queued").toFile()
         try {
             val gone = File(dir, "gone-4g.bin")
             assertEquals("gone-4g.bin", missingSourceName(snapshots(snapshot(gone.path))))
@@ -57,7 +58,7 @@ class MissingQueuedSourceTest {
 
     @Test
     fun filesThatStillExistAreNotMissing() {
-        val dir = createTempDir("queued")
+        val dir = createTempDirectory("queued").toFile()
         try {
             val there = File(dir, "there.txt").apply { writeText("abc") }
             assertNull(missingSourceName(snapshots(snapshot(there.path))))
@@ -74,7 +75,7 @@ class MissingQueuedSourceTest {
 
     @Test
     fun theFirstMissingFileOfSeveralIsNamed() {
-        val dir = createTempDir("queued")
+        val dir = createTempDirectory("queued").toFile()
         try {
             val there = File(dir, "there.txt").apply { writeText("abc") }
             val gone = File(dir, "gone.txt")

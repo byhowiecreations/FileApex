@@ -11,6 +11,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -30,6 +32,7 @@ object FileApexMotion {
     const val MAX_UI_MILLIS = 300
     const val REDUCED_FADE_MILLIS = 120
     private const val WINDOW_MOVE_MILLIS = 220L
+    private const val SWAP_SCALE = 0.9f
 
     /** Ease-out curve shared with the desktop window animation. */
     val EaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
@@ -76,6 +79,13 @@ object FileApexMotion {
 
     fun expandIn(reduced: Boolean): EnterTransition =
         expandVertically(enter<IntSize>(MotionKind.Move, reduced)) + fadeInSpec(reduced)
+
+    /** One thing turning into another in place; with reduced motion it only fades. */
+    fun swapIn(reduced: Boolean): EnterTransition =
+        if (reduced) fadeInSpec(true) else fadeInSpec(false) + scaleIn(enter(MotionKind.Scale, false), SWAP_SCALE)
+
+    fun swapOut(reduced: Boolean): ExitTransition =
+        if (reduced) fadeOutSpec(true) else fadeOutSpec(false) + scaleOut(exit(MotionKind.Scale, false), SWAP_SCALE)
 
     fun shrinkOut(reduced: Boolean): ExitTransition =
         shrinkVertically(exit<IntSize>(MotionKind.Move, reduced)) + fadeOutSpec(reduced)

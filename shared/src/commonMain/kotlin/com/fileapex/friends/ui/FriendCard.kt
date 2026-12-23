@@ -1,5 +1,6 @@
 package com.fileapex.friends.ui
 
+import com.fileapex.io.File
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.input.pointer.pointerInput
@@ -85,7 +86,7 @@ internal fun FriendCard(
     onAutoAccept: (Boolean) -> Unit,
     onPin: (Boolean) -> Unit,
     onDroppedOnHome: () -> Unit = {},
-    onFilesDropped: (List<java.io.File>) -> Unit = {},
+    onFilesDropped: (List<File>) -> Unit = {},
     path: FriendPathStatus? = null,
     modifier: Modifier = Modifier
 ) {
@@ -150,7 +151,7 @@ internal fun FriendCard(
     }
 }
 
-fun friendFiles(paths: List<String>): List<java.io.File> = paths.map { java.io.File(it) }
+fun friendFiles(paths: List<String>): List<File> = paths.map { File(it) }
 
 /** The person's initial on the group colour, sized by whatever the theme gives it, with a ring while a transfer runs. Used where a device icon would be. */
 @Composable

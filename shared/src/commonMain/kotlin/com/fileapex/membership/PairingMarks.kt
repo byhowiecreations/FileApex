@@ -1,5 +1,8 @@
 package com.fileapex.membership
 
+
+import kotlin.concurrent.Volatile
+
 /** What this device remembers about its own in-person pairing, so a restart between the pairing and the next tick does not lose it. */
 interface PairingMarks {
     /** When the user last paired this device in person, 0 when never or already used. */

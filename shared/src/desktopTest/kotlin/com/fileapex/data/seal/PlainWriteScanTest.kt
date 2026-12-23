@@ -13,7 +13,7 @@ class PlainWriteScanTest {
 
     @Test
     fun aRealSealedTextCallClearsTheFile() {
-        assertFalse(PlainWriteScan.writesPlain("fun f(f: File) { SealedText.writeFile(f, \"p\", \"x\") }"))
+        assertFalse(PlainWriteScan.writesPlain("fun f(f: File) { SealedFiles.writeFile(f, \"p\", \"x\") }"))
         assertFalse(PlainWriteScan.writesPlain("val s = SealedText.seal(\"p\", x); prefs.getSharedPreferences(\"a\", 0)"))
     }
 

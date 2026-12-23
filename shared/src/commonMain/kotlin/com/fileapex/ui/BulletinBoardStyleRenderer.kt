@@ -330,10 +330,7 @@ fun BulletinStylePreviewCard(
                         Text(
                             text = "Pinned",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 8.sp else 9.sp),
-                            color = when (style) {
-                                BulletinBoardStyle.STICKY_NOTE, BulletinBoardStyle.TORN_LEDGER -> Color(0xFF555960)
-                                else -> Color.White.copy(alpha = 0.7f)
-                            }
+                            color = Color(0xFF555960)
                         )
                     }
                 }

@@ -1,6 +1,6 @@
 package com.fileapex.network
 
-import com.fileapex.platform.DesktopMacTrayBridge
+import com.fileapex.platform.DesktopMacLanDiscovery
 import com.fileapex.util.NetworkUtils
 import java.io.IOException
 import java.net.Inet4Address
@@ -11,14 +11,14 @@ import javax.jmdns.ServiceInfo
 import javax.jmdns.ServiceListener
 import com.fileapex.util.cancellableCatching
 
-private fun desktopMdnsBindAddress(): InetAddress? {
+internal fun desktopMdnsBindAddress(): InetAddress? {
     val host = LanInterfaceBinding.primaryLanIpv4OrNull()
         ?: LanInterfaceBinding.lanBindCandidates().firstOrNull()
     if (host.isNullOrBlank()) return null
     return cancellableCatching("FileApexMdns.desktop: Inet4Address.getByName") { Inet4Address.getByName(host) }.getOrNull()
 }
 
-private fun resolveMdnsIpv4(info: ServiceInfo): String? {
+internal fun resolveMdnsIpv4(info: ServiceInfo): String? {
     val ipv4 = buildList {
         info.inet4Addresses.forEach { address ->
             address.hostAddress?.trim()?.let { add(it) }
@@ -105,7 +105,7 @@ actual object FileApexMdnsBrowser {
     actual fun start(onPeerDiscovered: (host: String, port: Int, hintedDeviceId: String?) -> Unit) {
         stop()
         callback = onPeerDiscovered
-        DesktopMacTrayBridge.setLanPeerDiscoveredListener { host, port, serviceName ->
+        DesktopMacLanDiscovery.setPeerListener { host, port, serviceName ->
             callback?.invoke(host, port, FileApexMdns.deviceIdFromServiceName(serviceName))
         }
         val addresses = desktopMdnsBrowseAddresses()
@@ -122,7 +122,7 @@ actual object FileApexMdnsBrowser {
     }
 
     actual fun stop(fast: Boolean) {
-        DesktopMacTrayBridge.setLanPeerDiscoveredListener(null)
+        DesktopMacLanDiscovery.setPeerListener(null)
         val toClose = instances.toList()
         instances.clear()
         callback = null
@@ -177,7 +177,7 @@ actual object FileApexMdnsBrowser {
     }
 }
 
-private fun desktopMdnsBrowseAddresses(): List<InetAddress> {
+internal fun desktopMdnsBrowseAddresses(): List<InetAddress> {
     val ips = linkedSetOf<String>()
     LanInterfaceBinding.primaryLanIpv4OrNull()?.let { ips.add(it) }
     ips.addAll(LanInterfaceBinding.lanBindCandidates())

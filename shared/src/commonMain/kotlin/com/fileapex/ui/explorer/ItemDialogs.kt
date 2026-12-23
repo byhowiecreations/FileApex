@@ -31,7 +31,7 @@ import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.presentation.explorer.NameConflictPrompt
 import com.fileapex.i18n.stringRes
 import com.fileapex.util.sha256HexFileStreaming
-import java.io.IOException
+import kotlinx.io.IOException
 import kotlinx.coroutines.CancellationException
 
 @Composable

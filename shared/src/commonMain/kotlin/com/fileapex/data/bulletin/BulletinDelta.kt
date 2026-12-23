@@ -53,6 +53,12 @@ object BulletinDelta {
         else -> PullAction.Pull
     }
 
+    /**
+     * A device that has never pulled from this one joined with an empty board: it gets the live posts and nothing about
+     * deleted ones. A stale or reset cursor is not this: that device may still hold posts that were deleted since.
+     */
+    fun isFirstPull(since: Long): Boolean = since <= 0L
+
     /** The cursor is ahead of anything the peer has (its database was reset): start over with a full snapshot. */
     fun isSnapshot(since: Long, latestChange: Long, nowMs: Long): Boolean =
         since <= 0L || isStale(since, nowMs) || since > latestChange

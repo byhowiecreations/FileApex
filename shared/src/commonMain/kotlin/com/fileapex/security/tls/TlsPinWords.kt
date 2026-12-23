@@ -1,6 +1,6 @@
 package com.fileapex.security.tls
 
-import java.security.MessageDigest
+import com.fileapex.security.crypto.sha256
 
 object TlsPinWords {
     private val WORDS = listOf(
@@ -16,7 +16,7 @@ object TlsPinWords {
 
     /** Six words from the pin's SHA-256 (36 bits). The hex stays the exact value; the words are for reading aloud. */
     fun of(pin: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(pin.lowercase().toByteArray())
+        val digest = sha256(pin.lowercase().encodeToByteArray())
         return (0 until COUNT).joinToString("-") { WORDS[(digest[it].toInt() and 0xFF) % WORDS.size] }
     }
 

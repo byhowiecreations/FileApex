@@ -31,7 +31,7 @@ actual fun loadLocalIdentity(): LocalIdentity {
         deviceId = deviceId,
         deviceName = storedName.ifBlank { platformDeviceName() },
         rootPath = defaultStorageRoot(),
-        sharePort = com.fileapex.platform.DesktopSharePort.parse(props.getProperty("sharePort")),
+        sharePort = com.fileapex.platform.SharePortSelection.parse(props.getProperty("sharePort")),
         previousDeviceId = props.getProperty("previousDeviceId")?.trim().orEmpty()
     )
 }
@@ -39,7 +39,7 @@ actual fun loadLocalIdentity(): LocalIdentity {
 /** The first time a port is needed one is drawn and written at once, so every later load, on any thread, sees the same one. */
 private fun settleFirstSharePort(props: Properties) {
     updateProps { stored ->
-        com.fileapex.platform.DesktopSharePort.firstPortOrNull(stored.getProperty("sharePort"), com.fileapex.platform.DesktopSharePort::randomPort)
+        com.fileapex.platform.SharePortSelection.firstPortOrNull(stored.getProperty("sharePort"), com.fileapex.platform.SharePortSelection::randomPort)
             ?.let { stored.setProperty("sharePort", it.toString()) }
         stored.getProperty("sharePort")?.let { props.setProperty("sharePort", it) }
     }
@@ -54,7 +54,7 @@ actual fun keepIdentityAcrossRotation(deviceId: String, publicKeyBase64: String)
 }
 
 fun storeLocalSharePort(port: Int) {
-    require(com.fileapex.platform.DesktopSharePort.isValid(port)) { "share port out of range" }
+    require(com.fileapex.platform.SharePortSelection.isValid(port)) { "share port out of range" }
     updateProps { it.setProperty("sharePort", port.toString()) }
 }
 

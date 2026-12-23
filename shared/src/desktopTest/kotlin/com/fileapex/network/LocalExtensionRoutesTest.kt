@@ -5,6 +5,7 @@ import com.fileapex.data.identity.LocalIdentity
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.ServerSocket
+import java.net.URI
 import java.net.URL
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -59,7 +60,7 @@ class LocalExtensionRoutesTest {
     }
 
     private fun call(method: String, path: String, body: String? = null, token: String? = LocalApiToken.current): Pair<Int, String> {
-        val c = URL("http://127.0.0.1:$port$path").openConnection() as HttpURLConnection
+        val c = URI("http://127.0.0.1:$port$path").toURL().openConnection() as HttpURLConnection
         c.requestMethod = method
         c.connectTimeout = 3000; c.readTimeout = 5000
         if (token != null) c.setRequestProperty(LocalApiToken.HEADER, token)

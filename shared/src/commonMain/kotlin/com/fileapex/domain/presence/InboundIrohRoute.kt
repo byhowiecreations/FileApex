@@ -1,6 +1,6 @@
 package com.fileapex.domain.presence
 
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 
 /**
  * A request that reaches us over Iroh names Iroh as the peer's route. A peer only uses Iroh when its LAN route failed, so a

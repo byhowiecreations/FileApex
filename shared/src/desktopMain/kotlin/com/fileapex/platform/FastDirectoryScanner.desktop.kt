@@ -70,3 +70,13 @@ actual fun fastScanDirectory(absolutePath: String, includeHidden: Boolean): Pair
 
     return dirsList to filesList
 }
+
+actual suspend fun prepareLocalFileAccess(absolutePath: String) {}
+
+actual fun virtualFolderItemCount(absolutePath: String): Int? = null
+
+actual fun scanVirtualFolder(absolutePath: String): Pair<List<RemoteFileItem>, List<RemoteFileItem>>? = null
+
+actual fun holdLocalFile(absolutePath: String) {}
+
+actual fun releaseLocalFile(absolutePath: String, keep: Boolean) {}

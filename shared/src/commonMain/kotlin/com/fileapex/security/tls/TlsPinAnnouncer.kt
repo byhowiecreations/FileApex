@@ -1,5 +1,9 @@
 package com.fileapex.security.tls
 
+import com.fileapex.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.bulletin.BulletinPeerBackoff
 import com.fileapex.data.device.DeviceRepository
@@ -10,6 +14,7 @@ import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -24,7 +29,7 @@ import kotlinx.coroutines.coroutineScope
  * Brings paired peers onto pinned TLS without a re-pair. For each online peer that has no pin yet it
  * sends this device's pin sealed with the pair's E2EE key and stores the pin in the reply. Peers without
  * a stored clipboard key cannot be authenticated this way: the user confirms their fingerprint instead.
- * A peer that already has a pin is never contacted here.
+ * A peer that already has a pin is never contacted here; its cluster key is kept equal by [com.fileapex.cloud.seal.ClusterKeySync].
  */
 class TlsPinAnnouncer(
     private val repository: DeviceRepository,
@@ -37,17 +42,19 @@ class TlsPinAnnouncer(
     /** Pulls the chain from that device (pinned, else unpinned); a signed pin record found there updates the pin store. */
     private val pullChain: suspend (String) -> Unit = { id -> com.fileapex.di.FileApexServices.membershipHub?.chainReplicator?.reconcile(id) }
 ) {
+    private val pinExchange = TlsPinExchange(repository, client, now)
+    private val monitor = Lock()
     private var job: Job? = null
-    private val nextAttempt = java.util.concurrent.ConcurrentHashMap<String, Long>()
-    private val offeredPins = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val nextAttempt = ConcurrentHashMap<String, Long>()
+    private val offeredPins = ConcurrentHashMap<String, String>()
     private val nudgeBackoff = BulletinPeerBackoff(initialDelayMs = NUDGE_BASE_GAP_MS, maxDelayMs = NUDGE_MAX_GAP_MS)
-    private val lock = Any()
+    private val backoffLock = Lock()
     private val nudgeRunner = com.fileapex.util.PerKeyRunner(scope)
 
     /** A caller just failed to reach [deviceId]: drop its back-off and retry that one peer, at most once per back-off step. */
     fun nudge(deviceId: String) {
         scope.launch {
-            val permitted = synchronized(lock) {
+            val permitted = backoffLock.withLock {
                 val allowed = nudgeBackoff.canAttempt(deviceId, now())
                 if (allowed) {
                     nudgeBackoff.onFailure(deviceId, now())
@@ -64,33 +71,35 @@ class TlsPinAnnouncer(
         }
     }
 
-    @Synchronized fun ensureStarted() {
-        current = this
-        PeerTlsStatus.resolver = { prompt, done ->
-            scope.launch {
-                val settled = try {
-                    resolveKeyChange(prompt)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    println("TlsPinAnnouncer: key change check failed - ${e::class.simpleName}")
-                    false
-                }
-                done(settled)
-            }
-        }
-        PeerTlsStatus.onUserConfirmed = { prompt -> withContext(Dispatchers.IO) { vouchForConfirmation(prompt) } }
-        if (job?.isActive == true) return
-        job = scope.launch {
-            while (isActive) {
-                val delayMs = cancellableCatching { tick() }
-                    .getOrElse { error ->
-                        if (error is CancellationException) throw error
-                        TICK_MS
+    fun ensureStarted() {
+        monitor.withLock {
+            current = this
+            PeerTlsStatus.resolver = { prompt, done ->
+                scope.launch {
+                    val settled = try {
+                        resolveKeyChange(prompt)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        println("TlsPinAnnouncer: key change check failed - ${e::class.simpleName}")
+                        false
                     }
-                val inForeground = com.fileapex.domain.presence.PresenceForegroundRefresh.isForeground.value
-                val actualDelay = if (!inForeground) maxOf(delayMs, STANDBY_TICK_MS) else delayMs
-                delay(actualDelay)
+                    done(settled)
+                }
+            }
+            PeerTlsStatus.onUserConfirmed = { prompt -> withContext(Dispatchers.IO) { vouchForConfirmation(prompt) } }
+            if (job?.isActive == true) return
+            job = scope.launch {
+                while (isActive) {
+                    val delayMs = cancellableCatching { tick() }
+                        .getOrElse { error ->
+                            if (error is CancellationException) throw error
+                            TICK_MS
+                        }
+                    val inForeground = com.fileapex.domain.presence.PresenceForegroundRefresh.isForeground.value
+                    val actualDelay = if (!inForeground) maxOf(delayMs, STANDBY_TICK_MS) else delayMs
+                    delay(actualDelay)
+                }
             }
         }
     }
@@ -182,12 +191,9 @@ class TlsPinAnnouncer(
 
     /** Sends this device's key to [device] and applies the key it answers with; no outcome when no answer came. */
     private suspend fun exchange(device: PairedDeviceEntity): Exchange {
-        val localId = loadLocalIdentity().deviceId
-        val announcement = TlsPinAnnouncements.build(localId, device, now(), com.fileapex.cloud.seal.ClusterKeyHandover.forRecipient(device.deviceId)) ?: return Exchange(null)
         return try {
-            val reply = client.announceTlsPin(device.lastKnownIp, device.port, announcement)
-                ?: return Exchange(null, OLD_PEER_MS)
-            Exchange(TlsPinAnnouncements.accept(repository, reply, localId, now()))
+            val answer = pinExchange.with(device) ?: return Exchange(null)
+            if (answer.outcome == null) Exchange(null, OLD_PEER_MS) else Exchange(answer.outcome)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

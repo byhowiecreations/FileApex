@@ -1,5 +1,8 @@
 package com.fileapex.platform
 
+
+import kotlin.concurrent.Volatile
+
 sealed interface SharePortResult {
     data object Invalid : SharePortResult
     data object Unchanged : SharePortResult

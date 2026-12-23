@@ -1,7 +1,7 @@
 package com.fileapex.data.identity
 
 import com.fileapex.platform.DesktopPlatformPaths
-import com.fileapex.platform.DesktopSharePort
+import com.fileapex.platform.SharePortSelection
 import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.CountDownLatch
@@ -45,7 +45,7 @@ class LocalIdentitySharePortTest {
     fun anInstallWithoutAStoredPortDrawsOneOnceAndKeepsIt() {
         seed("deviceId=test-device")
         val first = loadLocalIdentity().sharePort
-        assertTrue("$first", first in DesktopSharePort.RANDOM_RANGE)
+        assertTrue("$first", first in SharePortSelection.RANDOM_RANGE)
         repeat(20) { assertEquals(first, loadLocalIdentity().sharePort) }
         assertTrue(DesktopPlatformPaths.identityPropertiesFile().readText().contains("sharePort=$first"))
     }

@@ -1,5 +1,10 @@
 package com.fileapex.network
 
+import com.fileapex.io.*
+import com.fileapex.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.files.LocalFileRepository
 import com.fileapex.data.identity.LocalIdentity
@@ -35,6 +40,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
@@ -56,6 +62,8 @@ class FileApexServer(
     private val port: Int,
     /** Loopback port fed by the TLS front; 0 when TLS is off, [EPHEMERAL_BRIDGE_PORT] to let the system pick one at bind time. */
     private val bridgePort: Int = 0,
+    /** Lets the port be bound again while connections from a previous run still linger on it; a phone that was suspended must get its port back at once. */
+    private val reuseAddress: Boolean = false,
     internal val identityProvider: () -> LocalIdentity = { loadLocalIdentity() },
     internal val onPairingRespond: suspend (PairedDeviceEntity) -> Unit = {},
     internal val onPairingRespondComplete: suspend (PairedDeviceEntity) -> Unit = {},
@@ -74,11 +82,17 @@ class FileApexServer(
     /** A proven peer said it is leaving. */
     internal val onPresenceGoodbye: suspend (peerId: String) -> Unit =
         { id -> FileApexServices.presenceMonitor.onPeerGoodbye(id) },
+    /** Agrees on a pair secret with a proven peer; null where this device's TLS is not post-quantum. */
+    internal val pairSecrets: () -> com.fileapex.membership.PairSecretAgreement? = { FileApexServices.membershipHub?.pairSecrets?.agreement },
     /** What the macOS Finder extensions ask of this app over 127.0.0.1; null where there are none. */
     internal val localExtension: LocalExtensionApi? = null,
     internal val receiveFolder: () -> String = { com.fileapex.platform.defaultDownloadsDir() },
     internal val pinSettings: () -> com.fileapex.data.settings.PinSettings = { FileApexServices.settings.pin },
     internal val sharedVolumes: () -> List<com.fileapex.platform.StorageVolume> = { SharedDrives.current() },
+    /** A thumbnail for an item of the iPhone Media drive, whose paths are not files on disk; null for any other path. */
+    internal val photosThumbnail: (path: String, edge: Int) -> ByteArray? = { path, edge ->
+        com.fileapex.platform.PhotosAssets.at(path)?.let { com.fileapex.platform.PhotosAssets.previewJpeg(it.id, edge, PHOTOS_THUMBNAIL_QUALITY) }
+    },
     internal val deviceIconHost: DeviceIconSyncHost = DeviceIconSyncHost.Default,
     internal val isDeviceRevoked: suspend (deviceId: String, membershipVersion: Long) -> Boolean = { id, version ->
         FileApexServices.deviceRepository.isDeviceIdRevoked(id, version)
@@ -95,9 +109,9 @@ class FileApexServer(
     internal val pairingThrottle = AuthFailureThrottle(limit = 10, windowMs = 60_000L)
     internal val unauthenticatedThrottle = AuthFailureThrottle(limit = 30, windowMs = 60_000L)
     internal val webIntakeThrottle = AuthFailureThrottle(limit = 60, windowMs = 60_000L)
-    internal val rejectionLogged = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+    internal val rejectionLogged = ConcurrentHashMap<String, Boolean>()
 
-    private val engineLock = Any()
+    private val engineLock = Lock()
     private var serverEngine: EmbeddedServer<*, *>? = null
     private var lifecycleJob: Job = SupervisorJob()
     internal var serverScope: CoroutineScope = CoroutineScope(Dispatchers.IO + lifecycleJob)
@@ -106,9 +120,10 @@ class FileApexServer(
         encodeDefaults = true
     }
     internal val localFiles = LocalFileRepository()
+    internal val abandonedParts = AbandonedParts()
 
     val isRunning: Boolean
-        get() = synchronized(engineLock) { serverEngine != null }
+        get() = engineLock.withLock { serverEngine != null }
 
     /** The loopback port the TLS front pipes into, known once [start] returned; 0 when there is no bridge connector. */
     @Volatile
@@ -116,7 +131,7 @@ class FileApexServer(
         private set
 
     fun start() {
-        synchronized(engineLock) {
+        engineLock.withLock {
             if (serverEngine != null) {
                 onLog("start() ignored - engine already running on port $port", null)
                 return
@@ -135,7 +150,9 @@ class FileApexServer(
             )
             val httpPort = port
             val bridgeRequest = bridgePort
+            val reuse = reuseAddress
             val engine = embeddedServer(CIO, configure = {
+                reuseAddress = reuse
                 connector {
                     this.port = httpPort
                     this.host = bindHost
@@ -176,6 +193,7 @@ class FileApexServer(
                         registerNotificationRoutes(this@FileApexServer)
                         registerTlsRoutes(this@FileApexServer)
                         registerChainRoutes(this@FileApexServer)
+                        registerPairSecretRoutes(this@FileApexServer)
                         registerIdentityChangeRoutes(this@FileApexServer)
                         registerLocalExtensionRoutes(this@FileApexServer)
                         registerPresenceRoutes(this@FileApexServer)
@@ -217,7 +235,7 @@ class FileApexServer(
     }
 
     fun stop(gracePeriodMillis: Long = 1_000, timeoutMillis: Long = 2_000) {
-        synchronized(engineLock) {
+        engineLock.withLock {
             onLog("Stopping CIO engine", null)
             cancellableCatching {
                 serverEngine?.stop(
@@ -291,7 +309,7 @@ class FileApexServer(
      */
     private data class InboundPeerWrite(val ip: String, val epochMs: Long)
 
-    private val inboundPeerWrites = java.util.concurrent.ConcurrentHashMap<String, InboundPeerWrite>()
+    private val inboundPeerWrites = ConcurrentHashMap<String, InboundPeerWrite>()
 
     /**
      * The paired device that proved who it is on this call, or null for an anonymous one. The proof is the pinned TLS
@@ -389,9 +407,9 @@ class FileApexServer(
         var received = 0L
         var recorded = 0L
         var idleDeadlineMs = TimeUtils.now() + UPLOAD_IDLE_TIMEOUT_MS
-        val file = java.io.File(partPath)
+        val file = File(partPath)
         file.parentFile?.mkdirs()
-        java.io.RandomAccessFile(file, "rw").use { raf ->
+        RandomAccessFile(file, "rw").use { raf ->
             raf.seek(offset)
             val buffer = ByteArray(SocketFileStreamer.BUFFER_BYTES)
             try {
@@ -406,7 +424,7 @@ class FileApexServer(
                             onBytesReceived(received)
                             idleDeadlineMs = TimeUtils.now() + UPLOAD_IDLE_TIMEOUT_MS
                             if (received - recorded >= TransferRuntime.CHECKPOINT_BYTES) {
-                                raf.channel.force(false)
+                                raf.sync()
                                 RangeLedger.record(partPath, totalSize, ByteSpan(offset, offset + received))
                                 recorded = received
                             }
@@ -418,8 +436,8 @@ class FileApexServer(
                 }
             } finally {
                 if (received > recorded) {
-                    cancellableCatching("FileApexServer: raf.channel.force") {
-                        raf.channel.force(false)
+                    cancellableCatching("FileApexServer: raf.sync") {
+                        raf.sync()
                         RangeLedger.record(partPath, totalSize, ByteSpan(offset, offset + received))
                     }
                 }
@@ -436,6 +454,7 @@ class FileApexServer(
     companion object {
         /** Ask for [bridgePort] to let the system choose the loopback bridge port when it binds, so no other process can take it first. */
         const val EPHEMERAL_BRIDGE_PORT = -1
+        private const val PHOTOS_THUMBNAIL_QUALITY = 80
         private const val START_TIMEOUT_MS = 10_000L
         private const val UPLOAD_IDLE_TIMEOUT_MS = 60_000L
         /** Every request carries `from`; one Room write per peer per interval is enough for presence grace. */

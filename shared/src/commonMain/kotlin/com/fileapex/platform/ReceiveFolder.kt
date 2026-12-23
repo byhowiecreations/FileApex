@@ -1,7 +1,7 @@
 package com.fileapex.platform
 
 import com.fileapex.util.PathUtils
-import java.io.File
+import com.fileapex.io.*
 
 /** The folder the owner chose to receive files in; files go into a FileApex folder inside it, never loose into it. */
 object ReceiveFolder {

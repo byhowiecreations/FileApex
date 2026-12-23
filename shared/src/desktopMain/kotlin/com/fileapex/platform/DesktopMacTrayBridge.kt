@@ -33,10 +33,6 @@ object DesktopMacTrayBridge {
     private var browseDeviceCallback: TextTrayCallback? = null
     private var postNoteCallback: TextTrayCallback? = null
     @Volatile
-    private var lanPeerCallback: LanPeerCallback? = null
-    @Volatile
-    private var lanPeerListener: ((String, Int, String?) -> Unit)? = null
-    @Volatile
     private var clipboardCallback: ClipboardTextCallback? = null
     @Volatile
     private var dropPromiseCallback: DropPromiseCallback? = null
@@ -86,7 +82,7 @@ object DesktopMacTrayBridge {
      */
     private fun installLanTls(lib: FileApexTrayNative) {
         pushLanTlsIdentity(lib)
-        com.fileapex.security.tls.TlsIdentityRenewal.afterRenewal += { pushLanTlsIdentity(lib) }
+        com.fileapex.security.tls.TlsIdentityRenewal.onRenewed { pushLanTlsIdentity(lib) }
         com.fileapex.security.tls.PeerTlsRoutes.onChange = { pushLanTlsRoutes(lib, it) }
         pushLanTlsRoutes(lib, com.fileapex.security.tls.PeerTlsRoutes.snapshot())
     }
@@ -142,29 +138,6 @@ object DesktopMacTrayBridge {
     fun requestAppTerminate() {
         if (!DesktopPlatformPaths.isMacOs()) return
         com.fileapex.util.cancellableCatching("DesktopMacTrayBridge requestAppTerminate") { native?.fileapex_tray_request_app_terminate() }
-    }
-
-    /**
-     * Native Bonjour resolve, Finder/Dock Local Network permission applies here, not to Java sockets.
-     */
-    fun setLanPeerDiscoveredListener(listener: ((host: String, port: Int, serviceName: String?) -> Unit)?) {
-        if (!DesktopPlatformPaths.isMacOs()) return
-        lanPeerListener = listener
-        if (listener == null) {
-            com.fileapex.util.cancellableCatching("DesktopMacTrayBridge setLanPeerDiscoveredListener") { native?.fileapex_lan_set_peer_callback(null) }
-            lanPeerCallback = null
-            return
-        }
-        val lib = native ?: return
-        val callback = LanPeerCallback { hostPtr, port, namePtr ->
-            val host = hostPtr?.getString(0).orEmpty()
-            val name = namePtr?.getString(0)
-            if (host.isNotBlank() && port > 0) {
-                lanPeerListener?.invoke(host, port, name)
-            }
-        }
-        lanPeerCallback = callback
-        lib.fileapex_lan_set_peer_callback(callback)
     }
 
     fun lanHttp(

@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ import com.fileapex.data.settings.DesktopNavPosition
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.presentation.DevicesViewModel
 import com.fileapex.ui.LiveTransferBanner
+import com.fileapex.ui.LocalShowsTransferBanner
 import com.fileapex.ui.adaptive.SimpleDestination
 import com.fileapex.ui.adaptive.SimplePopover
 import com.fileapex.ui.adaptive.SimpleRailEntry
@@ -196,8 +198,13 @@ internal fun ColumnScope.SimpleHomeAdaptiveLayout(
             Column(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     val contentFade = if (SimpleShellFadePolicy.fadeOuterContent(destination)) Modifier.fadeBottomEdge() else Modifier
-                    Box(modifier = Modifier.fillMaxSize().then(contentFade)) { content() }
-                    com.fileapex.ui.TlsUnavailableBanner(Modifier.align(Alignment.TopCenter))
+                    Box(modifier = Modifier.fillMaxSize().then(contentFade)) {
+                        CompositionLocalProvider(LocalShowsTransferBanner provides true) { content() }
+                    }
+                    Column(Modifier.align(Alignment.TopCenter)) {
+                        com.fileapex.ui.TlsUnavailableBanner()
+                        com.fileapex.ui.LocalNetworkBanner()
+                    }
                     LiveTransferBanner(
                         modifier = Modifier.align(Alignment.BottomCenter),
                         onOpenTransferQueue = onOpenTransferQueue
@@ -306,7 +313,10 @@ private fun SimpleSidePanelsContent(
             Box(modifier = Modifier.weight(1f).fillMaxHeight().then(centerClickDismissMod)) {
                 val contentFade = if (SimpleShellFadePolicy.fadeOuterContent(destination)) Modifier.fadeBottomEdge() else Modifier
                 Box(modifier = Modifier.fillMaxSize().then(contentFade)) { content() }
-                com.fileapex.ui.TlsUnavailableBanner(Modifier.align(Alignment.TopCenter))
+                Column(Modifier.align(Alignment.TopCenter)) {
+                    com.fileapex.ui.TlsUnavailableBanner()
+                    com.fileapex.ui.LocalNetworkBanner()
+                }
                 LiveTransferBanner(
                     modifier = Modifier.align(Alignment.BottomCenter),
                     onOpenTransferQueue = onOpenTransferQueue

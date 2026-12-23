@@ -1,6 +1,6 @@
 package com.fileapex.cloud.device
 
-import java.util.Base64
+import com.fileapex.util.Base64Url
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -12,7 +12,7 @@ internal object IdTokenClaims {
     fun claim(token: String, name: String): String? {
         val payload = token.split('.').getOrNull(1) ?: return null
         return cancellableCatching("reading a claim of the cloud id token") {
-            val json = String(Base64.getUrlDecoder().decode(payload), Charsets.UTF_8)
+            val json = Base64Url.decode(payload).decodeToString()
             Json.parseToJsonElement(json).jsonObject[name]?.jsonPrimitive?.contentOrNull
         }.getOrNull()
     }

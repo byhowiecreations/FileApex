@@ -56,6 +56,7 @@ import com.fileapex.platform.rememberTransferHaptics
 import com.fileapex.ui.motion.FileApexMotion
 import com.fileapex.ui.motion.LocalReducedMotion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

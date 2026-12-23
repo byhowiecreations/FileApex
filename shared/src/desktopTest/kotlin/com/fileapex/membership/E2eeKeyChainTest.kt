@@ -1,5 +1,6 @@
 package com.fileapex.membership
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import java.security.KeyPairGenerator
 import java.util.Base64
 import kotlinx.coroutines.runBlocking
@@ -10,7 +11,7 @@ import org.junit.Test
 class E2eeKeyChainTest {
     private class EcDev(val id: String) {
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        val signer = EcEventSigner(id, pair.private, pair.public)
+        val signer = EcEventSigner(id, JcaEcdsaP256Signer(pair.private, pair.public))
         val pin get() = MembershipKeys.pin(signer.publicKey)
     }
 

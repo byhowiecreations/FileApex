@@ -37,6 +37,7 @@ interface AppSettings {
     val updateCheck: UpdateCheckStore
     val bulletin: BulletinSettings
     val explorerFavoritesStore: ExplorerFavoritesStore
+    val externalFolders: ExternalFolderStore
     val locationMenu: LocationMenuSettings
     val irohRelay: IrohRelaySettingsStore
 

@@ -1,5 +1,6 @@
 package com.fileapex.network
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import com.fileapex.membership.ChainAnswer
 import com.fileapex.membership.ChainBootstrap
 import com.fileapex.membership.ChainJoinRequest
@@ -23,7 +24,7 @@ import org.junit.Test
 class ChainRouteHandlersTest {
     private class Dev(val id: String) {
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        val signer = EcEventSigner(id, pair.private, pair.public)
+        val signer = EcEventSigner(id, JcaEcdsaP256Signer(pair.private, pair.public))
         val key get() = signer.publicKey
         val pin get() = MembershipKeys.pin(key)
     }

@@ -1,11 +1,13 @@
 package com.fileapex.domain.transfer
 
+import com.fileapex.concurrent.concurrentSet
 import com.fileapex.cloud.drive.DriveRelayCoordinator
 import com.fileapex.cloud.drive.DriveRelayPolicy
 import com.fileapex.cloud.drive.DriveRelaySender
 import com.fileapex.cloud.drive.driveLog
 import com.fileapex.cloud.drive.driveLogError
 import com.fileapex.cloud.drive.startDriveGrantIfNeeded
+import com.fileapex.di.FileApexServices
 import com.fileapex.platform.DriveRelayNotifier
 import com.fileapex.data.db.PendingTransferDao
 import com.fileapex.data.db.PendingTransferEntity
@@ -21,7 +23,7 @@ import com.fileapex.domain.presence.PeerPresenceMonitor
 import com.fileapex.network.TransferCancelledException
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -46,6 +48,7 @@ import com.fileapex.domain.transfer.QueuedTransferSources.changedSourceName
 import com.fileapex.domain.transfer.QueuedTransferSources.decodeDeviceIds
 import com.fileapex.domain.transfer.QueuedTransferSources.decodeSources
 import com.fileapex.domain.transfer.QueuedTransferSources.missingSourceName
+import com.fileapex.platform.prepareLocalFileAccess
 import com.fileapex.domain.transfer.QueuedTransferSources.fileSummary
 import com.fileapex.domain.transfer.QueuedTransferSources.pathSummary
 import com.fileapex.domain.transfer.QueuedTransferSources.sourceSummaryFromEntity
@@ -68,9 +71,9 @@ class TransferQueueCoordinator(
     private var drainWatcherStarted = false
     private var pendingDrainJob: Job? = null
     /** Rows with a send in flight; each runs on its own so a slow one never holds up the rest. */
-    private val claimedRows = ConcurrentHashMap.newKeySet<String>()
+    private val claimedRows = concurrentSet<String>()
     private val sendingJobs = ConcurrentHashMap<String, Job>()
-    private val removalRequested = ConcurrentHashMap.newKeySet<String>()
+    private val removalRequested = concurrentSet<String>()
 
     val pendingItems: Flow<List<PendingTransferItem>> =
         dao.observeAll().map { rows -> rows.mapNotNull { it.toUiItem() } }
@@ -278,6 +281,9 @@ class TransferQueueCoordinator(
         }
     }
 
+    private suspend fun pauseRow(entity: PendingTransferEntity, reason: String, now: Long) =
+        dao.upsert(entity.copy(status = PendingTransferStatus.Paused.name, lastError = reason, lastAttemptEpochMs = now))
+
     private suspend fun drainOne(entity: PendingTransferEntity) {
         val now = TimeUtils.now()
         val pendingIds = decodeDeviceIds(entity.pendingDeviceIdsJson)
@@ -289,14 +295,9 @@ class TransferQueueCoordinator(
             deleteQueueItem(entity)
             return
         }
+        QueuedTransferSources.prepareLocalSources(entity) { prepareLocalFileAccess(it) }
         missingSourceName(entity)?.let { name ->
-            dao.upsert(
-                entity.copy(
-                    status = PendingTransferStatus.Paused.name,
-                    lastError = AppI18n.t("queued_source_missing", name),
-                    lastAttemptEpochMs = now
-                )
-            )
+            pauseRow(entity, AppI18n.t("queued_source_missing", name), now)
             return
         }
         if (sources.isEmpty()) {
@@ -304,13 +305,7 @@ class TransferQueueCoordinator(
             return
         }
         changedSourceName(entity)?.let { name ->
-            dao.upsert(
-                entity.copy(
-                    status = PendingTransferStatus.Paused.name,
-                    lastError = AppI18n.t("queued_source_changed", name),
-                    lastAttemptEpochMs = now
-                )
-            )
+            pauseRow(entity, AppI18n.t("queued_source_changed", name), now)
             return
         }
 
@@ -324,7 +319,7 @@ class TransferQueueCoordinator(
         }
         val grantJustCompleted = isWaitingDriveGrant(entity.lastError) && driveReady
         if (entity.lastAttemptEpochMs > 0L &&
-            now - entity.lastAttemptEpochMs < DRAIN_RETRY_BACKOFF_MS &&
+            now - entity.lastAttemptEpochMs < TransferQueueRoutePolicy.DRIVE_RETRY_MS &&
             !pendingOnlineOrFresh &&
             !grantJustCompleted
         ) {
@@ -338,8 +333,9 @@ class TransferQueueCoordinator(
             emptyList()
         }
         val routableIds = routableTargets.map { it.first }
-        val offLanIds = pendingIds.filter { it !in routableIds.toSet() }
-        if (routableTargets.isEmpty() && offLanIds.isEmpty()) {
+        val driveAccountLinked = FileApexServices.settings.googleAccount.linked.value
+        val offLanIds = if (driveAccountLinked) pendingIds.filter { it !in routableIds.toSet() } else emptyList()
+        if (!TransferQueueRoutePolicy.shouldAttempt(routableTargets.size, pendingIds.size - routableIds.size, driveAccountLinked)) {
             return
         }
 
@@ -352,6 +348,7 @@ class TransferQueueCoordinator(
         )
 
         val delivered = mutableSetOf<String>()
+        val unreachable = mutableSetOf<String>()
         var lastError: String? = null
 
         var userCancelled = false
@@ -381,7 +378,8 @@ class TransferQueueCoordinator(
                     transferManager.sendToDevices(
                         sources,
                         routableTargets.map { it.second },
-                        skipTransferPrepare = false
+                        skipTransferPrepare = false,
+                        transferKey = entity.id
                     )
                 }
             } catch (cancelled: TransferCancelledException) {
@@ -409,6 +407,7 @@ class TransferQueueCoordinator(
                 }
                 for ((id, option) in routableTargets) {
                     if (id in succeeded || batch.results.none { id in it.unreachableDeviceIds }) continue
+                    unreachable += id
                     deviceRepository.getDevice(id)?.let { presenceMonitor.reportRouteFailure(it, option.host) }
                 }
             }
@@ -447,9 +446,9 @@ class TransferQueueCoordinator(
                 attemptCount = entity.attemptCount + 1
             )
         )
-        if (!isWaitingDriveGrant(lastError) && offLanIds.any { it in stillPending }) {
+        TransferQueueRoutePolicy.retryDelayMs(stillPending, unreachable, offLanIds, isWaitingDriveGrant(lastError))?.let { wait ->
             scope.launch {
-                delay(DRAIN_RETRY_BACKOFF_MS)
+                delay(wait)
                 scheduleDrain()
             }
         }
@@ -621,7 +620,6 @@ class TransferQueueCoordinator(
     companion object {
         private const val DRAIN_TRIGGER_DEBOUNCE_MS = 750L
         private const val QUEUE_MAX_AGE_MS = 24 * 60 * 60 * 1000L
-        private const val DRAIN_RETRY_BACKOFF_MS = 30_000L
         private const val WAITING_DRIVE_GRANT = "waiting_drive_grant"
         private const val USER_CANCELLED = "user_cancelled"
         private const val RECEIVER_CANCELLED = "receiver_cancelled"

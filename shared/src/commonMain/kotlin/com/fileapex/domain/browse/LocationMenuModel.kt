@@ -47,6 +47,10 @@ object LocationMenuModel {
     fun isPhonePlatform(platform: String): Boolean = platform.trim().equals("android", ignoreCase = true)
     const val MAX_RECENTS = 8
 
+    /**
+     * [albumsAtRoot] is a drive whose folders are listed at the top of the device, so it gets no entry and the way back from it
+     * is [browseRoot]. With [rootListed] the menu already offers [browseRoot], so the way back leaves it out.
+     */
     fun build(
         places: List<BrowsePlace>,
         favorites: List<String>,
@@ -54,20 +58,40 @@ object LocationMenuModel {
         current: String,
         browseRoot: String,
         driveRoots: List<String>,
-        config: LocationMenuConfig
+        config: LocationMenuConfig,
+        albumsAtRoot: String? = null,
+        rootListed: Boolean = false
     ): LocationMenu {
         val here = PathUtils.normalize(current)
+        val merged = albumsAtRoot?.let(PathUtils::normalize)
+        val skipped = setOfNotNull(merged, PathUtils.normalize(browseRoot).takeIf { rootListed })
         val trail = when (config.mode) {
             TrailMode.Breadcrumb -> parents(here, PathUtils.normalize(browseRoot), driveRoots)
-            TrailMode.Recent -> recents.map(PathUtils::normalize).filter { it != here }.distinct().take(MAX_RECENTS)
+            TrailMode.Recent -> recents.map(PathUtils::normalize).filter { it != here && it !in skipped }.distinct().take(MAX_RECENTS)
         }
         return LocationMenu(
-            drives = places.filter { it.isDrive },
+            drives = places.filter { it.isDrive && PathUtils.normalize(it.path) != merged },
             folders = places.filter { !it.isDrive && UsualFolder.of(it) !in config.hiddenFolders },
             favorites = favorites.filter { it.isNotBlank() && it !in config.hiddenFavorites }.take(MAX_FAVORITES).map(::entryOf),
-            trail = trail.map(::entryOf)
+            trail = trail.filterNot { it in skipped }.map(::entryOf)
         )
     }
+
+    /**
+     * A sandboxed device shows its root as [rootLabel], and each granted folder in [roots] under its own name, instead of container
+     * paths nobody can open; the deepest matching root wins. A null [rootLabel] leaves every path as it is.
+     */
+    fun displayPath(path: String, browseRoot: String, rootLabel: String?, roots: List<BrowsePlace> = emptyList()): String {
+        if (rootLabel == null) return path
+        val here = PathUtils.normalize(path)
+        val named = roots.map { PathUtils.normalize(it.path) to it.label } + (PathUtils.normalize(browseRoot) to rootLabel)
+        val (root, label) = named.filter { (candidate, _) -> PathUtils.isWithinRoot(here, candidate) }.maxByOrNull { it.first.length } ?: return path
+        return label + here.removePrefix(root)
+    }
+
+    /** A path outside the top folder of a sandboxed device lies on one of its drives, whose name replaces the container path. */
+    fun needsDriveNames(path: String, browseRoot: String, rootLabel: String?): Boolean =
+        rootLabel != null && !PathUtils.isWithinRoot(PathUtils.normalize(path), PathUtils.normalize(browseRoot))
 
     private fun parents(current: String, root: String, driveRoots: List<String>): List<String> {
         val normalizedDrives = driveRoots.map(PathUtils::normalize)

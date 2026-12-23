@@ -111,23 +111,7 @@ internal fun ClipboardSettingsPage(
                             onClick = onOpenAccessibility
                         )
                     }
-                    ListItem(
-                        headlineContent = { Text(stringRes("via_cellular"), softWrap = true) },
-                        supportingContent = {
-                            Text(
-                                stringRes(if (state.googleAccountLinkEnabled) "via_cellular_subtitle" else "via_cellular_needs_google"),
-                                softWrap = true
-                            )
-                        },
-                        trailingContent = {
-                            Switch(
-                                checked = state.clipboardViaCellularEnabled && state.googleAccountLinkEnabled,
-                                onCheckedChange = onToggleViaCellular,
-                                enabled = state.googleAccountLinkEnabled
-                            )
-                        }
-                    )
-                } else {
+                } else if (com.fileapex.platform.PlatformFeatures.watchesClipboardAutomatically(currentPlatformLabel())) {
                     ListItem(
                         headlineContent = { Text(stringRes("automatically_send"), softWrap = true) },
                         supportingContent = {
@@ -140,6 +124,9 @@ internal fun ClipboardSettingsPage(
                             )
                         }
                     )
+                }
+                if (com.fileapex.platform.PlatformFeatures.sendsClipboardThroughGoogle(currentPlatformLabel())) {
+                    ViaCellularItem(state, onToggleViaCellular)
                 }
                 ListItem(
                     headlineContent = { Text(stringRes("clipboard_images_sync"), softWrap = true) },
@@ -211,5 +198,25 @@ private fun ClipboardDiagnosticsEntry(
         title = stringRes("clipboard_diagnostics"),
         subtitle = if (ready) stringRes("diag_all_granted") else stringRes("diag_missing_required"),
         onClick = onOpenDiagnostics
+    )
+}
+
+@Composable
+private fun ViaCellularItem(state: SettingsUiState, onToggle: (Boolean) -> Unit) {
+    ListItem(
+        headlineContent = { Text(stringRes("via_cellular"), softWrap = true) },
+        supportingContent = {
+            Text(
+                stringRes(if (state.googleAccountLinkEnabled) "via_cellular_subtitle" else "via_cellular_needs_google"),
+                softWrap = true
+            )
+        },
+        trailingContent = {
+            Switch(
+                checked = state.clipboardViaCellularEnabled && state.googleAccountLinkEnabled,
+                onCheckedChange = onToggle,
+                enabled = state.googleAccountLinkEnabled
+            )
+        }
     )
 }

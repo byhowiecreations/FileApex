@@ -135,6 +135,16 @@ kotlin {
 
     jvm("desktop")
 
+    // The iOS target exists only on a Mac (Xcode and the Apple SDKs); iOS 14 is the floor.
+    if (isMacHost()) {
+        iosSimulatorArm64 {
+            compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_simulator_arm64=14.0")
+        }
+        iosArm64 {
+            compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_arm64=14.0")
+        }
+    }
+
     sourceSets {
         commonMain.dependencies {
             implementation(project(":shared"))
@@ -280,9 +290,9 @@ android {
         }
     }
 
-    // rules.md §18, keystore at ~/AndroidStudioProjects/signed_files/{project}/;
+    // rules.md §18, keystore at ~/All-projects/signed_files/{project}/;
     // credentials from KEYSTORE_PASSWORD / KEY_PASSWORD / KEY_ALIAS only.
-    val releaseKeystoreDir = file("${System.getProperty("user.home")}/AndroidStudioProjects/signed_files/FileApex")
+    val releaseKeystoreDir = file("${System.getProperty("user.home")}/All-projects/signed_files/FileApex")
     val releaseKeystoreFileName = "fileapex-release.jks"
     val releaseKeystoreFile = releaseKeystoreDir.resolve(releaseKeystoreFileName).takeIf { it.isFile }
     val envStorePassword = providers.environmentVariable("KEYSTORE_PASSWORD")
@@ -335,7 +345,7 @@ tasks.register("verifyReleaseSigning") {
     group = "verification"
     description = "Fail unless FileApex release keystore and signing env vars are configured"
     doLast {
-        val keystoreDir = file("${System.getProperty("user.home")}/AndroidStudioProjects/signed_files/FileApex")
+        val keystoreDir = file("${System.getProperty("user.home")}/All-projects/signed_files/FileApex")
         val keystoreFile = keystoreDir.resolve("fileapex-release.jks").takeIf { it.isFile }
         val missing = buildList {
             if (!keystoreDir.isDirectory) {
@@ -392,7 +402,7 @@ tasks.register("verifyReleaseApkSigned") {
             }
             throw org.gradle.api.GradleException(
                 "Release APK signing failed, unsigned artifact(s) removed. " +
-                    "Configure ~/AndroidStudioProjects/signed_files/FileApex/*.jks and " +
+                    "Configure ~/All-projects/signed_files/FileApex/*.jks and " +
                     "KEYSTORE_PASSWORD / KEY_PASSWORD / KEY_ALIAS, then rebuild."
             )
         }
@@ -404,7 +414,7 @@ tasks.register("printReleaseSha1") {
     description = "Print SHA-1 for fileapex-release.jks using KEY_ALIAS and KEYSTORE_PASSWORD"
     dependsOn("verifyReleaseSigning")
     doLast {
-        val keystoreFile = file("${System.getProperty("user.home")}/AndroidStudioProjects/signed_files/FileApex/fileapex-release.jks")
+        val keystoreFile = file("${System.getProperty("user.home")}/All-projects/signed_files/FileApex/fileapex-release.jks")
         val storePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
             ?: error("KEYSTORE_PASSWORD environment variable is not set")
         val configuredAlias = providers.environmentVariable("KEY_ALIAS").orNull
@@ -656,6 +666,7 @@ compose.desktop {
                         <array>
                             <string>_fileapex._tcp</string>
                             <string>_fileapex-ln._tcp</string>
+                            <string>_fileapex-pair._tcp</string>
                         </array>
                         <key>CFBundleURLTypes</key>
                         <array>
@@ -1021,6 +1032,7 @@ private fun Project.patchMacRuntimeLocalNetworkPlist(appBundle: File) {
     buddy("-c", "Add :NSBonjourServices array")
     buddy("-c", "Add :NSBonjourServices:0 string _fileapex._tcp")
     buddy("-c", "Add :NSBonjourServices:1 string _fileapex-ln._tcp")
+    buddy("-c", "Add :NSBonjourServices:2 string _fileapex-pair._tcp")
     buddy("-c", "Delete :NSAppTransportSecurity")
     buddy("-c", "Add :NSAppTransportSecurity dict")
     buddy("-c", "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true")
@@ -1693,7 +1705,7 @@ private fun Project.shipToCurrent(
             if (variant == "release" && apk.name.contains("unsigned", ignoreCase = true)) {
                 error(
                     "Release APK is unsigned (${apk.name}), not shipped. " +
-                        "Configure ~/AndroidStudioProjects/signed_files/FileApex/*.jks and " +
+                        "Configure ~/All-projects/signed_files/FileApex/*.jks and " +
                         "KEYSTORE_PASSWORD / KEY_PASSWORD / KEY_ALIAS, then run assembleRelease."
                 )
             }
@@ -1869,7 +1881,7 @@ private fun Project.moveFlavorReleaseApkToCurrent(flavor: String) {
         if (apk.name.contains("unsigned", ignoreCase = true)) {
             error(
                 "Release APK is unsigned (${apk.name}), not shipped. " +
-                    "Configure ~/AndroidStudioProjects/signed_files/FileApex/*.jks and " +
+                    "Configure ~/All-projects/signed_files/FileApex/*.jks and " +
                     "KEYSTORE_PASSWORD / KEY_PASSWORD / KEY_ALIAS, then rebuild."
             )
         }

@@ -1,7 +1,7 @@
 package com.fileapex.network
 
-import java.security.MessageDigest
-import java.security.SecureRandom
+import com.fileapex.security.crypto.constantTimeEquals
+import com.fileapex.security.crypto.secureRandomBytes
 
 /**
  * The secret the running app hands to its own Finder extensions through `local-api.json`. It is new on every launch and
@@ -13,11 +13,11 @@ object LocalApiToken {
     const val HEADER = "X-FileApex-Local-Token"
 
     val current: String by lazy {
-        ByteArray(32).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
+        secureRandomBytes(32).toHexString()
     }
 
     fun matches(candidate: String?): Boolean {
         if (candidate.isNullOrEmpty()) return false
-        return MessageDigest.isEqual(candidate.encodeToByteArray(), current.encodeToByteArray())
+        return constantTimeEquals(candidate.encodeToByteArray(), current.encodeToByteArray())
     }
 }

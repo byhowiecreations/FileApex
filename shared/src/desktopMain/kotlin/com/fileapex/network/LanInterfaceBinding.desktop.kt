@@ -248,9 +248,9 @@ actual suspend fun peerHttpGetStreaming(
 )
 
 actual suspend fun securePairingQrExchange(request: SecurePairingExchange): SecurePairingOutcome =
-    SecurePairingClient.runQr(request)
+    JvmSecurePairing.runQr(request)
 
 actual suspend fun securePairingSasExchange(
     request: SecurePairingExchange,
     onCode: suspend (String) -> Boolean
-): SecurePairingOutcome = SecurePairingClient.runSas(request, onCode)
+): SecurePairingOutcome = JvmSecurePairing.runSas(request, onCode)

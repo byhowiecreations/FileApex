@@ -11,6 +11,7 @@ actual fun renameLocalEntry(absolutePath: String, newName: String): String {
     val dest = File(source.parentFile, trimmed)
     if (dest.exists()) error("already exists")
     if (!source.renameTo(dest)) error("rename failed")
+    MediaScanHooks.notifyWritten(dest.absolutePath)
     return dest.absolutePath
 }
 
@@ -23,7 +24,7 @@ actual fun zipLocalEntries(absolutePaths: List<String>, destinationDirectory: St
             for (path in absolutePaths) {
                 val source = File(path)
                 source.walkTopDown().filter { it.isFile }.forEach { file ->
-                    val inner = source.parentFile.toPath().relativize(file.toPath()).toString().replace('\\', '/')
+                    val inner = source.parentFile!!.toPath().relativize(file.toPath()).toString().replace('\\', '/')
                     zip.putNextEntry(ZipEntry(inner))
                     file.inputStream().use { input -> input.copyTo(zip) }
                     zip.closeEntry()
@@ -79,6 +80,7 @@ actual fun moveLocalEntryInto(absolutePath: String, destinationDirectory: String
         }
         if (!source.deleteRecursively()) error("move failed")
     }
+    MediaScanHooks.notifyWritten(dest.absolutePath)
 }
 
 /** File count and total bytes under [root], for checking a copy before its source is removed. */
@@ -97,6 +99,7 @@ actual fun copyLocalEntryInto(absolutePath: String, destinationDirectory: String
     } else {
         source.copyTo(dest, overwrite = false)
     }
+    MediaScanHooks.notifyWritten(dest.absolutePath)
 }
 
 actual fun measureLocalEntries(absolutePaths: List<String>): LocalEntriesSize {

@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import com.fileapex.platform.PhotosAssets
 import com.fileapex.platform.PickedLocalFile
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -27,6 +28,8 @@ internal class PendingNotesTransport(
 
 internal fun pickedFileFromDroppedPath(path: String): PickedLocalFile? {
     val cleaned = decodeDroppedFileUriPath(path)
+    // An iPhone Media drive item has no file until something exports it; the post reads it from the Photos library.
+    PhotosAssets.at(cleaned)?.let { return PickedLocalFile(displayName = it.fileName, sizeBytes = it.sizeBytes, absolutePath = cleaned) }
     val filePath = Path(cleaned)
     val meta = SystemFileSystem.metadataOrNull(filePath) ?: return null
     if (meta.isDirectory) return null

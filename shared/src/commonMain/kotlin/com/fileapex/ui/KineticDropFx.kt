@@ -1,5 +1,6 @@
 package com.fileapex.ui
 
+import kotlin.concurrent.Volatile
 import com.fileapex.ui.motion.FileApexMotion
 import com.fileapex.ui.motion.LocalReducedMotion
 import androidx.compose.animation.core.Animatable

@@ -5,6 +5,7 @@ import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.identity.LocalIdentity
 import java.net.HttpURLConnection
 import java.net.ServerSocket
+import java.net.URI
 import java.net.URL
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.boolean
@@ -44,7 +45,7 @@ class WebDevicesRosterTest {
 
     @Test
     fun theRosterHoldsIdsAndNamesOfLiveDevicesOnly() {
-        val c = URL("http://127.0.0.1:$port/api/v1/web/devices").openConnection() as HttpURLConnection
+        val c = URI("http://127.0.0.1:$port/api/v1/web/devices").toURL().openConnection() as HttpURLConnection
         c.connectTimeout = 3000; c.readTimeout = 3000
         val body = try { assertEquals(200, c.responseCode); c.inputStream.readBytes().decodeToString() } finally { c.disconnect() }
         assertTrue(body.contains("\"deviceId\":\"d1\"") && body.contains("\"deviceName\":\"Fold\""))
@@ -55,7 +56,7 @@ class WebDevicesRosterTest {
 
     @Test
     fun theRosterFlagsDockerNodesAndOnlineDevices() {
-        val c = URL("http://127.0.0.1:$port/api/v1/web/devices").openConnection() as HttpURLConnection
+        val c = URI("http://127.0.0.1:$port/api/v1/web/devices").toURL().openConnection() as HttpURLConnection
         c.connectTimeout = 3000; c.readTimeout = 3000
         val body = try { c.inputStream.readBytes().decodeToString() } finally { c.disconnect() }
         val rows = Json.parseToJsonElement(body).jsonArray.map { it.jsonObject }.associateBy { it["deviceId"]!!.jsonPrimitive.content }

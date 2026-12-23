@@ -28,7 +28,7 @@ object MemberProjection {
     const val LEGACY_REASON = "legacy"
 
     fun project(view: ChainView, facts: Map<String, MemberFacts>, legacyRemoved: Map<String, LegacyRemoval>, now: Long): List<ProjectedMember> {
-        val ids = (view.state.members.keys + facts.keys + legacyRemoved.keys).toSortedSet()
+        val ids = (view.state.members.keys + facts.keys + legacyRemoved.keys).sorted()
         return ids.mapNotNull { id -> rowFor(id, view, facts[id], legacyRemoved[id], now) }
     }
 

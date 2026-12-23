@@ -1,6 +1,7 @@
 package com.fileapex.data.identity
 
 import com.fileapex.data.db.seal.FieldSealer
+import com.fileapex.data.seal.SealedFiles
 import com.fileapex.data.seal.SealedText
 import com.fileapex.platform.DesktopPlatformPaths
 import java.io.File
@@ -28,5 +29,5 @@ actual fun readPeerDeviceNameLabels(): StoredPeerLabels {
 
 actual fun persistPeerDeviceNameLabels(labels: List<PeerDeviceNameLabel>) {
     labelsFile().parentFile?.mkdirs()
-    SealedText.writeFile(labelsFile(), PURPOSE, DeviceNamePeerLabelsStore.encode(labels))
+    SealedFiles.writeFile(labelsFile(), PURPOSE, DeviceNamePeerLabelsStore.encode(labels))
 }

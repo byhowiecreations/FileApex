@@ -1,5 +1,7 @@
 package com.fileapex.iroh
 
+import com.fileapex.network.loopback.asLoopbackConnection
+import com.fileapex.network.loopback.LoopbackConnection
 import com.fileapex.util.TestPorts
 import java.net.InetAddress
 import java.net.ServerSocket
@@ -301,8 +303,12 @@ class IrohBridgeTest {
     }
 
     /** A connection the client already tore down: closing the output half then fails, as ENOTCONN does on Android. */
-    private class HungUpSocket : Socket() {
+    private class HungUpSocket : LoopbackConnection {
+        override val localPort = 0
+        override fun read(buffer: ByteArray) = -1
+        override fun write(bytes: ByteArray) = Unit
         override fun shutdownOutput() = throw java.net.SocketException("shutdown failed: ENOTCONN (Transport endpoint is not connected)")
+        override fun close() = Unit
     }
 
     @Test
@@ -318,7 +324,7 @@ class IrohBridgeTest {
         servers += server
         Socket(InetAddress.getLoopbackAddress(), server.localPort).use { client ->
             server.accept().use { accepted ->
-                IrohBridge.finishOutput(accepted)
+                IrohBridge.finishOutput(accepted.asLoopbackConnection())
                 assertTrue(accepted.isOutputShutdown)
                 assertEquals(-1, client.getInputStream().read())
             }

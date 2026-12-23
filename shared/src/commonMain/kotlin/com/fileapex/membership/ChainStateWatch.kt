@@ -1,5 +1,7 @@
 package com.fileapex.membership
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlin.random.Random
@@ -37,7 +39,7 @@ class ChainStateWatch(
         val changes = ArrayDeque<Long>()
     }
 
-    private val lock = Any()
+    private val lock = Lock()
     private val peers = LinkedHashMap<String, Peer>()
     private val flapping = LinkedHashSet<String>()
     private val slots = Semaphore(MAX_PULLS)
@@ -50,21 +52,21 @@ class ChainStateWatch(
         while (peers.size > MAX_PEERS) peers.remove(peers.keys.first())
     }
 
-    private fun count(reason: String) = synchronized(lock) { pulls[reason] = (pulls[reason] ?: 0L) + 1L }
+    private fun count(reason: String) = lock.withLock { pulls[reason] = (pulls[reason] ?: 0L) + 1L }
 
     /** A peer showed [theirs]; null means it showed none (an older build), which only the tick and the safety net cover. */
     suspend fun note(peerId: String, theirs: ChainStateField?) {
         if (theirs == null) return
         val mine = own()
         val t = now()
-        val head = synchronized(lock) { decide(peerId, theirs, mine, t) } ?: return
+        val head = lock.withLock { decide(peerId, theirs, mine, t) } ?: return
         try {
             val wait = jitterMs()
             if (wait > 0L) delay(wait)
             count("state")
             val answered = pull(peerId)
             if (answered && own().let { it.seq == theirs.seq && it.head == theirs.head }) {
-                synchronized(lock) { peers[peerId]?.attempts?.remove(head) }
+                lock.withLock { peers[peerId]?.attempts?.remove(head) }
             }
         } finally {
             slots.release()
@@ -110,7 +112,7 @@ class ChainStateWatch(
         val answering = LinkedHashSet<String>()
         for (id in ids) {
             val t = now()
-            val due = synchronized(lock) {
+            val due = lock.withLock {
                 val p = peer(id)
                 when {
                     p.heardAt > 0L && t - p.heardAt <= CONTACT_WINDOW_MS -> { answering += id; false }
@@ -120,7 +122,7 @@ class ChainStateWatch(
             if (!due) continue
             count("tick")
             val ok = pull(id)
-            synchronized(lock) {
+            lock.withLock {
                 val p = peer(id)
                 if (ok) {
                     p.heardAt = now()
@@ -141,7 +143,7 @@ class ChainStateWatch(
      * it: a key change or a removal that a missed push left unknown is then found within a minute, as before. One that
      * has been away for a while stays on the back-off table, so a device that is off does not get a request every sweep.
      */
-    fun unreached(peerId: String) = synchronized(lock) {
+    fun unreached(peerId: String) = lock.withLock {
         peers[peerId]?.let { p ->
             if (p.heardAt > 0L && now() - p.heardAt <= CONTACT_WINDOW_MS) {
                 p.heardAt = 0L
@@ -152,25 +154,25 @@ class ChainStateWatch(
         Unit
     }
 
-    fun safetyNetDue(): Boolean = synchronized(lock) { netAt?.let { now() - it >= SAFETY_NET_MS } ?: true }
+    fun safetyNetDue(): Boolean = lock.withLock { netAt?.let { now() - it >= SAFETY_NET_MS } ?: true }
 
     /** Asks every peer once, whatever it showed. A pull that changes this device's chain means a push or a state read was missed. */
     suspend fun runSafetyNet(ids: Collection<String>) {
         if (ids.isEmpty()) return
-        synchronized(lock) { netAt = now() }
+        lock.withLock { netAt = now() }
         for (id in ids) {
             val before = own()
             count("net")
             if (pull(id) && own().let { it.seq != before.seq || it.head != before.head }) {
-                synchronized(lock) { heals++ }
+                lock.withLock { heals++ }
                 report("chain safety net found a change that no push or state read had brought")
             }
         }
     }
 
-    fun counters(): ChainSyncCounters = synchronized(lock) { ChainSyncCounters(equalReads, pulls.toMap(), heals, flapping.toSet()) }
+    fun counters(): ChainSyncCounters = lock.withLock { ChainSyncCounters(equalReads, pulls.toMap(), heals, flapping.toSet()) }
 
-    fun trackedPeers(): Int = synchronized(lock) { peers.size }
+    fun trackedPeers(): Int = lock.withLock { peers.size }
 
     fun summary(): String = counters().let {
         "chain sync: equal reads ${it.equalReads}, pulls ${it.pulls.entries.joinToString(",") { e -> "${e.key}=${e.value}" }}, " +

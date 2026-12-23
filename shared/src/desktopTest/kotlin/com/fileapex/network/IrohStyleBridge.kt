@@ -12,7 +12,7 @@ import java.util.concurrent.Executors
  * registered in [TlsBridgeRegistry] as [deviceId], which is how the server learns who is calling. [port] is what a
  * client dials (as an Iroh bridge port, plain HTTP over loopback).
  */
-internal class IrohStyleBridge(private val bridgePort: Int, private val deviceId: String) : AutoCloseable {
+internal class IrohStyleBridge(private val bridgePort: Int, private val deviceId: String, private val pin: String = "test-pin") : AutoCloseable {
     private val listener = ServerSocket(0, 50, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
     private val pool = Executors.newCachedThreadPool { Thread(it, "iroh-style-bridge").apply { isDaemon = true } }
     val port: Int = listener.localPort
@@ -31,7 +31,7 @@ internal class IrohStyleBridge(private val bridgePort: Int, private val deviceId
         try {
             val server = Socket(InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), bridgePort)
             sourcePort = server.localPort
-            TlsBridgeRegistry.register(sourcePort, BridgedPeer(deviceId, "test-pin", "127.0.0.1"))
+            TlsBridgeRegistry.register(sourcePort, BridgedPeer(deviceId, pin, "127.0.0.1"))
             val upstream = pool.submit { copy(client, server) }
             copy(server, client)
             upstream.cancel(true)

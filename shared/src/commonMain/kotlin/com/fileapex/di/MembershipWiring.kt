@@ -1,5 +1,6 @@
 package com.fileapex.di
 
+import kotlin.concurrent.Volatile
 import com.fileapex.data.db.FileApexDatabase
 import com.fileapex.data.db.RoomChainStore
 import com.fileapex.data.db.RoomPairingMarks
@@ -30,6 +31,7 @@ import com.fileapex.membership.IdentityChangeRequester
 import com.fileapex.network.HttpIdentityChangeLink
 import com.fileapex.membership.MembershipChainLog
 import com.fileapex.membership.MembershipHub
+import com.fileapex.membership.PairSecretBook
 import com.fileapex.network.FileApexClient
 import com.fileapex.network.HttpChainTransport
 import com.fileapex.network.UnpinnedChainTransport
@@ -37,6 +39,8 @@ import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -44,7 +48,7 @@ import kotlinx.coroutines.launch
 
 /** Builds the membership layer of this device from the app's database and client, and runs its schedule. */
 internal object MembershipWiring {
-    fun create(database: FileApexDatabase, repository: DeviceRepository, client: FileApexClient): MembershipHub? {
+    fun create(database: FileApexDatabase, repository: DeviceRepository, client: FileApexClient, pairSecretBook: PairSecretBook): MembershipHub? {
         val signer = ChainSigning.provider() ?: return null
         val chainLog = MembershipChainLog(RoomChainStore(database.chainDao())) { signer.deviceId }
         val applier = ChainApplier(
@@ -127,6 +131,22 @@ internal object MembershipWiring {
                 now = TimeUtils::now
             )
         }
+        val pinExchange = com.fileapex.security.tls.TlsPinExchange(repository, client)
+        val clusterKeySync = com.fileapex.cloud.seal.ClusterKeySync(
+            online = { FileApexServices.presenceMonitor.onlineDeviceIds.value },
+            devices = { repository.listDevices() },
+            chain = { chainLog.view().state },
+            exchange = { device -> pinExchange.with(device)?.let { if (it.outcome == null) null else it.theirKeyId } },
+            hasSecret = { pairSecretBook.sending(it) != null }
+        )
+        val keyRenewal = com.fileapex.cloud.seal.ClusterKeyRenewal(
+            signer.deviceId, chain = { chainLog.view().state }, devices = { repository.listDevices() }, agreed = pairSecretBook::agreed
+        )
+        val pairSecrets = PairSecretWiring.create(
+            signer.deviceId, database, pairSecretBook, repository, client,
+            chain = { chainLog.view().state },
+            onAgreed = { keyRenewal.check(); clusterKeySync.poke() }
+        )
         return MembershipHub(
             chainLog, chainReplicator, chainTick, chainRoster,
             replaceCluster = { keep ->
@@ -150,7 +170,7 @@ internal object MembershipWiring {
                         hardwareHash = com.fileapex.platform.HardwareId.local,
                         peers = { repository.listDevices().filterNot { it.isRemoved || it.deviceId == own.deviceId || it.deviceId == former }.map { it.deviceId } },
                         link = HttpIdentityChangeLink(repository, client),
-                        nonce = { java.util.UUID.randomUUID().toString() },
+                        nonce = { com.fileapex.util.randomUuidString() },
                         pause = { delay(IDENTITY_CHANGE_POLL_MS) },
                         maxPolls = (IDENTITY_CHANGE_TTL_MS / IDENTITY_CHANGE_POLL_MS).toInt()
                     ).run { com.fileapex.security.IdentityChangeNotice.requesting(it) }
@@ -172,7 +192,10 @@ internal object MembershipWiring {
             },
             keyRotation = keyRotation,
             tlsRotation = tlsRotation,
-            e2eeSchedule = e2eeSchedule
+            e2eeSchedule = e2eeSchedule,
+            clusterKeySync = clusterKeySync,
+            pairSecrets = pairSecrets,
+            clusterKeyRenewal = keyRenewal.takeIf { pairSecrets != null }
         )
     }
 
@@ -202,8 +225,8 @@ internal object MembershipWiring {
         teardownScope.launch { cancellableCatching("MembershipWiring: com.fileapex.network.sendWakeBroadcast") { com.fileapex.network.sendWakeBroadcast() } }
     }
 
-    /** Waits for the signing identity, then catches up with a peer when it comes online and every minute runs the chain tick. */
-    fun start(scope: CoroutineScope, hub: () -> MembershipHub?, onlineIds: StateFlow<Set<String>>) {
+    /** Waits for the signing identity, then catches up with a peer when it comes online and every minute runs the chain tick. Cancelling the job stops all of it. */
+    fun start(scope: CoroutineScope, hub: () -> MembershipHub?, onlineIds: StateFlow<Set<String>>): Job =
         scope.launch {
             var ready: MembershipHub? = null
             repeat(WAIT_ATTEMPTS) {
@@ -214,10 +237,16 @@ internal object MembershipWiring {
             val running = ready ?: return@launch
             cancellableCatching { running.prepare() }.onFailure { println("MembershipWiring: preparing the roster failed - ${it::class.simpleName}") }
             com.fileapex.cloud.device.DeviceIdentity.onChainReady()
-            scope.launch {
+            launch { running.pairSecrets?.sync?.run() }
+            launch { running.clusterKeySync?.run() }
+            launch {
                 var known = emptySet<String>()
                 onlineIds.collect { ids ->
-                    (ids - known).forEach { cancellableCatching("MembershipWiring: running.chainReplicator.reconcile") { running.chainReplicator.reconcile(it) } }
+                    (ids - known).forEach {
+                        cancellableCatching("MembershipWiring: running.chainReplicator.reconcile") { running.chainReplicator.reconcile(it) }
+                        running.pairSecrets?.sync?.cameOnline(it)
+                        running.clusterKeySync?.cameOnline(it)
+                    }
                     known = ids
                 }
             }
@@ -226,6 +255,9 @@ internal object MembershipWiring {
                 cancellableCatching {
                     running.applyChain()
                     running.chainTick.tick(running.chainRoster(), onlineIds.value, com.fileapex.security.tls.LocalTlsInfo.pin)
+                    running.pairSecrets?.sync?.poke()
+                    running.clusterKeyRenewal?.check()
+                    running.clusterKeySync?.poke()
                     running.keyRotation?.tick()
                     running.tlsRotation?.tick()
                     running.e2eeSchedule?.tick()
@@ -244,14 +276,13 @@ internal object MembershipWiring {
                     }
                     if (!settled && (self.previousDeviceId.isNotBlank() || former != null) && due) {
                         lastIdentityAsk = com.fileapex.util.TimeUtils.now()
-                        scope.launch { cancellableCatching { running.continueUnderNewId() }.onFailure { println("MembershipWiring: asking a member to continue under the new id failed - ${it::class.simpleName}") } }
+                        launch { cancellableCatching { running.continueUnderNewId() }.onFailure { println("MembershipWiring: asking a member to continue under the new id failed - ${it::class.simpleName}") } }
                     }
                 }.onFailure { println("MembershipWiring: tick failed - ${it::class.simpleName}") }
                 if (++ticks % SUMMARY_EVERY_TICKS == 0) running.chainWatch?.let { com.fileapex.platform.Diagnostics.log(it.summary()) }
                 delay(TICK_MS)
             }
         }
-    }
 
     @Volatile
     private var lastIdentityAsk = 0L

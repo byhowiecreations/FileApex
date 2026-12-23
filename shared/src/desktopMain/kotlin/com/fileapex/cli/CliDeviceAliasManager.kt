@@ -1,7 +1,7 @@
 package com.fileapex.cli
 
 import com.fileapex.data.db.PairedDeviceEntity
-import com.fileapex.data.seal.SealedText
+import com.fileapex.data.seal.SealedFiles
 import com.fileapex.platform.DesktopPlatformPaths
 import com.fileapex.util.cancellableCatching
 import java.io.File
@@ -30,7 +30,7 @@ object CliDeviceAliasManager {
 
     @Synchronized
     fun load(): AliasConfig {
-        val text = SealedText.readFile(aliasFile, PURPOSE)
+        val text = SealedFiles.readFile(aliasFile, PURPOSE)
         if (text.isEmpty()) return AliasConfig()
         return cancellableCatching("CliDeviceAliasManager load") { json.decodeFromString<AliasConfig>(text) }.getOrDefault(AliasConfig())
     }
@@ -57,7 +57,7 @@ object CliDeviceAliasManager {
             slugToDeviceId = nextSlugToId,
             deviceIdToSlug = nextIdToSlug
         )
-        return SealedText.writeFile(aliasFile, PURPOSE, json.encodeToString(updated))
+        return SealedFiles.writeFile(aliasFile, PURPOSE, json.encodeToString(updated))
     }
 
     @Synchronized

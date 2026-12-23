@@ -289,6 +289,19 @@ class TlsPinAnnouncementTest {
         }
     }
 
+    // FA-117: the key exchange has to know which key the other device answered with, also when it is not the better one.
+    @Test
+    fun theKeyThePeerAnsweredWithIsReportedOnlyForATrustedSender() = runBlocking {
+        repo.adoptFromPairing(peer())
+        val theirs = ClusterRecordKey.generate(3)
+        val payload = """{"pin":"$pinB","tlsPort":9443,"issuedAtEpochMs":$now,"clusterKey":${kotlinx.serialization.json.JsonPrimitive(theirs.toJson())}}"""
+        val sealed = TlsPinAnnouncement("peer", "peer-key", FakeCrypto("peer-key").encrypt(payload.encodeToByteArray(), "peer", "me", "my-key"))
+        val taken = mutableListOf<String>()
+        TlsPinAnnouncements.accept(repo, sealed, "me", now, FakeCrypto("my-key"), senderMayCommand = { true }, takeClusterKey = { taken += it.id })
+        TlsPinAnnouncements.accept(repo, sealed, "me", now, FakeCrypto("my-key"), senderMayCommand = { false }, takeClusterKey = { taken += it.id })
+        assertEquals(listOf(theirs.id), taken)
+    }
+
     @Test
     fun aClusterKeyFromAnUnauthenticatedSenderIsIgnored() = runBlocking {
         var stored = ""

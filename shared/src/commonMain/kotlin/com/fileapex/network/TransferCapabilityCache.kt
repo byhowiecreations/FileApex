@@ -2,7 +2,7 @@ package com.fileapex.network
 
 import com.fileapex.network.FileApexClient.Companion.HEALTH_PROBE_TIMEOUT_MS
 import com.fileapex.util.TimeUtils
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 import com.fileapex.util.cancellableCatching
 
 /**

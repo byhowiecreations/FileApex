@@ -36,8 +36,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.fileapex.data.bulletin.BulletinMediaHelper
 import com.fileapex.domain.preview.FilePreviewManager
+import com.fileapex.platform.PhotosAssets
 import com.fileapex.platform.decodeBase64Bytes
 import com.fileapex.platform.decodeImageBytes
+import com.fileapex.platform.decodeLocalImageFile
 import com.fileapex.util.cancellableCatching
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -45,6 +47,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
 class NotesAttachmentTransportState(
@@ -66,20 +69,18 @@ class NotesAttachmentTransportState(
     var deliveryLabel by mutableStateOf<String?>(null)
 }
 
+private val NOTES_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
+
 fun notesAttachmentIsImage(name: String?): Boolean {
     if (name.isNullOrBlank()) return false
-    return name.endsWith(".jpg") ||
-        name.endsWith(".jpeg") ||
-        name.endsWith(".png") ||
-        name.endsWith(".webp") ||
-        name.endsWith(".gif") ||
-        name.endsWith(".bmp") ||
-        name.endsWith(".heic")
+    // iPhone originals are upper case: IMG_1234.HEIC.
+    return name.substringAfterLast('.', "").lowercase() in NOTES_IMAGE_EXTENSIONS
 }
 
 suspend fun loadNotesAttachmentBitmap(path: String?, fileName: String?): ImageBitmap? {
     if (path.isNullOrBlank() || !notesAttachmentIsImage(fileName)) return null
     return withContext(Dispatchers.IO) {
+        if (PhotosAssets.at(path) != null) return@withContext decodeLocalImageFile(path, NOTES_THUMB_MAX_EDGE)
         cancellableCatching("NotesAttachmentTransport loadNotesAttachmentBitmap") {
             val bytes = FilePreviewManager.readLocalBytesCapped(path, NOTES_THUMB_MAX_BYTES)
             decodeImageBytes(bytes, maxEdge = NOTES_THUMB_MAX_EDGE)

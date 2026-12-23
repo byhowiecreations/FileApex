@@ -124,11 +124,11 @@ object ClipboardSharePolicy {
 
     fun canUseCellularFcm(
         viaCellularEnabled: Boolean,
-        selfIsAndroid: Boolean,
+        selfCanSend: Boolean,
         peerIsAndroid: Boolean,
         googleLinked: Boolean
     ): Boolean {
-        return viaCellularEnabled && selfIsAndroid && peerIsAndroid && googleLinked
+        return viaCellularEnabled && selfCanSend && peerIsAndroid && googleLinked
     }
 
     fun parseDeviceIdSet(raw: String): Set<String> {

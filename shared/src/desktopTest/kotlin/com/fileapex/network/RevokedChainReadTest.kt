@@ -1,5 +1,6 @@
 package com.fileapex.network
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import com.fileapex.util.TestPorts
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.device.DeviceRepository
@@ -72,7 +73,7 @@ class RevokedChainReadTest {
             assertTrue(repo.isDeviceIdRevoked(revokedId))
         }
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        val signer = EcEventSigner(hostId, pair.private, pair.public)
+        val signer = EcEventSigner(hostId, JcaEcdsaP256Signer(pair.private, pair.public))
         val log = MembershipChainLog(InMemoryChainStore())
         val transport = object : ChainTransport {
             override suspend fun push(peerId: String, records: List<com.fileapex.membership.ChainRecord>, profiles: List<com.fileapex.domain.peer.PeerNodeState>) = null

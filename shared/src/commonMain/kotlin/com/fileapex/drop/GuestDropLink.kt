@@ -1,6 +1,7 @@
 package com.fileapex.drop
 
-import java.util.Base64
+import com.fileapex.util.Base64Url
+
 
 /**
  * What the sender hands out: `https://getfileapex.com/drop/#v1.<payload>`. Everything the page needs sits after the hash,
@@ -24,7 +25,7 @@ data class GuestDropLink(
             listOf(endpointId, relayUrl, dropId, secret, expiresAtMs.toString(), sizeBytes.toString(), name)
         }
         val prefix = if (guestKeys > 0) PREFIX_V2 else PREFIX_V1
-        return prefix + Base64.getUrlEncoder().withoutPadding().encodeToString(fields.joinToString("\n").encodeToByteArray())
+        return prefix + Base64Url.encode(fields.joinToString("\n").encodeToByteArray())
     }
 
     companion object {
@@ -47,7 +48,7 @@ data class GuestDropLink(
             val payload = text.substring(start + (if (keyed) PREFIX_V2 else PREFIX_V1).length).takeWhile { !it.isWhitespace() }
             if (payload.isEmpty() || payload.length > MAX_LINK) return null
             val decoded = try {
-                Base64.getUrlDecoder().decode(payload).decodeToString()
+                Base64Url.decode(payload).decodeToString()
             } catch (_: IllegalArgumentException) {
                 return null
             }

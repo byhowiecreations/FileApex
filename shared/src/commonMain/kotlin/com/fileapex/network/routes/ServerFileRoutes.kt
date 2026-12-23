@@ -1,7 +1,10 @@
 package com.fileapex.network.routes
 
+import com.fileapex.io.*
+import com.fileapex.concurrent.withLock
 import com.fileapex.network.FileApexServer
 import com.fileapex.network.isPathAllowed
+import com.fileapex.network.sharedPath
 import com.fileapex.network.targetPathParam
 import com.fileapex.network.InFlightSegmentBytes
 import com.fileapex.network.RangeLedger
@@ -16,27 +19,22 @@ import com.fileapex.network.TransferRuntime
 import com.fileapex.network.TransferTransactionJournal
 import com.fileapex.platform.UniqueFileNames
 import com.fileapex.platform.notifyFilesReceived
+import com.fileapex.platform.releaseLocalFile
+import com.fileapex.platform.withLocalFile
 import com.fileapex.util.cancellableCatching
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.call
 import io.ktor.server.request.receiveChannel
-import io.ktor.server.response.header
 import io.ktor.server.response.respond
-import io.ktor.server.response.respondOutputStream
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.io.files.Path
-import kotlinx.io.files.SystemFileSystem
 
 internal fun Route.registerFileRoutes(server: FileApexServer) {
     get("/api/v1/files/stream") {
@@ -46,61 +44,13 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
             if (rawPath.isBlank()) {
                 return@cancellableCatching call.respond(HttpStatusCode.BadRequest)
             }
-            val pathStr = if (rawPath == "/" || rawPath == "\\") {
-                server.identityProvider().rootPath
-            } else {
-                rawPath
-            }
+            val pathStr = server.sharedPath(rawPath)
             if (!server.isPathAllowed(pathStr)) {
                 call.respond(HttpStatusCode.Forbidden, "Path outside shared root")
                 return@cancellableCatching
             }
-            val filePath = Path(pathStr)
-
-            val fileMetadata = SystemFileSystem.metadataOrNull(filePath)
-            if (SystemFileSystem.exists(filePath) && fileMetadata?.isDirectory != true) {
-                val fileSize = fileMetadata?.size?.coerceAtLeast(0L) ?: 0L
-                val offset = TransferResumeProtocol.parseByteOffset(
-                    queryOffset = call.request.queryParameters[TransferResumeProtocol.OFFSET_QUERY],
-                    rangeHeader = call.request.headers[HttpHeaders.Range]
-                )
-                if (offset > fileSize) {
-                    call.response.header(HttpHeaders.ContentRange, "bytes */$fileSize")
-                    call.respond(HttpStatusCode.RequestedRangeNotSatisfiable)
-                    return@cancellableCatching
-                }
-                val requestedLength = call.request.queryParameters[TransferResumeProtocol.LENGTH_QUERY]
-                    ?.toLongOrNull()
-                    ?.takeIf { it > 0L }
-                val toEnd = (fileSize - offset).coerceAtLeast(0L)
-                val remaining = requestedLength?.coerceAtMost(toEnd) ?: toEnd
-                val partial = offset > 0L || remaining < fileSize
-                call.response.header(HttpHeaders.AcceptRanges, "bytes")
-                if (partial && remaining > 0L) {
-                    val endInclusive = offset + remaining - 1L
-                    call.response.header(
-                        HttpHeaders.ContentRange,
-                        "bytes $offset-$endInclusive/$fileSize"
-                    )
-                }
-                if (remaining == 0L) {
-                    call.respond(if (partial) HttpStatusCode.PartialContent else HttpStatusCode.OK)
-                    return@cancellableCatching
-                }
-                call.respondOutputStream(
-                    contentType = ContentType.Application.OctetStream,
-                    status = if (partial) HttpStatusCode.PartialContent else HttpStatusCode.OK,
-                    contentLength = remaining
-                ) {
-                    withContext(TransferRuntime.inbound) {
-                        SocketFileStreamer.streamFromOffset(pathStr, offset, byteLimit = remaining) { buffer, length ->
-                            write(buffer, 0, length)
-                        }
-                    }
-                }
-            } else {
-                call.respond(HttpStatusCode.NotFound)
-            }
+            // A peer asks for one file in several ranges, so the export stays for the next one; the cache limit removes it later.
+            withLocalFile(pathStr, release = { releaseLocalFile(it, keep = true) }) { call.respondFileRange(pathStr) }
         }.onFailure { error ->
             server.onLog("GET /api/v1/files/stream failed", error)
             call.respond(HttpStatusCode.InternalServerError, "stream_failed")
@@ -175,6 +125,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
             // One part per transaction: a retry resumes its own bytes, a different upload of the
             // same name never writes into it. Uploads with no transaction keep the shared path.
             val partPath = SocketFileStreamer.partPathFor(targetPathStr, txId)
+            withContext(TransferRuntime.inbound) { server.sweepAbandonedParts(partPath) }
             val cancelKey = txId.ifBlank { partPath }
             if (ReceiverCancelRegistry.isCancelled(cancelKey)) {
                 call.respond(HttpStatusCode.Gone, ReceiverCancelRegistry.CANCELLED_BODY)
@@ -212,12 +163,11 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
             val uploadFileName = targetPathStr.substringAfterLast('/').substringAfterLast('\\')
             val trackedTotal = totalSize ?: sessionLength?.let { offset + it } ?: 0L
             val receivedOrCancelled = trackInboundUpload(uploadFileName, senderId, cancelKey, offset, trackedTotal) { onBytes ->
-                receiveCancelable(cancelKey) {
+                receiveCancelable(cancelKey, partPath) {
                     server.receiveUploadBytes(channel, partPath, offset, sessionLength, onBytes)
                 }
             }
             if (receivedOrCancelled == null) {
-                discardCancelledPart(partPath)
                 call.respond(HttpStatusCode.Gone, ReceiverCancelRegistry.CANCELLED_BODY)
                 return@cancellableCatching
             }
@@ -252,7 +202,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                 call.respond(HttpStatusCode.BadRequest, "checksum_mismatch")
                 return@cancellableCatching
             }
-            val finalPath = SocketFileStreamer.finalizePart(partPath, targetPathStr, overwrite = backup).also { java.io.File(it).parent?.let(server.localFiles::invalidateCache) }
+            val finalPath = SocketFileStreamer.finalizePart(partPath, targetPathStr, overwrite = backup).also { File(it).parent?.let(server.localFiles::invalidateCache) }
             if (txId.isNotBlank()) {
                 TransferTransactionJournal.recordCompleted(
                     transactionId = txId,
@@ -278,6 +228,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
 
     registerFileMutationRoutes(server)
     registerFileDigestRoute(server)
+    registerUploadCancelRoute(server)
 
     get("/api/v1/files/capabilities") {
         call.respondText(
@@ -310,11 +261,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                 return@cancellableCatching
             }
             val ranges = withContext(TransferRuntime.inbound) {
-                if (prepare && !ActiveSegmentWriters.isActive(target.partPath)) {
-                    RangeLedger.prepare(target.partPath, target.totalSize)
-                } else {
-                    RangeLedger.read(target.partPath, target.totalSize)
-                }
+                server.segmentRanges(target, prepare)
             }
             call.respondText(
                 text = server.json.encodeToString(
@@ -354,7 +301,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
             ActiveSegmentWriters.enter(target.partPath)
             val receivedOrCancelled = try {
                 InboundSegmentProgress.trackSegment(target.partPath, target.fileName, target.senderId, target.totalSize) { onBytes ->
-                    receiveCancelable(cancelKey) {
+                    receiveCancelable(cancelKey, target.partPath) {
                         server.receiveSegmentBytes(channel, target.partPath, target.totalSize, offset, length, onBytes)
                     }
                 }
@@ -362,7 +309,6 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                 ActiveSegmentWriters.exit(target.partPath)
             }
             if (receivedOrCancelled == null) {
-                discardCancelledPart(target.partPath)
                 call.respond(HttpStatusCode.Gone, ReceiverCancelRegistry.CANCELLED_BODY)
                 return@cancellableCatching
             }
@@ -410,7 +356,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                         RangeLedger.delete(target.partPath)
                         return@withContext null
                     }
-                    val finalized = SocketFileStreamer.finalizePart(target.partPath, target.resolvedPath).also { java.io.File(it).parent?.let(server.localFiles::invalidateCache) }
+                    val finalized = SocketFileStreamer.finalizePart(target.partPath, target.resolvedPath).also { File(it).parent?.let(server.localFiles::invalidateCache) }
                     RangeLedger.delete(target.partPath)
                     if (target.txId.isNotBlank()) {
                         TransferTransactionJournal.recordCompleted(
@@ -461,7 +407,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
                 return@cancellableCatching
             }
             if (server.denyWrite(call, pathStr)) return@cancellableCatching
-            val dir = java.io.File(pathStr)
+            val dir = File(pathStr)
             dir.mkdirs().also { dir.parent?.let(server.localFiles::invalidateCache) }
             call.respondText("ok", ContentType.Text.Plain, HttpStatusCode.Created)
         }.onFailure { error ->
@@ -469,67 +415,6 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
             call.respond(HttpStatusCode.InternalServerError, "mkdir_failed")
         }
     }
-}
-
-private class SegmentTarget(
-    val resolvedPath: String,
-    val partPath: String,
-    val totalSize: Long,
-    val txId: String,
-    val senderId: String,
-    val fileName: String
-)
-
-private val finalizeLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
-
-/** Finishing one file never waits for finishing another; only the same file is serialised. */
-private fun finalizeLockFor(partPath: String): Mutex = finalizeLocks.getOrPut(partPath) { Mutex() }
-
-/** Parts with an upload-segment request still writing; prepare must not delete them. */
-private object ActiveSegmentWriters {
-    private val counts = HashMap<String, Int>()
-
-    fun enter(partPath: String) = synchronized(counts) {
-        counts[partPath] = (counts[partPath] ?: 0) + 1
-    }
-
-    fun exit(partPath: String) = synchronized(counts) {
-        val next = (counts[partPath] ?: 1) - 1
-        if (next <= 0) counts.remove(partPath) else counts[partPath] = next
-    }
-
-    fun isActive(partPath: String): Boolean = synchronized(counts) { counts.containsKey(partPath) }
-}
-
-private suspend fun resolveSegmentTarget(server: FileApexServer, call: ApplicationCall): SegmentTarget? {
-    val preferred = server.targetPathParam(call)?.takeIf { it.isNotBlank() }
-    val totalSize = call.request.queryParameters[TransferResumeProtocol.TOTAL_SIZE_QUERY]?.toLongOrNull()
-    if (preferred == null || totalSize == null || totalSize <= 0L) {
-        call.respond(HttpStatusCode.BadRequest, "segment_target_invalid")
-        return null
-    }
-    if (!server.isPathAllowed(preferred)) {
-        call.respond(HttpStatusCode.Forbidden, "Path outside shared root")
-        return null
-    }
-    val resolved = UniqueFileNames.resolve(preferred)
-    if (!server.isPathAllowed(resolved)) {
-        call.respond(HttpStatusCode.Forbidden, "Path outside shared root")
-        return null
-    }
-    if (server.denyWrite(call, resolved)) return null
-    val senderId = call.request.queryParameters["from"]
-        ?: call.request.queryParameters[TransferResumeProtocol.SENDER_DEVICE_ID_QUERY]
-        ?: ""
-    val segmentTxId = call.request.queryParameters[TransferResumeProtocol.TRANSACTION_ID_QUERY].orEmpty()
-    return SegmentTarget(
-        resolvedPath = resolved,
-        partPath = SocketFileStreamer.segmentPartPathFor(resolved, segmentTxId),
-        totalSize = totalSize,
-        txId = call.request.queryParameters[TransferResumeProtocol.TRANSACTION_ID_QUERY].orEmpty(),
-        senderId = senderId,
-        fileName = resolved.substringAfterLast('/').substringAfterLast('\\')
-    )
 }
 
 private fun announceReceivedFile(
@@ -543,7 +428,7 @@ private fun announceReceivedFile(
         .substringAfterLast('/')
         .substringAfterLast('\\')
     if (receivedName.isBlank()) return
-    val uploadFile = java.io.File(finalPath)
+    val uploadFile = File(finalPath)
     if (com.fileapex.update.BulletinApkUpdatePolicy.shouldAutoUpdateDirectFile(
             receivedName,
             uploadFile.length(),

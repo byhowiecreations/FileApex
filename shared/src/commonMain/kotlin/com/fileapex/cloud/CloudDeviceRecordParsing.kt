@@ -11,9 +11,8 @@ object CloudDeviceRecordParsing {
             lastKnownIp = data["lastKnownIp"]?.toString().orEmpty(),
             port = (data["port"] as? Number)?.toInt()
                 ?: data["port"]?.toString()?.toIntOrNull()
-                ?: 8080,
+                ?: 0,
             publicKeyHash = data["publicKeyHash"]?.toString().orEmpty(),
-            rootPath = data["rootPath"]?.toString().orEmpty(),
             platform = data["platform"]?.toString().orEmpty(),
             clientVersion = data["clientVersion"]?.toString().orEmpty(),
             clientVersionCode = (data["clientVersionCode"] as? Number)?.toInt()

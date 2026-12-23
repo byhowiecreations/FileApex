@@ -1,9 +1,8 @@
 package com.fileapex.friends.transfer
 
-import java.io.FileNotFoundException
-import java.io.IOException
-import java.nio.file.AccessDeniedException
-import java.nio.file.NoSuchFileException
+import com.fileapex.platform.isFileAccessFailure
+import kotlinx.io.files.FileNotFoundException
+import kotlinx.io.IOException
 
 /** Why a send failed, as a short code the transfer row turns into words. Codes only: nothing about the file, friend or address. */
 object FriendFailure {
@@ -17,7 +16,7 @@ object FriendFailure {
     fun of(e: Throwable): String {
         val message = e.message.orEmpty()
         return when {
-            e is FileNotFoundException || e is NoSuchFileException || e is AccessDeniedException -> FILE
+            e is FileNotFoundException || isFileAccessFailure(e) -> FILE
             message.startsWith("friend open") -> UNREACHABLE
             message.contains("timed out") && !message.contains("ended") -> TIMEOUT
             else -> LOST

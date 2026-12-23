@@ -1,12 +1,14 @@
 package com.fileapex.friends.transfer
 
+import com.fileapex.security.crypto.secureRandomBytes
+import kotlinx.io.Sink
+import kotlinx.io.Source
+import com.fileapex.io.*
 import com.fileapex.friends.FriendsHub
-import java.io.File
-import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
-import java.security.SecureRandom
+import kotlinx.io.IOException
+
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -21,11 +23,11 @@ internal suspend fun enqueueSharedFriendFiles(friendKeys: Collection<String>, fi
             var queued = false
             try {
                 files.forEach { source ->
-                    val dir = File(File(System.getProperty("java.io.tmpdir") ?: ".", "fileapex-friends-outbox"), SecureRandom().nextLong().toString(16))
+                    val dir = File(File(tempDirectory(), "fileapex-friends-outbox"), secureRandomBytes(8).toHexString())
                     if (!dir.mkdirs()) throw IOException("Could not create friend share staging")
                     val target = File(dir, source.name)
                     copies += target
-                    source.inputStream().use { input -> target.outputStream().use { output -> copyFriendSharedSource(input, output) } }
+                    source.openSource().use { input -> target.openSink().use { output -> copyFriendSharedSource(input, output) } }
                 }
                 queued = FriendsHub.enqueueSend(key, copies, owned = true)
                 if (queued) accepted += key
@@ -36,12 +38,12 @@ internal suspend fun enqueueSharedFriendFiles(friendKeys: Collection<String>, fi
         accepted
     }
 
-internal suspend fun copyFriendSharedSource(input: InputStream, output: OutputStream) {
+internal suspend fun copyFriendSharedSource(input: Source, output: Sink) {
     val context = currentCoroutineContext()
     val buffer = ByteArray(32 * 1024)
     while (true) {
         context.ensureActive()
-        val count = input.read(buffer)
+        val count = input.readAtMostTo(buffer, 0, buffer.size)
         context.ensureActive()
         if (count < 0) return
         output.write(buffer, 0, count)

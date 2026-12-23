@@ -9,7 +9,6 @@ import android.os.Handler
 import android.os.Looper
 import com.fileapex.domain.presence.PresenceForegroundRefresh
 import com.fileapex.platform.androidApplicationContextOrNull
-import com.fileapex.util.NetworkUtils
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
 import java.util.concurrent.Executors
@@ -142,11 +141,7 @@ actual object FileApexMdnsBrowser {
                 val manager = nsdManager ?: return
                 if (!serviceInfo.serviceName.startsWith(FileApexMdns.SERVICE_NAME_PREFIX)) return
                 if (!resolvedThisWindow.add(serviceInfo.serviceName)) return
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    resolveWithServiceInfoCallback(manager, serviceInfo)
-                } else {
-                    resolveLegacy(manager, serviceInfo)
-                }
+                NsdResolver.resolve(manager, serviceInfo, resolveExecutor, ::deliverResolved)
             }
 
             override fun onServiceLost(serviceInfo: NsdServiceInfo) = Unit
@@ -187,78 +182,11 @@ actual object FileApexMdnsBrowser {
         mainHandler.postDelayed(runnable, DISCOVERY_RESTART_BASE_MS * attempt)
     }
 
-    // Pre-API 34 resolve path on devices below Android 14.
-    private fun resolveLegacy(manager: NsdManager, serviceInfo: NsdServiceInfo) {
-        cancellableCatching("resolving an mDNS service through the legacy API") {
-            val listenerClass = Class.forName("android.net.nsd.NsdManager\$ResolveListener")
-            val proxy = java.lang.reflect.Proxy.newProxyInstance(
-                listenerClass.classLoader,
-                arrayOf(listenerClass)
-            ) { _, method, args ->
-                when (method.name) {
-                    "onResolveFailed" -> println("FileApexMdnsBrowser: resolve failed code=${args?.getOrNull(1)}")
-                    "onServiceResolved" -> (args?.getOrNull(0) as? NsdServiceInfo)?.let { deliverResolved(it) }
-                }
-                null
-            }
-            manager.javaClass.getMethod("resolveService", NsdServiceInfo::class.java, listenerClass)
-                .invoke(manager, serviceInfo, proxy)
-        }
-    }
-
-    private fun resolveWithServiceInfoCallback(manager: NsdManager, serviceInfo: NsdServiceInfo) {
-        val serviceCallback = object : NsdManager.ServiceInfoCallback {
-            override fun onServiceInfoCallbackRegistrationFailed(errorCode: Int) {
-                println("FileApexMdnsBrowser: callback registration failed code=$errorCode")
-            }
-
-            override fun onServiceUpdated(info: NsdServiceInfo) {
-                deliverResolved(info)
-                try {
-                    manager.unregisterServiceInfoCallback(this)
-                } catch (_: IllegalArgumentException) {
-                }
-            }
-
-            override fun onServiceLost() {
-                try {
-                    manager.unregisterServiceInfoCallback(this)
-                } catch (_: IllegalArgumentException) {
-                }
-            }
-
-            override fun onServiceInfoCallbackUnregistered() = Unit
-        }
-        manager.registerServiceInfoCallback(serviceInfo, resolveExecutor, serviceCallback)
-    }
-
     private fun deliverResolved(info: NsdServiceInfo) {
-        val host = hostFromServiceInfo(info)
+        val host = NsdResolver.hostFrom(info)
         if (host.isEmpty() || info.port <= 0) return
         val hintedId = FileApexMdns.deviceIdFromServiceName(info.serviceName)
         callback?.invoke(host, info.port, hintedId)
-    }
-
-    private fun hostFromServiceInfo(info: NsdServiceInfo): String {
-        val addresses = buildList {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                addAll(
-                    info.hostAddresses.mapNotNull { address ->
-                        address.hostAddress?.trim()?.substringBefore('%')
-                    }
-                )
-            } else {
-                hostFromServiceInfoLegacy(info).takeIf { it.isNotEmpty() }?.let { add(it) }
-            }
-        }.filter { NetworkUtils.isPrivateLanPeerHost(it) }
-        return NetworkUtils.selectBestLanIpv4(addresses).orEmpty()
-    }
-
-    private fun hostFromServiceInfoLegacy(info: NsdServiceInfo): String {
-        val hostObj = cancellableCatching("FileApexMdnsBrowser.android: info.javaClass.getMethod") {
-            info.javaClass.getMethod("getHost").invoke(info) as? java.net.InetAddress
-        }.getOrNull()
-        return hostObj?.hostAddress?.trim().orEmpty()
     }
 
     private const val MAX_DISCOVERY_RESTART_ATTEMPTS = 5

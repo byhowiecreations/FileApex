@@ -1,12 +1,14 @@
 package com.fileapex.drop
 
+import com.fileapex.io.*
+import kotlinx.io.IOException
+import com.fileapex.security.crypto.secureRandomBytes
 import com.fileapex.friends.transfer.FriendsWire
 import com.fileapex.util.TimeUtils
-import java.io.File
-import java.security.SecureRandom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,7 +83,7 @@ class GuestDropService(
                 }
                 running
             } else {
-                val key = ByteArray(32).also { SecureRandom().nextBytes(it) }
+                val key = secureRandomBytes(32)
                 val id = GuestDropKeys.endpointId(key)
                 keyed = registrar.register(listOf(id) + guestIds, created.expiresAtMs)
                 try {
@@ -95,7 +97,7 @@ class GuestDropService(
                     endpointOnDropRelay = keyed
                     senderId = id
                     bound
-                } catch (_: java.io.IOException) {
+                } catch (_: IOException) {
                     abandon(created.id)
                     return ShareResult.Failed(ShareFailure.CouldNotStart)
                 }

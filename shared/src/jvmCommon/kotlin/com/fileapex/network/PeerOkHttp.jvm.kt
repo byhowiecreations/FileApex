@@ -27,11 +27,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okio.BufferedSink
 
-/** What a peer response may cost: control replies are small JSON, so nothing larger is read into memory. */
-internal const val MAX_PEER_RESPONSE_BYTES = 32 * 1024 * 1024
-internal const val MAX_HEADER_LINE_CHARS = 16 * 1024
-internal const val MAX_HEADER_LINES = 256
-
 /** The connect step failed (as opposed to the exchange): the caller tries the next local address. */
 internal class BoundConnectFailed(cause: Throwable) : Exception(cause)
 

@@ -295,7 +295,7 @@ actual object PendingUpdateStore {
         val offer = load()
         val candidatePath = txRecord?.finalPath?.takeIf { it.isNotBlank() }
             ?: txRecord?.targetPath?.takeIf { it.isNotBlank() }
-            ?: (if (offer?.transactionId == transactionId) offer?.localFilePath else null)
+            ?: (if (offer?.transactionId == transactionId) offer.localFilePath else null)
 
         if (!candidatePath.isNullOrBlank() && updatePackageExtensions.any { candidatePath.endsWith(it, ignoreCase = true) }) {
             val file = java.io.File(candidatePath)

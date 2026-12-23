@@ -1,9 +1,13 @@
 package com.fileapex.drop
 
+import com.fileapex.concurrent.AtomicLong
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import com.fileapex.security.crypto.constantTimeEquals
+import com.fileapex.security.crypto.secureRandomBytes
 import com.fileapex.util.TimeUtils
+import kotlin.concurrent.Volatile
 import com.fileapex.util.sha256Hex
-import java.security.MessageDigest
-import java.security.SecureRandom
 
 /** Why a download was not started. A wrong secret and an unknown id are the same answer on purpose. */
 enum class DropRefusal(val code: String) {
@@ -66,13 +70,12 @@ class GuestDrops(private val now: () -> Long = TimeUtils::now, private val maxLi
         var failures = 0
     }
 
-    private val lock = Any()
+    private val lock = Lock()
     private val entries = LinkedHashMap<String, Entry>()
-    private val random = SecureRandom()
-    private val serial = java.util.concurrent.atomic.AtomicLong()
+    private val serial = AtomicLong()
 
     /** Null when [maxLive] links are already live. */
-    fun create(path: String, name: String, sizeBytes: Long, ttlMs: Long, lastModifiedMs: Long? = null): CreatedDrop? = synchronized(lock) {
+    fun create(path: String, name: String, sizeBytes: Long, ttlMs: Long, lastModifiedMs: Long? = null): CreatedDrop? = lock.withLock {
         sweep()
         if (entries.values.count { isLive(it) } >= maxLive) return null
         val id = hex()
@@ -82,11 +85,11 @@ class GuestDrops(private val now: () -> Long = TimeUtils::now, private val maxLi
         CreatedDrop(id, secret, expires, name, sizeBytes)
     }
 
-    fun begin(id: String, secret: String): DropBegin = synchronized(lock) {
+    fun begin(id: String, secret: String): DropBegin = lock.withLock {
         sweep()
         val entry = entries[id] ?: return DropBegin.Refused(DropRefusal.Denied)
         if (entry.revoked) return DropBegin.Refused(DropRefusal.Denied)
-        if (!MessageDigest.isEqual(entry.verifier.encodeToByteArray(), verifier(secret).encodeToByteArray())) {
+        if (!constantTimeEquals(entry.verifier.encodeToByteArray(), verifier(secret).encodeToByteArray())) {
             if (++entry.failures >= MAX_FAILURES) entry.revoked = true
             return DropBegin.Refused(DropRefusal.Denied)
         }
@@ -107,25 +110,25 @@ class GuestDrops(private val now: () -> Long = TimeUtils::now, private val maxLi
         }
     }
 
-    internal fun touched(entry: Entry, lease: DropLease) = synchronized(lock) {
+    internal fun touched(entry: Entry, lease: DropLease) = lock.withLock {
         if (entry.lease === lease) entry.leaseActiveAtMs = now()
     }
 
     /** Ends the link and, through [DropLease.expired], any download running on it. */
-    fun revoke(id: String): Boolean = synchronized(lock) {
+    fun revoke(id: String): Boolean = lock.withLock {
         val entry = entries[id]?.takeIf { isLive(it) } ?: return false
         entry.revoked = true
         true
     }
 
-    fun list(): List<DropInfo> = synchronized(lock) {
+    fun list(): List<DropInfo> = lock.withLock {
         sweep()
         entries.values.filter { isLive(it) }.map { DropInfo(it.id, it.name, it.sizeBytes, it.expiresAtMs, it.lease != null) }
     }
 
-    internal fun isOver(entry: Entry): Boolean = synchronized(lock) { entry.revoked || now() > entry.expiresAtMs }
+    internal fun isOver(entry: Entry): Boolean = lock.withLock { entry.revoked || now() > entry.expiresAtMs }
 
-    internal fun finish(entry: Entry, lease: DropLease, completed: Boolean) = synchronized(lock) {
+    internal fun finish(entry: Entry, lease: DropLease, completed: Boolean): Unit = lock.withLock {
         if (entry.lease !== lease) return
         entry.lease = null
         if (completed) entry.spent = true
@@ -141,7 +144,7 @@ class GuestDrops(private val now: () -> Long = TimeUtils::now, private val maxLi
 
     private fun verifier(secret: String) = sha256Hex("fileapex-guest-drop-v1|${secret.lowercase()}".encodeToByteArray())
 
-    private fun hex() = ByteArray(16).also { random.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    private fun hex() = secureRandomBytes(16).toHexString()
 
     companion object {
         const val MIN_TTL_MS = 60_000L

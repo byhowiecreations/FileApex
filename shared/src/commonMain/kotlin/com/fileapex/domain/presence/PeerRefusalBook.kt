@@ -1,6 +1,7 @@
 package com.fileapex.domain.presence
 
-import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.Volatile
+import com.fileapex.concurrent.ConcurrentHashMap
 
 /**
  * Which roster peers refused this device's TLS certificate lately. One peer refusing can mean that peer lost its own

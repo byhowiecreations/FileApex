@@ -65,7 +65,7 @@ internal fun CompanionSettingsPage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            TransferEffectsSection()
+            if (com.fileapex.platform.PlatformFeatures.dragGestures(com.fileapex.cloud.currentPlatformLabel())) TransferEffectsSection()
         }
     }
 }

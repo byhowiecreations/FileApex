@@ -40,6 +40,18 @@ class SealedColumnsGuardTest {
         }
     }
 
+    @Test fun theDriverAcceptsEveryQuery() {
+        val refused = queries.map { it.replace(Regex(""":\w+"""), "?") }.filter { sql ->
+            try {
+                StatementPlan.of(sql, SealedColumns.STAGE_ONE)
+                false
+            } catch (_: IllegalStateException) {
+                true
+            }
+        }
+        assertEquals("the sealing driver throws on these at run time", emptyList<String>(), refused)
+    }
+
     @Test fun everySealedColumnIsATextColumnOfTheLatestSchema() {
         val dir = File(root(), "shared/schemas/com.fileapex.data.db.FileApexDatabase")
         val latest = dir.listFiles { f -> f.extension == "json" }!!.maxByOrNull { it.nameWithoutExtension.toInt() }!!

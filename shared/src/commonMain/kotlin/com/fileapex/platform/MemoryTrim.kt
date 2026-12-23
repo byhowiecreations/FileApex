@@ -1,6 +1,7 @@
 package com.fileapex.platform
 
-import java.lang.ref.WeakReference
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 
 fun interface Trimmable {
     fun trimMemory()
@@ -11,20 +12,21 @@ fun interface Trimmable {
  * themselves weakly, so a closed screen's cache is not kept alive just to be trimmed.
  */
 object MemoryTrim {
-    private val owners = mutableListOf<WeakReference<Trimmable>>()
+    private val owners = mutableListOf<WeakRef<Trimmable>>()
+    private val ownersLock = Lock()
 
     internal val defaultReport: (String) -> Unit = { Diagnostics.log(it) }
     internal var report: (String) -> Unit = defaultReport
 
     fun register(owner: Trimmable) {
-        synchronized(owners) {
+        ownersLock.withLock {
             owners.removeAll { it.get() == null }
-            if (owners.none { it.get() === owner }) owners += WeakReference(owner)
+            if (owners.none { it.get() === owner }) owners += WeakRef(owner)
         }
     }
 
     fun release() {
-        val live = synchronized(owners) {
+        val live = ownersLock.withLock {
             owners.removeAll { it.get() == null }
             owners.mapNotNull { it.get() }
         }

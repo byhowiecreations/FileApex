@@ -1,6 +1,10 @@
 package com.fileapex.network
 
-import java.security.MessageDigest
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import com.fileapex.security.crypto.Sha256Digest
+import com.fileapex.security.crypto.constantTimeEquals
+import com.fileapex.security.crypto.sha256
 
 /**
  * The one place the Browse PIN is judged. The PIN is always compared in constant time. When the owner has turned the
@@ -9,6 +13,7 @@ import java.security.MessageDigest
  * no PIN is not a guess: it is how a client learns that one is needed.
  */
 internal class PeerPinGate(limit: Int = 5, windowMs: Long = 5 * 60_000L) {
+    private val monitor = Lock()
     enum class Verdict { Accepted, Required, Locked }
 
     private val failures = AuthFailureThrottle(limit, windowMs)
@@ -30,18 +35,18 @@ internal class PeerPinGate(limit: Int = 5, windowMs: Long = 5 * 60_000L) {
         return Verdict.Required
     }
 
-    @Synchronized
     private fun forgetWhenBasisChanged(basis: String?) {
-        if (basis == lockoutBasis) return
-        failures.clearAll()
-        lockoutBasis = basis
+        monitor.withLock {
+            if (basis == lockoutBasis) return
+            failures.clearAll()
+            lockoutBasis = basis
+        }
     }
 
     private fun digestHex(value: String): String =
-        MessageDigest.getInstance("SHA-256").digest(value.encodeToByteArray()).joinToString("") { "%02x".format(it) }
+        sha256(value.encodeToByteArray()).toHexString()
 
     private fun sameSecret(a: String, b: String): Boolean {
-        val digest = MessageDigest.getInstance("SHA-256")
-        return MessageDigest.isEqual(digest.digest(a.encodeToByteArray()), digest.digest(b.encodeToByteArray()))
+        return constantTimeEquals(sha256(a.encodeToByteArray()), sha256(b.encodeToByteArray()))
     }
 }

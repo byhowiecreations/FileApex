@@ -37,7 +37,7 @@ expect object CloudAuthBackend {
     /**
      * Partial field update for display name only, caller must be an explicit user rename action.
      */
-    suspend fun patchDeviceName(uid: String, deviceId: String, deviceName: String, updatedAtEpochMs: Long, sealed: Map<String, String> = emptyMap())
+    suspend fun patchDeviceName(uid: String, deviceId: String, updatedAtEpochMs: Long, sealed: Map<String, String>)
 
     suspend fun deleteDevice(uid: String, deviceId: String)
 

@@ -1,8 +1,8 @@
 package com.fileapex.data.bulletin
 
+import kotlin.io.encoding.Base64
 import com.fileapex.data.note.NoteNotifyPolicy
 import com.fileapex.util.cancellableCatching
-import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 object BulletinMessageKind {

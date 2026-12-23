@@ -3,12 +3,12 @@ package com.fileapex.data.seal
 /**
  * Decides whether Kotlin source writes to disk in clear text. Only real code counts: comments and the text of string
  * literals are removed first, so naming a write or the sealing helpers in a comment or a message changes nothing.
- * A file is accepted when it really calls [SealedText] or [SealedStrings]; the check is per file, so a file that mixes
+ * A file is accepted when it really calls [SealedText], [SealedFiles] or [SealedStrings]; the check is per file, so a file that mixes
  * sealed and plain writes needs a reason in the guard's list.
  */
 object PlainWriteScan {
     private val write = Regex("""\.(writeText|appendText|writeBytes)\(|getSharedPreferences\(|Files\.write""")
-    private val sealing = Regex("""\bSealedText\.(seal|open|writeFile|readFile)\(|\bSealedStrings\(""")
+    private val sealing = Regex("""\bSealedText\.(seal|open)\(|\bSealedFiles\.(writeFile|readFile)\(|\bSealedStrings\(""")
 
     fun writesPlain(source: String): Boolean {
         val code = codeOnly(source)

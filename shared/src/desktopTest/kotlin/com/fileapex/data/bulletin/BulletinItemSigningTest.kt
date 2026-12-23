@@ -1,5 +1,6 @@
 package com.fileapex.data.bulletin
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import com.fileapex.membership.ChainKeyHistory
 import com.fileapex.membership.ChainRecord
 import com.fileapex.membership.EcEventSigner
@@ -20,7 +21,7 @@ class BulletinItemSigningTest {
 
     private fun signer(id: String): EventSigner {
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        return EcEventSigner(id, pair.private, pair.public)
+        return EcEventSigner(id, JcaEcdsaP256Signer(pair.private, pair.public))
     }
 
     private class FakeSignatures : BulletinSignatureDao {

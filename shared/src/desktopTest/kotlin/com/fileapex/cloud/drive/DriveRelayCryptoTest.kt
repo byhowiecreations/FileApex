@@ -1,5 +1,6 @@
 package com.fileapex.cloud.drive
 
+import com.fileapex.security.crypto.CryptoException
 import java.io.File
 import java.nio.file.Files
 import org.junit.After
@@ -62,6 +63,34 @@ class DriveRelayCryptoTest {
     }
 
     @Test
+    fun theFileFormatIsReadableWithTheJcaAloneFromItsDocumentedLayout() {
+        val plain = sampleFile((1 shl 20) + 77)
+        val key = DriveRelayCrypto.newKey()
+        val sealed = File(dir, "layout.fxe").also { DriveRelayCrypto.encryptFile(plain, it, key) }
+        val bytes = sealed.readBytes()
+        assertEquals("FXE1", bytes.copyOfRange(0, 4).decodeToString())
+        val chunk = java.nio.ByteBuffer.wrap(bytes, 4, 4).int
+        assertEquals(1 shl 20, chunk)
+        val header = bytes.copyOfRange(0, 15)
+        val prefix = bytes.copyOfRange(8, 15)
+        val out = java.io.ByteArrayOutputStream()
+        var offset = 15
+        var counter = 0
+        while (offset < bytes.size) {
+            val length = minOf(chunk + 16, bytes.size - offset)
+            val last = offset + length == bytes.size
+            val nonce = java.nio.ByteBuffer.allocate(12).put(prefix).putInt(counter).put(if (last) 1 else 0).array()
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(key, "AES"), javax.crypto.spec.GCMParameterSpec(128, nonce))
+            cipher.updateAAD(header)
+            out.write(cipher.doFinal(bytes, offset, length))
+            offset += length
+            counter++
+        }
+        assertArrayEquals(plain.readBytes(), out.toByteArray())
+    }
+
+    @Test
     fun wrongKeyFails() {
         val plain = sampleFile(5000)
         val sealed = File(dir, "sealed.fxe")
@@ -69,7 +98,7 @@ class DriveRelayCryptoTest {
         try {
             DriveRelayCrypto.decryptFile(sealed, File(dir, "out.bin"), DriveRelayCrypto.newKey())
             fail("expected a decrypt failure")
-        } catch (_: javax.crypto.AEADBadTagException) {
+        } catch (_: CryptoException) {
         }
     }
 
@@ -85,7 +114,7 @@ class DriveRelayCryptoTest {
         try {
             DriveRelayCrypto.decryptFile(sealed, File(dir, "out.bin"), key)
             fail("expected a decrypt failure")
-        } catch (_: javax.crypto.AEADBadTagException) {
+        } catch (_: CryptoException) {
         }
     }
 
@@ -102,7 +131,7 @@ class DriveRelayCryptoTest {
         try {
             DriveRelayCrypto.decryptFile(sealed, File(dir, "out.bin"), key)
             fail("expected a decrypt failure")
-        } catch (_: javax.crypto.AEADBadTagException) {
+        } catch (_: CryptoException) {
         }
     }
 }

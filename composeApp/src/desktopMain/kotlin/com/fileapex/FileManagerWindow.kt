@@ -55,7 +55,7 @@ class FileManagerWindow internal constructor(
         val now = windowState.frameOrNull()
         val userResized = kept == null || wide == null || now == null || (!moving && DesktopWindowExpansion.restore(kept, wide, now) == null)
         if (userResized) return windowState.size to windowState.position
-        return DpSize(kept!!.width.dp, kept.height.dp) to WindowPosition(kept.x.dp, kept.y.dp)
+        return DpSize(kept.width.dp, kept.height.dp) to WindowPosition(kept.x.dp, kept.y.dp)
     }
 
     internal fun decide(open: Boolean, theme: AppTheme) {

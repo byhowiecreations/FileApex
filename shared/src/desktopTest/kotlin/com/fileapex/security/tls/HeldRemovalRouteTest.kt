@@ -45,4 +45,24 @@ class HeldRemovalRouteTest {
         assertNotNull(PeerTlsRoutes.lookup("10.0.0.5", 8080))
         hold.close()
     }
+
+    @Test
+    fun routesHeldAndClosedAtTheSameTimeNeverFailAndLeaveNothingBehind() {
+        val failures = java.util.concurrent.ConcurrentLinkedQueue<Throwable>()
+        val threads = (1..4).map { n ->
+            Thread {
+                repeat(50_000) {
+                    try {
+                        PeerTlsRoutes.holdRoute("fx-$n", setOf("pin"), "10.0.0.$n", 8080, 8081).close()
+                    } catch (error: NoSuchElementException) {
+                        failures += error
+                    }
+                }
+            }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join() }
+        assertEquals(0, failures.size)
+        assertEquals(emptyList<PeerTlsEndpoint>(), PeerTlsRoutes.snapshot())
+    }
 }

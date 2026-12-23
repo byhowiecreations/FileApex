@@ -7,7 +7,7 @@ import com.fileapex.platform.renameLocalEntry
 import com.fileapex.platform.trashLocalEntriesQuietly
 import com.fileapex.util.PathUtils
 import com.fileapex.util.cancellableCatching
-import java.io.File
+import com.fileapex.io.*
 
 /** Server side of a rename or move sent by another device. Callers have already checked that the paths are inside what is shared. */
 internal object RemoteFileManage {
@@ -36,7 +36,8 @@ internal object RemoteFileManage {
         if (!isValidEntryName(newName)) return Outcome.InvalidName
         val source = File(path)
         if (!source.exists()) return Outcome.NotFound
-        if (File(source.parentFile, newName.trim()).exists()) return Outcome.Exists
+        val parent = source.parentFile ?: return Outcome.NotFound
+        if (File(parent, newName.trim()).exists()) return Outcome.Exists
         renameLocalEntry(path, newName)
         changed(listOfNotNull(source.parent))
         return Outcome.Done
@@ -52,7 +53,7 @@ internal object RemoteFileManage {
         val source = File(sourcePath)
         val directory = File(destinationDirectory)
         if (!source.exists() || !directory.isDirectory) return Outcome.NotFound
-        if (source.isDirectory && directory.canonicalPath.let { it == source.canonicalPath || it.startsWith(source.canonicalPath + File.separator) }) {
+        if (source.isDirectory && PathUtils.isWithinRoot(directory.canonicalPath, source.canonicalPath)) {
             return Outcome.IntoItself
         }
         val finalPath = PathUtils.join(destinationDirectory, source.name)

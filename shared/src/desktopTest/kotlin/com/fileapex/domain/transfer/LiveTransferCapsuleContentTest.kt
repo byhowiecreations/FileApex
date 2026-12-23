@@ -86,4 +86,21 @@ class LiveTransferCapsuleContentTest {
         )
         assertEquals("${formatHostFileSize(500L)} / ${formatHostFileSize(1000L)} • 1 MB/s (3)", content.subtitle)
     }
+
+    @Test
+    fun `a run that never moved a byte does not end as complete`() {
+        assertFalse(transferRunCompleted(stats(sent = 0L, total = 0L)))
+        assertFalse(transferRunCompleted(stats(sent = 0L, total = 5_000L)))
+        assertFalse(transferRunCompleted(null))
+    }
+
+    @Test
+    fun `a run that stopped short does not end as complete`() {
+        assertFalse(transferRunCompleted(stats(sent = 4_000L, total = 5_000L)))
+    }
+
+    @Test
+    fun `a run that sent every byte ends as complete`() {
+        assertTrue(transferRunCompleted(stats(sent = 5_000L, total = 5_000L)))
+    }
 }

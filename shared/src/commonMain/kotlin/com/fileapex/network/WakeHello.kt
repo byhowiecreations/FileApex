@@ -1,7 +1,10 @@
 package com.fileapex.network
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import com.fileapex.security.crypto.constantTimeEquals
+import com.fileapex.security.crypto.sha256
 import com.fileapex.data.db.PairedDeviceEntity
-import java.security.MessageDigest
 import com.fileapex.util.cancellableCatching
 
 /** Keyed proof over [data] that only the two devices of a pair can produce. */
@@ -101,7 +104,7 @@ object WakeHello {
     /** A cheap check with no key: whether this packet carries an entry for [localDeviceId]. */
     fun addressedTo(hello: ParsedWakeHello, localDeviceId: String): Boolean {
         val mine = tag(localDeviceId)
-        return hello.entries.any { MessageDigest.isEqual(it.first, mine) }
+        return hello.entries.any { constantTimeEquals(it.first, mine) }
     }
 
     fun verify(
@@ -114,15 +117,15 @@ object WakeHello {
         if (sender.isRemoved || sender.deviceId != hello.senderId || sender.publicKey.isBlank()) return false
         if (hello.port !in 1..65535 || kotlin.math.abs(nowMs - hello.sentAtMs) > MAX_SKEW_MS) return false
         val mine = tag(localDeviceId)
-        val entry = hello.entries.firstOrNull { MessageDigest.isEqual(it.first, mine) } ?: return false
+        val entry = hello.entries.firstOrNull { constantTimeEquals(it.first, mine) } ?: return false
         val expected = cancellableCatching("WakeHello: auth.authenticate") {
             auth.authenticate(hello.signedBytes, localDeviceId, sender.deviceId, sender.publicKey)
         }.getOrNull() ?: return false
-        return MessageDigest.isEqual(entry.second, expected.copyOf(MAC_BYTES))
+        return constantTimeEquals(entry.second, expected.copyOf(MAC_BYTES))
     }
 
     private fun tag(deviceId: String): ByteArray =
-        MessageDigest.getInstance("SHA-256").digest(deviceId.encodeToByteArray()).copyOf(TAG_BYTES)
+        sha256(deviceId.encodeToByteArray()).copyOf(TAG_BYTES)
 
     private fun longBytes(value: Long): ByteArray = ByteArray(8) { (value shr (56 - 8 * it)).toByte() }
 
@@ -132,20 +135,22 @@ object WakeHello {
 
 /** Drops a repeated nonce and a sender that is heard again within [MIN_GAP_MS], so a replay or a flood does one check. */
 class WakeHelloGate(private val now: () -> Long) {
+    private val monitor = Lock()
     private val lastBySender = HashMap<String, Long>()
     private val seen = LinkedHashMap<String, Long>()
 
-    @Synchronized
     fun accept(senderId: String, nonce: ByteArray): Boolean {
-        val moment = now()
-        seen.entries.removeAll { moment - it.value > NONCE_MEMORY_MS }
-        val key = senderId + ":" + nonce.joinToString("") { "%02x".format(it) }
-        if (seen.containsKey(key)) return false
-        val last = lastBySender[senderId]
-        if (last != null && moment - last < MIN_GAP_MS) return false
-        seen[key] = moment
-        lastBySender[senderId] = moment
-        return true
+        monitor.withLock {
+            val moment = now()
+            seen.entries.removeAll { moment - it.value > NONCE_MEMORY_MS }
+            val key = senderId + ":" + nonce.toHexString()
+            if (seen.containsKey(key)) return false
+            val last = lastBySender[senderId]
+            if (last != null && moment - last < MIN_GAP_MS) return false
+            seen[key] = moment
+            lastBySender[senderId] = moment
+            return true
+        }
     }
 
     companion object {

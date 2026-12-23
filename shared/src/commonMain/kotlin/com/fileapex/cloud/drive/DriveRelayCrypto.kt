@@ -1,15 +1,14 @@
 package com.fileapex.cloud.drive
 
-import java.io.EOFException
-import java.io.File
-import java.io.IOException
-import java.io.InputStream
-import java.nio.ByteBuffer
-import java.security.MessageDigest
-import java.security.SecureRandom
-import javax.crypto.Cipher
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.SecretKeySpec
+import com.fileapex.security.crypto.AesGcm
+import com.fileapex.security.crypto.Sha256Digest
+import com.fileapex.security.crypto.secureRandomBytes
+import com.fileapex.io.*
+import kotlinx.io.Buffer
+import kotlinx.io.EOFException
+import kotlinx.io.IOException
+import kotlinx.io.Source
+import kotlinx.io.readByteArray
 
 /**
  * Chunked AES-256-GCM for Drive relay files. Each chunk is sealed on its own with a counter nonce,
@@ -21,10 +20,10 @@ object DriveRelayCrypto {
 
     private const val CHUNK_BYTES = 1 shl 20
     private const val MAX_CHUNK_BYTES = 16 shl 20
-    private const val TAG_BYTES = 16
+    private const val TAG_BYTES = AesGcm.TAG_BYTES
     private const val PREFIX_BYTES = 7
     private const val HEADER_BYTES = 4 + 4 + PREFIX_BYTES
-    private val MAGIC = SCHEME.toByteArray(Charsets.US_ASCII)
+    private val MAGIC = SCHEME.encodeToByteArray()
 
     class Result(val plainSizeBytes: Long, val plainSha256: String)
 
@@ -39,15 +38,19 @@ object DriveRelayCrypto {
         return HEADER_BYTES + plainBytes + chunks * TAG_BYTES
     }
 
-    fun newKey(): ByteArray = ByteArray(32).also { SecureRandom().nextBytes(it) }
+    fun newKey(): ByteArray = secureRandomBytes(AesGcm.KEY_BYTES)
 
     fun encryptFile(source: File, dest: File, key: ByteArray, checkCancelled: () -> Unit = {}): Result {
-        val prefix = ByteArray(PREFIX_BYTES).also { SecureRandom().nextBytes(it) }
-        val header = ByteBuffer.allocate(HEADER_BYTES).put(MAGIC).putInt(CHUNK_BYTES).put(prefix).array()
-        val digest = MessageDigest.getInstance("SHA-256")
+        val prefix = secureRandomBytes(PREFIX_BYTES)
+        val header = Buffer().apply {
+            write(MAGIC)
+            writeInt(CHUNK_BYTES)
+            write(prefix)
+        }.readByteArray()
+        val digest = Sha256Digest()
         var plainSize = 0L
-        source.inputStream().buffered().use { input ->
-            dest.outputStream().buffered().use { output ->
+        source.openSource().use { input ->
+            dest.openSink().use { output ->
                 output.write(header)
                 var current = tracked(ByteArray(CHUNK_BYTES))
                 var next = tracked(ByteArray(CHUNK_BYTES))
@@ -60,7 +63,7 @@ object DriveRelayCrypto {
                         val last = nextLen == 0
                         digest.update(current, 0, currentLen)
                         plainSize += currentLen
-                        output.write(seal(Cipher.ENCRYPT_MODE, key, prefix, counter, last, header, current, currentLen))
+                        output.write(AesGcm.seal(key, chunkNonce(prefix, counter, last), header, current, 0, currentLen))
                         if (last) break
                         counter += 1
                         val swap = current
@@ -74,22 +77,22 @@ object DriveRelayCrypto {
                 }
             }
         }
-        return Result(plainSize, digest.digest().toHex())
+        return Result(plainSize, digest.digest().toHexString())
     }
 
     fun decryptFile(source: File, dest: File, key: ByteArray, checkCancelled: () -> Unit = {}): Result {
-        val digest = MessageDigest.getInstance("SHA-256")
+        val digest = Sha256Digest()
         var plainSize = 0L
-        source.inputStream().buffered().use { input ->
+        source.openSource().use { input ->
             val header = ByteArray(HEADER_BYTES)
             if (fill(input, header) != HEADER_BYTES) throw EOFException("encrypted file header is incomplete")
-            val buffer = ByteBuffer.wrap(header)
-            val magic = ByteArray(MAGIC.size).also { buffer.get(it) }
+            val buffer = Buffer().apply { write(header) }
+            val magic = buffer.readByteArray(MAGIC.size)
             if (!magic.contentEquals(MAGIC)) throw IOException("not a FileApex encrypted file")
-            val chunk = buffer.int
+            val chunk = buffer.readInt()
             if (chunk !in 1..MAX_CHUNK_BYTES) throw IOException("unsupported chunk size")
-            val prefix = ByteArray(PREFIX_BYTES).also { buffer.get(it) }
-            dest.outputStream().buffered().use { output ->
+            val prefix = buffer.readByteArray(PREFIX_BYTES)
+            dest.openSink().use { output ->
                 var current = tracked(ByteArray(chunk + TAG_BYTES))
                 var next = tracked(ByteArray(chunk + TAG_BYTES))
                 try {
@@ -100,7 +103,7 @@ object DriveRelayCrypto {
                         checkCancelled()
                         val nextLen = if (currentLen == chunk + TAG_BYTES) fill(input, next) else 0
                         val last = nextLen == 0
-                        val plain = tracked(seal(Cipher.DECRYPT_MODE, key, prefix, counter, last, header, current, currentLen))
+                        val plain = tracked(AesGcm.open(key, chunkNonce(prefix, counter, last), header, current, 0, currentLen))
                         try {
                             digest.update(plain)
                             plainSize += plain.size
@@ -122,35 +125,23 @@ object DriveRelayCrypto {
                 }
             }
         }
-        return Result(plainSize, digest.digest().toHex())
+        return Result(plainSize, digest.digest().toHexString())
     }
 
-    private fun seal(
-        mode: Int,
-        key: ByteArray,
-        prefix: ByteArray,
-        counter: Int,
-        last: Boolean,
-        header: ByteArray,
-        data: ByteArray,
-        length: Int
-    ): ByteArray {
-        val nonce = ByteBuffer.allocate(12).put(prefix).putInt(counter).put(if (last) 1 else 0).array()
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(mode, SecretKeySpec(key, "AES"), GCMParameterSpec(TAG_BYTES * 8, nonce))
-        cipher.updateAAD(header)
-        return cipher.doFinal(data, 0, length)
-    }
+    private fun chunkNonce(prefix: ByteArray, counter: Int, last: Boolean): ByteArray =
+        Buffer().apply {
+            write(prefix)
+            writeInt(counter)
+            writeByte(if (last) 1 else 0)
+        }.readByteArray()
 
-    private fun fill(input: InputStream, buffer: ByteArray): Int {
+    private fun fill(input: Source, buffer: ByteArray): Int {
         var total = 0
         while (total < buffer.size) {
-            val read = input.read(buffer, total, buffer.size - total)
+            val read = input.readAtMostTo(buffer, total, buffer.size)
             if (read < 0) break
             total += read
         }
         return total
     }
-
-    private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 }

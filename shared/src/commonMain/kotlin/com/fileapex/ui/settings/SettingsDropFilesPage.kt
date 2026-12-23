@@ -1,5 +1,6 @@
 package com.fileapex.ui.settings
 
+import com.fileapex.platform.formatDecimal
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,7 +63,7 @@ private fun trayMenuStyleDescKey(style: TrayMenuStyle): String = when (style) {
 }
 
 /** Seconds with one decimal in the reader's own number format, such as 1.5 or 1,5. */
-private fun waitLabel(delayMs: Int): String = AppI18n.t("drop_files_wait_value", "%.1f".format(delayMs / 1000.0))
+private fun waitLabel(delayMs: Int): String = AppI18n.t("drop_files_wait_value", formatDecimal(delayMs / 1000.0, 1))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

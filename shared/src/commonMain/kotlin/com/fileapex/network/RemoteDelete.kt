@@ -1,5 +1,6 @@
 package com.fileapex.network
 
+import com.fileapex.io.*
 import com.fileapex.util.cancellableCatching
 
 /** Raised on the sender when the other device could not move an item to its trash and has deleted nothing. */
@@ -22,7 +23,7 @@ internal object RemoteDeletePolicy {
             if (!permanent) return Outcome.TrashUnavailable
             purge(listOf(path))
         }
-        changed(listOfNotNull(java.io.File(path).parent))
+        changed(listOfNotNull(File(path).parent))
         return Outcome.Deleted
     }
 }

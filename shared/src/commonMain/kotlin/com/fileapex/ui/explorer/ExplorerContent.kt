@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -360,52 +361,76 @@ private fun ExplorerGridContent(
 @Composable
 internal fun ParentRow(onClick: () -> Unit, isLoading: Boolean = false) {
     val ink = explorerInk()
+    val compact = LocalCompactStackedSplit.current
     val parentDest = dropParentOf(LocalDropParentPath.current).orEmpty()
     val hot = dropTargetHot(parentDest)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = if (compact) 44.dp else 0.dp)
             .reportDropSpot(key = "up:$parentDest", destinationPath = parentDest)
             .dropDestinationFrame(hot)
             .background(if (hot) dropTargetTint() else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = if (compact) 12.dp else 16.dp, vertical = if (compact) 10.dp else 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val iconSize = if (compact) 24.dp else 28.dp
         if (isLoading) {
-            Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+            Box(modifier = Modifier.size(iconSize), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(if (compact) 16.dp else 22.dp),
                     strokeWidth = 2.dp,
                     color = ink.accent
                 )
             }
         } else if (ink.jadedGlyphs) {
-            JadedFolderGlyph(name = "..", modifier = Modifier.size(28.dp))
+            JadedFolderGlyph(name = "..", modifier = Modifier.size(iconSize))
         } else {
             Icon(
                 imageVector = Icons.Filled.Folder,
                 contentDescription = stringRes("up"),
                 tint = ink.folderTint,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(iconSize)
             )
         }
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = "..",
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = ink.title,
-                maxLines = 1
-            )
-            Text(
-                text = stringRes("up_one_folder"),
-                style = MaterialTheme.typography.bodySmall,
-                color = ink.muted
-            )
+        Spacer(modifier = Modifier.width(if (compact) 8.dp else 12.dp))
+        if (compact) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "..",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = ink.title,
+                    maxLines = 1
+                )
+                Text(
+                    text = stringRes("up_one_folder"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ink.muted,
+                    maxLines = 1
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "..",
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = ink.title,
+                    maxLines = 1
+                )
+                Text(
+                    text = stringRes("up_one_folder"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ink.muted
+                )
+            }
         }
     }
     HorizontalDivider(color = if (ink.jadedGlyphs) Color.White.copy(alpha = 0.08f) else ink.divider)

@@ -7,7 +7,6 @@ import com.fileapex.presentation.BrowseTarget
 import kotlinx.io.buffered
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
-import kotlinx.io.readAtMostTo
 
 /**
  * Loads capped preview bytes for local/remote files. Rejects unknown/zero sizes.

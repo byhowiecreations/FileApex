@@ -61,6 +61,17 @@ class SealingDriverTest {
         sealed.prepare("SELECT content FROM messages WHERE id = ?").use { it.bindText(1, "m1"); it.step(); assertEquals("new text", it.getText(0)) }
     }
 
+    @Test fun aSealedColumnCanBeClearedButNotSetToAFixedText() {
+        insertMessage("m1", "Ann", "old")
+        sealed.prepare("UPDATE messages SET note = ?, content = '', timestamp = ? WHERE id = ?").use {
+            it.bindText(1, "kept"); it.bindLong(2, 9L); it.bindText(3, "m1"); it.step()
+        }
+        assertEquals("", rawText("SELECT content FROM messages WHERE id = ?", "m1"))
+        assertEquals("kept", rawText("SELECT note FROM messages WHERE id = ?", "m1"))
+        val refused = runCatching { sealed.prepare("UPDATE messages SET content = 'text' WHERE id = ?").close() }.exceptionOrNull()
+        assertTrue(refused is IllegalStateException)
+    }
+
     @Test fun whereParametersAreNeverSealed() {
         insertMessage("m1", "Ann", "x")
         sealed.prepare("SELECT COUNT(*) FROM messages WHERE id = ? AND timestamp = ?").use {

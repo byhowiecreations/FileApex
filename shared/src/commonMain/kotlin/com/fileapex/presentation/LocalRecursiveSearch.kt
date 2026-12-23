@@ -1,12 +1,11 @@
 package com.fileapex.presentation
 
+import com.fileapex.io.*
 import com.fileapex.data.settings.ExplorerSortMode
 import com.fileapex.data.files.guessMimeType
 import com.fileapex.data.files.isHiddenEntry
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.util.cancellableCatching
-import java.io.File
-import java.nio.file.Files
 
 data class LocalSearchListing(
     val directories: List<RemoteFileItem> = emptyList(),
@@ -42,7 +41,7 @@ object LocalRecursiveSearch {
             for (child in children) {
                 val name = child.name
                 if (!includeHidden && isHiddenEntry(name, dosHidden = child.isHidden)) continue
-                val isSymlink = cancellableCatching("LocalRecursiveSearch search") { Files.isSymbolicLink(child.toPath()) }.getOrDefault(true)
+                val isSymlink = cancellableCatching("LocalRecursiveSearch search") { child.isSymbolicLink }.getOrDefault(true)
                 if (isSymlink) continue
 
                 val isDir = child.isDirectory

@@ -1,14 +1,11 @@
 package com.fileapex.security.tls
 
+import com.fileapex.util.Base64Std
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.security.KeyFactory
-import java.security.MessageDigest
-import java.security.PrivateKey
-import java.security.PublicKey
-import java.security.Signature
-import java.security.spec.X509EncodedKeySpec
-import java.util.Base64
+import com.fileapex.security.crypto.EcdsaP256
+import com.fileapex.security.crypto.EcdsaP256Signer
+import com.fileapex.security.crypto.sha256
 import com.fileapex.util.cancellableCatching
 
 /**
@@ -28,34 +25,24 @@ object TlsRotation {
     const val MAX_AGE_MS = 90L * 24 * 60 * 60 * 1000
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun sign(oldPrivateKey: PrivateKey, oldPublicKey: PublicKey, newPin: String, nowMs: Long): TlsRotationProof {
-        val signer = Signature.getInstance("SHA256withECDSA").apply {
-            initSign(oldPrivateKey)
-            update(message(newPin, nowMs))
-        }
-        return TlsRotationProof(
-            oldPublicKey = Base64.getEncoder().encodeToString(oldPublicKey.encoded),
+    fun sign(oldKey: EcdsaP256Signer, newPin: String, nowMs: Long): TlsRotationProof =
+        TlsRotationProof(
+            oldPublicKey = Base64Std.encode(oldKey.spki),
             newPin = newPin.lowercase(),
             issuedAtEpochMs = nowMs,
-            signature = Base64.getEncoder().encodeToString(signer.sign())
+            signature = Base64Std.encode(oldKey.sign(message(newPin, nowMs)))
         )
-    }
 
     /** True when [proof] was signed by the key behind one of [storedPins] and names exactly [newPin]. */
     fun verify(proof: TlsRotationProof?, storedPins: Set<String>, newPin: String, nowMs: Long): Boolean {
         proof ?: return false
         if (!TlsPinFormat.isValid(proof.newPin) || !proof.newPin.equals(newPin, ignoreCase = true)) return false
         if (nowMs - proof.issuedAtEpochMs > MAX_AGE_MS || proof.issuedAtEpochMs - nowMs > TlsPinAnnouncements.MAX_SKEW_MS) return false
-        return cancellableCatching("TlsRotation: Base64.getDecoder") {
-            val encoded = Base64.getDecoder().decode(proof.oldPublicKey)
-            val oldPin = MessageDigest.getInstance("SHA-256").digest(encoded).joinToString("") { "%02x".format(it) }
+        return cancellableCatching("TlsRotation: Base64.decode") {
+            val encoded = Base64Std.decode(proof.oldPublicKey)
+            val oldPin = sha256(encoded).toHexString()
             if (storedPins.none { it.isNotEmpty() && it.equals(oldPin, ignoreCase = true) }) return false
-            val publicKey = KeyFactory.getInstance("EC").generatePublic(X509EncodedKeySpec(encoded))
-            Signature.getInstance("SHA256withECDSA").run {
-                initVerify(publicKey)
-                update(message(proof.newPin, proof.issuedAtEpochMs))
-                verify(Base64.getDecoder().decode(proof.signature))
-            }
+            EcdsaP256.verify(encoded, message(proof.newPin, proof.issuedAtEpochMs), Base64Std.decode(proof.signature))
         }.getOrDefault(false)
     }
 
@@ -64,10 +51,5 @@ object TlsRotation {
     fun decode(text: String): TlsRotationProof? =
         if (text.isBlank()) null else cancellableCatching("decoding the TLS rotation proof") { json.decodeFromString(TlsRotationProof.serializer(), text) }.getOrNull()
 
-    private fun message(newPin: String, issuedAt: Long) = "fileapex-tls-rotation-v1|${newPin.lowercase()}|$issuedAt".toByteArray()
-}
-
-object TlsPinFormat {
-    private val FORMAT = Regex("[0-9a-f]{64}")
-    fun isValid(pin: String): Boolean = FORMAT.matches(pin.lowercase())
+    private fun message(newPin: String, issuedAt: Long) = "fileapex-tls-rotation-v1|${newPin.lowercase()}|$issuedAt".encodeToByteArray()
 }

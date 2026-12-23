@@ -91,7 +91,7 @@ class SecurePairingFlowTest {
     private fun exchange(qrPin: String = "", qrSecret: String = "") =
         SecurePairingExchange("127.0.0.1", tlsPort, "host-test", scanner, "", 20_000L, qrPin, qrSecret)
 
-    private fun qr(secretHex: String, pin: String = "") = runBlocking { SecurePairingClient.runQr(exchange(pin, secretHex), listOf("")) }
+    private fun qr(secretHex: String, pin: String = "") = runBlocking { JvmSecurePairing.runQr(exchange(pin, secretHex), listOf("")) }
 
     /** Runs the comparison pairing while this test plays the host's user; returns the joiner's outcome and the code it saw. */
     private fun sas(hostAccepts: Boolean, joinerAccepts: Boolean = true): Pair<SecurePairingOutcome, String?> {
@@ -115,7 +115,7 @@ class SecurePairingFlowTest {
             }
         }
         val outcome = runBlocking {
-            SecurePairingClient.runSas(exchange(), { code -> seenByJoiner = code; Thread.sleep(300); joinerAccepts }, listOf(""))
+            JvmSecurePairing.runSas(exchange(), { code -> seenByJoiner = code; Thread.sleep(300); joinerAccepts }, listOf(""))
         }
         userThread.join(5_000); watcher.join(5_000)
         if (seenByJoiner != null && hostCode != null && hostAccepts) assertEquals(hostCode, seenByJoiner)

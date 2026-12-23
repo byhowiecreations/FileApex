@@ -2,8 +2,8 @@ package com.fileapex.domain.transfer
 
 import com.fileapex.network.TransferRuntime
 import com.fileapex.network.transferCatching
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
+import com.fileapex.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.AtomicInteger
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -29,7 +29,7 @@ internal object TransferBatchScheduler {
         onFailure: (TransferJob<R>, Throwable) -> R
     ): List<R> {
         if (jobs.isEmpty()) return emptyList()
-        val results = ConcurrentHashMap<Int, R>(jobs.size)
+        val results = ConcurrentHashMap<Int, R>()
 
         suspend fun execute(index: Int) {
             val job = jobs[index]

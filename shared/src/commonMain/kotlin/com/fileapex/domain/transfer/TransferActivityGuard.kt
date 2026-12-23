@@ -1,11 +1,15 @@
 package com.fileapex.domain.transfer
 
+import com.fileapex.concurrent.updateAndGet
+import com.fileapex.concurrent.concurrentSet
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import com.fileapex.util.copyOfLive
 import com.fileapex.util.TimeUtils
-import java.net.Socket
-import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
+import com.fileapex.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.AtomicInteger
+import com.fileapex.concurrent.AtomicLong
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -84,13 +88,13 @@ object TransferActivityGuard {
     private val batchFinishedBytes = AtomicLong(0L)
     /** Job or socket -> owner id (a queue row id, or blank when it belongs to no row). */
     private val cancelableJobs = ConcurrentHashMap<Job, String>()
-    private val transferSockets = ConcurrentHashMap<Socket, String>()
-    private val cancelledOwners = ConcurrentHashMap.newKeySet<String>()
+    private val transferSockets = ConcurrentHashMap<AutoCloseable, String>()
+    private val cancelledOwners = concurrentSet<String>()
 
     @Volatile
     private var cancelRequested = false
 
-    private val driveRelayActive = java.util.concurrent.atomic.AtomicInteger(0)
+    private val driveRelayActive = AtomicInteger(0)
 
     @Volatile
     private var removeFromDriveRequested = false
@@ -150,8 +154,8 @@ object TransferActivityGuard {
     @Volatile private var destinationDeviceName: String = ""
 
     private val lastEmitMs = AtomicLong(0L)
-    private val publishLock = Any()
-    private val speedLock = Any()
+    private val publishLock = Lock()
+    private val speedLock = Lock()
     private var lastSampleTimeMs: Long = 0L
     private var lastSampleBytes: Long = 0L
     private var smoothedSpeedBps: Long = 0L
@@ -259,14 +263,14 @@ object TransferActivityGuard {
         }
     }
 
-    fun trackTransferSocket(socket: Socket, owner: String = "") {
+    fun trackTransferSocket(socket: AutoCloseable, owner: String = "") {
         transferSockets[socket] = owner
         if (cancelRequested || (owner.isNotEmpty() && owner in cancelledOwners)) {
             cancellableCatching("TransferActivityGuard: socket.close") { socket.close() }
         }
     }
 
-    fun releaseTransferSocket(socket: Socket) {
+    fun releaseTransferSocket(socket: AutoCloseable) {
         transferSockets.remove(socket)
         finishCancelIfIdle()
     }
@@ -308,7 +312,7 @@ object TransferActivityGuard {
             cancelRequested = false
             removeFromDriveRequested = false
         }
-        cancelledOwners.removeIf { owner ->
+        cancelledOwners.removeAll { owner ->
             cancelableJobs.values.none { it == owner } && transferSockets.values.none { it == owner }
         }
     }
@@ -341,13 +345,13 @@ object TransferActivityGuard {
     fun isTransferActiveFor(deviceId: String): Boolean =
         deviceId.isNotBlank() && streams.values.any { it.deviceId == deviceId }
 
-    private fun clearBatch() = synchronized(publishLock) {
-        if (isTransferActive()) return@synchronized
+    private fun clearBatch() = publishLock.withLock {
+        if (isTransferActive()) return@withLock
         currentFileName = ""
         destinationDeviceName = ""
         batchTotalBytes.set(0L)
         batchFinishedBytes.set(0L)
-        synchronized(speedLock) {
+        speedLock.withLock {
             lastSampleTimeMs = 0L
             lastSampleBytes = 0L
             smoothedSpeedBps = 0L
@@ -369,7 +373,7 @@ object TransferActivityGuard {
         val previous = lastEmitMs.get()
         if (!force && now - previous < EMIT_INTERVAL_MS) return
         if (!lastEmitMs.compareAndSet(previous, now) && !force) return
-        synchronized(publishLock) { publishLocked(now) }
+        publishLock.withLock { publishLocked(now) }
     }
 
     private fun publishLocked(now: Long) {
@@ -404,7 +408,7 @@ object TransferActivityGuard {
         )
     }
 
-    private fun sampleSpeed(now: Long, sentBytes: Long): Long = synchronized(speedLock) {
+    private fun sampleSpeed(now: Long, sentBytes: Long): Long = speedLock.withLock {
         if (lastSampleTimeMs == 0L || sentBytes < lastSampleBytes) {
             lastSampleTimeMs = now
             lastSampleBytes = sentBytes

@@ -1,5 +1,8 @@
 package com.fileapex.platform
 
+import kotlinx.io.readByteArray
+import kotlinx.io.Buffer
+
 /** Understands the links people hand between devices: map links become a `geo:` target, video links keep their playback position. */
 object RichHandoff {
     /** A place from a map link. A link with only a search text has no coordinates and carries the text as [label]. */
@@ -158,23 +161,23 @@ object RichHandoff {
     // --- percent encoding ---
 
     private fun decode(text: String): String {
-        val bytes = java.io.ByteArrayOutputStream()
+        val bytes = Buffer()
         var i = 0
         while (i < text.length) {
             val c = text[i]
             if (c == '%' && i + 2 < text.length && text.substring(i + 1, i + 3).all { it.isLetterOrDigit() }) {
-                text.substring(i + 1, i + 3).toIntOrNull(16)?.let { bytes.write(it); i += 3; continue }
+                text.substring(i + 1, i + 3).toIntOrNull(16)?.let { bytes.writeByte(it.toByte()); i += 3; continue }
             }
-            if (c == '+') bytes.write(' '.code) else bytes.write(c.toString().toByteArray(Charsets.UTF_8))
+            if (c == '+') bytes.writeByte(' '.code.toByte()) else bytes.write(c.toString().encodeToByteArray())
             i++
         }
-        return bytes.toString(Charsets.UTF_8.name())
+        return bytes.readByteArray().decodeToString()
     }
 
     private fun encode(text: String): String = buildString {
-        for (byte in text.toByteArray(Charsets.UTF_8)) {
+        for (byte in text.encodeToByteArray()) {
             val c = byte.toInt().toChar()
-            if (c.isLetterOrDigit() && byte >= 0 || c in "-._~") append(c) else append('%').append("%02X".format(byte.toInt() and 0xFF))
+            if (c.isLetterOrDigit() && byte >= 0 || c in "-._~") append(c) else append('%').append((byte.toInt() and 0xFF).toString(16).uppercase().padStart(2, '0'))
         }
     }
 }

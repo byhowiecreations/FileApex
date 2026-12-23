@@ -1,5 +1,6 @@
 package com.fileapex.domain.clipboard
 
+import kotlin.concurrent.Volatile
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.db.isDockerNode
 

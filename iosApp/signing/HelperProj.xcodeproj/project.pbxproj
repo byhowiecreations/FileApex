@@ -1,0 +1,36 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		A1 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+		A2 /* Share.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Share.swift; sourceTree = "<group>"; };
+		A3 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
+		A4 /* Share.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Share.entitlements; sourceTree = "<group>"; };
+		A5 /* Share-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Share-Info.plist"; sourceTree = "<group>"; };
+		A6 /* HelperApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HelperApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A7 /* ShareExt.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExt.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1; };
+		B2 /* Share.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2; };
+		B3 /* ShareExt.appex in Embed */ = {isa = PBXBuildFile; fileRef = A7; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		C0 = {isa = PBXGroup; children = (D0, E0, ); sourceTree = "<group>"; };
+		D0 /* Helper */ = {isa = PBXGroup; children = (A1, A2, A3, A4, A5, ); path = Helper; sourceTree = "<group>"; };
+		E0 /* Products */ = {isa = PBXGroup; children = (A6, A7, ); name = Products; sourceTree = "<group>"; };
+		F1 /* Sources App */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B1, ); runOnlyForDeploymentPostprocessing = 0; };
+		F2 /* Sources Share */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (B2, ); runOnlyForDeploymentPostprocessing = 0; };
+		F3 /* Embed */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (B3, ); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+		G1 = {isa = PBXContainerItemProxy; containerPortal = P0; proxyType = 1; remoteGlobalIDString = T2; remoteInfo = ShareExt; };
+		G2 = {isa = PBXTargetDependency; target = T2; targetProxy = G1; };
+		T1 /* HelperApp */ = {isa = PBXNativeTarget; buildConfigurationList = L1; buildPhases = (F1, F3, ); buildRules = (); dependencies = (G2, ); name = HelperApp; productName = HelperApp; productReference = A6; productType = "com.apple.product-type.application"; };
+		T2 /* ShareExt */ = {isa = PBXNativeTarget; buildConfigurationList = L2; buildPhases = (F2, ); buildRules = (); dependencies = (); name = ShareExt; productName = ShareExt; productReference = A7; productType = "com.apple.product-type.app-extension"; };
+		P0 /* Project */ = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2700; }; buildConfigurationList = L0; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en, ); mainGroup = C0; productRefGroup = E0; projectDirPath = ""; projectRoot = ""; targets = (T1, T2, ); };
+		L0 = {isa = XCConfigurationList; buildConfigurations = (K0, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		L1 = {isa = XCConfigurationList; buildConfigurations = (K1, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		L2 = {isa = XCConfigurationList; buildConfigurations = (K2, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Debug; };
+		K0 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 15.0; SWIFT_VERSION = 5.0; }; };
+		K1 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = com.fileapex.ios; PRODUCT_NAME = HelperApp; CODE_SIGN_ENTITLEMENTS = Helper/App.entitlements; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = "$(FILEAPEX_IOS_TEAM)"; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_UILaunchScreen_Generation = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; };
+		K2 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_BUNDLE_IDENTIFIER = com.fileapex.ios.share; PRODUCT_NAME = ShareExt; CODE_SIGN_ENTITLEMENTS = Helper/Share.entitlements; CODE_SIGN_STYLE = Automatic; DEVELOPMENT_TEAM = "$(FILEAPEX_IOS_TEAM)"; INFOPLIST_FILE = "Helper/Share-Info.plist"; GENERATE_INFOPLIST_FILE = YES; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; SKIP_INSTALL = YES; }; };
+	};
+	rootObject = P0;
+}

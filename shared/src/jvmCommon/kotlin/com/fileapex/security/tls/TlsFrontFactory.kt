@@ -29,14 +29,14 @@ object TlsFrontFactory {
             store.signingKeys.replaceForRejoin()
             com.fileapex.network.ServerLifecycleManager.stop()
             com.fileapex.network.ServerLifecycleManager.ensureRunning()
-            TlsIdentityRenewal.afterRenewal.forEach { it() }
+            TlsIdentityRenewal.notifyRenewed()
         }
         TlsIdentityRenewal.rotate = {
             val store = storeProvider() ?: error("no TLS identity store")
             store.regenerate()
             com.fileapex.network.ServerLifecycleManager.stop()
             com.fileapex.network.ServerLifecycleManager.ensureRunning()
-            TlsIdentityRenewal.afterRenewal.forEach { it() }
+            TlsIdentityRenewal.notifyRenewed()
         }
         TlsFrontProvider.factory = { bindHost, bridgePort -> create(storeProvider(), bindHost, bridgePort) }
     }

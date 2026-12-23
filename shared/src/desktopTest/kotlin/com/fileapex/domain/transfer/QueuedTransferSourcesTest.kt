@@ -92,6 +92,8 @@ class QueuedTransferSourcesTest {
         assertEquals(file.name, changedSourceName(rowOf(stale)))
         assertNull(changedSourceName(rowOf(stale.copy(modifiedEpochMs = 0L))))
         assertNull(changedSourceName(rowOf(stale.copy(remoteHost = "10.0.0.2", remotePort = 1))))
+        // A Photos original is named by its library id: exporting it again gives a new file time, not a new picture.
+        assertNull(changedSourceName(rowOf(stale)) { it == file.absolutePath })
     }
 
     @Test

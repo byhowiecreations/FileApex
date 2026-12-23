@@ -1,9 +1,23 @@
 package com.fileapex.network.routes
 
+import com.fileapex.io.File
+import com.fileapex.io.parent
+import com.fileapex.network.FileApexServer
 import com.fileapex.network.RangeLedger
 import com.fileapex.network.ReceiverCancelRegistry
 import com.fileapex.network.SocketFileStreamer
+import com.fileapex.network.TransferResumeProtocol
+import com.fileapex.network.TransferRuntime
+import com.fileapex.network.isPathAllowed
+import com.fileapex.network.targetPathParam
 import com.fileapex.domain.transfer.TransferActivityGuard
+import com.fileapex.util.cancellableCatching
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.call
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondText
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.post
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -11,14 +25,15 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 /**
- * Runs an inbound body write so the receiving user can cancel it from the live banner or queue.
- * Returns null when the user cancelled (the key is then remembered so the sender stops retrying).
+ * Runs an inbound body write so the receiving user can cancel it from the live banner or queue, and the sender through
+ * [registerUploadCancelRoute]. Returns null when either did (the key is then remembered so the sender stops retrying);
+ * the part goes once this write has let go of it.
  */
-internal suspend fun <T> receiveCancelable(cancelKey: String, block: suspend () -> T): T? {
+internal suspend fun <T> receiveCancelable(cancelKey: String, partPath: String, block: suspend () -> T): T? {
     val handle = Job(currentCoroutineContext()[Job])
     val unregister = TransferActivityGuard.registerCancelable(handle)
     try {
-        return withContext(handle) { block() }
+        return withContext(handle) { block() }.takeUnless { ReceiverCancelRegistry.isCancelled(cancelKey) }
     } catch (cancelled: CancellationException) {
         if (handle.isCancelled && currentCoroutineContext().isActive) {
             ReceiverCancelRegistry.mark(cancelKey)
@@ -28,10 +43,29 @@ internal suspend fun <T> receiveCancelable(cancelKey: String, block: suspend () 
     } finally {
         unregister()
         handle.complete()
+        if (ReceiverCancelRegistry.isCancelled(cancelKey)) discardCancelledPart(partPath)
     }
 }
 
-internal fun discardCancelledPart(partPath: String) {
+private fun discardCancelledPart(partPath: String) {
     SocketFileStreamer.deleteQuietly(partPath)
     SocketFileStreamer.deleteQuietly(RangeLedger.ledgerPathFor(partPath))
+}
+
+/** The sender gave up on a transfer for good. Only parts that carry its own transaction id are removed. */
+internal fun Route.registerUploadCancelRoute(server: FileApexServer) = post("/api/v1/files/upload-cancel") {
+    cancellableCatching {
+        val target = server.targetPathParam(call)
+        val txId = call.request.queryParameters[TransferResumeProtocol.TRANSACTION_ID_QUERY].orEmpty().trim()
+        val folder = target?.let { File(it).parent }
+        if (folder == null || txId.isEmpty()) return@cancellableCatching call.respond(HttpStatusCode.BadRequest)
+        if (!server.isPathAllowed(target)) return@cancellableCatching call.respond(HttpStatusCode.Forbidden, "Path outside shared root")
+        if (server.denyWrite(call, target)) return@cancellableCatching
+        ReceiverCancelRegistry.mark(txId)
+        withContext(TransferRuntime.inbound) { SocketFileStreamer.discardTransfer(folder, txId) }
+        call.respondText("ok")
+    }.onFailure { error ->
+        server.onLog("POST /api/v1/files/upload-cancel failed", error)
+        call.respond(HttpStatusCode.InternalServerError, "cancel_failed")
+    }
 }

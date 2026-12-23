@@ -1,10 +1,11 @@
 package com.fileapex.friends
 
+import com.fileapex.util.percentDecode
+import com.fileapex.util.percentEncode
+import com.fileapex.security.crypto.constantTimeEquals
+import com.fileapex.security.crypto.secureRandomBytes
+import com.fileapex.security.crypto.secureRandomInt
 import com.fileapex.util.sha256Hex
-import java.net.URLDecoder
-import java.net.URLEncoder
-import java.security.MessageDigest
-import java.security.SecureRandom
 import com.fileapex.util.cancellableCatching
 
 /**
@@ -48,25 +49,24 @@ data class FriendInviteLink(
             return FriendInviteLink(id, secret, address, (q["g"] ?: "Friends").take(40), (q["n"] ?: "").take(40))
         }
 
-        private fun enc(v: String) = URLEncoder.encode(v, "UTF-8")
-        private fun dec(v: String) = cancellableCatching("FriendsInvite: URLDecoder.decode") { URLDecoder.decode(v, "UTF-8") }.getOrDefault("")
+        private fun enc(v: String) = percentEncode(v)
+        private fun dec(v: String) = cancellableCatching("FriendsInvite: percentDecode") { percentDecode(v) }.getOrDefault("")
     }
 }
 
 object FriendsInviteSecrets {
-    private val random = SecureRandom()
 
     fun newId(): String = hex(16)
     fun newSecret(): String = hex(16)
 
     /** Six digits, zero padded. */
-    fun newPin(): String = random.nextInt(1_000_000).toString().padStart(6, '0')
+    fun newPin(): String = secureRandomInt(1_000_000).toString().padStart(6, '0')
 
     /** What the inviter stores instead of the secret and PIN. */
     fun verifier(secret: String, pin: String): String = sha256Hex("fileapex-friend-invite-v1|${secret.lowercase()}|$pin".encodeToByteArray())
 
     fun matches(stored: String, secret: String, pin: String): Boolean =
-        MessageDigest.isEqual(stored.encodeToByteArray(), verifier(secret, pin).encodeToByteArray())
+        constantTimeEquals(stored.encodeToByteArray(), verifier(secret, pin).encodeToByteArray())
 
-    private fun hex(bytes: Int) = ByteArray(bytes).also { random.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+    private fun hex(bytes: Int) = secureRandomBytes(bytes).toHexString()
 }

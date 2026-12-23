@@ -1,5 +1,6 @@
 package com.fileapex.util
 
+import com.fileapex.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -20,7 +21,7 @@ inline fun <T> cancellableCatching(what: String? = null, block: () -> T): Result
     }
 
 @PublishedApi
-internal val lastFailures = java.util.concurrent.ConcurrentHashMap<String, String>()
+internal val lastFailures = ConcurrentHashMap<String, String>()
 
 @PublishedApi
 internal fun stepSucceeded(what: String) {

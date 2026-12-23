@@ -38,4 +38,12 @@ class ContextMenuPlacementTest {
     fun withoutAPressTheMenuOpensUnderTheItem() {
         assertEquals(IntOffset(40, 360), ContextMenuPlacement.place(row, null, menu, window))
     }
+
+    @Test
+    fun aMenuTallerThanTheRoomAbovePressStaysAgainstTheBottomEdgeNearThePress() {
+        val phone = IntSize(721, 1568)
+        val tall = IntSize(377, 1090)
+        val rowNearMiddle = IntRect(0, 493, 721, 608)
+        assertEquals(IntOffset(721 - 377, 1568 - 1090), ContextMenuPlacement.place(rowNearMiddle, IntOffset(360, 52), tall, phone))
+    }
 }

@@ -1,12 +1,13 @@
 package com.fileapex.iroh
 
+import com.fileapex.concurrent.concurrentSet
 import com.fileapex.tailscale.TailscaleLoopbackDial
-import java.util.concurrent.ConcurrentHashMap
+import com.fileapex.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 object IrohBridgePorts {
-    private val ports = ConcurrentHashMap.newKeySet<Int>()
+    private val ports = concurrentSet<Int>()
 
     fun add(port: Int) {
         ports.add(port)

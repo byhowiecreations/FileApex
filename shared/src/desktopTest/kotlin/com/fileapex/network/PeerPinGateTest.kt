@@ -132,7 +132,7 @@ class PeerPinGateTest {
 
     @Test fun theGateComparesInConstantTime() {
         val gate = source("$network/PeerPinGate.kt")
-        assertTrue(gate.contains("MessageDigest.isEqual"))
+        assertTrue(gate.contains("constantTimeEquals("))
         assertFalse(Regex("""provided\s*==\s*expected|expected\s*==\s*provided""").containsMatchIn(gate))
     }
 

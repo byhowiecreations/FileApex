@@ -6,6 +6,7 @@ import com.fileapex.di.FileApexServices
 import com.fileapex.domain.diagnostics.BatteryDiagnostics
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
 object PeerBatteryFetch {

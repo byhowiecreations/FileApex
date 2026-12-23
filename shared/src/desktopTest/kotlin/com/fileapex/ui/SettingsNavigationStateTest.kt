@@ -28,7 +28,7 @@ class SettingsPageTreeTest {
             var page = start
             var steps = 0
             while (page.parent != null) {
-                page = page.parent!!
+                page = page.parent
                 steps++
                 org.junit.Assert.assertTrue("${start.name} loops", steps <= SettingsPage.entries.size)
             }

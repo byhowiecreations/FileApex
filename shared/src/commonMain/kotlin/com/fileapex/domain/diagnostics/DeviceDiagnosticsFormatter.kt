@@ -1,5 +1,7 @@
 package com.fileapex.domain.diagnostics
 
+import kotlin.math.roundToLong
+import com.fileapex.platform.formatDecimal
 import com.fileapex.i18n.AppI18n
 import com.fileapex.i18n.formatLocalizedNumber
 import com.fileapex.util.TimeUtils
@@ -15,7 +17,7 @@ object DeviceDiagnosticsFormatter {
         value?.takeIf { it in 0..100 }?.let { "$it%" } ?: "-"
 
     fun formatTemperature(celsius: Double?): String =
-        celsius?.let { String.format("%.1f °C", it) } ?: "-"
+        celsius?.let { formatDecimal(it, 1) + " °C" } ?: "-"
 
     fun formatDbm(value: Int?): String =
         value?.let { "$it dBm" } ?: "-"
@@ -71,14 +73,14 @@ object DeviceDiagnosticsFormatter {
         return gpus.joinToString("\n") { gpu ->
             val memory = gpu.memoryBytes?.takeIf { it > 0 }?.let { bytes ->
                 val gib = bytes / (1024.0 * 1024.0 * 1024.0)
-                if (gib >= 1.0) "${Math.round(gib)} GB" else "${Math.round(bytes / (1024.0 * 1024.0))} MB"
+                if (gib >= 1.0) "${gib.roundToLong()} GB" else "${(bytes / (1024.0 * 1024.0)).roundToLong()} MB"
             }
             if (memory == null) gpu.name else "${gpu.name} ($memory)"
         }
     }
 
     fun formatRefreshRate(hz: Float?): String =
-        hz?.takeIf { it > 0f }?.let { String.format("%.1f Hz", it) } ?: "-"
+        hz?.takeIf { it > 0f }?.let { formatDecimal(it.toDouble(), 1) + " Hz" } ?: "-"
 
     fun processorSummary(processor: ProcessorDiagnostics): String {
         val cores = when {
@@ -106,6 +108,7 @@ object DeviceDiagnosticsFormatter {
             "fdroid" -> AppI18n.t("app_source_fdroid")
             "github" -> AppI18n.t("app_source_github")
             "docker" -> "Docker"
+            "appstore" -> "App Store"
             else -> ""
         }
         val build = if (app.versionCode > 0) AppI18n.t("app_build_number", app.versionCode.toString()) else ""
@@ -183,6 +186,8 @@ object DeviceDiagnosticsFormatter {
             .filter { field ->
                 if (com.fileapex.di.FileApexServices.isPlayStoreBuild && field.cellularOnly) return@filter false
                 if (field.wifiOnly && DiagnosticsPlatform.family(snapshot.platform) == MAC_PLATFORM) return@filter false
+                if (field == DeviceDetailsFieldId.Graphics && !com.fileapex.platform.PlatformFeatures.reportsGraphics(snapshot.platform)) return@filter false
+                if (field in STORAGE_AND_UPTIME && !com.fileapex.platform.PlatformFeatures.reportsStorageAndUptime(snapshot.platform)) return@filter false
                 when {
                     field.wifiOnly -> isWifi
                     field.cellularOnly -> isCellular
@@ -236,5 +241,6 @@ object DeviceDiagnosticsFormatter {
 
 /** macOS hides the Wi-Fi name without a location grant and takes seconds to measure the rest, so a Mac never shows Wi-Fi rows. */
 private const val MAC_PLATFORM = "Mac"
+private val STORAGE_AND_UPTIME = setOf(DeviceDetailsFieldId.Storage, DeviceDetailsFieldId.Uptime, DeviceDetailsFieldId.LastBoot)
 
 data class DeviceDetailRow(val field: DeviceDetailsFieldId, val label: String, val value: String)

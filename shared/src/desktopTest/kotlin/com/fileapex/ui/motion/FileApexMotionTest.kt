@@ -4,6 +4,7 @@ import androidx.compose.animation.core.SnapSpec
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,6 +33,14 @@ class FileApexMotionTest {
         assertTrue(FileApexMotion.drag<Float>(reduced = true) is SnapSpec)
         assertTrue(millis(FileApexMotion.enter<Float>(MotionKind.Fade, reduced = true)) <= FileApexMotion.REDUCED_FADE_MILLIS)
         assertTrue(millis(FileApexMotion.exit<Float>(MotionKind.Fade, reduced = true)) <= FileApexMotion.REDUCED_FADE_MILLIS)
+    }
+
+    @Test
+    fun `a swap scales only while motion is allowed`() {
+        assertEquals(FileApexMotion.fadeInSpec(true), FileApexMotion.swapIn(reduced = true))
+        assertEquals(FileApexMotion.fadeOutSpec(true), FileApexMotion.swapOut(reduced = true))
+        assertNotEquals(FileApexMotion.fadeInSpec(false), FileApexMotion.swapIn(reduced = false))
+        assertNotEquals(FileApexMotion.fadeOutSpec(false), FileApexMotion.swapOut(reduced = false))
     }
 
     @Test

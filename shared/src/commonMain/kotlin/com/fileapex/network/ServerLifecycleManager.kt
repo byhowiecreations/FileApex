@@ -1,5 +1,8 @@
 package com.fileapex.network
 
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
+import kotlin.concurrent.Volatile
 import com.fileapex.data.identity.LocalIdentity
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.di.FileApexServices
@@ -16,7 +19,7 @@ import com.fileapex.util.cancellableCatching
  * this type so start/stop/ensure transitions share one lock (M10 / M12).
  */
 object ServerLifecycleManager {
-    private val lock = Any()
+    private val lock = Lock()
     private var serverInstance: FileApexServer? = null
     private var tlsFront: TlsFront? = null
     private const val MAX_PORT_MOVES = 3
@@ -33,17 +36,21 @@ object ServerLifecycleManager {
     @Volatile
     var afterBind: ((port: Int) -> Unit)? = null
 
+    /** Bind with address reuse; iOS sets it because a rebuilt server must get its port back while old connections linger on it. */
+    @Volatile
+    var reuseAddress: Boolean = false
+
     /** Loopback connector that trusts the identity registered under a connection's source port; 0 without a TLS front. */
-    fun bridgePort(): Int = synchronized(lock) { tlsFront?.bridgePort ?: 0 }
+    fun bridgePort(): Int = lock.withLock { tlsFront?.bridgePort ?: 0 }
 
     val isRunning: Boolean
-        get() = synchronized(lock) { serverInstance?.isRunning == true }
+        get() = lock.withLock { serverInstance?.isRunning == true }
 
     /**
      * Ensure a single [FileApexServer] is listening. Safe to call from UI, service, or watchdog.
      */
     fun ensureRunning(onLog: (String, Throwable?) -> Unit = defaultLog) {
-        synchronized(lock) {
+        lock.withLock {
             ensureRunningLocked(onLog)
         }
     }
@@ -53,7 +60,7 @@ object ServerLifecycleManager {
      * @param fast When true (desktop quit), use minimal Ktor drain so the UI thread is not blocked.
      */
     fun stop(onLog: (String, Throwable?) -> Unit = defaultLog, fast: Boolean = false) {
-        synchronized(lock) {
+        lock.withLock {
             stopLocked(onLog, fast)
         }
     }
@@ -75,7 +82,7 @@ object ServerLifecycleManager {
         while (true) {
             val failure = cancellableCatching { server.start() }.exceptionOrNull() ?: break
             onLog("Share server failed to start on port ${identity.sharePort}", failure)
-            if (moves++ >= MAX_PORT_MOVES || afterBindFailure?.invoke(identity.sharePort) != true) return
+            if (moves++ >= MAX_PORT_MOVES || !movedToAnotherPort(identity.sharePort, onLog)) return
             identity = loadLocalIdentity()
             server = newServer(identity, tlsFactory, onLog)
         }
@@ -107,9 +114,16 @@ object ServerLifecycleManager {
         )
     }
 
+    /** True when the platform stored another port to try after the bind on [failedPort] failed. */
+    internal fun movedToAnotherPort(failedPort: Int, onLog: (String, Throwable?) -> Unit): Boolean =
+        cancellableCatching { afterBindFailure?.invoke(failedPort) == true }
+            .onFailure { onLog("Choosing another share port failed", it) }
+            .getOrDefault(false)
+
     private fun newServer(identity: LocalIdentity, tlsFactory: ((String, Int) -> TlsFront?)?, onLog: (String, Throwable?) -> Unit) = FileApexServer(
         port = identity.sharePort,
         bridgePort = if (tlsFactory != null) FileApexServer.EPHEMERAL_BRIDGE_PORT else 0,
+        reuseAddress = reuseAddress,
         identityProvider = { loadLocalIdentity() },
         onPairingRespond = { scanningDevice ->
             FileApexServices.pairingCoordinator.handleInboundScanner(scanningDevice)

@@ -1,9 +1,9 @@
 package com.fileapex.tailscale
 
-import java.io.File
-import java.io.IOException
-import java.security.MessageDigest
-import java.util.Base64
+import com.fileapex.io.*
+import com.fileapex.util.Base64Std
+import com.fileapex.security.crypto.sha256
+import kotlinx.io.IOException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -84,7 +84,7 @@ internal fun readTailscaleNodeState(file: File): String? {
     val length = file.length()
     if (length <= 0L || length > 4L * 1024 * 1024) return null
     return try {
-        file.readText(Charsets.UTF_8)
+        file.readText()
     } catch (error: IOException) {
         null
     }
@@ -108,7 +108,7 @@ private fun stateEntryPrefs(value: JsonElement): JsonObject? {
 
 private fun decodeStateBytes(text: String): String? {
     return try {
-        String(Base64.getDecoder().decode(text), Charsets.UTF_8)
+        Base64Std.decode(text).decodeToString()
     } catch (error: IllegalArgumentException) {
         null
     }
@@ -263,7 +263,7 @@ fun snapshotFromBackend(backendState: String, keyExpired: Boolean, tailnetIp: St
 }
 
 fun tailscaleAuthKeyFingerprint(authKey: String): String {
-    val digest = MessageDigest.getInstance("SHA-256").digest(authKey.trim().encodeToByteArray())
+    val digest = sha256(authKey.trim().encodeToByteArray())
     val hex = "0123456789abcdef"
     return buildString(digest.size * 2) {
         for (byte in digest) {

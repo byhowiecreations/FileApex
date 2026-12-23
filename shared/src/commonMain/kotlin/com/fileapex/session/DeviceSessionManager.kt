@@ -1,5 +1,8 @@
 package com.fileapex.session
 
+import com.fileapex.io.File
+import com.fileapex.concurrent.Lock
+import com.fileapex.concurrent.withLock
 import com.fileapex.di.FileApexServices
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.TimestampDiagnostics
@@ -11,14 +14,14 @@ import com.fileapex.util.TimestampDiagnostics
  * File transfers intentionally do **not** consult this manager.
  */
 object DeviceSessionManager {
-    private val lock = Any()
+    private val lock = Lock()
     private val lastAccessedByDeviceId = mutableMapOf<String, Long>()
 
     /**
      * @return true when this peer may be browsed without re-entering PIN.
      */
     fun isSessionValid(deviceId: String): Boolean {
-        synchronized(lock) {
+        lock.withLock {
             val lastAccessed = lastAccessedByDeviceId[deviceId] ?: return false
             val timeoutMs = FileApexServices.settings.pin.idleTimeout.value.toMillis()
             if (timeoutMs <= 0L) {
@@ -31,7 +34,7 @@ object DeviceSessionManager {
 
     /** Refresh last-access time after successful unlock or active folder navigation. */
     fun markDeviceAccessed(deviceId: String) {
-        synchronized(lock) {
+        lock.withLock {
             lastAccessedByDeviceId[deviceId] =
                 TimestampDiagnostics.mutatingNow("DeviceSessionManager.lastAccessed[$deviceId]")
         }
@@ -39,13 +42,13 @@ object DeviceSessionManager {
 
     /** Drop browse unlock (e.g. user returned to the device list). */
     fun clearSession(deviceId: String) {
-        synchronized(lock) {
+        lock.withLock {
             lastAccessedByDeviceId.remove(deviceId)
         }
     }
 
     fun clearAllSessions() {
-        synchronized(lock) {
+        lock.withLock {
             lastAccessedByDeviceId.clear()
         }
     }

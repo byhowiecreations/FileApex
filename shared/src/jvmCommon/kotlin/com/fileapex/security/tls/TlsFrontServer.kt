@@ -299,28 +299,3 @@ class TlsFrontServer(
             if ("TLSv1.3" in supported) arrayOf("TLSv1.3") else arrayOf("TLSv1.2")
     }
 }
-
-/** Pin lookup backed by the pin store: active entries are paired peers, revoked ones are devices to be told so. Refreshed whenever the store changes. */
-class RosterTlsPeerDirectory : TlsPeerDirectory {
-    @Volatile
-    private var byPin: Map<String, String> = emptyMap()
-
-    @Volatile
-    private var byRevokedPin: Map<String, String> = emptyMap()
-
-    fun refresh(entries: List<com.fileapex.data.device.TlsPinEntry>) {
-        val map = HashMap<String, String>()
-        val revoked = HashMap<String, String>()
-        for (entry in entries) {
-            val target = if (entry.revoked) revoked else map
-            if (entry.pin.isNotEmpty()) target[entry.pin] = entry.deviceId
-            if (entry.alt.isNotEmpty()) target[entry.alt] = entry.deviceId
-        }
-        byPin = map
-        byRevokedPin = revoked
-    }
-
-    override fun deviceIdForPin(pin: String): String? = byPin[pin.lowercase()]
-
-    override fun revokedDeviceIdForPin(pin: String): String? = byRevokedPin[pin.lowercase()]
-}

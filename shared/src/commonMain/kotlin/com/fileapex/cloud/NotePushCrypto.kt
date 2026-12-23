@@ -1,10 +1,12 @@
 package com.fileapex.cloud
 
+import com.fileapex.data.bulletin.BulletinSyncItem
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.clipboard.ClipboardE2ee
 import com.fileapex.domain.clipboard.ClipboardShareCoordinator
 import com.fileapex.domain.clipboard.PeerE2eeVersions
+import com.fileapex.security.PairLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import com.fileapex.util.cancellableCatching
@@ -16,7 +18,9 @@ data class SealedNoteFields(
     val driveFileId: String? = null,
     val checksum: String? = null,
     val attachmentName: String? = null,
-    val attachmentSize: Long = 0L
+    val attachmentSize: Long = 0L,
+    /** A signed Bulletin Board item, taken in like one that came over a direct route. */
+    val item: BulletinSyncItem? = null
 )
 
 /**
@@ -38,10 +42,10 @@ object NotePushCrypto {
 
     fun context(noteId: String): String = "note:$noteId"
 
-    fun sealFields(fields: SealedNoteFields, encrypt: (ByteArray) -> String): String =
+    internal inline fun sealFields(fields: SealedNoteFields, encrypt: (ByteArray) -> String): String =
         encrypt(json.encodeToString(SealedNoteFields.serializer(), fields).encodeToByteArray())
 
-    fun openFields(ciphertext: String, decrypt: (String) -> ByteArray): SealedNoteFields =
+    internal inline fun openFields(ciphertext: String, decrypt: (String) -> ByteArray): SealedNoteFields =
         json.decodeFromString(SealedNoteFields.serializer(), decrypt(ciphertext).decodeToString())
 
     /** The plain data map the receiver's note handlers read, rebuilt from the opened fields. */
@@ -52,6 +56,7 @@ object NotePushCrypto {
         fields.driveFileId?.let { merged[FcmWakeProtocol.Keys.DRIVE_FILE_ID] = it }
         fields.checksum?.let { merged[FcmWakeProtocol.Keys.CHECKSUM] = it }
         fields.attachmentName?.let { merged[FcmWakeProtocol.Keys.ATTACHMENT_NAME] = it }
+        fields.item?.let { merged[FcmWakeProtocol.KEY_BULLETIN_ITEM] = json.encodeToString(BulletinSyncItem.serializer(), it) }
         if (fields.attachmentSize > 0L) merged[FcmWakeProtocol.Keys.ATTACHMENT_SIZE] = fields.attachmentSize.toString()
         return merged
     }
@@ -68,9 +73,17 @@ object NotePushCrypto {
         }
     }
 
+    /**
+     * [item] sealed for [targetDeviceId], or null when it does not fit in a push or the pair has no secret yet: only a
+     * build that agrees on one reads these items, an older one would take the push for an empty post.
+     */
+    internal suspend fun sealItem(targetDeviceId: String, item: BulletinSyncItem): String? =
+        sealFor(targetDeviceId, item.payloadId, SealedNoteFields(item = item))?.takeIf { it.length <= MAX_SEALED_CHARS && PairLock.secretIdOf(it) != null }
+
     private val NOTE_TYPES = setOf(FcmWakeProtocol.TYPE_NOTE_INLINE, FcmWakeProtocol.TYPE_NOTE_SYNC)
     private val SENSITIVE_KEYS = listOf(
-        FcmWakeProtocol.KEY_CONTENT, FcmWakeProtocol.KEY_DRIVE_FILE_ID, FcmWakeProtocol.KEY_CHECKSUM, FcmWakeProtocol.KEY_ATTACHMENT_NAME
+        FcmWakeProtocol.KEY_CONTENT, FcmWakeProtocol.KEY_DRIVE_FILE_ID, FcmWakeProtocol.KEY_CHECKSUM, FcmWakeProtocol.KEY_ATTACHMENT_NAME,
+        FcmWakeProtocol.KEY_BULLETIN_ITEM
     )
 
     private fun carriesPlainNoteContent(data: Map<String, String>): Boolean =

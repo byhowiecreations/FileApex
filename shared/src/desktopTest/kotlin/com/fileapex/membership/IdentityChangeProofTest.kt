@@ -1,5 +1,6 @@
 package com.fileapex.membership
 
+import com.fileapex.security.crypto.JcaEcdsaP256Signer
 import com.fileapex.membership.IdentityChangeProof.Refusal
 import com.fileapex.security.IdentityBinding
 import java.security.KeyPairGenerator
@@ -13,9 +14,9 @@ import org.junit.Test
 class IdentityChangeProofTest {
     private class Dev(var id: String) {
         val pair = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        val key = MembershipKeys.encode(pair.public)
+        val key = MembershipKeys.encode(pair.public.encoded)
         val pin = MembershipKeys.pin(key)
-        fun signer() = EcEventSigner(id, pair.private, pair.public)
+        fun signer() = EcEventSigner(id, JcaEcdsaP256Signer(pair.private, pair.public))
     }
 
     private fun e2eeKey(): String = Base64.getEncoder().encodeToString(KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair().public.encoded)
@@ -85,7 +86,7 @@ class IdentityChangeProofTest {
         s = (MembershipChain.apply(s, record(s, RecordKind.ADMIT, mac, r.newId, r.signingKey, honor.pin, MembershipReason.PAIRED)) as ChainVerdict.Accepted).state
         assertEquals(setOf("mac", newId), s.activeIds().toSet())
         val announce = ChainRecords.sign(
-            EcEventSigner(newId, honor.pair.private, honor.pair.public),
+            EcEventSigner(newId, JcaEcdsaP256Signer(honor.pair.private, honor.pair.public)),
             ChainRecord(s.seq + 1, s.head, RecordKind.TLS_PIN, newId, honor.key, newId, honor.key, honor.pin, MembershipReason.TLS_PIN)
         )
         assertTrue(MembershipChain.apply(s, announce) is ChainVerdict.Accepted)

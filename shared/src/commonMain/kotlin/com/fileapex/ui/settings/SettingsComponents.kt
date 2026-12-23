@@ -417,7 +417,7 @@ internal fun rememberAdvancedSettingsInUse(state: SettingsUiState): Set<String> 
 internal fun SettingsAdvancedSwitchRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
     ListItem(
         headlineContent = { Text(stringRes("settings_show_advanced")) },
-        supportingContent = { Text(stringRes("settings_show_advanced_desc")) },
+        supportingContent = { Text(stringRes(com.fileapex.platform.PlatformFeatures.advancedSettingsTextKey(com.fileapex.cloud.currentPlatformLabel()))) },
         trailingContent = { Switch(checked = checked, onCheckedChange = onCheckedChange) }
     )
 }

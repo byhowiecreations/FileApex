@@ -11,14 +11,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import com.fileapex.cloud.currentPlatformLabel
 import com.fileapex.data.settings.AppTheme
 import fileapex.shared.generated.resources.Res
 import fileapex.shared.generated.resources.theme_thumb_carousel
 import fileapex.shared.generated.resources.theme_thumb_clean
+import fileapex.shared.generated.resources.theme_thumb_clean_ios
 import fileapex.shared.generated.resources.theme_thumb_flux_glass
+import fileapex.shared.generated.resources.theme_thumb_flux_glass_ios
 import fileapex.shared.generated.resources.theme_thumb_freestyle
+import fileapex.shared.generated.resources.theme_thumb_freestyle_ios
 import fileapex.shared.generated.resources.theme_thumb_kinetic_sphere
+import fileapex.shared.generated.resources.theme_thumb_kinetic_sphere_ios
 import fileapex.shared.generated.resources.theme_thumb_simple
+import fileapex.shared.generated.resources.theme_thumb_simple_ios
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 
@@ -39,6 +45,12 @@ object ThemePreviewCatalog {
         AppTheme.KINETIC_SPHERE -> ThemePreviewSpec(theme, 0xFF02050B, 0xFF0C1524, 0xFF00E5FF, 0xFF132238, "theme_thumb_kinetic_sphere")
         AppTheme.FREESTYLE -> ThemePreviewSpec(theme, 0xFF000000, 0xFF121212, 0xFF5BB5AE, 0xFF1E1E1E, "theme_thumb_freestyle")
         AppTheme.FLUX_GLASS -> ThemePreviewSpec(theme, 0xFF070F12, 0xFF121B1F, 0xFF5EEAD4, 0xFF18242B, "theme_thumb_flux_glass")
+    }
+
+    /** The iPhone app shows pictures of itself, without other makers' phones. It does not offer the Carousel theme. */
+    fun drawableName(theme: AppTheme, platformLabel: String): String {
+        val name = specFor(theme).drawableName
+        return if (platformLabel == "iOS" && theme != AppTheme.CAROUSEL) "${name}_ios" else name
     }
 
     fun allSpecs(): List<ThemePreviewSpec> = AppTheme.entries.map(::specFor)
@@ -68,11 +80,18 @@ internal fun ThemePreviewThumbnail(
     }
 }
 
-private fun previewDrawable(theme: AppTheme): DrawableResource = when (theme) {
-    AppTheme.SIMPLE -> Res.drawable.theme_thumb_simple
-    AppTheme.CLEAN -> Res.drawable.theme_thumb_clean
-    AppTheme.CAROUSEL -> Res.drawable.theme_thumb_carousel
-    AppTheme.KINETIC_SPHERE -> Res.drawable.theme_thumb_kinetic_sphere
-    AppTheme.FREESTYLE -> Res.drawable.theme_thumb_freestyle
-    AppTheme.FLUX_GLASS -> Res.drawable.theme_thumb_flux_glass
-}
+private fun previewDrawable(theme: AppTheme): DrawableResource =
+    when (val name = ThemePreviewCatalog.drawableName(theme, currentPlatformLabel())) {
+        "theme_thumb_simple" -> Res.drawable.theme_thumb_simple
+        "theme_thumb_simple_ios" -> Res.drawable.theme_thumb_simple_ios
+        "theme_thumb_clean" -> Res.drawable.theme_thumb_clean
+        "theme_thumb_clean_ios" -> Res.drawable.theme_thumb_clean_ios
+        "theme_thumb_carousel" -> Res.drawable.theme_thumb_carousel
+        "theme_thumb_kinetic_sphere" -> Res.drawable.theme_thumb_kinetic_sphere
+        "theme_thumb_kinetic_sphere_ios" -> Res.drawable.theme_thumb_kinetic_sphere_ios
+        "theme_thumb_freestyle" -> Res.drawable.theme_thumb_freestyle
+        "theme_thumb_freestyle_ios" -> Res.drawable.theme_thumb_freestyle_ios
+        "theme_thumb_flux_glass" -> Res.drawable.theme_thumb_flux_glass
+        "theme_thumb_flux_glass_ios" -> Res.drawable.theme_thumb_flux_glass_ios
+        else -> error("no preview picture $name")
+    }

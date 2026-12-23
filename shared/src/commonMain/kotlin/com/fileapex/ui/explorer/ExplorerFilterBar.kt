@@ -1,5 +1,6 @@
 package com.fileapex.ui.explorer
 
+import com.fileapex.io.File
 import com.fileapex.data.settings.ExplorerGridSize
 import com.fileapex.data.settings.ExplorerSortMode
 import com.fileapex.data.settings.ExplorerViewMode
@@ -84,7 +85,7 @@ internal fun ExplorerTopBarActions(
     var shareLinkPath by remember { mutableStateOf<String?>(null) }
     shareLinkPath?.let { path ->
         com.fileapex.drop.ui.GuestDropDialog(
-            file = java.io.File(path),
+            file = File(path),
             onDismiss = { shareLinkPath = null }
         )
     }

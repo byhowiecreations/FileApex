@@ -1,8 +1,8 @@
 package com.fileapex.cloud.seal
 
+import com.fileapex.util.Base64Std
+import com.fileapex.security.crypto.secureRandomBytes
 import com.fileapex.data.db.seal.FieldSealer
-import java.security.SecureRandom
-import java.util.Base64
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import com.fileapex.util.cancellableCatching
@@ -13,20 +13,24 @@ import com.fileapex.util.cancellableCatching
  * The higher [epoch] wins (a rotation raises it); for equal epochs the lower [id] wins, so devices that each made a
  * key before they met all settle on the same one. [chainSeq] is the membership chain's seq when the key was made for a
  * removal (0 before that): a device passes the key on only once its own chain has reached it (see [ClusterKeyHandover]).
+ * A [postQuantum] key was only ever sent under pair secrets and beats every key that was not, whatever its epoch.
  */
 @Serializable
-class ClusterRecordKey(val epoch: Int, val id: String, private val keyBase64: String, val chainSeq: Long = 0L) {
-    fun withChainSeq(seq: Long): ClusterRecordKey = ClusterRecordKey(epoch, id, keyBase64, seq)
+class ClusterRecordKey(val epoch: Int, val id: String, private val keyBase64: String, val chainSeq: Long = 0L, val postQuantum: Boolean = false) {
+    fun withChainSeq(seq: Long): ClusterRecordKey = ClusterRecordKey(epoch, id, keyBase64, seq, postQuantum)
 
-    fun bytes(): ByteArray = Base64.getDecoder().decode(keyBase64)
+    fun bytes(): ByteArray = Base64Std.decode(keyBase64)
 
     fun sealer(): FieldSealer {
         val raw = bytes()
         return try { FieldSealer(raw) } finally { raw.fill(0) }
     }
 
-    fun beats(other: ClusterRecordKey?): Boolean =
-        other == null || epoch > other.epoch || (epoch == other.epoch && id < other.id)
+    fun beats(other: ClusterRecordKey?): Boolean = when {
+        other == null -> true
+        postQuantum != other.postQuantum -> postQuantum
+        else -> epoch > other.epoch || (epoch == other.epoch && id < other.id)
+    }
 
     fun toJson(): String = json.encodeToString(serializer(), this)
 
@@ -36,14 +40,16 @@ class ClusterRecordKey(val epoch: Int, val id: String, private val keyBase64: St
         const val KEY_BYTES = 32
         private val json = Json { ignoreUnknownKeys = true }
 
-        fun generate(epoch: Int = 1): ClusterRecordKey {
-            val random = SecureRandom()
-            val key = ByteArray(KEY_BYTES).also(random::nextBytes)
-            val id = ByteArray(8).also(random::nextBytes).joinToString("") { "%02x".format(it) }
-            return ClusterRecordKey(epoch, id, Base64.getEncoder().encodeToString(key)).also { key.fill(0) }
+        fun generate(epoch: Int = 1, postQuantum: Boolean = false): ClusterRecordKey {
+            val key = secureRandomBytes(KEY_BYTES)
+            val id = secureRandomBytes(8).toHexString()
+            return ClusterRecordKey(epoch, id, Base64Std.encode(key), postQuantum = postQuantum).also { key.fill(0) }
         }
 
-        fun fromJson(text: String): ClusterRecordKey? =
-            cancellableCatching("ClusterRecordKey: json.decodeFromString") { json.decodeFromString(serializer(), text) }.getOrNull()?.takeIf { it.isWellFormed() }
+        /** Null for a damaged key, and for the blank value that stands for no key yet. */
+        fun fromJson(text: String): ClusterRecordKey? {
+            if (text.isBlank()) return null
+            return cancellableCatching("ClusterRecordKey: json.decodeFromString") { json.decodeFromString(serializer(), text) }.getOrNull()?.takeIf { it.isWellFormed() }
+        }
     }
 }
