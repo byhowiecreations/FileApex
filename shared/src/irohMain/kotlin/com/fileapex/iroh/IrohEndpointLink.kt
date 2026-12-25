@@ -4,7 +4,6 @@ import computer.iroh.BiStream
 import computer.iroh.Connection
 import computer.iroh.Endpoint
 import computer.iroh.EndpointAddr
-import computer.iroh.EndpointBuilder
 import computer.iroh.EndpointId
 import computer.iroh.RelayConfig
 import computer.iroh.RelayMap
@@ -28,7 +27,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.fileapex.util.cancellableCatching
 
-class IrohEndpointLink private constructor(
+class IrohEndpointLink internal constructor(
     private val endpoint: Endpoint,
     override val online: Boolean,
     private val customRelayUrl: String?
@@ -46,6 +45,7 @@ class IrohEndpointLink private constructor(
 
     init {
         scope.launch { acceptConnections() }
+        scope.launch { IrohNetworkChange.collect { endpoint.networkChange() } }
     }
 
     /** Everything a peer needs to dial this endpoint: id, home relay and direct addresses. */
@@ -280,7 +280,7 @@ class IrohEndpointLink private constructor(
             relay: Boolean = true,
             customRelay: IrohRelayConfig? = null
         ): IrohEndpointLink {
-            val builder = EndpointBuilder()
+            val builder = newIrohEndpointBuilder()
             if (relay) builder.applyN0() else builder.applyN0DisableRelay()
             if (relay && customRelay != null) {
                 val map = RelayMap.empty()

@@ -89,6 +89,12 @@ object LocationMenuModel {
         return label + here.removePrefix(root)
     }
 
+    /** The drives as [displayPath] names them: the albums of [albumsAtRoot] are listed under [rootLabel], so their paths start with it. */
+    fun namedRoots(drives: List<BrowsePlace>, albumsAtRoot: String?, rootLabel: String?): List<BrowsePlace> {
+        val merged = albumsAtRoot?.let(PathUtils::normalize)
+        return drives.map { if (rootLabel != null && PathUtils.normalize(it.path) == merged) it.copy(label = rootLabel) else it }
+    }
+
     /** A path outside the top folder of a sandboxed device lies on one of its drives, whose name replaces the container path. */
     fun needsDriveNames(path: String, browseRoot: String, rootLabel: String?): Boolean =
         rootLabel != null && !PathUtils.isWithinRoot(PathUtils.normalize(path), PathUtils.normalize(browseRoot))

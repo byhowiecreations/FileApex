@@ -33,4 +33,10 @@ class LibraryVersionsTest {
         val jar = jarOf(javax.jmdns.JmDNS::class.java)
         assertTrue("jmdns is $jar", jar.startsWith("jmdns-3.6.5"))
     }
+
+    @Test
+    fun irohIs200() {
+        val jar = jarOf(computer.iroh.Endpoint::class.java)
+        assertTrue("iroh is $jar", jar.startsWith("iroh-2.0.0"))
+    }
 }

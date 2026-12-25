@@ -2,6 +2,7 @@ package com.fileapex.domain.pairing
 
 import com.fileapex.di.FileApexServices
 import com.fileapex.network.ServerLifecycleManager
+import com.fileapex.security.tls.ClassicalKeyExchange
 import com.fileapex.security.tls.LocalTlsInfo
 import com.fileapex.util.NetworkUtils
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +26,8 @@ object HostPairing {
             pinRequired = FileApexServices.settings.pin.requiredEnabled.value,
             tlsPin = LocalTlsInfo.pin,
             tlsPort = LocalTlsInfo.port,
-            pairingSecret = SecurePairingProof.newSecretHex()
+            pairingSecret = SecurePairingProof.newSecretHex(),
+            classicalKeyExchange = ClassicalKeyExchange.advertised().isNotEmpty()
         )
     }
 }

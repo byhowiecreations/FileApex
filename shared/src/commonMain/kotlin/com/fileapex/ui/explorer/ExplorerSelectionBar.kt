@@ -31,8 +31,8 @@ internal object ExplorerSelectionBarPolicy {
         selectedCount > 0 && !isPicker && !isDemo && !readOnly
 
     /** Another device has no move-to-folder menu, so cut and paste is how its items move. */
-    fun showCut(selectedCount: Int, isRemote: Boolean, isPicker: Boolean): Boolean =
-        selectedCount > 0 && isRemote && !isPicker
+    fun showCut(selectedCount: Int, isRemote: Boolean, isPicker: Boolean, readOnly: Boolean = false): Boolean =
+        selectedCount > 0 && isRemote && !isPicker && !readOnly
 
     fun showInvert(isDesktop: Boolean): Boolean = isDesktop
 

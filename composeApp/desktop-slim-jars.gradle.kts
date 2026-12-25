@@ -48,8 +48,7 @@ fun resolveJar(notation: String) = configurations.detachedConfiguration(dependen
 val composeVersion = "1.7.3"
 val iconsJar = resolveJar("org.jetbrains.compose.material:material-icons-extended-desktop:$composeVersion")
 val coreIconsJar = resolveJar("org.jetbrains.compose.material:material-icons-core-desktop:$composeVersion")
-val irohDesktopPq = extra["fileapex.irohdesktop"] as Boolean
-val irohJar = resolveJar(if (irohDesktopPq) "computer.iroh:iroh:1.2.0-pq" else catalog.findLibrary("iroh").get().get().toString())
+val irohJar = resolveJar(catalog.findLibrary("iroh").get().get().toString())
 
 val slimIcons = tasks.register<Jar>("slimMaterialIconsJar") {
     dependsOn(scanUsedIcons)
@@ -76,15 +75,11 @@ val irohNatives = when {
     else -> listOf("linux-x86-64/")
 }
 
+// An exclude is no input to Gradle: without the "natives" property, the Intel build after a Silicon one reused its jars.
 val slimIroh = tasks.register<Jar>("slimIrohJar") {
+    inputs.property("natives", irohNatives)
     archiveFileName.set("iroh-${catalog.findVersion("iroh").get()}-${hostOs.take(3)}.jar")
     destinationDirectory.set(slimDir)
-    doFirst {
-        val onMac = "mac" in hostOs || "darwin" in hostOs
-        check(irohDesktopPq || onMac) {
-            "The Iroh jar with aws-lc-rs is missing: run scripts/build_iroh_desktop.sh jar here, or copy ~/.fileapex/maven/computer/iroh/iroh/1.2.0-pq from the Mac."
-        }
-    }
     from(provider { irohJar.files.map { zipTree(it) } })
     val nativePrefixes = listOf("darwin-", "win32-", "linux-")
     exclude { element ->
@@ -107,6 +102,7 @@ val sqliteNatives = when {
 }
 
 val slimSqlite = tasks.register<Jar>("slimSqliteJar") {
+    inputs.property("natives", sqliteNatives)
     archiveFileName.set("sqlite-bundled-jvm-${catalog.findVersion("sqlite").get()}-${hostOs.take(3)}.jar")
     destinationDirectory.set(slimDir)
     from(provider { sqliteJar.files.map { zipTree(it) } }) {
@@ -142,6 +138,7 @@ val jnaPlatform = when {
 val jnaNative = Regex("""com/sun/jna/([a-z0-9-]+)/(lib)?jnidispatch\.[a-z]+""")
 
 val slimJna = tasks.register<Jar>("slimJnaJar") {
+    inputs.property("natives", jnaPlatform)
     archiveFileName.set("jna-${catalog.findVersion("jna").get()}-${hostOs.take(3)}.jar")
     destinationDirectory.set(slimDir)
     from(provider { jnaJar.files.map { zipTree(it) } })
@@ -167,6 +164,7 @@ val jlineHost = when {
 }
 
 fun configureSlimJline(task: Jar, jar: Configuration, fileName: String) = task.run {
+    inputs.property("natives", jlineHost.toString())
     archiveFileName.set(fileName)
     destinationDirectory.set(slimDir)
     from(provider { jar.files.map { zipTree(it) } })
@@ -207,6 +205,7 @@ val skikoRuntimeJar = provider {
 }
 
 val slimSkikoRuntime = tasks.register<Jar>("slimSkikoRuntimeJar") {
+    inputs.property("natives", skikoRuntimeSuffix)
     archiveFileName.set(skikoVersion.map { "skiko-awt-runtime-$skikoRuntimeSuffix-$it.jar" })
     destinationDirectory.set(slimDir)
     from(skikoRuntimeJar.map { files -> files.map { zipTree(it) } })

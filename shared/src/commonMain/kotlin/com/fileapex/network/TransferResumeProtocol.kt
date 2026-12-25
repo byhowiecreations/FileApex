@@ -214,7 +214,8 @@ object TransferResumeProtocol {
         transactionId: String = "",
         senderDeviceId: String = "",
         backup: Boolean = false,
-        expectedSha256: String = ""
+        expectedSha256: String = "",
+        store: (partPath: String, targetPath: String) -> Unit = { part, target -> SocketFileStreamer.finalizePart(part, target, overwrite = backup) }
     ): ResumeOffsetResponse {
         if (transactionId.isNotBlank()) {
             val completedRecord = TransferTransactionJournal.findCompleted(transactionId, senderDeviceId, expectedSize)
@@ -237,7 +238,7 @@ object TransferResumeProtocol {
                 SocketFileStreamer.deleteQuietly(partPath)
                 return ResumeOffsetResponse(offset = 0L, complete = false)
             }
-            SocketFileStreamer.finalizePart(partPath, resolved, overwrite = backup)
+            store(partPath, resolved)
             return ResumeOffsetResponse(offset = onDisk, complete = true)
         }
         return ResumeOffsetResponse(offset = onDisk, complete = false)

@@ -3,11 +3,13 @@ package com.fileapex.network
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.membership.PairSecretMessage
 import com.fileapex.network.routes.PAIR_SECRET_PATH
+import com.fileapex.network.routes.PUSH_ADDRESS_PATH
+import com.fileapex.push.PushAddress
 import com.fileapex.security.tls.PeerTlsRoute
 import com.fileapex.security.tls.PeerTlsRoutes
 import kotlinx.serialization.KSerializer
 
-/** Carries what must stay post-quantum to a member: over the pinned TLS connection to that member or not at all. */
+/** Carries what only one member may read: over the pinned TLS connection to that member or not at all. */
 internal class PairSecretLink(
     private val http: FileApexClient,
     /** Where the member answers right now; null when it does not, or only through Iroh. */
@@ -17,6 +19,9 @@ internal class PairSecretLink(
 
     inner class PinnedRoute(private val deviceId: String, private val host: String, private val port: Int) {
         suspend fun secret(message: PairSecretMessage): PairSecretMessage? = post(PAIR_SECRET_PATH, "pair secret", PairSecretMessage.serializer(), message)
+
+        /** False when the member did not confirm it, such as a version that does not know push addresses. */
+        suspend fun pushAddress(address: PushAddress): Boolean = post(PUSH_ADDRESS_PATH, "push address", PushAddress.serializer(), address) == address
 
         private suspend fun <T : Any> post(path: String, what: String, serializer: KSerializer<T>, message: T): T? {
             if (pinnedTo(deviceId, host, port) == null) return null
@@ -31,7 +36,7 @@ internal class PairSecretLink(
         val (host, port) = endpoint(device) ?: return null
         val route = pinnedTo(device.deviceId, host, port) ?: return null
         // The client falls back to plain HTTP where no route is listed, so the route may not disappear halfway. A tailnet pipe on this device is never dropped.
-        val hold = if (host.trim() == LOOPBACK) null else PeerTlsRoutes.holdRoute(device.deviceId, route.pins, host, port, route.tlsPort)
+        val hold = if (host.trim() == LOOPBACK) null else PeerTlsRoutes.holdRoute(device.deviceId, route.pins, host, port, route.tlsPort, route.classicalKeyExchange)
         return try {
             exchange(PinnedRoute(device.deviceId, host, port))
         } finally {

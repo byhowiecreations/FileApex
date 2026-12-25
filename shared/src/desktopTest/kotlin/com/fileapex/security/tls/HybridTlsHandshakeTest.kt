@@ -34,7 +34,8 @@ import javax.net.ssl.X509TrustManager
 /**
  * Runs on a JDK 27 launcher (desktopHybridTlsTest): the production sockets offer SecP384r1MLKEM1024 first, then X25519MLKEM768 and no classical group, so
  * the handshake settles on the smaller hybrid for a peer that lacks the stronger group and a classical-only peer is refused. The groups are read from the real ClientHello and
- * ServerHello bytes between the production connector and the production front server.
+ * ServerHello bytes between the production connector and the production front server. The one exception is an iPhone below iOS 26,
+ * whose TLS has no hybrid group: X25519 is accepted from it, and from a device that is being paired.
  */
 class HybridTlsHandshakeTest {
     @get:Rule
@@ -48,8 +49,14 @@ class HybridTlsHandshakeTest {
     private var httpPort = 0
     private var tlsPort = 0
 
+    private val classicalPeers = mutableSetOf<String>()
+    private var clientPaired = true
+    private var pairingOpen = false
+
     private val directory = object : TlsPeerDirectory {
-        override fun deviceIdForPin(pin: String) = if (pin == clientIdentity.pin) "dev-client" else null
+        override fun deviceIdForPin(pin: String) = if (clientPaired && pin == clientIdentity.pin) "dev-client" else null
+        override fun usesClassicalKeyExchange(deviceId: String) = deviceId in classicalPeers
+        override val hasClassicalPeers get() = classicalPeers.isNotEmpty()
     }
 
     @Before
@@ -65,7 +72,7 @@ class HybridTlsHandshakeTest {
         }) {
             routing { get("/who") { call.respondText("ok") } }
         }.start(wait = false)
-        front = TlsFrontServer({ serverIdentity }, directory, "127.0.0.1", 0, bridgePort) { _, _ -> }
+        front = TlsFrontServer({ serverIdentity }, directory, "127.0.0.1", 0, bridgePort, allowUnpinned = { pairingOpen }) { _, _ -> }
         tlsPort = front.start()
         Thread.sleep(300)
     }
@@ -238,6 +245,131 @@ class HybridTlsHandshakeTest {
     @Test
     fun peerThatOffersOnlyX25519IsRefused() {
         assertRefused { legacyPeerHandshake(capturingProxy(Capture()), arrayOf("x25519")) }
+    }
+
+    /** The status line the front server's HTTP side sends to a peer that offers [groups]; empty when it closes the connection instead. */
+    private fun answerTo(proxy: ServerSocket, groups: Array<String>): String {
+        val (keyManagers, _) = PeerTlsConnector.clientIdentityForTest()
+        val context = SSLContext.getInstance("TLS").apply { init(keyManagers, arrayOf(PinnedServerTrustManager(setOf(serverIdentity.pin))), null) }
+        return try {
+            (context.socketFactory.createSocket("127.0.0.1", proxy.localPort) as SSLSocket).use {
+                it.soTimeout = 5000
+                it.sslParameters = SSLParameters().apply { protocols = arrayOf("TLSv1.3"); namedGroups = groups }
+                it.outputStream.apply { write("GET /who HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n".toByteArray()); flush() }
+                it.inputStream.bufferedReader().readLine().orEmpty()
+            }
+        } catch (_: java.io.IOException) {
+            ""
+        }
+    }
+
+    @Test
+    fun aPairedOlderIphoneIsServedOverX25519() {
+        classicalPeers += "dev-client"
+        val capture = Capture()
+        assertEquals("HTTP/1.1 200 OK", answerTo(capturingProxy(capture), arrayOf("x25519", "secp256r1")))
+        assertEquals(X25519, selectedGroup(capture.serverHello.get(5, TimeUnit.SECONDS)))
+    }
+
+    @Test
+    fun anotherPairedDeviceIsRefusedOverX25519EvenWhenAnOlderIphoneIsPaired() {
+        classicalPeers += "dev-old-iphone"
+        assertEquals("", answerTo(capturingProxy(Capture()), arrayOf("x25519")))
+    }
+
+    @Test
+    fun anotherPairedDeviceIsRefusedOverX25519WhilePairingIsOpen() {
+        pairingOpen = true
+        assertEquals("", answerTo(capturingProxy(Capture()), arrayOf("x25519")))
+    }
+
+    @Test
+    fun aDeviceBeingPairedMayUseX25519OnlyWhilePairingIsOpen() {
+        clientPaired = false
+        assertEquals("", answerTo(capturingProxy(Capture()), arrayOf("x25519")))
+        pairingOpen = true
+        assertEquals("HTTP/1.1 200 OK", answerTo(capturingProxy(Capture()), arrayOf("x25519")))
+    }
+
+    @Test
+    fun aPeerThatOffersAHybridAlwaysGetsItWhateverItPrefersAndWhateverItSaid() {
+        classicalPeers += "dev-client"
+        pairingOpen = true
+        val capture = Capture()
+        assertEquals("HTTP/1.1 200 OK", answerTo(capturingProxy(capture), arrayOf("x25519", "X25519MLKEM768")))
+        assertEquals(X25519_MLKEM768, selectedGroup(capture.serverHello.get(5, TimeUnit.SECONDS)))
+    }
+
+    @Test
+    fun aConnectionThatDoesNotStartWithAReadableHelloIsClosedAndTheServerGoesOn() {
+        classicalPeers += "dev-client"
+        for (noise in listOf("GET / HTTP/1.1\r\n\r\n".toByteArray(), byteArrayOf(22, 3, 1, 0, 4, 1, 0, 0, 0), byteArrayOf(22, 3, 1, -1, -1))) {
+            Socket("127.0.0.1", tlsPort).use {
+                it.soTimeout = 5000
+                it.getOutputStream().apply { write(noise); flush() }
+                it.shutdownOutput()
+                val left = try { it.getInputStream().readBytes().size } catch (_: java.io.IOException) { 0 }
+                assertTrue("only an alert may come back", left <= 7)
+            }
+        }
+        assertEquals("HTTP/1.1 200 OK", answerTo(capturingProxy(Capture()), arrayOf("X25519MLKEM768")))
+    }
+
+    /** What an iPhone below iOS 26 is as a server: TLS 1.3 with classical groups only. */
+    private fun olderIphoneListener(): ServerSocket {
+        val store = java.security.KeyStore.getInstance("PKCS12").apply {
+            load(null, null)
+            setKeyEntry("tls", serverIdentity.privateKey, CharArray(0), arrayOf(serverIdentity.certificate))
+        }
+        val keys = javax.net.ssl.KeyManagerFactory.getInstance(javax.net.ssl.KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, CharArray(0)) }.keyManagers
+        val context = SSLContext.getInstance("TLS").apply { init(keys, null, null) }
+        val listener = context.serverSocketFactory.createServerSocket(0, 5, InetAddress.getByName("127.0.0.1")) as javax.net.ssl.SSLServerSocket
+        listener.sslParameters = listener.sslParameters.apply { namedGroups = arrayOf("x25519", "secp256r1") }
+        Thread {
+            while (!listener.isClosed) {
+                try { listener.accept().use { (it as SSLSocket).startHandshake(); it.outputStream.write(1); it.inputStream.read() } } catch (_: java.io.IOException) { }
+            }
+        }.apply { isDaemon = true }.start()
+        return listener
+    }
+
+    private fun routeTo(port: Int, protocols: List<String>) = PeerTlsRoutes.update(
+        listOf(
+            PairedDeviceEntity(
+                deviceId = "dev-phone", deviceName = "iPhone", lastKnownIp = "127.0.0.1", port = httpPort, publicKeyHash = "", rootPath = "/",
+                os = "ios", tlsPin = serverIdentity.pin, tlsPort = port,
+                supportedProtocolsJson = com.fileapex.domain.peer.PeerNodeStateMapper.encodeProtocols(protocols)
+            )
+        )
+    )
+
+    @Test
+    fun anOlderIphoneIsCalledWithX25519AsTheLastChoiceAndAnotherDeviceIsNot() {
+        olderIphoneListener().use { phone ->
+            routeTo(phone.localPort, com.fileapex.domain.peer.PeerNodeProtocols.DEFAULT + ClassicalKeyExchange.MARKER)
+            PeerTlsConnector.connect(Socket(), "127.0.0.1", httpPort, 5000).use { assertEquals(1, it.getInputStream().read()) }
+            routeTo(phone.localPort, com.fileapex.domain.peer.PeerNodeProtocols.DEFAULT)
+            assertRefused { PeerTlsConnector.connect(Socket(), "127.0.0.1", httpPort, 5000).use { } }
+        }
+    }
+
+    @Test
+    fun aCallToAPeerThatSaidClassicalStillGetsTheHybridWhereThePeerHasIt() {
+        val capture = Capture()
+        routeTo(capturingProxy(capture).localPort, com.fileapex.domain.peer.PeerNodeProtocols.DEFAULT + ClassicalKeyExchange.MARKER)
+        PeerTlsConnector.connect(Socket(), "127.0.0.1", httpPort, 5000).use { }
+        val offered = offeredGroups(capture.clientHello.get(5, TimeUnit.SECONDS))
+        assertEquals(listOf(SECP384R1_MLKEM1024, X25519_MLKEM768, X25519), offered.filter { it in KEY_EXCHANGE_GROUPS })
+        assertEquals(SECP384R1_MLKEM1024, selectedGroup(capture.serverHello.get(5, TimeUnit.SECONDS)))
+    }
+
+    @Test
+    fun pairingWithAnOlderIphoneThatHostsWorksOnlyWhenItSaidSo() {
+        olderIphoneListener().use { phone ->
+            fun pair(classical: Boolean) = com.fileapex.network.TlsExchange.connect("127.0.0.1", phone.localPort, 5000, serverIdentity.pin, emptyList(), classical)
+            pair(classical = true).first.use { assertEquals(1, it.inputStream.read()) }
+            assertRefused { pair(classical = false).first.close() }
+        }
     }
 
     private fun assertRefused(handshake: () -> Unit) {

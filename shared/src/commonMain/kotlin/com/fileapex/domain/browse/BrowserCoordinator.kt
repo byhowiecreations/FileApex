@@ -90,8 +90,9 @@ class BrowserCoordinator(
         return listing.copy(directories = (listing.directories + albums).sortedBy { it.name.lowercase() })
     }
 
-    /** The iPhone's Photos library while this device may read it; its albums are listed at the top beside the app's own folders. */
+    /** The Photos library of the iPhone being browsed, here or on a peer that shares it; its albums are listed at the top beside the app's own folders. */
     private fun photosLibrary(): String? {
+        if (isRemote) return drives.firstOrNull { it.isPhotoLibrary }?.let { PathUtils.normalize(it.path) }
         if (target !is BrowseTarget.Local) return null
         val root = com.fileapex.platform.ExternalFolders.access?.photosRoot?.let(PathUtils::normalize) ?: return null
         return root.takeIf(::isDriveRoot)
@@ -104,7 +105,15 @@ class BrowserCoordinator(
     }
 
     /** Pictures and albums belong to the Photos app: here they can be opened and sent, never removed, renamed or moved. */
-    fun isInPhotos(path: String): Boolean = photosLibrary()?.let { PathUtils.isWithinRoot(PathUtils.normalize(path), it) } == true
+    fun isInPhotos(path: String): Boolean = photosAlbumOf(path) != null
+
+    /** The album [path] is in; empty for the library itself, null outside it. */
+    fun photosAlbumOf(path: String): String? {
+        val library = photosLibrary() ?: return null
+        val normalized = PathUtils.normalize(path)
+        if (!PathUtils.isWithinRoot(normalized, library)) return null
+        return normalized.removePrefix(library).trim('/').substringBefore('/')
+    }
 
     /**
      * Forgets every local listing but those of [paths], the folders on screen. A folder nobody watches changes unseen, so its
@@ -152,7 +161,8 @@ class BrowserCoordinator(
             try {
                 val before = cacheLock.withLock { browseCache[normalized]?.listing }
                 val fresh = fetchAndCache(path, normalized, com.fileapex.util.TimeUtils.now())
-                if (before != fresh) _revalidated.tryEmit(normalized)
+                // A changed list of albums shows at the top of the device, not in a folder of its own.
+                if (before != fresh) _revalidated.tryEmit(if (normalized == photosLibrary()) browseRoot else normalized)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

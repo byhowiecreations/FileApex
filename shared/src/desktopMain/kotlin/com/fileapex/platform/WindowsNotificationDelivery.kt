@@ -40,7 +40,7 @@ internal class WindowsNotificationDelivery(
         }
     }
 
-    init { Thread(::messageLoop, "FileApex-FriendsNotifications").apply { isDaemon = true; start() } }
+    init { Thread(::messageLoop, "FileApex-Notifications").apply { isDaemon = true; start() } }
 
     override fun show(title: String, body: String, done: (Boolean) -> Unit) {
         enqueue({
@@ -56,7 +56,7 @@ internal class WindowsNotificationDelivery(
             active = data; onDone = done
             // Keep full 32-bit IDs in callbacks so an old balloon can never target its replacement.
             if (!api.shell.Shell_NotifyIconW(0, data)) {
-                println("FriendsNotifier: Windows notification unavailable (${Native.getLastError()})")
+                println("DesktopNotifications: Windows notification unavailable (${Native.getLastError()})")
                 finish(false)
             } else expiry = timers.launch {
                 delay(120_000L)
@@ -96,7 +96,7 @@ internal class WindowsNotificationDelivery(
     private fun messageLoop() {
         var registered = false
         var instance: Pointer? = null
-        val name = WString("FileApex.Friends.Notifications.${UUID.randomUUID()}")
+        val name = WString("FileApex.Notifications.${UUID.randomUUID()}")
         try {
             api = load()
             instance = api.kernel.GetModuleHandleW(null)
@@ -118,9 +118,9 @@ internal class WindowsNotificationDelivery(
                 api.user.DispatchMessageW(message)
             }
         } catch (e: Exception) {
-            println("FriendsNotifier: Windows notification host stopped :: ${e::class.simpleName}")
+            println("DesktopNotifications: Windows notification host stopped :: ${e::class.simpleName}")
         } catch (e: LinkageError) {
-            println("FriendsNotifier: Windows notification binding unavailable :: ${e::class.simpleName}")
+            println("DesktopNotifications: Windows notification binding unavailable :: ${e::class.simpleName}")
         } finally {
             ended.set(true)
             timers.cancel()

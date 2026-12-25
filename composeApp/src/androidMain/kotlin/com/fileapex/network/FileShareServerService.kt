@@ -100,6 +100,7 @@ class FileShareServerService : Service() {
             retainRecoveryJob = retainRecoveryJob
         )
         ShareServerForegroundNotification.resetPostedState()
+        ServiceWatchdogScheduler.clearShareServerHeartbeat()
         when {
             workStillActive && !timeoutStop -> {
                 Log.i(TAG, "Transfer or tailnet connection still active - scheduling share-server recovery")
@@ -107,9 +108,6 @@ class FileShareServerService : Service() {
             }
             cleanStop || !ServiceWatchdogScheduler.isWatchdogEnabled(this) -> {
                 ServiceWatchdog.cancelAlarm()
-                if (cleanStop) {
-                    ServiceWatchdogScheduler.clearShareServerHeartbeat(this)
-                }
             }
             timeoutStop -> {
                 Log.i(TAG, "FGS stopped after runtime timeout - deferred watchdog restart pending")
@@ -217,7 +215,7 @@ class FileShareServerService : Service() {
 
     /** Records FGS liveness for the 20-minute AlarmManager recovery watchdog (not cloud presence). */
     private fun recordServiceHeartbeat() {
-        ServiceWatchdogScheduler.recordShareServerHeartbeat(this)
+        ServiceWatchdogScheduler.recordShareServerHeartbeat()
     }
 
     companion object {

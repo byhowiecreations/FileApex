@@ -61,7 +61,7 @@ object ShareServerRestartCoordinator {
     fun deferUntilForeground(context: Context, reason: String) {
         val appContext = context.applicationContext
         Log.i(TAG, "Deferring share-server restart until foreground :: $reason")
-        ServiceWatchdogScheduler.clearShareServerHeartbeat(appContext)
+        ServiceWatchdogScheduler.clearShareServerHeartbeat()
         ShareServerPendingStart.mark(appContext)
         ShareServerKeepAliveCoordinator.scheduleJobIfNeeded(appContext)
     }
@@ -71,7 +71,7 @@ object ShareServerRestartCoordinator {
         val appContext = context.applicationContext
         ShareServerPendingStart.consume(appContext)
         if (com.fileapex.network.ServerLifecycleManager.isRunning &&
-            ServiceWatchdogScheduler.isShareServerRunning(appContext)
+            ServiceWatchdogScheduler.isShareServerRunning()
         ) {
             Log.d(TAG, "Share server already running - $source needs no restart")
             return
@@ -94,8 +94,8 @@ object ShareServerRestartCoordinator {
     fun attemptWatchdogRestart(context: Context, trigger: RestartTrigger) {
         val appContext = context.applicationContext
         if (trigger == RestartTrigger.BOOT_COMPLETED) {
-            ServiceWatchdogScheduler.clearShareServerHeartbeat(appContext)
-        } else if (ServiceWatchdogScheduler.isShareServerRunning(appContext)) {
+            ServiceWatchdogScheduler.clearShareServerHeartbeat()
+        } else if (ServiceWatchdogScheduler.isShareServerRunning()) {
             Log.i(TAG, "Share server heartbeat fresh - skip restart ($trigger)")
             ShareServerPendingStart.clear(appContext)
             return

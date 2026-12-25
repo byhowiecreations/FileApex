@@ -45,7 +45,16 @@ class DeviceIndependenceGuardTest {
     @Test
     fun aNewPostAndACameBackDeviceBypassBackoff() {
         val source = text("data/bulletin/BulletinBoardSyncEngine.kt")
-        // online flip, message, tombstone, retract and pairing each clear the device's old failures
-        assertTrue(Regex("peerBackoff\\.reset").findAll(source).count() >= 5)
+        fun body(signature: String): String {
+            val start = source.indexOf(signature)
+            assertTrue("$signature is gone", start >= 0)
+            return source.substring(start).lineSequence().drop(1).takeWhile { it != "    }" }.joinToString("\n", prefix = source.substring(start).lineSequence().first() + "\n")
+        }
+        for (clears in listOf("fun ensureStarted(", "private suspend fun publish(", "fun publishRetractByKind(", "fun onDevicePairingComplete(")) {
+            assertTrue(clears, body(clears).contains("peerBackoff.reset("))
+        }
+        for (posts in listOf("fun publishMessage(", "fun publishTombstone(", "fun publishToNewPeers(")) {
+            assertTrue(posts, Regex("""\bpublish\(""").containsMatchIn(body(posts).substringAfter('\n')))
+        }
     }
 }

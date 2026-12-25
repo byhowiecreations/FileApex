@@ -32,6 +32,15 @@ class LinuxNotificationDeliveryTest {
         assertTrue(commands.any { it.first() == "gdbus" && it.last() == "42" })
     }
 
+    @Test fun messageTextCannotActAsMarkup() = runBlocking {
+        val commands = CopyOnWriteArrayList<List<String>>()
+        val finished = CompletableDeferred<Boolean>()
+        val delivery = LinuxNotificationDelivery { args -> commands += args; ProcessStub("42\n") }
+        delivery.show("Alex", "<b>1 < 2</b> & more") { finished.complete(it) }
+        withTimeout(5_000L) { finished.await() }
+        assertEquals("&lt;b&gt;1 &lt; 2&lt;/b&gt; &amp; more", commands.first().last())
+    }
+
     @Test fun dismissalKillsAWaitingHelperAndNeverOpensTheTarget() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val finished = CompletableDeferred<Boolean>()

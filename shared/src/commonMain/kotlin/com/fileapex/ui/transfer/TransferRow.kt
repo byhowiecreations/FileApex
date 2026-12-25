@@ -102,7 +102,7 @@ private fun CompactRow(model: TransferRowModel, onCancel: () -> Unit, modifier: 
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                val label = if (model.peer.isNotBlank()) "${model.title} → ${model.peer}" else model.title
+                val label = model.label
                 Text(
                     label, Modifier.weight(1f), color = textColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold)

@@ -16,26 +16,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.fileapex.App
 import com.fileapex.di.FileApexServices
+import com.fileapex.domain.transfer.ContinuedTransferPresenter
 import com.fileapex.platform.IosAppLifecycle
 import com.fileapex.platform.IosBootstrap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import com.fileapex.platform.IosExternalFolders
+import com.fileapex.platform.IosPush
 import com.fileapex.platform.IosShareSnapshot
 import com.fileapex.update.currentAppVersionName
+import platform.Foundation.NSData
 import platform.UIKit.UIViewController
 
 @OptIn(ExperimentalComposeUiApi::class)
-fun MainViewController(): UIViewController {
+fun MainViewController(continuedTransfers: ContinuedTransferPresenter): UIViewController {
     IosBootstrap.begin()
     IosAppLifecycle.install()
     // The separate render thread can deadlock with the Kotlin collector, see IosRenderThreadGuardTest.
-    return ComposeUIViewController(configure = { parallelRendering = false }) { IosRoot() }
+    return ComposeUIViewController(configure = { parallelRendering = false }) { IosRoot(continuedTransfers) }
 }
 
+fun pushAddressArrived(token: NSData) = IosPush.addressArrived(token)
+
+fun pushAddressRefused(reason: String) = IosPush.addressRefused(reason)
+
 @Composable
-private fun IosRoot() {
+private fun IosRoot(continuedTransfers: ContinuedTransferPresenter) {
     var ready by remember { mutableStateOf(FileApexServices.isBootstrapComplete) }
     LaunchedEffect(Unit) {
         FileApexServices.awaitBootstrap()
@@ -47,6 +54,8 @@ private fun IosRoot() {
     }
     LaunchedEffect(Unit) {
         IosShareSnapshot.start()
+        IosAppLifecycle.continueTransfers(continuedTransfers)
+        IosPush.start(this)
         withContext(Dispatchers.IO) { IosExternalFolders.install() }
     }
     App(

@@ -45,6 +45,10 @@ class ExplorerSelectionBarPolicyTest {
         assertFalse(ExplorerSelectionBarPolicy.showCut(selectedCount = 0, isRemote = true, isPicker = false))
     }
 
+    @Test fun cutIsNotOfferedForPicturesOfAnotherIphone() {
+        assertFalse(ExplorerSelectionBarPolicy.showCut(selectedCount = 1, isRemote = true, isPicker = false, readOnly = true))
+    }
+
     @Test fun cutIsNotOfferedOnThisDeviceWhereMoveToAFolderExistsOrInAPicker() {
         assertFalse(ExplorerSelectionBarPolicy.showCut(selectedCount = 2, isRemote = false, isPicker = false))
         assertFalse(ExplorerSelectionBarPolicy.showCut(selectedCount = 2, isRemote = true, isPicker = true))

@@ -1,30 +1,17 @@
 package com.fileapex.friends
 
 import com.fileapex.di.FileApexServices
-import com.fileapex.domain.presence.PresenceForegroundRefresh
 import com.fileapex.friends.ui.FriendsQueueUi
-import com.fileapex.platform.MacFriendNotificationSink
-import com.fileapex.platform.SerialDesktopNotificationSink
-import com.fileapex.platform.LinuxNotificationDelivery
-import com.fileapex.platform.WindowsNotificationDelivery
-import com.fileapex.platform.DesktopPlatformPaths
+import com.fileapex.platform.DesktopNotificationSink
+import com.fileapex.platform.DesktopNotifications
 import com.fileapex.platform.revealInFolder
 import javax.swing.SwingUtilities
 
 @Volatile internal var desktopFriendNotifications: DesktopFriendNotifications? = null
-private var macSink: MacFriendNotificationSink? = null
-private var serialSink: SerialDesktopNotificationSink? = null
 
-internal fun installDesktopFriendsNotifications(showWindow: () -> Unit) {
-    if (desktopFriendNotifications != null) return
-    val sink: DesktopFriendNotificationSink = when {
-        DesktopPlatformPaths.isMacOs() -> MacFriendNotificationSink.load()?.also { macSink = it } ?: return
-        DesktopPlatformPaths.isWindows() -> SerialDesktopNotificationSink(WindowsNotificationDelivery()).also { serialSink = it }
-        DesktopPlatformPaths.isLinux() -> SerialDesktopNotificationSink(LinuxNotificationDelivery()).also { serialSink = it }
-        else -> return
-    }
+internal fun installDesktopFriendsNotifications(sink: DesktopNotificationSink, inFront: () -> Boolean, showWindow: () -> Unit) {
     desktopFriendNotifications = DesktopFriendNotifications(
-        sink, { PresenceForegroundRefresh.isForeground.value },
+        sink, inFront,
         { FileApexServices.settings.notifications.fileTransferEnabled.value },
         { id -> FriendsHub.pendingOffers.value.any { it.id == id } },
         { SwingUtilities.invokeLater { FriendsQueueUi.expanded.value = true; showWindow() } },
@@ -32,15 +19,11 @@ internal fun installDesktopFriendsNotifications(showWindow: () -> Unit) {
     )
 }
 
-internal fun disposeDesktopFriendsNotifications() {
-    desktopFriendNotifications = null
-    serialSink?.dispose(); serialSink = null
-    macSink?.dispose(); macSink = null
-}
+internal fun disposeDesktopFriendsNotifications() { desktopFriendNotifications = null }
 
 actual object FriendsNotifier {
-    actual val canRequestPermission: Boolean get() = macSink != null
-    actual fun requestPermission() { macSink?.requestPermission() }
+    actual val canRequestPermission: Boolean get() = DesktopNotifications.canRequestPermission
+    actual fun requestPermission() = DesktopNotifications.requestPermission()
     actual fun offerPending(offer: PendingFriendOffer) { desktopFriendNotifications?.offerPending(offer) }
     actual fun offerResolved(offerId: String) { desktopFriendNotifications?.offerResolved(offerId) }
     actual fun fileReceived(file: FriendReceivedFile) { desktopFriendNotifications?.fileReceived(file) }

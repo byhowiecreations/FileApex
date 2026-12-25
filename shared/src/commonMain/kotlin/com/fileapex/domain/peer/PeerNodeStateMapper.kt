@@ -43,7 +43,7 @@ object PeerNodeStateMapper {
             os = hardware.os,
             deviceMake = hardware.deviceMake,
             deviceModel = hardware.deviceModel,
-            supportedProtocols = com.fileapex.iroh.IrohRuntime.advertisedProtocols(),
+            supportedProtocols = ownProtocols(),
             lastSeenTimestamp = lastSeenTimestamp,
             rootPath = identity.rootPath,
             publicKeyHash = com.fileapex.security.IdentityBinding.hashFor(identity.deviceId, localPublicKey),
@@ -163,6 +163,9 @@ object PeerNodeStateMapper {
             tlsPort = entity.tlsPort
         )
     }
+
+    fun ownProtocols(): List<String> =
+        com.fileapex.iroh.IrohRuntime.advertisedProtocols() + com.fileapex.security.tls.ClassicalKeyExchange.advertised()
 
     fun encodeProtocols(protocols: List<String>): String =
         protocolsJson.encodeToString(protocols.distinct())

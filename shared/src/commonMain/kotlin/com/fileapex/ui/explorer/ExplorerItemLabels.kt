@@ -33,8 +33,10 @@ internal object ExplorerItemLabels {
     fun dimensions(details: LocalFileDetails): String? {
         val width = details.widthPx ?: return null
         val height = details.heightPx ?: return null
-        return "$width × $height"
+        return dimensions(width, height)
     }
+
+    fun dimensions(widthPx: Int, heightPx: Int): String = "$widthPx × $heightPx"
 
     /** `0:09`, `4:05`, `1:02:05`. */
     fun duration(durationMs: Long): String {
@@ -43,19 +45,6 @@ internal object ExplorerItemLabels {
         val minutes = (total % 3600) / 60
         val seconds = (total % 60).toString().padStart(2, '0')
         return if (hours > 0) "$hours:${minutes.toString().padStart(2, '0')}:$seconds" else "$minutes:$seconds"
-    }
-
-    /** Get info lines beyond path, size and type. Created is left out where it only repeats the modified time. */
-    fun detailLines(details: LocalFileDetails?, modifiedEpochMs: Long): List<String> {
-        if (details == null) return emptyList()
-        val created = details.createdEpochMs
-            ?.takeIf { it / 1000 != modifiedEpochMs / 1000 }
-            ?.let { AppI18n.t("created_label") + ": " + modified(it, compact = false) }
-        return listOfNotNull(
-            created,
-            dimensions(details)?.let { AppI18n.t("dimensions_label") + ": " + it },
-            details.durationMs?.takeIf { it > 0 }?.let { AppI18n.t("duration_label") + ": " + duration(it) }
-        )
     }
 }
 

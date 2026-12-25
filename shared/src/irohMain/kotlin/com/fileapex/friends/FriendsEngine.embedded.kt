@@ -1,11 +1,12 @@
 package com.fileapex.friends
 
+import com.fileapex.iroh.IrohNetworkChange
 import com.fileapex.iroh.IrohStream
+import com.fileapex.iroh.newIrohEndpointBuilder
 import computer.iroh.BiStream
 import computer.iroh.Connection
 import computer.iroh.Endpoint
 import computer.iroh.EndpointAddr
-import computer.iroh.EndpointBuilder
 import computer.iroh.EndpointId
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -27,7 +28,7 @@ actual fun embeddedFriendsEngine(): FriendsEngine? = object : FriendsEngine {
 }
 
 /** Friends ALPN only. Never shares a key, router or handler with the main Iroh link. */
-internal class FriendsIrohEndpoint private constructor(
+internal class FriendsIrohEndpoint(
     private val endpoint: Endpoint,
     private val hideIp: Boolean,
     private val admit: suspend (String) -> Boolean
@@ -44,6 +45,7 @@ internal class FriendsIrohEndpoint private constructor(
 
     init {
         scope.launch { acceptLoop() }
+        scope.launch { IrohNetworkChange.collect { endpoint.networkChange() } }
     }
 
     override fun address(): String {
@@ -177,7 +179,7 @@ internal class FriendsIrohEndpoint private constructor(
         private const val NOT_A_FRIEND = "not a friend"
 
         suspend fun bind(secretKey: ByteArray, hideIp: Boolean, admit: suspend (String) -> Boolean): FriendsIrohEndpoint {
-            val builder = EndpointBuilder()
+            val builder = newIrohEndpointBuilder()
             builder.applyN0()
             builder.alpns(listOf(ALPN))
             // Hiding the IP: sockets only on loopback, so no direct address exists to publish or punch; only the relay path remains.

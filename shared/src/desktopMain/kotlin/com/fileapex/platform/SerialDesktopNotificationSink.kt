@@ -1,20 +1,18 @@
 package com.fileapex.platform
 
-import com.fileapex.friends.DesktopFriendNotificationSink
-
 internal interface DesktopNotificationDelivery {
     fun show(title: String, body: String, done: (Boolean) -> Unit)
     fun close()
     fun shutdown() = close()
 }
 
-internal class SerialDesktopNotificationSink(private val delivery: DesktopNotificationDelivery) : DesktopFriendNotificationSink {
+internal class SerialDesktopNotificationSink(private val delivery: DesktopNotificationDelivery) : DesktopNotificationSink {
     private class Notice(val title: String, val body: String, val open: () -> Unit)
     private val pending = LinkedHashMap<String, Notice>()
     private var active: Pair<String, Notice>? = null
     private var disposed = false
 
-    @Synchronized override fun post(id: String, title: String, body: String, onOpen: () -> Unit) {
+    @Synchronized override fun post(id: String, title: String, body: String, keep: Boolean, onOpen: () -> Unit) {
         if (disposed) return
         if (active?.first == id) remove(id)
         pending[id] = Notice(title, body, onOpen)
@@ -22,7 +20,7 @@ internal class SerialDesktopNotificationSink(private val delivery: DesktopNotifi
         advance()
     }
 
-    @Synchronized fun dispose() {
+    @Synchronized override fun dispose() {
         disposed = true
         pending.clear()
         active = null

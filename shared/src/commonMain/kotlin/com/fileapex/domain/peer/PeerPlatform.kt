@@ -24,10 +24,20 @@ object PeerPlatform {
 
     /** The name of a sandboxed peer's top folder: an iPhone or iPad reports a container path that means nothing to its owner. */
     fun sandboxRootLabel(os: String, platform: String = ""): String? {
+        return if (isIphoneOrIpad(os, platform)) PlatformFeatures.sandboxRootLabel("iOS") else null
+    }
+
+    fun isIphoneOrIpad(os: String, platform: String = ""): Boolean {
         val slug = os.trim().ifBlank { platform.trim() }.lowercase()
-        return if (slug.startsWith("ios") || slug.startsWith("ipados")) PlatformFeatures.sandboxRootLabel("iOS") else null
+        return slug.startsWith("ios") || slug.startsWith("ipados")
     }
 
     /** Only Android lets an app read other apps' notifications; iOS and computers can only receive them. */
     fun canShareNotifications(os: String, platform: String = ""): Boolean = isAndroid(os, platform)
+
+    /** iOS keeps accepting connections for an app it has put to sleep, so a connection says nothing; only an answer does. */
+    fun mustAnswerBeforeSending(os: String, platform: String = ""): Boolean = isIphoneOrIpad(os, platform)
+
+    /** The iPhone app has no Google Drive, so a file sent there for it would never arrive. */
+    fun receivesThroughDrive(os: String, platform: String = ""): Boolean = !isIphoneOrIpad(os, platform)
 }

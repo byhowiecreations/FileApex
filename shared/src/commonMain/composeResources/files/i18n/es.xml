@@ -160,6 +160,15 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="created_label">Creado</string>
     <string name="dimensions_label">Dimensiones</string>
     <string name="duration_label">Duración</string>
+    <string name="info_kind_label">Tipo</string>
+    <string name="info_size_label">Tamaño</string>
+    <string name="info_modified_label">Modificado</string>
+    <string name="info_where_label">Ubicación</string>
+    <string name="info_device_label">Dispositivo</string>
+    <string name="kind_image">Imagen %1$s</string>
+    <string name="kind_video">Vídeo %1$s</string>
+    <string name="kind_audio">Audio %1$s</string>
+    <string name="kind_file">Archivo %1$s</string>
     <string name="create_action">Crear</string>
     <string name="undo">Deshacer</string>
     <string name="name_conflict_title">%1$s ya existe</string>
@@ -575,6 +584,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="drive_relay_notif_off">Se activa cuando Google Drive Relay está habilitado en Cuenta de Google.</string>
     <string name="file_transfer_notif_desc">Muestra una notificación cuando se reciben archivos correctamente de dispositivos emparejados.</string>
     <string name="live_activity_desc">Muestra el progreso de las transferencias activas en una cápsula flotante. Los elementos en cola usan el icono de reloj del encabezado.</string>
+    <string name="live_activity_desc_ios">Mantiene en marcha una transferencia iniciada aquí al salir de la app y muestra su progreso en la pantalla de bloqueo. Requiere iOS 26 o posterior.</string>
     <string name="show_receive_notif_desc">Si está activado, este dispositivo muestra una notificación tras recibir archivos (incluye nombres). Si está desactivado, las transferencias son silenciosas. Solo al recibir, no al enviar. Desactivado por defecto.</string>
     <string name="remote_delete_desc">Permite que el Tablón borre de forma remota todos los archivos del almacenamiento local.</string>
     <string name="drive_relay_desc">Guarda archivos retransmitidos en una carpeta FileApex Relay de tu Google Drive. Funciona por Wi‑Fi. FileApex no puede ver tus otros archivos de Drive. En escritorio no hay FCM, así que se comprueba esa carpeta al iniciar y cada 15 minutos fuera de Wi‑Fi.</string>
@@ -1655,6 +1665,7 @@ Toca el hub central (+) para emparejar</string>
     <string name="field_KeyExchange">Intercambio de claves</string>
     <string name="key_exchange_pq_1024">Solo poscuántico (híbrido ML-KEM-1024)</string>
     <string name="key_exchange_pq_768">Solo poscuántico (híbrido ML-KEM-768)</string>
+    <string name="key_exchange_classical">Clásico (X25519), necesita iOS 26 para poscuántico</string>
     <string name="key_exchange_update">No garantizado, actualiza a %1$s</string>
     <string name="app_source_github">GitHub</string>
     <string name="app_source_fdroid">F-Droid</string>
@@ -2125,5 +2136,9 @@ Toca el hub central (+) para emparejar</string>
     <string name="save_media_to_dcim">Guardar fotos y videos en DCIM</string>
     <string name="save_media_to_dcim_desc_off">Las fotos y videos se guardan en la carpeta de arriba.</string>
     <string name="save_media_to_dcim_desc_on">Las fotos y videos se guardan en DCIM/FileApex.</string>
+    <string name="iphone_notifications_off_title">Las notificaciones de FileApex están desactivadas</string>
+    <string name="iphone_notifications_off_desc">Activa Permitir notificaciones para FileApex en Ajustes. Hasta entonces no se te avisa cuando un archivo está esperando con FileApex cerrado.</string>
+    <string name="system_notifications_off_title">macOS no muestra las notificaciones de FileApex</string>
+    <string name="system_notifications_off_desc">Activa Permitir notificaciones para FileApex en Ajustes del Sistema, Notificaciones.</string>
 </resources>
 

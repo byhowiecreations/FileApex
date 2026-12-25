@@ -8,6 +8,13 @@ import org.junit.Test
 
 class PlatformFeaturesTest {
     @Test
+    fun onlyDesktopsAndAndroidAnimateAnArrivingFile() {
+        assertFalse(PlatformFeatures.animatesArrivals("iOS"))
+        assertTrue(PlatformFeatures.animatesArrivals("Android"))
+        assertTrue(PlatformFeatures.animatesArrivals("Mac"))
+    }
+
+    @Test
     fun dragGesturesAreOfferedEverywhereButTheiPhoneUntilItImplementsThem() {
         assertFalse(PlatformFeatures.dragGestures("iOS"))
         assertTrue(PlatformFeatures.dragGestures("Android"))
@@ -104,6 +111,12 @@ class PlatformFeaturesTest {
     }
 
     @Test
+    fun theIphoneSaysWhatItsLiveActivityReallyDoes() {
+        assertEquals("live_activity_desc_ios", PlatformFeatures.liveActivityTextKey("iOS"))
+        assertEquals("live_activity_desc", PlatformFeatures.liveActivityTextKey("Android"))
+    }
+
+    @Test
     fun androidOpensThePageForItsReceiveFolderOnly() {
         assertEquals("receive_folder", PlatformFeatures.sharedDrivesTitleKey("Android"))
         assertFalse(PlatformFeatures.offersSharingOtherDrives("Android"))
@@ -120,5 +133,12 @@ class PlatformFeaturesTest {
         assertEquals("shared_iphone_locations_desc", PlatformFeatures.sharedDrivesDescKey("iOS"))
         assertEquals("shared_drives_switch", PlatformFeatures.sharedDrivesSwitchKey("Mac"))
         assertEquals("shared_drives_desc", PlatformFeatures.sharedDrivesDescKey("Mac"))
+    }
+
+    /** The Mac's text names macOS and its System Settings, which an iPhone does not have. */
+    @Test
+    fun theNotificationsOffTextNamesTheRightSettings() {
+        assertEquals("iphone_notifications_off_title" to "iphone_notifications_off_desc", PlatformFeatures.notificationsOffTextKeys("iOS"))
+        assertEquals("system_notifications_off_title" to "system_notifications_off_desc", PlatformFeatures.notificationsOffTextKeys("macOS"))
     }
 }

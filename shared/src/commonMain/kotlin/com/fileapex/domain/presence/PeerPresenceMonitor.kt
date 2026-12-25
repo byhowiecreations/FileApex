@@ -103,7 +103,7 @@ class PeerPresenceMonitor(
         override fun wasRecentlyReachable(deviceId: String, withinMs: Long) =
             this@PeerPresenceMonitor.wasRecentlyReachable(deviceId, withinMs)
         override suspend fun liveDevice(deviceId: String) = mutex.withLock { repository.getDevice(deviceId) }
-        override suspend fun endpointFor(peer: PairedDeviceEntity) = resolveOutboundEndpoint(peer)
+        override suspend fun endpointFor(peer: PairedDeviceEntity) = outbound.resolveOutboundEndpoint(peer)
         override suspend fun fetchDigest(host: String, port: Int, ask: PresenceDigestMessage) =
             client.fetchPresenceDigest(host, port, ask, LanPresenceTiming.ON_DEMAND_HEALTH_TIMEOUT_MS)
     })
@@ -359,26 +359,20 @@ class PeerPresenceMonitor(
     suspend fun onVerifiedHello(deviceId: String, host: String, port: Int) {
         awaitShareServerReady()
         val peer = mutex.withLock { repository.getDevice(deviceId) } ?: return
-        mutex.withLock { repository.touchPeerLastSeen(peer.deviceId, host, port) }
-        val refreshed = mutex.withLock { repository.getDevice(peer.deviceId) } ?: peer
-        primePeer(
-            refreshed,
-            includeDiscovery = false,
-            allowPassiveWait = false,
-            discoveryBudgetMs = LanPresenceTiming.LIGHT_SWEEP_DISCOVERY_BUDGET_MS,
-            bypassScanBackoff = true
-        )
-        refreshOnlineSnapshot()
+        checkAnnounced(peer, host, port)
     }
 
     private suspend fun handleMdnsPeerDiscovered(host: String, port: Int, hintedDeviceId: String?) {
         val cleanedHost = host.trim()
         if (cleanedHost.isEmpty() || port <= 0) return
         val peer = mdnsMatcher.resolve(cleanedHost, port, hintedDeviceId) ?: return
+        checkAnnounced(peer, cleanedHost, port)
+    }
 
-        mutex.withLock {
-            repository.touchPeerLastSeen(peer.deviceId, cleanedHost, port)
-        }
+    /** The peer says it is at this address, so it is checked there now. */
+    private suspend fun checkAnnounced(peer: PairedDeviceEntity, host: String, port: Int) {
+        outbound.reportedBack(peer.deviceId)
+        mutex.withLock { repository.touchPeerLastSeen(peer.deviceId, host, port) }
         val refreshed = mutex.withLock { repository.getDevice(peer.deviceId) } ?: peer
         primePeer(
             refreshed,
@@ -494,6 +488,7 @@ class PeerPresenceMonitor(
     }
 
     suspend fun notifyPassiveReachability(vararg deviceIds: String, epochMs: Long = TimeUtils.now()) {
+        deviceIds.forEach { outbound.reportedBack(it.trim()) }
         markReachable(*deviceIds, epochMs = epochMs)
         refreshOnlineSnapshot()
     }
@@ -538,19 +533,18 @@ class PeerPresenceMonitor(
         use: RouteUse = RouteUse.Request
     ): PeerLanReachabilityVerdict.Direct? {
         val live = mutex.withLock { repository.getDevice(peer.deviceId) } ?: peer
-        return PeerGate.ifOnline(isDeviceOnline(live)) { resolveOutboundEndpoint(live, use) }
+        return PeerGate.ifOnline(isDeviceOnline(live)) { outbound.resolveOutboundEndpoint(live, use) }
     }
 
     /** For an action the user started (open, send, browse, wake): the peer is tried even when it shows offline. */
     suspend fun probeNow(
         peer: PairedDeviceEntity,
         use: RouteUse = RouteUse.Request
-    ): PeerLanReachabilityVerdict.Direct? = resolveOutboundEndpoint(peer, use)
+    ): PeerLanReachabilityVerdict.Direct? = outbound.resolveOutboundEndpoint(peer, use)
 
-    private suspend fun resolveOutboundEndpoint(
-        peer: PairedDeviceEntity,
-        use: RouteUse = RouteUse.Request
-    ) = outbound.resolveOutboundEndpoint(peer, use)
+    /** Asks the peer at this address for an answer; without one it shows offline until it reports back. */
+    suspend fun answersAt(peer: PairedDeviceEntity, host: String, port: Int): Boolean =
+        outbound.answersAt(host, port) { askedAt -> book.markDown(peer.deviceId, askedAt) }
 
     /** The request to [host] failed: skip that kind of route for this peer for a while. */
     fun reportRouteFailure(peer: PairedDeviceEntity, host: String) {

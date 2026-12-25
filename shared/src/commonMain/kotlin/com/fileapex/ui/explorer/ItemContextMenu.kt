@@ -2,18 +2,15 @@ package com.fileapex.ui.explorer
 
 import com.fileapex.cloud.currentPlatformLabel
 import com.fileapex.platform.PlatformFeatures
-import com.fileapex.platform.ExternalFolders
 import com.fileapex.io.File
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -35,6 +32,7 @@ import com.fileapex.drop.ui.GuestDropDialog
 import com.fileapex.drop.ui.guestLinkOffered
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.i18n.stringRes
+import com.fileapex.presentation.BrowseTarget
 import com.fileapex.platform.installLocalPackage
 import com.fileapex.platform.isDesktopHost
 import com.fileapex.update.ApkInstallPolicy
@@ -42,18 +40,12 @@ import com.fileapex.update.ApkInstallRoute
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import com.fileapex.util.cancellableCatching
-import com.fileapex.platform.readLocalFileDetails
-import com.fileapex.platform.LocalFileDetails
-import androidx.compose.runtime.LaunchedEffect
 import com.fileapex.ui.ExplorerIcon
 import com.fileapex.ui.LocalExplorerBrowseTarget
 import com.fileapex.ui.LocalExplorerItemInspector
 import com.fileapex.ui.LocalExplorerMutations
 import com.fileapex.ui.explorerIcon
 import com.fileapex.ui.explorerIconFamily
-import com.fileapex.ui.formatBytes
 import com.fileapex.ui.theme.KineticStyleLook
 import com.fileapex.ui.theme.themedMenuShape
 
@@ -92,7 +84,9 @@ internal fun ItemContextMenu(
     }
     val favorites by FileApexServices.settings.explorerFavoritesStore.favorites.collectAsState()
     val local = item != null && !isRemoteTarget && mutations != null
-    val changeable = local && !ExternalFolders.isInPhotos(item.absolutePath)
+    val photosAlbum = item?.let { mutations?.photosAlbumOf?.invoke(it) }
+    val changeable = local && photosAlbum == null
+    val remoteChangeable = isRemoteTarget && photosAlbum == null
     PointerMenu(
         expanded = expanded,
         anchor = anchor,
@@ -167,7 +161,7 @@ internal fun ItemContextMenu(
                 }
             )
         }
-        if (item != null && mutations != null && (changeable || isRemoteTarget)) {
+        if (item != null && mutations != null && (changeable || remoteChangeable)) {
             DropdownMenuItem(
                 text = { Text(stringRes("rename")) },
                 leadingIcon = { MenuGlyph(ExplorerIcon.Rename) },
@@ -198,7 +192,7 @@ internal fun ItemContextMenu(
                 onClick = {
                     onDismissRequest()
                     if (itemInspector != null && browseTarget != null) {
-                        itemInspector(item, isRemoteTarget, browseTarget, onSendToDevice)
+                        itemInspector(item, isRemoteTarget, browseTarget, photosAlbum, onSendToDevice)
                     } else {
                         infoOpen = true
                     }
@@ -215,7 +209,7 @@ internal fun ItemContextMenu(
                 }
             )
         }
-        if ((changeable || isRemoteTarget) && item != null && mutations != null) {
+        if ((changeable || remoteChangeable) && item != null && mutations != null) {
             Spacer(Modifier.height(14.dp))
             HorizontalDivider()
             DropdownMenuItem(
@@ -238,7 +232,7 @@ internal fun ItemContextMenu(
     if (moveOpen && item != null && mutations != null) {
         MoveToFolderDialog(item, item.name, onDismiss = { moveOpen = false }) { mutations.move(item, it) }
     }
-    if (infoOpen && item != null) ItemInfoDialog(item, local) { infoOpen = false }
+    if (infoOpen && item != null) ItemInfoDialog(item, local, photosAlbum, (browseTarget as? BrowseTarget.Remote)?.displayName) { infoOpen = false }
     if (checksumOpen && item != null) ItemChecksumDialog(item) { checksumOpen = false }
     if (renameOpen && item != null && mutations != null) {
         ItemNameDialog(
@@ -249,33 +243,6 @@ internal fun ItemContextMenu(
             onConfirm = { renameOpen = false; mutations.rename(item, renameText.text) }
         )
     }
-}
-
-@Composable
-private fun ItemInfoDialog(item: RemoteFileItem, local: Boolean, onClose: () -> Unit) {
-    var details by remember(item.absolutePath) { mutableStateOf<LocalFileDetails?>(null) }
-    if (local) {
-        LaunchedEffect(item.absolutePath) {
-            details = withContext(Dispatchers.IO) {
-                cancellableCatching("ItemContextMenu readLocalFileDetails") { readLocalFileDetails(item.absolutePath) }.getOrNull()
-            }
-        }
-    }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(item.name) },
-        text = {
-            Text(
-                (listOf(item.absolutePath, formatBytes(item.sizeBytes), item.mimeType) +
-                    ExplorerItemLabels.detailLines(details, item.lastModified))
-                    .filter { it.isNotBlank() }
-                    .joinToString("\n")
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onClose) { Text(stringRes("close")) }
-        }
-    )
 }
 
 /** Install where this build may install a package ([ApkInstallPolicy]), then the system handoffs for one local item ([LocalFileActions]). */

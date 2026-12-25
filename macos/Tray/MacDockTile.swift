@@ -1,5 +1,4 @@
 import AppKit
-import UserNotifications
 
 private final class DockTileView: NSView {
     var progress: Double = 0
@@ -82,11 +81,7 @@ final class MacDockTile {
 @_cdecl("fileapex_tray_request_dock_badge_permission")
 public func fileapex_tray_request_dock_badge_permission() {
     guard Bundle.main.bundleIdentifier != nil else { return }
-    DispatchQueue.main.async {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.badge]) { _, error in
-            if let error = error as NSError? { NSLog("Dock badge permission failed (%@:%ld)", error.domain, error.code) }
-        }
-    }
+    DispatchQueue.main.async { DesktopNotifications.shared.requestPermission() }
 }
 
 @_cdecl("fileapex_tray_set_dock_state")

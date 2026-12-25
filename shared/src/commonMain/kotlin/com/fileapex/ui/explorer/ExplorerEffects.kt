@@ -11,6 +11,8 @@ import com.fileapex.platform.FileApexBackHandler
 import com.fileapex.platform.openLocalFile
 import com.fileapex.platform.revealInFolder
 import com.fileapex.ui.ExplorerHeaderCommands
+import com.fileapex.ui.LocalShowsTransferBanner
+import com.fileapex.ui.SendingSnackbar
 
 @Composable
 internal fun ExplorerScope.ExplorerEffects() {
@@ -61,6 +63,7 @@ internal fun ExplorerScope.ExplorerEffects() {
             !viewModel.handleBackNavigation() -> onBack()
         }
     }
+    SendingSnackbar(state.sendingMessage, snackbarHostState, LocalShowsTransferBanner.current, viewModel.copying::dismissSendingMessage)
     LaunchedEffect(state.statusMessage, state.errorMessage) {
         state.statusMessage?.let { message ->
             val downloaded = state.lastDownloadedPaths

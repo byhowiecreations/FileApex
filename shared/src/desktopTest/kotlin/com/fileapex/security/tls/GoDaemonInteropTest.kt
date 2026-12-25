@@ -22,11 +22,13 @@ import java.net.HttpURLConnection
 import java.net.Socket
 import java.net.URI
 import java.net.URL
+import java.security.MessageDigest
 import java.util.Base64
 
 /**
  * Talks to a real Go daemon started by `TestInteropHold` (see native/tsnet/daemon/interop_test.go) on
- * 127.0.0.1:18080/18081. Skipped unless FA_GO_INTEROP=1. The peer keys are the fixed test vector.
+ * 127.0.0.1:18080/18081. Skipped unless FA_GO_INTEROP=1, and needs JDK 27: the daemon
+ * only accepts post-quantum handshakes. The peer keys are the fixed test vector.
  */
 class GoDaemonInteropTest {
     @get:Rule
@@ -74,8 +76,8 @@ class GoDaemonInteropTest {
         assertTrue(opened.contains(goPinClaim))
 
         val plain = URI("http://127.0.0.1:18080/api/v1/files/capabilities?from=$me").toURL().openConnection() as HttpURLConnection
-        assertEquals(403, plain.responseCode)
-        assertEquals("tls_required", plain.errorStream.readBytes().decodeToString().trim())
+        assertEquals(401, plain.responseCode)
+        assertEquals("authentication_required", plain.errorStream.readBytes().decodeToString().trim())
         assertEquals(200, (URI("http://127.0.0.1:18080/api/v1/identity?from=$me").toURL().openConnection() as HttpURLConnection).responseCode)
 
         PeerTlsRoutes.update(listOf(PairedDeviceEntity(
@@ -90,11 +92,13 @@ class GoDaemonInteropTest {
         }
 
         val size = 64L * 1024 * 1024
+        val chunk = ByteArray(256 * 1024) { (it % 251).toByte() }
+        val sha256 = MessageDigest.getInstance("SHA-256").apply { repeat((size / chunk.size).toInt()) { update(chunk) } }
+            .digest().joinToString("") { "%02x".format(it) }
         PeerTlsConnector.connect(Socket(), "127.0.0.1", 18080, 5000).use { sock ->
             sock.soTimeout = 60_000
             val out = sock.getOutputStream()
-            out.write("POST /api/v1/files/upload?targetPath=interop.bin&totalSize=$size&from=$me&txId=t1 HTTP/1.1\r\nHost: x\r\nContent-Type: application/octet-stream\r\nContent-Length: $size\r\nConnection: close\r\n\r\n".toByteArray())
-            val chunk = ByteArray(256 * 1024) { (it % 251).toByte() }
+            out.write("POST /api/v1/files/upload?targetPath=interop.bin&totalSize=$size&from=$me&txId=t1&sha256=$sha256 HTTP/1.1\r\nHost: x\r\nContent-Type: application/octet-stream\r\nContent-Length: $size\r\nConnection: close\r\n\r\n".toByteArray())
             var sent = 0L
             while (sent < size) { out.write(chunk); sent += chunk.size }
             out.flush()

@@ -143,6 +143,20 @@ internal class PeerOutboundRoutes(
         }
     }
 
+    /** A connection alone proves nothing: iOS and an open tunnel keep accepting for an app that is asleep. */
+    suspend fun answersAt(host: String, port: Int, onSilence: suspend (askedAtMs: Long) -> Unit): Boolean {
+        val askedAt = TimeUtils.now()
+        val waitMs = if (NetworkUtils.isPrivateLanPeerHost(host)) LanPresenceTiming.ON_DEMAND_HEALTH_TIMEOUT_MS else LanPresenceTiming.TUNNEL_ANSWER_TIMEOUT_MS
+        val answered = this.host.pingHealth(host, port, waitMs)
+        if (!answered) onSilence(askedAt)
+        return answered
+    }
+
+    /** The peer contacted us, so a remembered silence on the LAN is out of date. */
+    fun reportedBack(deviceId: String) {
+        if (lanDirectVerdicts[deviceId]?.first == false) lanDirectVerdicts.remove(deviceId)
+    }
+
     /** True when the peer answers on its LAN address now; a remembered answer is not used. */
     suspend fun lanStillAnswers(peer: PairedDeviceEntity): Boolean {
         lanDirectVerdicts.remove(peer.deviceId)

@@ -9,7 +9,8 @@
     <key>CFBundlePackageType</key><string>XPC!</string>
     <key>CFBundleShortVersionString</key><string>0.24.0</string>
     <key>CFBundleVersion</key><string>251</string>
-    <key>MinimumOSVersion</key><string>14.0</string>
+    <key>MinimumOSVersion</key><string>15.0</string>
+    <key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
     <key>NSLocalNetworkUsageDescription</key><string>FileApex finds and talks to your paired devices on the local network.</string>
     <key>NSBonjourServices</key><array><string>_fileapex._tcp</string></array>
     <key>NSExtension</key>

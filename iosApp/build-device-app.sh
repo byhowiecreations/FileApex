@@ -1,11 +1,12 @@
 #!/bin/bash
 # Builds FileApex.app for an iPhone without an Xcode project: Gradle links the arm64 Kotlin framework, swiftc builds the host.
-# Signing needs an Apple ID registered in Xcode (a free one works, the profile then lasts 7 days):
+# Signing needs an Apple ID registered in Xcode (a free one works, its profiles last 7 days; those of a paid account last a year):
 #   FILEAPEX_IOS_TEAM      10 character team id of the signing certificate
 #   FILEAPEX_IOS_IDENTITY  codesign identity name or hash, from: security find-identity -v -p codesigning
 #   FILEAPEX_IOS_PROFILE   path to the .mobileprovision for com.fileapex.ios (Xcode keeps them in ~/Library/Developer/Xcode/UserData/Provisioning Profiles)
 #   FILEAPEX_IOS_SHARE_PROFILE  the same for com.fileapex.ios.share, the share sheet extension; both profiles need the group.com.fileapex.ios app group
 #   (iosApp/signing/HelperProj.xcodeproj makes Xcode issue both, with FILEAPEX_IOS_TEAM set: xcodebuild -project iosApp/signing/HelperProj.xcodeproj -scheme HelperApp -destination generic/platform=iOS -allowProvisioningUpdates build)
+#   FILEAPEX_IOS_KEYCHAIN  optional: the keychain file that holds the identity, when it is not the login keychain
 # Without them the app is built unsigned, which proves the link but cannot be installed.
 # Usage: iosApp/build-device-app.sh [install [device-id]]  (device ids: xcrun devicectl list devices)
 #        iosApp/build-device-app.sh release   optimised build for TestFlight and the App Store, packed as iosApp/build/release/FileApex.ipa.
@@ -13,6 +14,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 . "$ROOT/iosApp/stamp-version.sh"
+. "$ROOT/iosApp/write-entitlements.sh"
 MODE="${1:-}"
 case "$MODE" in
     release) KIND=release; LINK=linkReleaseFrameworkIosArm64; SWIFT_FLAGS=(-O -g) ;;
@@ -27,21 +29,22 @@ SDK_NAME=iphoneos PLATFORM_NAME=iphoneos EFFECTIVE_PLATFORM_NAME=-iphoneos ARCHS
     ./gradlew ":iosApp:$LINK" :iosApp:syncComposeResourcesForIos --console=plain
 FRAMEWORK_DIR="$ROOT/iosApp/build/bin/iosArm64/$([ "$KIND" = release ] && echo release || echo debug)Framework"
 SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
-xcrun --sdk iphoneos swiftc "$ROOT/iosApp/host/main.swift" -o "$OUT/FileApex" \
-    -target arm64-apple-ios14.0 ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"} -sdk "$SDK" -F "$FRAMEWORK_DIR" \
+xcrun --sdk iphoneos swiftc "$ROOT/iosApp/host/main.swift" "$ROOT/iosApp/host/ContinuedTransferTask.swift" -module-name FileApex -o "$OUT/FileApex" \
+    -target arm64-apple-ios15.0 ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"} -sdk "$SDK" -F "$FRAMEWORK_DIR" \
     -Xlinker -framework -Xlinker FileApexIos -Xlinker -rpath -Xlinker /usr/lib/swift \
     -framework UIKit -framework CryptoKit -framework Network -framework Security -framework Foundation \
-    -framework Metal -framework MetalKit -framework CoreGraphics -framework CoreText -framework QuartzCore -framework AVFoundation -framework UserNotifications \
+    -framework Metal -framework MetalKit -framework CoreGraphics -framework CoreText -framework QuartzCore -framework AVFoundation -framework BackgroundTasks -framework UserNotifications \
     -lsqlite3 -lz -liconv -disable-autolinking-runtime-compatibility
 cp "$ROOT/iosApp/host/Info.plist" "$OUT/Info.plist"
+cp -R "$ROOT/iosApp/host/"*.lproj "$OUT/"
 ICON_PLIST="$ROOT/iosApp/build/$KIND/icon-info.plist"
-xcrun actool "$ROOT/iosApp/host/Assets.xcassets" --compile "$OUT" --platform iphoneos --minimum-deployment-target 14.0 \
+xcrun actool "$ROOT/iosApp/host/Assets.xcassets" --compile "$OUT" --platform iphoneos --minimum-deployment-target 15.0 \
     --app-icon AppIcon --output-partial-info-plist "$ICON_PLIST" --target-device iphone --target-device ipad > /dev/null
 /usr/libexec/PlistBuddy -c "Merge $ICON_PLIST" "$OUT/Info.plist"
 APPEX="$OUT/PlugIns/FileApexShare.appex"
 mkdir -p "$APPEX"
 xcrun --sdk iphoneos swiftc "$ROOT/iosApp/share/ShareViewController.swift" -o "$APPEX/FileApexShare" \
-    -module-name FileApexShare -application-extension -target arm64-apple-ios14.0 ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"} -sdk "$SDK" \
+    -module-name FileApexShare -application-extension -target arm64-apple-ios15.0 ${SWIFT_FLAGS[@]+"${SWIFT_FLAGS[@]}"} -sdk "$SDK" \
     -F "$FRAMEWORK_DIR" -Xlinker -framework -Xlinker FileApexIos \
     -Xlinker -e -Xlinker _NSExtensionMain -Xlinker -rpath -Xlinker /usr/lib/swift \
     -framework UIKit -framework UniformTypeIdentifiers -framework Foundation -framework CryptoKit -framework Network -framework Security \
@@ -97,39 +100,28 @@ if [ -z "${FILEAPEX_IOS_TEAM:-}" ] || [ -z "${FILEAPEX_IOS_IDENTITY:-}" ] || [ -
     pack_release
     exit 0
 fi
-GROUP="group.com.fileapex.ios"
-# A development profile allows a debugger and iOS refuses a build that says otherwise; a store profile forbids it.
-DEBUGGABLE="$(security cms -D -i "$FILEAPEX_IOS_PROFILE" | plutil -extract Entitlements.get-task-allow raw -)"
-write_entitlements() {
-    local keychain="<string>${FILEAPEX_IOS_TEAM}.$2</string>"
-    if [ -n "${3:-}" ]; then keychain="$keychain<string>${FILEAPEX_IOS_TEAM}.$3</string>"; fi
-    cat > "$1" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>application-identifier</key><string>${FILEAPEX_IOS_TEAM}.$2</string>
-    <key>com.apple.developer.team-identifier</key><string>${FILEAPEX_IOS_TEAM}</string>
-    <key>com.apple.security.application-groups</key><array><string>${GROUP}</string></array>
-    <key>keychain-access-groups</key><array>${keychain}</array>
-    <key>get-task-allow</key><${DEBUGGABLE}/>
-</dict>
-</plist>
-PLIST
+KEYCHAIN_ARGS=()
+if [ -n "${FILEAPEX_IOS_KEYCHAIN:-}" ]; then
+    security unlock-keychain -p "" "$FILEAPEX_IOS_KEYCHAIN"
+    KEYCHAIN_ARGS=(--keychain "$FILEAPEX_IOS_KEYCHAIN")
+fi
+# Signs one bundle for its profile: sign_bundle <bundle> <profile> <name> <bundle id> [bundle id whose keys it may read as well]
+sign_bundle() {
+    local bundle="$1" profile="$2" work="$ROOT/iosApp/build/$KIND/$3"
+    security cms -D -i "$profile" > "$work.profile.plist"
+    write_entitlements "$work.entitlements" "$work.profile.plist" "$FILEAPEX_IOS_TEAM" "${@:4}"
+    cp "$profile" "$bundle/embedded.mobileprovision"
+    codesign --force --sign "$FILEAPEX_IOS_IDENTITY" ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} --entitlements "$work.entitlements" "$bundle"
 }
-cp "$FILEAPEX_IOS_SHARE_PROFILE" "$APPEX/embedded.mobileprovision"
-write_entitlements "$ROOT/iosApp/build/$KIND/share.entitlements" com.fileapex.ios.share com.fileapex.ios
-codesign --force --sign "$FILEAPEX_IOS_IDENTITY" --entitlements "$ROOT/iosApp/build/$KIND/share.entitlements" "$APPEX"
-cp "$FILEAPEX_IOS_PROFILE" "$OUT/embedded.mobileprovision"
-write_entitlements "$ROOT/iosApp/build/$KIND/device.entitlements" com.fileapex.ios
-codesign --force --sign "$FILEAPEX_IOS_IDENTITY" --entitlements "$ROOT/iosApp/build/$KIND/device.entitlements" "$OUT"
+sign_bundle "$APPEX" "$FILEAPEX_IOS_SHARE_PROFILE" share com.fileapex.ios.share com.fileapex.ios
+sign_bundle "$OUT" "$FILEAPEX_IOS_PROFILE" device com.fileapex.ios
 codesign --verify --strict "$OUT"
 echo "built and signed $OUT"
 pack_release
 if [ "$MODE" = "install" ]; then
     DEVICE="${2:-}"
     if [ -z "$DEVICE" ]; then
-        DEVICE="$(xcrun devicectl list devices 2>/dev/null | awk '$0 !~ /simulated/ && $0 ~ /connected|available/ {for (i=1;i<=NF;i++) if ($i ~ /^[0-9A-F]{8}-[0-9A-F]{4}-/) {print $i; exit}}')"
+        DEVICE="$(xcrun devicectl list devices 2>/dev/null | awk '$0 !~ /simulated/ && $0 ~ /connected|available/ {for (i=1;i<=NF;i++) if ($i ~ /^[0-9A-F]{8}-([0-9A-F]{4}-|[0-9A-F]{16}$)/) {print $i; exit}}')"
     fi
     [ -n "$DEVICE" ] || { echo "no iPhone found: connect it, unlock it, and trust this Mac"; exit 1; }
     xcrun devicectl device install app --device "$DEVICE" "$OUT"

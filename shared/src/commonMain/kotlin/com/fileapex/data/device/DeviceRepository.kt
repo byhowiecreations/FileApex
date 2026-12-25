@@ -257,8 +257,14 @@ class DeviceRepository(
      * before the roster has recorded the removal, so a kicked device is never accepted for as long as that takes.
      */
     suspend fun pinEntries(): List<TlsPinEntry> {
-        val removed = deviceDao.getTombstonedDevices().map { it.deviceId }.toSet()
-        return pins.entries().map { if (it.deviceId in removed && !it.revoked) it.copy(revoked = true) else it }
+        val profiles = deviceDao.getAllDevicesIncludingTombstonesUnordered().associateBy { it.deviceId }
+        return pins.entries().map { entry ->
+            val profile = profiles[entry.deviceId] ?: return@map entry
+            entry.copy(
+                revoked = entry.revoked || profile.isRemoved,
+                classicalKeyExchange = com.fileapex.security.tls.ClassicalKeyExchange.acceptedFrom(profile)
+            )
+        }
     }
 
     /** Pin entries again whenever the pin store or the device list changes. */

@@ -542,6 +542,7 @@ private fun startDesktopApplication(serviceOwned: Boolean = false) {
                     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF122A2A)))
                 } else {
                     val desktopClipboardOptInSender by com.fileapex.platform.DesktopClipboardOptInState.pendingSender.collectAsState()
+                    val desktopOpenNoteId by com.fileapex.platform.DesktopOpenNoteRequest.pendingNoteId.collectAsState()
                     val desktopOpenDeviceId by com.fileapex.platform.DesktopOpenDeviceRequest.pendingDeviceId.collectAsState()
 
                     App(
@@ -558,6 +559,8 @@ private fun startDesktopApplication(serviceOwned: Boolean = false) {
                         onIncomingShareConsumed = { desktopIncomingShare = null },
                         pendingClipboardOptInSender = desktopClipboardOptInSender,
                         onClipboardOptInConsumed = { com.fileapex.platform.DesktopClipboardOptInState.consume() },
+                        pendingOpenNoteId = desktopOpenNoteId,
+                        onOpenNoteRequestConsumed = { com.fileapex.platform.DesktopOpenNoteRequest.consume() },
                         pendingOpenDeviceId = desktopOpenDeviceId,
                         onOpenDeviceRequestConsumed = { com.fileapex.platform.DesktopOpenDeviceRequest.consume() },
                         desktopTopInset = DesktopMacWindowChrome.topContentInsetDp().dp

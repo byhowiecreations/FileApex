@@ -141,6 +141,59 @@ class BuildScriptPortabilityTest {
         assertEquals(File(b.home, ".fileapex/signing").absolutePath, none.out.trim())
     }
 
+    @Test fun theSigningFolderMayStartWithHomeAsTheEnvFileWritesIt() {
+        val b = box()
+        val envFile = File(b.root, "signing.env").apply { writeText("export FILEAPEX_MAC_SIGN_KEYCHAIN=\"\$HOME/keys/fileapex-signing.keychain-db\"\n") }
+        val env = mapOf("FILEAPEX_ENV_FILE" to envFile.absolutePath)
+        val home = call(b, "echo \"\$HOME\"", env).out.trim()
+        assertEquals("$home/keys", call(b, "echo \"\$SIGNING_DIR\"", env).out.trim())
+    }
+
+    @Test fun aRenamedRemoteIsNamedAsTheProblemNotAMissingPush() {
+        val b = box(); repoWithHead(b)
+        git(b.project, "remote", "add", "newname", "/nowhere")
+        b.config.parentFile.mkdirs(); b.config.writeText("LIN_MODE=ssh\nLIN_HOST=dev@linbox\nREMOTE=oldname\n")
+        val r = call(b, "verify_git_pushed_for_remote work")
+        assertTrue(r.out, r.code != 0)
+        assertTrue(r.out, r.out.contains("no git remote named oldname") && r.out.contains("newname") && r.out.contains("-machines"))
+        assertFalse(r.out, r.out.contains("is not pushed"))
+        val doctor = call(b, "doctor", withFakes(b) + ("FILEAPEX_UNAME" to "Linux")).out.replace(Regex("\u001B\\[[0-9;]*m"), "")
+        assertTrue(doctor, doctor.contains("Git remote: MISSING (oldname") && doctor.contains("Linux git remote:"))
+    }
+
+    @Test fun doctorChecksTheDesktopFirebaseKeyOnEachDesktopBuildMachine() {
+        val b = box(); repoWithHead(b)
+        b.config.parentFile.mkdirs()
+        b.config.writeText("LIN_MODE=ssh\nLIN_HOST=dev@linbox\nWIN_MODE=ssh\nWIN_HOST=dev@winbox\nWIN_DIR=D:/src/FileApex\n")
+        fun doctor(extra: Map<String, String> = emptyMap()) =
+            call(b, "doctor", withFakes(b) + ("FILEAPEX_UNAME" to "Linux") + extra).out.replace(Regex("\u001B\\[[0-9;]*m"), "")
+        val good = doctor()
+        assertTrue(good, good.contains("\u2714 Linux desktop Firebase key") && good.contains("\u2714 Windows desktop Firebase key"))
+        val bad = doctor(mapOf("FAKE_SSH_FALSE" to "1"))
+        assertTrue(bad, bad.contains("Linux desktop Firebase key: MISSING") && bad.contains("Windows desktop Firebase key: MISSING"))
+    }
+
+    @Test fun anUnreachableRemoteShowsGitsOwnErrorNotAMissingPush() {
+        val b = box(); repoWithHead(b)
+        git(b.project, "remote", "add", "mirror", "http://127.0.0.1:1/x.git")
+        b.config.parentFile.mkdirs(); b.config.writeText("REMOTE=mirror\n")
+        val r = call(b, "verify_git_pushed_for_remote work")
+        assertTrue(r.out, r.code != 0)
+        assertTrue(r.out, r.out.contains("Could not reach mirror") && r.out.contains("127.0.0.1"))
+        assertFalse(r.out, r.out.contains("is not pushed"))
+    }
+
+    @Test fun aBranchDeletedOnTheRemoteIsNotPushedEvenWhenThisCheckoutRemembersIt() {
+        val b = box(); repoWithHead(b)
+        val bare = File(b.root, "remote.git"); sh("git init -q --bare '${bare.absolutePath}'")
+        git(b.project, "remote", "add", "mirror", bare.absolutePath)
+        git(b.project, "push", "-q", "mirror", "work")
+        git(b.project, "--git-dir='${bare.absolutePath}'", "update-ref", "-d", "refs/heads/work")
+        b.config.parentFile.mkdirs(); b.config.writeText("REMOTE=mirror\n")
+        val r = call(b, "verify_git_pushed_for_remote work")
+        assertTrue(r.out, r.code != 0 && r.out.contains("is not pushed to mirror/work"))
+    }
+
     @Test fun releaseSigningIsOnlyRequiredForReleaseBuilds() {
         val b = box()
         fun needs(tasks: String, extra: Map<String, String> = emptyMap()) = call(b, "build_needs_signing $tasks", extra).code == 0
@@ -233,7 +286,7 @@ echo "ssh $*" >> '${log.absolutePath}'
 case "${'$'}*" in
   *"echo ok"*) echo ok ;;
   *rev-parse*) echo true ;;
-  *Test-Path*|*Get-Command*|*"echo True"*) [ -n "${'$'}FAKE_SSH_FALSE" ] && echo False || echo True ;;
+  *Test-Path*|*Get-Command*|*-contains*|*"echo True"*) [ -n "${'$'}FAKE_SSH_FALSE" ] && echo False || echo True ;;
   *Get-FileHash*) printf x | shasum -a 256 | cut -d' ' -f1 ;;
   *sha256sum*|*"shasum -a 256"*) printf "%s  f\n" "${'$'}(printf x | shasum -a 256 | cut -d' ' -f1)" ;;
 esac
@@ -488,7 +541,7 @@ exit 0
         File(b.home, "AppData/Local/Programs/Inno Setup 6/ISCC.exe").writeText("x")
         val with = call(b, "doctor", mapOf("FILEAPEX_UNAME" to "MINGW64_NT-10.0")).out
         assertTrue(with, with.lines().any { it.contains("Inno Setup") && it.contains("✔") })
-        assertTrue("Rust is reported, as optional, because native/dropweb and the Iroh rebuild use it", with.lines().any { it.contains("Rust (optional)") })
+        assertTrue("Rust is reported, as optional", with.lines().any { it.contains("Rust (optional)") })
         val linux = call(b, "doctor", mapOf("FILEAPEX_UNAME" to "Linux")).out
         assertTrue(linux, linux.lines().any { it.contains("Rust (optional)") })
         val without = call(b, "doctor", mapOf("FILEAPEX_UNAME" to "MINGW64_NT-10.0", "HOME" to File(b.root, "nohome").absolutePath)).out

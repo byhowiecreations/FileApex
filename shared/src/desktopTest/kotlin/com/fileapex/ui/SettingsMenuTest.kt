@@ -452,4 +452,12 @@ class SettingsMenuTest {
         assertTrue(hasRow(true))
         assertFalse(hasRow(false))
     }
+
+    @Test
+    fun transferAnimationsAreLeftOutWhereTheAppHasNone() {
+        fun hasRow(transferAnimations: Boolean) =
+            SettingsMenuOptions(transferAnimations = transferAnimations).entries().any { it.id == SettingsMenuIds.TRANSFER_ANIMATIONS }
+        assertTrue(hasRow(true))
+        assertFalse(hasRow(false))
+    }
 }

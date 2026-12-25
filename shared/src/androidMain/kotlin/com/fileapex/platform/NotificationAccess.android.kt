@@ -128,3 +128,7 @@ actual fun replyToPhoneNotification(key: String, text: String, allowedPackages: 
 actual fun supportsDevicePopups(): Boolean = false
 
 actual fun showDevicePopup(title: String, text: String) = Unit
+
+actual fun systemNotificationsBlocked(): Boolean = false
+
+actual fun openSystemNotificationSettings() = Unit

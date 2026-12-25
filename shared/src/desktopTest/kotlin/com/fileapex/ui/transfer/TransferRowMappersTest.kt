@@ -147,5 +147,12 @@ class TransferRowMappersTest {
     fun `an active receive maps as a receive row rather than a send row`() {
         assertFalse(TransferRowMappers.fromLive(live().copy(isReceiving = true), 0, "receiving", t).isSend)
     }
-}
 
+    @Test
+    fun `the arrow points to the device that gets the file`() {
+        val stats = live().copy(currentFileName = "trip.mp4", destinationDeviceName = "My iPhone")
+        assertEquals("trip.mp4 → My iPhone", TransferRowMappers.fromLive(stats, 0, "sending", t).label)
+        assertEquals("trip.mp4 ← My iPhone", TransferRowMappers.fromLive(stats.copy(isReceiving = true), 0, "receiving", t).label)
+        assertEquals("trip.mp4", TransferRowMappers.fromLive(stats.copy(destinationDeviceName = ""), 0, "sending", t).label)
+    }
+}

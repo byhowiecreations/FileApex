@@ -41,6 +41,10 @@ data class TransferRowModel(
     /** The cancel button only pauses the send (it stays queued for a retry), so it shows a pause icon. */
     val cancelPauses: Boolean = false
 ) {
+    /** The file with the arrow pointing to the receiving side. */
+    val label: String
+        get() = if (peer.isBlank()) title else "$title ${if (isSend) "→" else "←"} $peer"
+
     val working: Boolean
         get() = state == TransferRowState.Active || state == TransferRowState.Preparing ||
             state == TransferRowState.Connecting || state == TransferRowState.Verifying

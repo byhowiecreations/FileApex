@@ -3,7 +3,10 @@ package com.fileapex.domain.pairing
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.identity.LocalIdentity
 import com.fileapex.di.FileApexServices
+import com.fileapex.domain.peer.PeerNodeStateMapper
 import com.fileapex.i18n.AppI18n
+import com.fileapex.platform.localDeviceHardwareProfile
+import com.fileapex.security.tls.ClassicalKeyExchange
 import com.fileapex.session.DeviceSessionManager
 import com.fileapex.util.NetworkUtils
 import com.fileapex.util.cancellableCatching
@@ -26,20 +29,20 @@ object OutboundPairing {
         // The pairing code that was scanned, typed or auto-filled is the authorization; there is no second check.
         val hostPort = payload.tlsPort
 
-        val broadcasterEntity = PairedDeviceEntity(
+        val broadcasterEntity = ClassicalKeyExchange.pairingHost(PairedDeviceEntity(
             deviceId = broadcasterId,
             deviceName = broadcasterName,
             lastKnownIp = payload.host,
             port = payload.port,
             publicKeyHash = payload.publicKeyHash,
             rootPath = broadcasterRoot
-        )
+        ), saidIt = payload.classicalKeyExchange)
 
         val scannerHost = NetworkUtils.preferredLanIpv4()
         if (!NetworkUtils.isUsableLanIpv4(scannerHost)) {
             error(AppI18n.t("no_lan_ipv4_reverse"))
         }
-        val scannerEntity = PairedDeviceEntity(
+        val scannerEntity = ClassicalKeyExchange.describe(PairedDeviceEntity(
             deviceId = identity.deviceId,
             deviceName = identity.deviceName,
             lastKnownIp = scannerHost,
@@ -48,7 +51,7 @@ object OutboundPairing {
             rootPath = identity.rootPath,
             tlsPin = com.fileapex.security.tls.LocalTlsInfo.pin,
             tlsPort = com.fileapex.security.tls.LocalTlsInfo.port
-        )
+        ), os = localDeviceHardwareProfile().os, protocols = PeerNodeStateMapper.ownProtocols())
         FileApexServices.pairingCoordinator.awaitShareServerReady()
 
         // One way to pair: TLS to the host, then either the scanned QR secret or the number both users compare.
@@ -64,7 +67,8 @@ object OutboundPairing {
             devicePin = pin.orEmpty().trim(),
             timeoutMs = 120_000L,
             qrHostPin = if (payload.tlsPinTrusted) payload.tlsPin else "",
-            qrSecret = payload.pairingSecret
+            qrSecret = payload.pairingSecret,
+            classicalHost = payload.classicalKeyExchange
         )
         val outcome = if (payload.pairingSecret.isNotBlank()) {
             com.fileapex.network.securePairingQrExchange(exchange)

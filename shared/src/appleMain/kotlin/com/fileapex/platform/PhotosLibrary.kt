@@ -6,6 +6,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.fileapex.concurrent.Lock
 import com.fileapex.concurrent.withLock
 import com.fileapex.data.files.guessMimeType
+import com.fileapex.domain.model.MediaFacts
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.io.File
 import com.fileapex.io.deleteIfExists
@@ -143,7 +144,7 @@ internal object PhotosLibrary {
         override fun photoLibraryDidChange(changeInstance: PHChange) = onLibraryChanged()
     }
 
-    fun volume(): StorageVolume = StorageVolume(path = root, label = com.fileapex.i18n.AppI18n.t("media_drive"), isHome = false, totalBytes = 0L, freeBytes = -1L)
+    fun volume(): StorageVolume = StorageVolume(path = root, label = com.fileapex.i18n.AppI18n.t("media_drive"), isHome = false, totalBytes = 0L, freeBytes = -1L, isPhotoLibrary = true)
 
     /** Where the owner lands after allowing access: the album with every picture, not the list of albums. */
     fun landingPath(): String = loadAlbums().firstOrNull()?.let { "$root/${it.folder}" } ?: root
@@ -205,7 +206,12 @@ internal object PhotosLibrary {
                         sizeBytes = fileSizeOf(entry.resource),
                         lastModified = ((entry.asset.creationDate?.timeIntervalSince1970 ?: 0.0) * 1000.0).toLong(),
                         isDirectory = false,
-                        mimeType = guessMimeType(entry.name)
+                        mimeType = guessMimeType(entry.name),
+                        media = MediaFacts(
+                            widthPx = entry.asset.pixelWidth.toInt(),
+                            heightPx = entry.asset.pixelHeight.toInt(),
+                            durationMs = (entry.asset.duration * 1000.0).toLong()
+                        )
                     )
                 }
                 emptyList<RemoteFileItem>() to files

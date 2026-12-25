@@ -130,7 +130,7 @@ object GuestDropServer {
                 if (request.resume == null) GuestDropWire.encodeOk(lease.sizeBytes, lease.name)
                 else GuestDropWire.encodeOkResume(lease.sizeBytes, start, token, lease.name)
             )
-            TransferActivityGuard.beginTransfer(fileName = lease.name, streamKey = guardKey(lease))
+            TransferActivityGuard.beginTransfer(fileName = lease.name, streamKey = guardKey(lease), startedByPeer = true)
             counted = true
             val sent = withContext(Dispatchers.IO) {
                 file.openSource().use { input ->

@@ -2,7 +2,7 @@ package com.fileapex.ui.adaptive.simple
 
 import com.fileapex.platform.LocalFileDetails
 import com.fileapex.platform.readLocalFileDetails
-import com.fileapex.ui.explorer.ExplorerItemLabels
+import com.fileapex.ui.explorer.ItemInfo
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,7 +59,6 @@ import com.fileapex.platform.decodeImageBytes
 import com.fileapex.platform.decodeThumbnailBitmap
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.DeviceListRow
-import com.fileapex.ui.formatBytes
 import com.fileapex.util.cancellableCatching
 import com.fileapex.util.sha256HexFileStreaming
 import com.fileapex.io.File
@@ -151,19 +150,6 @@ internal fun SimpleFileInspectorPanel(
         GuestDropDialog(File(item.absolutePath), onDismiss = { shareLinkOpen = false })
     }
 
-    val folderWord = stringRes("folder")
-    val fileWord = stringRes("file")
-    val typeSummary = remember(item, folderWord, fileWord) {
-        val ext = item.name.substringAfterLast('.', "").uppercase()
-        val kind = when {
-            item.isDirectory -> folderWord
-            ext.isNotBlank() -> ext
-            item.mimeType.isNotBlank() -> item.mimeType
-            else -> fileWord
-        }
-        if (item.isDirectory) kind else "$kind · ${formatBytes(item.sizeBytes)}"
-    }
-
     Column(
         modifier = modifier
             .fillMaxHeight()
@@ -219,7 +205,7 @@ internal fun SimpleFileInspectorPanel(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = (listOf(typeSummary) + ExplorerItemLabels.detailLines(details, item.lastModified)).joinToString("\n"),
+                        text = ItemInfo.rows(item, details, inspected.photosAlbum).joinToString("\n") { "${it.label}: ${it.value}" },
                         style = MaterialTheme.typography.bodySmall,
                         color = SimpleModernPalette.TextSecondary
                     )
@@ -237,13 +223,13 @@ internal fun SimpleFileInspectorPanel(
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = stringRes("file_path_label"),
+                    text = stringRes(if (inspected.photosAlbum == null) "file_path_label" else "info_where_label"),
                     style = MaterialTheme.typography.labelMedium,
                     color = SimpleModernPalette.TextSecondary
                 )
                 SelectionContainer {
                     Text(
-                        text = item.absolutePath,
+                        text = ItemInfo.place(item, inspected.photosAlbum),
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                         color = SimpleModernPalette.TextPrimary
                     )

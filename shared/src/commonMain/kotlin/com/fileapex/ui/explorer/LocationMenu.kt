@@ -127,7 +127,7 @@ internal fun ExplorerLocationMenu(
     val places = rememberPlaces(open || (!local && LocationMenuModel.needsDriveNames(path, browseRoot, rootLabel)), loadPlaces)
     LaunchedEffect(target.deviceId, path) { FileApexServices.locationRecents.record(target.deviceId, path) }
     val externalFolders = ExternalFolders.access
-    val photosRoot = if (local) externalFolders?.photosRoot else null
+    val photosRoot = if (local) externalFolders?.photosRoot else places.firstOrNull { it.isPhotoLibrary }?.path
     val menu = remember(places, favorites, path, browseRoot, changes, open, deviceIsPhone, view, rootLabel) {
         LocationMenuModel.build(
             places = places,
@@ -143,8 +143,8 @@ internal fun ExplorerLocationMenu(
     }
     val foldersVersion by ExternalFolders.version.collectAsState()
     val grantedRoots = remember(path, externalFolders, foldersVersion, places, local, rootLabel) {
-        if (local) externalFolders?.openFolders().orEmpty().map { BrowsePlace(if (it.path == photosRoot && rootLabel != null) rootLabel else it.label, it.path, isDrive = true) }
-        else places.filter { it.isDrive }
+        val drives = if (local) externalFolders?.openFolders().orEmpty().map { BrowsePlace(it.label, it.path, isDrive = true) } else places.filter { it.isDrive }
+        LocationMenuModel.namedRoots(drives, photosRoot, rootLabel)
     }
     Box(modifier) {
         Row(

@@ -83,6 +83,8 @@ fun settingsMenuEntries(
     bootLaunch: Boolean = true,
     /** The iPhone app reaches only its own folder, so there are no other places to manage. */
     managePlaces: Boolean = true,
+    /** Desktop and Android animate an arriving file; the iPhone app has no such animation to choose. */
+    transferAnimations: Boolean = true,
     /** The desktop can share its other drives with paired devices; Android has no drive list yet. */
     sharedDrives: Boolean = false,
     /** Android lets the owner pick and order the devices in the share sheet and the launcher shortcuts. */
@@ -99,7 +101,7 @@ fun settingsMenuEntries(
     }
 
     add(SettingsMenuSection.Appearance, SettingsMenuIds.THEMES)
-    add(SettingsMenuSection.Appearance, SettingsMenuIds.TRANSFER_ANIMATIONS)
+    if (transferAnimations) add(SettingsMenuSection.Appearance, SettingsMenuIds.TRANSFER_ANIMATIONS)
     if (desktopFileSelection && navPosition) add(SettingsMenuSection.Appearance, SettingsMenuIds.DESKTOP_LAYOUT)
     if (windowsFluent) add(SettingsMenuSection.Appearance, SettingsMenuIds.WINDOWS_DESIGN)
     if (dockIcon) add(SettingsMenuSection.Appearance, SettingsMenuIds.DOCK_ICON)
@@ -159,6 +161,7 @@ data class SettingsMenuOptions(
     val backgroundPersistence: Boolean = true,
     val bootLaunch: Boolean = true,
     val managePlaces: Boolean = true,
+    val transferAnimations: Boolean = true,
     val sharedDrives: Boolean = false,
     val shareTargets: Boolean = false,
     val showAdvancedSettings: Boolean = true,
@@ -186,6 +189,7 @@ data class SettingsMenuOptions(
         backgroundPersistence = backgroundPersistence,
         bootLaunch = bootLaunch,
         managePlaces = managePlaces,
+        transferAnimations = transferAnimations,
         sharedDrives = sharedDrives,
         shareTargets = shareTargets,
         showAdvanced = showAdvanced,

@@ -28,6 +28,10 @@ internal class ExplorerCopyActions(
     private val selectedItems: () -> List<RemoteFileItem>,
     private val conflicts: NameConflictPrompt
 ) {
+    fun dismissSendingMessage() {
+        _uiState.update { it.copy(sendingMessage = null) }
+    }
+
     fun clearPendingCopy() {
         TransferClipboard.clear()
         _uiState.update { it.copy(canPaste = false, clipboardLabel = null) }
@@ -161,7 +165,7 @@ internal class ExplorerCopyActions(
                     val batch = outcome.batch
                     val failCount = batch?.results?.sumOf { it.failures.size } ?: 0
                     val message = when {
-                        outcome.hadQueue && (batch == null || failCount == 0) -> outcome.message
+                        outcome.onlySaysItStarted -> outcome.message
                         failCount == 0 && batch != null -> {
                             val deviceLabel = if (selectedDevices.size == 1) {
                                 selectedDevices.first().deviceName
@@ -192,7 +196,8 @@ internal class ExplorerCopyActions(
                             selectedFileIds = emptySet(),
                             canDownloadSelection = false,
                             canPaste = TransferClipboard.hasContent(),
-                            statusMessage = message,
+                            statusMessage = message.takeUnless { outcome.onlySaysItStarted },
+                            sendingMessage = message.takeIf { outcome.onlySaysItStarted },
                             errorMessage = batch?.results
                                 ?.flatMap { it.failures.values }
                                 ?.firstOrNull()

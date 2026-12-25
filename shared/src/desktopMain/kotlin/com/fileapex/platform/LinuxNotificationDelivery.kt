@@ -29,7 +29,7 @@ internal class LinuxNotificationDelivery(
             try {
                 if (!running.cancelled.get()) {
                     val process = start(listOf("notify-send", "--print-id", "--wait", "--expire-time=120000", "--transient",
-                        "--app-name=FileApex", "--action=default=${AppI18n.t("show_fileapex")}", "--", title, body))
+                        "--app-name=FileApex", "--action=default=${AppI18n.t("show_fileapex")}", "--", title, body.withoutMarkup()))
                     running.process.set(process)
                     if (running.cancelled.get()) process.destroy()
                     killer = scope.launch { delay(125_000L); process.destroyForcibly() }
@@ -41,7 +41,7 @@ internal class LinuxNotificationDelivery(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                println("FriendsNotifier: Linux notification helper unavailable :: ${e::class.simpleName}")
+                println("DesktopNotifications: Linux notification helper unavailable :: ${e::class.simpleName}")
             } finally {
                 killer?.cancel()
                 running.process.get()?.destroy()
@@ -61,9 +61,12 @@ internal class LinuxNotificationDelivery(
                 "--object-path", "/org/freedesktop/Notifications", "--method", "org.freedesktop.Notifications.CloseNotification", id.toString()))
             try { process.waitFor(3, TimeUnit.SECONDS) } finally { process.destroy() }
         } catch (e: IOException) {
-            println("FriendsNotifier: Linux notification dismissal unavailable :: ${e::class.simpleName}")
+            println("DesktopNotifications: Linux notification dismissal unavailable :: ${e::class.simpleName}")
         }
     }
+
+    /** Notification servers read the body as markup, so a message could otherwise style itself or lose its text. */
+    private fun String.withoutMarkup() = replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     private fun InputStream.boundedLine(): String? {
         val line = StringBuilder()

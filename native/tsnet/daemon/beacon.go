@@ -28,6 +28,8 @@ type pairingBeacon struct {
 	PinRequired bool   `json:"pinRequired"`
 	TLSPin      string `json:"tlsPin"`
 	TLSPort     int    `json:"tlsPort"`
+	// ClassicalKeyExchange is sent, as true, only by an old iPhone or iPad.
+	ClassicalKeyExchange bool `json:"classicalKeyExchange"`
 }
 
 func parseBeacon(raw string) (pairingBeacon, bool) {

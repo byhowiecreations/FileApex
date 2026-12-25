@@ -39,6 +39,8 @@ class BulletinUnreadTracker(
         .flowOn(Dispatchers.IO)
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
+    fun unreadIds() = combine(repository.messages, settings.bulletin.seenAtEpochMs) { rows, seenAt -> BulletinUnread.unreadIds(rows, selfId(), seenAt) }.flowOn(Dispatchers.IO)
+
     fun unreadSince(seenAt: Long) = repository.messages.map { BulletinUnread.unreadIds(it, selfId(), seenAt) }.flowOn(Dispatchers.IO)
 
     fun markSeen(latestStamp: Long) {

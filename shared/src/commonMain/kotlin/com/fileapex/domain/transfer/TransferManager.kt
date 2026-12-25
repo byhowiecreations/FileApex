@@ -219,6 +219,9 @@ class TransferManager(
         }
     }
 
+    internal suspend fun discardPartialSend(sources: List<MultiCopySource>, devices: List<MultiCopyDeviceOption>, transferKey: String) =
+        transferService.discardPartialCopies(sources, devices, transferKey)
+
     private suspend fun sendPrepared(
         sources: List<MultiCopySource>,
         selectedDevices: List<MultiCopyDeviceOption>,

@@ -11,8 +11,6 @@ file src/commonMain/kotlin/com/fileapex/domain/presence/PeerPresenceMonitor.kt 6
 file src/commonMain/kotlin/com/fileapex/domain/transfer/TransferQueueCoordinator.kt 652
 file src/commonMain/kotlin/com/fileapex/friends/FriendsHub.kt 506
 file src/commonMain/kotlin/com/fileapex/iroh/IrohRuntime.kt 591
-file src/commonMain/kotlin/com/fileapex/network/FileApexServer.kt 608
-file src/commonMain/kotlin/com/fileapex/network/routes/ServerFileRoutes.kt 529
 file src/commonMain/kotlin/com/fileapex/presentation/ExplorerViewModel.kt 534
 file src/commonMain/kotlin/com/fileapex/presentation/SettingsViewModel.kt 526
 file src/commonMain/kotlin/com/fileapex/ui/BatteryTerminalOverlay.kt 777
@@ -23,7 +21,6 @@ file src/desktopMain/kotlin/com/fileapex/cloud/CloudAuthBackend.desktop.kt 867
 file src/desktopMain/kotlin/com/fileapex/platform/DesktopMacTrayBridge.kt 603
 file src/jvmCommon/kotlin/com/fileapex/cloud/drive/GoogleDriveClient.jvm.kt 770
 fun src/commonMain/kotlin/com/fileapex/network/routes/ServerClipboardRoutes.kt#registerClipboardRoutes 209
-fun src/commonMain/kotlin/com/fileapex/network/routes/ServerFileRoutes.kt#registerFileRoutes 384
 fun src/commonMain/kotlin/com/fileapex/network/routes/ServerNotificationRoutes.kt#registerNotificationRoutes 217
 fun src/commonMain/kotlin/com/fileapex/ui/AdaptiveExplorerView.kt#AdaptiveExplorerView 235
 fun src/commonMain/kotlin/com/fileapex/ui/BatteryTerminalOverlay.kt#BatteryTerminalOverlay 297

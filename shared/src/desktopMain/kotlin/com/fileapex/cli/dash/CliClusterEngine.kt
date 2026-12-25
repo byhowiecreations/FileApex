@@ -201,21 +201,7 @@ object CliClusterEngine {
 
         val activeCount = mappedTransfers.size
 
-        val transferSummary = when {
-            activeStats.currentFileName.isNotBlank() && activeStats.destinationDeviceName.isNotBlank() ->
-                "${activeStats.currentFileName} -> ${activeStats.destinationDeviceName}"
-            activeStats.currentFileName.isNotBlank() ->
-                activeStats.currentFileName
-            isTransferring ->
-                "In-flight transfer"
-            else -> ""
-        }
-
-        val transferLabel = when {
-            transferSummary.isNotBlank() -> "Sending: $transferSummary"
-            isTransferring -> "Sending..."
-            else -> ""
-        }
+        val transferLabel = cliTransferLabel(activeStats, isTransferring)
 
         val bytesFormatted = if (activeStats.totalBytes > 0L) {
             "${formatByteSize(activeStats.sentBytes)} / ${formatByteSize(activeStats.totalBytes)}"
@@ -237,7 +223,7 @@ object CliClusterEngine {
             activeTransferProgress = progress,
             activeTransferSpeed = activeStats.speedFormatted,
             activeTransferEta = activeStats.etaFormatted,
-            activeTransferSummary = transferSummary,
+            activeTransferSummary = cliTransferSummary(activeStats, isTransferring),
             activeTransferBytesFormatted = bytesFormatted,
             activeTransferLabel = transferLabel,
             activeTransfers = mappedTransfers,

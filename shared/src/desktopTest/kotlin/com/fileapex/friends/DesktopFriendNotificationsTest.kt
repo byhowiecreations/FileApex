@@ -1,13 +1,15 @@
 package com.fileapex.friends
 
+import com.fileapex.platform.DesktopNotificationSink
+import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
 
 class DesktopFriendNotificationsTest {
-    private class Sink : DesktopFriendNotificationSink {
+    private class Sink : DesktopNotificationSink {
         val shown = linkedMapOf<String, () -> Unit>()
         val removed = mutableListOf<String>()
-        override fun post(id: String, title: String, body: String, onOpen: () -> Unit) { shown[id] = onOpen }
+        override fun post(id: String, title: String, body: String, keep: Boolean, onOpen: () -> Unit) { shown[id] = onOpen }
         override fun remove(id: String) { removed += id }
     }
 
@@ -66,5 +68,11 @@ class DesktopFriendNotificationsTest {
             assertEquals(2, sink.shown.size)
             assertEquals(listOf("offer:routed"), sink.removed)
         } finally { desktopFriendNotifications = previous }
+    }
+
+    /** The presence flag is set once on desktop and never cleared, so asking it silenced Friends for good. */
+    @Test fun whetherTheAppIsInFrontComesFromItsWindowsAndNotFromThePresenceFlag() {
+        val source = File("src/desktopMain/kotlin/com/fileapex/friends/FriendsNotifier.desktop.kt").readText()
+        assertFalse(source.contains("PresenceForegroundRefresh"))
     }
 }

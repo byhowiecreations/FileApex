@@ -18,7 +18,9 @@ data class TlsPinEntry(
     val port: Int,
     val revoked: Boolean,
     /** True when a signed event proves the pin (it is the hash of the member's key); false for a pin an older build or a pairing recorded. */
-    val signed: Boolean
+    val signed: Boolean,
+    /** Filled in by [DeviceRepository.pinEntries] from what the device said about itself; the pin store does not know it. */
+    val classicalKeyExchange: Boolean = false
 )
 
 /**

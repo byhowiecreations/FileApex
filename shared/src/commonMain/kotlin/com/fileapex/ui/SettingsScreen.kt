@@ -261,6 +261,7 @@ internal fun SettingsRootPage(
                     backgroundPersistence = !onIphone,
                     bootLaunch = !onIphone,
                     managePlaces = !onIphone,
+                    transferAnimations = com.fileapex.platform.PlatformFeatures.animatesArrivals(com.fileapex.cloud.currentPlatformLabel()),
                     sharedDrives = true,
                     shareTargets = com.fileapex.cloud.currentPlatformLabel() == "Android",
                     backgroundService = usesDesktopFileSelection(),

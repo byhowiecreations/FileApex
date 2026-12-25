@@ -77,7 +77,7 @@ object PeerTlsConnector {
             }
             val ssl = contextFor(route).socketFactory.createSocket(socket, host, route.tlsPort, true) as SSLSocket
             ssl.enabledProtocols = TlsFrontServer.preferredProtocols(ssl.supportedProtocols)
-            TlsContexts.strengthen(ssl)
+            TlsContexts.strengthen(ssl, if (route.classicalKeyExchange) TlsContexts.KeyExchange.PostQuantumFirst else TlsContexts.KeyExchange.PostQuantum)
             socket.soTimeout = connectTimeoutMs
             ssl.startHandshake()
             ssl

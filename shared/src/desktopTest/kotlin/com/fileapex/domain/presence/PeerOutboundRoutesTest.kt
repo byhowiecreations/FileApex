@@ -7,7 +7,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
+import com.fileapex.platform.isActiveLanConnectivity
+import com.fileapex.util.NetworkUtils
 
 class PeerOutboundRoutesTest {
     private fun peer(ip: String = "10.0.0.2", port: Int = 8080, hash: String = "") = PairedDeviceEntity(
@@ -59,6 +62,20 @@ class PeerOutboundRoutesTest {
         assertNull(routes.verifiedLanEndpoint(peer(ip = "")))
         assertNull(routes.verifiedLanEndpoint(peer(port = 0)))
         assertEquals(0, host.fetches)
+    }
+
+    /** An iPhone that just woke up reports back within the time its last silence is remembered. */
+    @Test
+    fun aPeerThatReportsBackIsAskedAgainRightAway() = runBlocking {
+        assumeTrue("needs a network", isActiveLanConnectivity())
+        val host = Host()
+        val routes = PeerOutboundRoutes(host)
+        val near = peer(ip = NetworkUtils.preferredLanIpv4())
+        repeat(2) { assertNull(routes.verifiedLanEndpoint(near)) }
+        assertEquals("a silence is remembered", 1, host.fetches)
+        routes.reportedBack("P")
+        routes.verifiedLanEndpoint(near)
+        assertEquals(2, host.fetches)
     }
 
     @Test

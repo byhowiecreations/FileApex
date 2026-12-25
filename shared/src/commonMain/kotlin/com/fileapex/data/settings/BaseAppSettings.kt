@@ -61,6 +61,7 @@ class BaseAppSettings(
     override val locationMenu = LocationMenuSettings(store)
 
     override val pairLink = PairLinkSettings(store)
+    override val push = PushSettings(store)
     override val motion = MotionSettings(store)
     override val companion = CompanionSettings(store)
     override val transferEffects = TransferEffectsSettings(store)

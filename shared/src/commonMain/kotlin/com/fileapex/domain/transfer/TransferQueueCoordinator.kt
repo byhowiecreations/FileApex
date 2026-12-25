@@ -12,15 +12,13 @@ import com.fileapex.platform.DriveRelayNotifier
 import com.fileapex.data.db.PendingTransferDao
 import com.fileapex.data.db.PendingTransferEntity
 import com.fileapex.data.db.PendingTransferStatus
-import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.db.QueuedTransferSourceKind
 import com.fileapex.i18n.AppI18n
-import com.fileapex.i18n.UserFacingErrors
 import com.fileapex.data.device.DeviceRepository
 import com.fileapex.domain.peer.PeerPlatform
-import com.fileapex.domain.presence.RouteUse
 import com.fileapex.domain.presence.PeerPresenceMonitor
 import com.fileapex.network.TransferCancelledException
+import com.fileapex.push.FileWaitingPush
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
 import com.fileapex.concurrent.ConcurrentHashMap
@@ -64,7 +62,8 @@ class TransferQueueCoordinator(
     private val deviceRepository: DeviceRepository,
     private val transferManager: TransferManager,
     private val presenceMonitor: PeerPresenceMonitor,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val filePush: FileWaitingPush
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val drainMutex = Mutex()
@@ -74,6 +73,11 @@ class TransferQueueCoordinator(
     private val claimedRows = concurrentSet<String>()
     private val sendingJobs = ConcurrentHashMap<String, Job>()
     private val removalRequested = concurrentSet<String>()
+    private val targets = QueueTargets(deviceRepository, transferManager, presenceMonitor)
+    private val abandonedRow = AbandonedQueueRow(
+        reachable = { ids -> targets.resolve(ids, userStarted = false).map { it.second } },
+        discard = transferManager::discardPartialSend
+    )
 
     val pendingItems: Flow<List<PendingTransferItem>> =
         dao.observeAll().map { rows -> rows.mapNotNull { it.toUiItem() } }
@@ -187,7 +191,7 @@ class TransferQueueCoordinator(
             job.cancel()
             return
         }
-        deleteQueueItem(entity)
+        abandon(entity)
     }
 
     fun cancelSending(id: String): Boolean {
@@ -198,7 +202,7 @@ class TransferQueueCoordinator(
     }
 
     suspend fun togglePauseAll(): Boolean? =
-        toggleQueuePauseAll(dao, ::cancelSending, ::scheduleDrain, USER_CANCELLED)
+        toggleQueuePauseAll(dao, ::cancelSending, ::scheduleDrain, QueueErrors.USER_CANCELLED)
 
     /** Re-queues a paused or failed row and drains immediately, skipping the retry backoff. */
     suspend fun retryNow(id: String) {
@@ -245,7 +249,7 @@ class TransferQueueCoordinator(
         for (entity in dao.listCreatedBefore(cutoff)) {
             if (entity.id in claimedRows) continue
             println("TransferQueue: expired queued item ${entity.id} after 24 hours")
-            deleteQueueItem(entity)
+            abandon(entity)
         }
     }
 
@@ -259,25 +263,6 @@ class TransferQueueCoordinator(
                     lastError = entity.lastError ?: AppI18n.t("send_did_not_finish_retrying")
                 )
             )
-        }
-    }
-
-    private suspend fun resolveDrainTargets(
-        pendingIds: List<String>,
-        userStarted: Boolean
-    ): List<Pair<String, MultiCopyDeviceOption>> = buildList {
-        for (deviceId in pendingIds) {
-            val peer = deviceRepository.getDevice(deviceId) ?: continue
-            val endpoint = resolveTransferEndpoint(peer, userStarted) ?: continue
-            deviceRepository.touchPeerLastSeen(deviceId, endpoint.first, endpoint.second)
-            val option = cancellableCatching("resolving the remote device options for a queued item") {
-                transferManager.resolveRemoteDeviceOptionsAtEndpoint(
-                    deviceIds = listOf(deviceId),
-                    host = endpoint.first,
-                    port = endpoint.second
-                ).firstOrNull()
-            }.getOrNull() ?: continue
-            add(deviceId to option)
         }
     }
 
@@ -314,10 +299,8 @@ class TransferQueueCoordinator(
         val hasFreshSignal = pendingIds.any { id ->
             (reachabilityMap[id] ?: 0L) > entity.lastAttemptEpochMs
         }
-        val pendingOnlineOrFresh = hasFreshSignal || pendingIds.any { id ->
-            deviceRepository.getDevice(id)?.let { presenceMonitor.isDeviceOnline(it) } == true
-        }
-        val grantJustCompleted = isWaitingDriveGrant(entity.lastError) && driveReady
+        val pendingOnlineOrFresh = hasFreshSignal || pendingIds.any { targets.isOnline(it) }
+        val grantJustCompleted = QueueErrors.isWaitingDriveGrant(entity.lastError) && driveReady
         if (entity.lastAttemptEpochMs > 0L &&
             now - entity.lastAttemptEpochMs < TransferQueueRoutePolicy.DRIVE_RETRY_MS &&
             !pendingOnlineOrFresh &&
@@ -326,16 +309,25 @@ class TransferQueueCoordinator(
             return
         }
 
+        announceWaiting(entity.id, pendingIds.filterNot { targets.isOnline(it) })
         // Off the LAN, a tailnet endpoint is still a direct path; Drive is only for peers with none.
         val routableTargets = if (presenceMonitor.canAttemptRoutes()) {
-            resolveDrainTargets(pendingIds, TransferQueueRoutePolicy.mayProbeOfflinePeer(entity.lastAttemptEpochMs))
+            targets.resolve(pendingIds, TransferQueueRoutePolicy.mayProbeOfflinePeer(entity.lastAttemptEpochMs))
         } else {
             emptyList()
         }
+        // Asking the devices takes seconds, in which the owner may have removed or paused the row.
+        if (dao.getById(entity.id)?.status != PendingTransferStatus.Queued.name) return
         val routableIds = routableTargets.map { it.first }
+        announceWaiting(entity.id, pendingIds - routableIds.toSet())
         val driveAccountLinked = FileApexServices.settings.googleAccount.linked.value
-        val offLanIds = if (driveAccountLinked) pendingIds.filter { it !in routableIds.toSet() } else emptyList()
-        if (!TransferQueueRoutePolicy.shouldAttempt(routableTargets.size, pendingIds.size - routableIds.size, driveAccountLinked)) {
+        val offLanIds = if (driveAccountLinked) pendingIds.filter { it !in routableIds.toSet() && targets.receivesThroughDrive(it) } else emptyList()
+        if (!TransferQueueRoutePolicy.shouldAttempt(routableTargets.size, offLanIds.size, driveAccountLinked)) {
+            // The first try is used up: from here on the row waits until a device reports back.
+            if (pendingIds.any { targets.mustAnswer(it) }) {
+                dao.upsert(entity.copy(lastAttemptEpochMs = now))
+                if (pendingIds.any { targets.isOnline(it) }) scheduleDrain()
+            }
             return
         }
 
@@ -365,7 +357,7 @@ class TransferQueueCoordinator(
                 delivered += outcome.relayedIds
                 if (outcome.queueReason == "drive_not_ready") {
                     startDriveGrantIfNeeded()
-                    lastError = WAITING_DRIVE_GRANT
+                    lastError = QueueErrors.WAITING_DRIVE_GRANT
                 } else if (outcome.queueIds.isNotEmpty()) {
                     lastError = outcome.explanation ?: AppI18n.t("drive_relay_did_not_finish")
                 }
@@ -413,13 +405,15 @@ class TransferQueueCoordinator(
             }
         }
 
+        filePush.reached(delivered)
         val stillPending = pendingIds.filter { it !in delivered }
-        if (stillPending.isEmpty() || removalRequested.remove(entity.id)) {
+        val removed = removalRequested.remove(entity.id)
+        if (stillPending.isEmpty()) {
             deleteQueueItem(entity)
             return
         }
-        if (userCancelled && !receiverCancelled && TransferActivityGuard.consumeRemoveFromDrive()) {
-            deleteQueueItem(entity)
+        if (removed || (userCancelled && !receiverCancelled && TransferActivityGuard.consumeRemoveFromDrive())) {
+            abandon(entity.copy(attemptCount = entity.attemptCount + 1), stillPending)
             return
         }
         val names = deviceNames(stillPending)
@@ -429,7 +423,7 @@ class TransferQueueCoordinator(
                     status = PendingTransferStatus.Paused.name,
                     pendingDeviceIdsJson = json.encodeToString(stillPending),
                     displayLabel = buildDisplayLabel(sourceSummaryFromEntity(entity), names),
-                    lastError = if (receiverCancelled) RECEIVER_CANCELLED else USER_CANCELLED,
+                    lastError = if (receiverCancelled) QueueErrors.RECEIVER_CANCELLED else QueueErrors.USER_CANCELLED,
                     lastAttemptEpochMs = now,
                     attemptCount = entity.attemptCount + 1
                 )
@@ -446,12 +440,19 @@ class TransferQueueCoordinator(
                 attemptCount = entity.attemptCount + 1
             )
         )
-        TransferQueueRoutePolicy.retryDelayMs(stillPending, unreachable, offLanIds, isWaitingDriveGrant(lastError))?.let { wait ->
+        announceWaiting(entity.id, stillPending.filter { it in unreachable })
+        TransferQueueRoutePolicy.retryDelayMs(stillPending, unreachable, offLanIds, QueueErrors.isWaitingDriveGrant(lastError))?.let { wait ->
             scope.launch {
                 delay(wait)
                 scheduleDrain()
             }
         }
+    }
+
+    /** On its own, so a slow relay never holds up the send to the other devices of the row. */
+    private fun announceWaiting(rowId: String, unreachableIds: List<String>) {
+        if (unreachableIds.isEmpty()) return
+        scope.launch { filePush.announce(rowId, unreachableIds) }
     }
 
     private suspend fun <T> sendTracked(id: String, block: suspend () -> T): T = coroutineScope {
@@ -466,10 +467,6 @@ class TransferQueueCoordinator(
             sendingJobs.remove(id, work)
         }
     }
-
-    private suspend fun resolveTransferEndpoint(peer: PairedDeviceEntity, userStarted: Boolean): Pair<String, Int>? =
-        (if (userStarted) presenceMonitor.probeNow(peer, RouteUse.Bulk) else presenceMonitor.endpointIfOnline(peer, RouteUse.Bulk))
-            ?.let { it.host to it.port }
 
     suspend fun enqueueSources(
         sources: List<MultiCopySource>,
@@ -604,10 +601,17 @@ class TransferQueueCoordinator(
             pendingDeviceIds = pendingIds,
             pendingDeviceNames = listOf(targetLabel),
             sourceSummary = sourceSummaryFromEntity(this),
-            lastError = localizeQueueError(lastError),
+            lastError = QueueErrors.localized(lastError),
             isSending = statusEnum == PendingTransferStatus.Sending,
             isPaused = statusEnum == PendingTransferStatus.Paused
         )
+    }
+
+    /** The row is dropped before it is delivered. The receivers hear of it afterwards, so nobody waits for them here. */
+    private suspend fun abandon(entity: PendingTransferEntity, waitingIds: List<String> = decodeDeviceIds(entity.pendingDeviceIdsJson)) {
+        val sources = decodeSources(entity) {}.orEmpty()
+        deleteQueueItem(entity)
+        scope.launch { abandonedRow.tellReceivers(entity, sources, waitingIds) }
     }
 
     private suspend fun deleteQueueItem(entity: PendingTransferEntity) {
@@ -620,27 +624,6 @@ class TransferQueueCoordinator(
     companion object {
         private const val DRAIN_TRIGGER_DEBOUNCE_MS = 750L
         private const val QUEUE_MAX_AGE_MS = 24 * 60 * 60 * 1000L
-        private const val WAITING_DRIVE_GRANT = "waiting_drive_grant"
-        private const val USER_CANCELLED = "user_cancelled"
-        private const val RECEIVER_CANCELLED = "receiver_cancelled"
-        private const val WAITING_DRIVE_GRANT_LEGACY = "Waiting for Google Drive grant"
-
-        private fun isWaitingDriveGrant(error: String?): Boolean =
-            error == WAITING_DRIVE_GRANT || error == WAITING_DRIVE_GRANT_LEGACY
-
-        private fun localizeQueueError(raw: String?): String? = when {
-            raw.isNullOrEmpty() -> raw
-            isWaitingDriveGrant(raw) -> AppI18n.t("waiting_drive_grant")
-            raw == USER_CANCELLED -> AppI18n.t("transfer_cancelled")
-            raw == RECEIVER_CANCELLED -> AppI18n.t("send_cancelled_by_receiver")
-            raw == "Drive relay did not finish" -> AppI18n.t("drive_relay_did_not_finish")
-            raw == "Nothing to send, empty folder or missing files" ||
-                raw == "Nothing to send" -> AppI18n.t("nothing_to_send_empty_folder")
-            raw == "Nothing to queue" -> AppI18n.t("nothing_to_queue")
-            raw == "Send did not finish, retrying" -> AppI18n.t("send_did_not_finish_retrying")
-            raw == "Source read failed" || raw.startsWith("Missing local file") -> AppI18n.t("source_read_failed")
-            else -> UserFacingErrors.messageForRaw(raw) ?: raw
-        }
     }
 }
 

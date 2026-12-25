@@ -32,6 +32,7 @@ object PairingBonjour {
             "pr" to if (beacon.pinRequired) "1" else "0",
             "tp" to beacon.tlsPin,
             "tport" to beacon.tlsPort.toString(),
+            "ck" to if (beacon.classicalKeyExchange) "1" else "",
         )
         return entries.filter { (key, value) -> value.isNotEmpty() && key.length + 1 + value.encodeToByteArray().size <= MAX_ENTRY_BYTES }
     }
@@ -50,6 +51,7 @@ object PairingBonjour {
             pinRequired = txt["pr"] == "1",
             tlsPin = txt["tp"].orEmpty(),
             tlsPort = txt["tport"]?.toIntOrNull()?.takeIf { it in 0..65535 } ?: 0,
+            classicalKeyExchange = txt["ck"] == "1",
         )
     }
 

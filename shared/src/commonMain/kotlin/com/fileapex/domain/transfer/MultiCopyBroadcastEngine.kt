@@ -8,10 +8,12 @@ import com.fileapex.network.PeerUnreachableException
 import com.fileapex.network.SocketFileStreamer
 import com.fileapex.network.TransferCancelledException
 import com.fileapex.network.TransferRuntime
+import com.fileapex.network.discardUpload
 import com.fileapex.network.transferCatching
 import com.fileapex.platform.UniqueFileNames
 import com.fileapex.util.TimeUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
@@ -80,9 +82,35 @@ class MultiCopyBroadcastEngine(
         val txMap = distinct.associate {
             it.deviceId to TransferTransactionIds.forSend(transferKey, verifiedSource.relativeDestPath, it.deviceId)
         }
+        val outcomes = try {
+            sendFile(verifiedSource, distinct, txMap, txTimestamp)
+        } catch (cancelled: CancellationException) {
+            if (transferKey == null) withContext(NonCancellable) { discardUnfinished(distinct, txMap) }
+            throw cancelled
+        }
+        if (transferKey == null) {
+            val failedIds = outcomes.filter { it.errorMessage != null && !it.unreachable && !it.cancelledByReceiver }.map { it.deviceId }
+            discardUnfinished(distinct.filter { it.deviceId in failedIds }, txMap)
+        }
+        resultOf(verifiedSource.fileName, outcomes)
+    }
+
+    /** Without a transfer key the next attempt gets a new id, so nothing will ever resume these parts. */
+    private suspend fun discardUnfinished(destinations: List<MultiCopyDestination>, transactions: Map<String, String>) {
+        destinations.filterIsInstance<MultiCopyDestination.RemoteDevice>().forEach {
+            client.discardUpload(it.host, it.port, it.absolutePath, transactions.getValue(it.deviceId))
+        }
+    }
+
+    private suspend fun sendFile(
+        verifiedSource: MultiCopySource,
+        distinct: List<MultiCopyDestination>,
+        txMap: Map<String, String>,
+        txTimestamp: Long
+    ): List<WriterOutcome> = coroutineScope {
 
         if (verifiedSource is MultiCopySource.Local || distinct.size == 1) {
-            val outcomes = distinct.map { destination ->
+            return@coroutineScope distinct.map { destination ->
                 async(TransferRuntime.outbound) {
                     transferIndependently(
                         source = verifiedSource,
@@ -92,7 +120,6 @@ class MultiCopyBroadcastEngine(
                     )
                 }
             }.awaitAll()
-            return@coroutineScope resultOf(verifiedSource.fileName, outcomes)
         }
 
         val fanOut = fanOut(
@@ -113,7 +140,7 @@ class MultiCopyBroadcastEngine(
                 )
             }
         }.awaitAll().associateBy { it.deviceId }
-        resultOf(verifiedSource.fileName, fanOut.map { retried[it.deviceId] ?: it })
+        fanOut.map { retried[it.deviceId] ?: it }
     }
 
     private suspend fun transferIndependently(

@@ -28,7 +28,7 @@ object DesktopTraySupport {
             DesktopPlatformPaths.isWindows() || DesktopPlatformPaths.isLinux() ->
                 DesktopAwtTrayCoordinator.attachMainWindow(window, onShowWindow, onHideWindow, onQuit)
         }
-        com.fileapex.friends.installDesktopFriendsNotifications(onShowWindow)
+        DesktopNotifications.install()
     }
 
     /** Hides the main window without quitting (menu-bar tray / dock stay alive). */
@@ -58,7 +58,7 @@ object DesktopTraySupport {
 
     /** Removes the tray icon before JVM exit (Windows and Linux). macOS native tray needs no teardown. */
     fun dispose() {
-        com.fileapex.friends.disposeDesktopFriendsNotifications()
+        DesktopNotifications.dispose()
         if (DesktopPlatformPaths.isWindows() || DesktopPlatformPaths.isLinux()) {
             DesktopAwtTrayCoordinator.dispose()
         }

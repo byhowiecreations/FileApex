@@ -31,3 +31,8 @@ expect fun replyToPhoneNotification(key: String, text: String, allowedPackages: 
 expect fun supportsDevicePopups(): Boolean
 
 expect fun showDevicePopup(title: String, text: String)
+
+/** True when this computer's system settings let FileApex show nothing. Asks the system, so not on the UI thread. */
+expect fun systemNotificationsBlocked(): Boolean
+
+expect fun openSystemNotificationSettings()

@@ -33,6 +33,8 @@ data class ExplorerUiState(
     val errorMessage: String? = null,
     val permanentDeleteOffer: PermanentDeleteOffer? = null,
     val statusMessage: String? = null,
+    /** "Sending to" for a send that just started; not shown where the transfer banner already shows it. */
+    val sendingMessage: String? = null,
     /** Local paths from the last completed download, for the snackbar Open / Show-in-folder action. */
     val lastDownloadedPaths: List<String> = emptyList(),
     /** The last local move, for the snackbar Undo action. */

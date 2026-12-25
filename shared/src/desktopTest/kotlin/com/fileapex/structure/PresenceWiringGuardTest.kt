@@ -43,4 +43,11 @@ class PresenceWiringGuardTest {
         assertTrue(text.contains("PeerWakeSupport.canWake"))
         assertTrue("an F-Droid build must be passed in", text.contains("thisBuildIsFdroid = FileApexServices.isFdroidBuild"))
     }
+
+    @Test
+    fun aNetworkTransitionIsAnnouncedToEveryIrohEndpoint() {
+        val text = repoFile("shared/src/commonMain/kotlin/com/fileapex/domain/presence/PresenceNetworkRevalidator.kt").readText()
+        val transition = text.substringAfter("fun onLanNetworkTransition()").substringBefore("private suspend fun")
+        assertTrue(transition.contains("IrohNetworkChange.announce()"))
+    }
 }

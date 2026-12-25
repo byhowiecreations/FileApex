@@ -43,8 +43,8 @@ internal object TlsExchange {
         }
     }
 
-    /** One TLS connection to the host; [expectedHostPin] empty means the first key seen is taken and then held. */
-    fun connect(host: String, tlsPort: Int, timeoutMs: Long, expectedHostPin: String, bindIps: List<String>): Pair<SSLSocket, String> {
+    /** One TLS connection to the host; [expectedHostPin] empty means the first key seen is taken and then held. [classicalHost] is what the host said about its TLS. */
+    fun connect(host: String, tlsPort: Int, timeoutMs: Long, expectedHostPin: String, bindIps: List<String>, classicalHost: Boolean = false): Pair<SSLSocket, String> {
         val (keyManagers, _) = PeerTlsConnector.clientIdentity()
         val observed = AtomicReference<String>()
         val context = TlsContexts.newContext().apply {
@@ -59,7 +59,7 @@ internal object TlsExchange {
                 plain.soTimeout = timeoutMs.coerceIn(1_000L, 180_000L).toInt()
                 val ssl = context.socketFactory.createSocket(plain, host, tlsPort, true) as SSLSocket
                 ssl.enabledProtocols = TlsFrontServer.preferredProtocols(ssl.supportedProtocols)
-                TlsContexts.strengthen(ssl)
+                TlsContexts.strengthen(ssl, if (classicalHost) TlsContexts.KeyExchange.PostQuantumFirst else TlsContexts.KeyExchange.PostQuantum)
                 ssl.startHandshake()
                 return ssl to (observed.get() ?: throw CertificateException("no host key seen"))
             } catch (e: CertificateException) {

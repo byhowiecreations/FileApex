@@ -32,6 +32,9 @@ object PlatformFeatures {
     /** The iPhone has no drag, flick or top edge gesture yet. */
     fun dragGestures(platformLabel: String): Boolean = platformLabel != IPHONE
 
+    /** An arriving file is animated by the desktop overlay and by Android; the iPhone app has no such animation. */
+    fun animatesArrivals(platformLabel: String): Boolean = platformLabel != IPHONE
+
     /** The desktop home page takes files dragged in from other apps, so only it invites them. */
     fun homeTakesDroppedFiles(platformLabel: String): Boolean = platformLabel != "Android" && platformLabel != IPHONE
 
@@ -47,6 +50,9 @@ object PlatformFeatures {
     /** Tailscale, Iroh and the Drive relay are not part of the iPhone app, so its text leaves them out. */
     fun advancedSettingsTextKey(platformLabel: String): String =
         if (platformLabel == IPHONE) "settings_show_advanced_desc_ios" else "settings_show_advanced_desc"
+
+    /** On the iPhone the switch also decides whether a transfer goes on after the owner leaves the app. */
+    fun liveActivityTextKey(platformLabel: String): String = if (platformLabel == IPHONE) "live_activity_desc_ios" else "live_activity_desc"
 
     /** Apple's rules keep an iPhone's storage and running time from other devices. */
     fun reportsStorageAndUptime(platformLabel: String): Boolean = platformLabel != IPHONE
@@ -71,4 +77,9 @@ object PlatformFeatures {
 
     /** The iPhone's storage root is its container, so the menu names it as the folder the Files app shows. */
     fun sandboxRootLabel(platformLabel: String): String? = if (platformLabel == IPHONE) "FileApex" else null
+
+    /** Title and text shown while the system's own settings hold back every notification. */
+    fun notificationsOffTextKeys(platformLabel: String): Pair<String, String> =
+        if (platformLabel == IPHONE) "iphone_notifications_off_title" to "iphone_notifications_off_desc"
+        else "system_notifications_off_title" to "system_notifications_off_desc"
 }

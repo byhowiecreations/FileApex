@@ -67,8 +67,8 @@ internal fun SimpleDestinationContent(
     settingsContent: @Composable (deepLink: SettingsDeepLink?, onDeepLinkConsumed: () -> Unit) -> Unit
 ) {
     CompositionLocalProvider(
-        LocalExplorerItemInspector provides { item, isRemote, target, sendToPeer ->
-            onInspectFile(SimpleInspectedFile(item, isRemote, target, sendToPeer))
+        LocalExplorerItemInspector provides { item, isRemote, target, photosAlbum, sendToPeer ->
+            onInspectFile(SimpleInspectedFile(item, isRemote, target, photosAlbum, sendToPeer))
         }
     ) {
         when (destination) {

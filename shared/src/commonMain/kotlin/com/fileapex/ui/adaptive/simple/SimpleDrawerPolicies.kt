@@ -17,6 +17,7 @@ internal data class SimpleInspectedFile(
     val item: RemoteFileItem,
     val isRemote: Boolean,
     val target: BrowseTarget,
+    val photosAlbum: String? = null,
     val onSendToPeer: () -> Unit = {}
 )
 

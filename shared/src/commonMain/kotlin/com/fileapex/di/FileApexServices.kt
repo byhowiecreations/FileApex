@@ -121,7 +121,8 @@ object FileApexServices {
             deviceRepository = deviceRepository,
             transferManager = transferManager,
             presenceMonitor = presenceMonitor,
-            scope = bootstrapScope
+            scope = bootstrapScope,
+            filePush = PushWiring.waiting
         )
     }
 

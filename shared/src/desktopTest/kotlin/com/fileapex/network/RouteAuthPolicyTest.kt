@@ -22,7 +22,7 @@ class RouteAuthPolicyTest {
             "/api/v1/clipboard/send", "/api/v1/clipboard/current",
             "/api/v1/notifications/event", "/api/v1/diagnostics", "/api/v1/battery", "/api/v1/device/beep",
             "/api/v1/iroh/address", "/api/v1/presence/digest", "/api/v1/identity/rename", "/api/v1/device-icon",
-            "/api/v1/pair/secret"
+            "/api/v1/pair/secret", "/api/v1/push-address"
         ).forEach { assertEquals(it, RouteAccess.Peer, RouteAuthPolicy.accessFor(it)) }
     }
 

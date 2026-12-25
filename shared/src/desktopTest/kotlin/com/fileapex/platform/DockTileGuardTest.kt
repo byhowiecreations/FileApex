@@ -1,6 +1,7 @@
 package com.fileapex.platform
 
 import java.io.File
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,7 +46,13 @@ class DockTileGuardTest {
     fun turningOnTheDockIconAsksMacOsForBadgePermission() {
         val swift = repoFile("macos/Tray/MacDockTile.swift").readText()
         assertTrue(swift.contains("@_cdecl(\"fileapex_tray_request_dock_badge_permission\")"))
-        assertTrue(swift.contains("requestAuthorization(options: [.badge])"))
+        assertTrue(swift.contains("DesktopNotifications.shared.requestPermission()"))
+        // macOS asks only once, so the badge, banners and sound have to be in one request.
+        val owner = repoFile("macos/Tray/DesktopNotifications.swift").readText()
+        assertTrue(owner.contains("UNAuthorizationOptions = [.alert, .sound, .badge]"))
+        val requests = repoFile("macos/Tray/MacDockTile.swift").parentFile.listFiles().orEmpty()
+            .filter { it.extension == "swift" }.sumOf { Regex("""\.requestAuthorization\(""").findAll(it.readText()).count() }
+        assertEquals(1, requests)
         val native = repoFile("shared/src/desktopMain/kotlin/com/fileapex/platform/DesktopMacTrayNative.kt").readText()
         assertTrue(native.contains("fun fileapex_tray_request_dock_badge_permission()"))
         val sync = repoFile("shared/src/desktopMain/kotlin/com/fileapex/platform/DesktopDockTileSync.kt").readText()

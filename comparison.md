@@ -10,7 +10,7 @@ Traffic recorded today could be opened later by a quantum computer if the keys w
 
 | | Post-quantum key exchange | What happens with an older, classical-only peer |
 | --- | --- | --- |
-| **FileApex** | ✅ hybrid ML-KEM since v0.21.17 (December 2026). Desktop and Docker offer ML-KEM-1024 first, then ML-KEM-768; Android uses ML-KEM-768 | Refused: every peer must run v0.22.1 or later |
+| **FileApex** | ✅ hybrid ML-KEM since v0.21.17 (7 December 2026). Desktop and Docker offer ML-KEM-1024 first, then ML-KEM-768; Android uses ML-KEM-768 | Refused: every peer must run v0.22.1 or later. Exception: a paired iPhone or iPad below iOS 26 |
 | **DashBeam** | ✅ hybrid since v0.7.4 (18 Dec 2026) on desktop, Android, iOS, and the CLI | Still connects |
 | **The other nine** | — none published that we could find | — |
 
@@ -26,7 +26,7 @@ On FileApex this covers direct connections between your paired devices. A one-ti
 | **Price** | Free | Free for personal use; Business $25/user/month yearly or $30 monthly | Free | Free with caps; Pro $4.99/month or $39.99/year | Free | $14.99 once | Free | Free | Free on the local network; Premium $3.99/month or $29.99/year | $4.99 once after a 30-day trial | $49 once per Mac, 5-day trial |
 | **Open source** | ✅ MIT | ❌ | ✅ Apache-2.0 | ❌ | ✅ GPL | ❌ | ✅ AGPL-3.0 | ✅ MIT | ❌ | ❌ only the desktop source is public, with no license | ❌ |
 | **Android** | ✅ 8+ | ✅ 9+ | ✅ 7+ | ✅ | ✅ 6+ | ✅ | ✅ | ✅ 8+ | ✅ 8+ | ✅ 7+ | ✅ 12+ |
-| **iPhone / iPad** | ❌ | ✅ iOS 15+ | ✅ iOS 13+ | ❌ app pulled | ✅ limited | ✅ iPad; iPhone via LinkMyDrop | ✅ iOS 15+ | ❌ | ✅ transfer only | ❌ | ❌ |
+| **iPhone / iPad** | in testing | ✅ iOS 15+ | ✅ iOS 13+ | ❌ app pulled | ✅ limited | ✅ iPad; iPhone via LinkMyDrop | ✅ iOS 15+ | ❌ | ✅ transfer only | ❌ | ❌ |
 | **Mac** | ✅ | ✅ 12.1+ | ✅ 11+ | ❌ browser only | ✅ Apple Silicon | ✅ 15.5+ | ✅ | ✅ 13+ | ✅ 10.11+ | ✅ | ✅ 14.6+ |
 | **Windows** | ✅ | ✅ 10+ | ✅ 10+ | ✅ | ✅ | ❌ | ✅ | ❌ | ✅ 7+ | ✅ | ❌ |
 | **Linux** | ✅ | ✅ | ✅ | ❌ browser only | ✅ | ❌ | ✅ | ❌ after v1.0 | ❌ web client only | ✅ | ❌ |
@@ -37,12 +37,12 @@ On FileApex this covers direct connections between your paired devices. A one-ti
 | **Clipboard sync** | ✅ opt-in, text, links and images | ❌ | ❌ | ✅ Pro | ✅ text | ✅ text, images, URLs | ❌ | ✅ text and HTML | ✅ | ✅ | ✅ text |
 | **Browse the other device's files** | ✅ | ❌ | ❌ | ❌ | ✅ SFTP | ✅ | ❌ | ❌ planned | ✅ | ✅ | ✅ photos and videos only |
 | **Someone can receive with no app install** | ✅ one-time browser link | ❌ | ✅ browser link, same network | ❌ | ❌ | ❌ | ✅ web app | ❌ | ❌ web client needs an account | ❌ | ❌ |
-| **Post-quantum encryption** | ✅ hybrid ML-KEM; classical-only peers refused | — | — | — | — | — | ✅ hybrid since 0.7.4; older versions still connect | — | — | — | — |
+| **Post-quantum encryption** | ✅ hybrid ML-KEM; classical-only peers refused, except iPhones below iOS 26 | — | — | — | — | — | ✅ hybrid since 0.7.4; older versions still connect | — | — | — | — |
 | **Resume a broken transfer** | ✅ | ✅ | ❌ | ❌ | — | — | ✅ | ❌ | — | — | — |
 
 ### Pick by need
 
-- Post-quantum encryption between your own devices, with classical-only peers refused: **FileApex**.
+- Post-quantum encryption between your own devices, with classical-only peers refused, except iPhones below iOS 26: **FileApex**.
 - Your own phone and computers, including Windows and Linux, with files, clipboard, notifications, and no account: **FileApex** or **KDE Connect**.
 - A file of any size to someone anywhere, with an account: **Blip** (free for personal use).
 - A file to someone in the room, including an iPhone or a browser: **LocalSend**.
@@ -87,7 +87,7 @@ On FileApex this covers direct connections between your paired devices. A one-ti
 | | FileApex | Blip | LocalSend | Pushbullet | KDE Connect | LinkMyMac | DashBeam | Bridgey | AirDroid | Join | Rabbit Link |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Android** | ✅ 8.0+ | ✅ 9+ | ✅ 7.0+ | ✅ | ✅ 6.0+ | ✅ phone and tablet | ✅ | ✅ 8.0+ | ✅ 8.0+ | ✅ 7.0+ | ✅ 12+ Wi-Fi, 15+ Bluetooth |
-| **iOS / iPadOS** | ❌ | ✅ | ✅ | ❌ | ✅ see note | ✅ iPad (iPadOS 17+); iPhone via LinkMyDrop | ✅ 15.0+ | ❌ | ✅ iOS 13+ for transfer | ❌ | ❌ |
+| **iOS / iPadOS** | in testing, not in the App Store yet | ✅ | ✅ | ❌ | ✅ see note | ✅ iPad (iPadOS 17+); iPhone via LinkMyDrop | ✅ 15.0+ | ❌ | ✅ iOS 13+ for transfer | ❌ | ❌ |
 | **macOS** | ✅ Apple Silicon and Intel | ✅ | ✅ | ❌ browser only | ✅ Apple Silicon; no Intel build listed | ✅ | ✅ universal | ✅ 13+ | ✅ | ✅ desktop app, Chrome, web | ✅ 14.6+ |
 | **Windows** | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ incl. ARM64 | ❌ | ✅ | ✅ desktop app, Store app, Chrome, web | ❌ |
 | **Linux** | ✅ .deb, .rpm, AppImage | ✅ x86-64 and ARM64 | ✅ | ❌ browser only | ✅ main target | ❌ | ✅ .deb, .rpm, AppImage | ❌ after v1.0 | ❌ web client only | ✅ .deb, AppImage | ❌ |
@@ -178,13 +178,13 @@ On FileApex this covers direct connections between your paired devices. A one-ti
 | Bluetooth | ❌ | ❌ | ❌ | ❌ | ✅ after OS pairing | ❌ reconnect assist only | ❌ | ❌ after v1.0 | ❌ | ❌ | ✅ Android 15+ |
 | Guest link, no install on the receiver | ✅ one-time link at getfileapex.com/drop | ❌ invite by email | ✅ browser link, same network | ❌ | ❌ | ❌ | ✅ link or QR opens the web app | ❌ | ❌ web client needs login | ❌ web app needs login | ❌ |
 | Encryption as documented | mTLS 1.3 with pinned keys; TLS 1.3 over QUIC (Iroh); E2EE clipboard, notifications, and share links | mTLS over TLS 1.3; relay can't read files | HTTPS, per-device certificate | optional AES-256-GCM for notifications, clipboard, SMS; not files | TLS between paired devices | direct on the LAN or USB | TLS 1.3 over QUIC | AES-GCM, pinned signing keys | HTTPS for the remote path | HTTPS; optional password-based AES; Drive files rely on Google | "encrypted", protocol not named |
-| Post-quantum key exchange | ✅ hybrid ML-KEM on LAN, tailnet, and Iroh connections between your devices; desktop and Docker offer ML-KEM-1024 first, classical-only peers refused | — | — | — | — | — | ✅ hybrid since 0.7.4; older versions still connect | — | — | — | — |
+| Post-quantum key exchange | ✅ hybrid ML-KEM on LAN, tailnet, and Iroh connections between your devices; desktop and Docker offer ML-KEM-1024 first, classical-only peers refused, except iPhones below iOS 26 | — | — | — | — | — | ✅ hybrid since 0.7.4; older versions still connect | — | — | — | — |
 | Keys rotate on a schedule | ✅ every 90 days, device id kept | — | — | — | — | — | — | — | — | — | — |
 | A removed device is cut off at once | ✅ open connections closed, signed removal record | — | — | — | — | — | — | — | — | — | — |
 
 **Notes**
 
-- **FileApex** key exchange is hybrid, not pure ML-KEM, and FileApex does not claim CNSA 2.0 compliance. Desktop and Docker offer SecP384r1MLKEM1024 first, then X25519MLKEM768, and refuse classical-only peers. Android and Iroh use X25519MLKEM768, and Android's server cannot restrict groups, so a peer older than 0.22.1 is refused by version. AES-256-GCM is pinned where a desktop is an end; Android-to-Android and Docker connections may use AES-128-GCM. Encrypted messages sent through Google push also use a secret that both devices agreed on over their direct post-quantum connection, once both run 0.24.3 or later; before that, clipboard text uses a classical exchange. The end-to-end layer of a one-time link uses a classical exchange; FileApex's own relay also offers X25519MLKEM768 on the outer connection from each side of a link. Tailscale 1.106 and later adds its own hybrid ML-KEM-768 handshake to the WireGuard tunnel, and FileApex's mutual TLS runs inside it.
+- **FileApex** key exchange is hybrid, not pure ML-KEM, and FileApex does not claim CNSA 2.0 compliance. Desktop and Docker offer SecP384r1MLKEM1024 first, then X25519MLKEM768, and refuse classical-only peers, except iPhones below iOS 26. Android and Iroh use X25519MLKEM768, and Android's server cannot restrict groups, so a peer older than 0.22.1 is refused by version. AES-256-GCM is pinned where a desktop is an end; Android-to-Android and Docker connections may use AES-128-GCM. Encrypted messages sent through Google push also use a secret that both devices agreed on over their direct post-quantum connection, once both run 0.24.3 or later; before that, clipboard text uses a classical exchange. The end-to-end layer of a one-time link uses a classical exchange; FileApex's own relay also offers X25519MLKEM768 on the outer connection from each side of a link. Tailscale 1.106 and later adds its own hybrid ML-KEM-768 handshake to the WireGuard tunnel, and FileApex's mutual TLS runs inside it.
 - **FileApex** direct transfers stay between paired devices on LAN, Tailscale (`tsnet`), or Iroh. The Google account is optional. It's used for presence, wake, and an optional Google Drive relay for files to devices on another network. Files in the Drive relay are encrypted before upload only when "Encrypt files" is on. The clipboard goes both ways between phones and computers over LAN, Tailscale, or Iroh, also when the phone is on cellular. When there is no direct route, the opt-in "Via Cellular" setting sends ciphertext through Firebase to an Android device, from a computer or another Android device.
 - **FileApex Share as link** (new in v0.20.5) is opt-in, one file, one download, from any browser at getfileapex.com/drop. The sender's app must stay open. The link expires after 15 minutes to 24 hours. The file is end-to-end encrypted through an Iroh relay that stores nothing, and the key sits after `#`, so it never reaches the website.
 - **Blip** requires a verified email. Commercial use is on the honor system.
@@ -251,7 +251,7 @@ On FileApex this covers direct connections between your paired devices. A one-ti
 - Friends and Groups for file-only sharing
 - a one-time browser link for people without FileApex
 
-Direct transfers resume from a byte offset, carry a SHA-256, and use a hybrid post-quantum key exchange that refuses classical-only peers. Of the other products here, only DashBeam has published post-quantum encryption. Off the LAN, paired devices meet over Tailscale or by Iroh device key, with an optional self-hosted relay. A CLI, a terminal dashboard, a Docker node, and a Firefox extension are included.
+Direct transfers resume from a byte offset, carry a SHA-256, and use a hybrid post-quantum key exchange that refuses classical-only peers, except iPhones below iOS 26. Of the other products here, only DashBeam has published post-quantum encryption. Off the LAN, paired devices meet over Tailscale or by Iroh device key, with an optional self-hosted relay. A CLI, a terminal dashboard, a Docker node, and a Firefox extension are included.
 
 **Where a neighbor leads.**
 
@@ -268,7 +268,7 @@ Direct transfers resume from a byte offset, carry a SHA-256, and use a hybrid po
 
 **Gaps that still matter for FileApex.**
 
-- There's no iPhone or iPad app.
+- The iPhone and iPad app is still in testing. iOS lets it receive files only while it is open.
 - There's no screen mirroring, remote control of the phone, virtual webcam, or call controls.
 - SMS comes through the notification stream rather than a real SMS app.
 - The browser link is one file and one download, and the sender has to stay online.

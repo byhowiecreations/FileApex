@@ -1,14 +1,10 @@
 package com.fileapex.friends
 
 import com.fileapex.i18n.AppI18n
-
-internal interface DesktopFriendNotificationSink {
-    fun post(id: String, title: String, body: String, onOpen: () -> Unit)
-    fun remove(id: String)
-}
+import com.fileapex.platform.DesktopNotificationSink
 
 internal class DesktopFriendNotifications(
-    private val sink: DesktopFriendNotificationSink,
+    private val sink: DesktopNotificationSink,
     private val foreground: () -> Boolean,
     private val completionEnabled: () -> Boolean,
     private val offerLive: (String) -> Boolean,
@@ -17,7 +13,7 @@ internal class DesktopFriendNotifications(
 ) {
     fun offerPending(offer: PendingFriendOffer) {
         if (foreground()) return
-        sink.post("offer:${offer.id}", AppI18n.t("friends_offer_title", offer.friendLabel), offer.fileName) {
+        sink.post("offer:${offer.id}", AppI18n.t("friends_offer_title", offer.friendLabel), offer.fileName, keep = false) {
             if (offerLive(offer.id)) openQueue()
         }
     }
@@ -26,7 +22,7 @@ internal class DesktopFriendNotifications(
 
     fun fileReceived(file: FriendReceivedFile) {
         if (foreground() || !completionEnabled()) return
-        sink.post("received:${file.path}", AppI18n.t("friends_received_title", file.friendLabel), file.fileName) {
+        sink.post("received:${file.path}", AppI18n.t("friends_received_title", file.friendLabel), file.fileName, keep = false) {
             openFile(file.path)
         }
     }

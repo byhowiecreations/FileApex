@@ -2,6 +2,7 @@ package com.fileapex.security.tls
 
 import java.io.IOException
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.Socket
 import java.security.KeyStore
 import java.security.cert.CertificateException
@@ -12,6 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
@@ -54,6 +56,9 @@ class PinningClientTrustManager(
  * authenticated by client-certificate pin, registered in [TlsBridgeRegistry] under its loopback source
  * port, and piped to [bridgePort] with bounded buffers. A connection with no traffic in either direction for
  * [idleTimeoutMs] is closed, so a silent peer cannot hold a socket and a thread forever.
+ *
+ * Where the platform lets this app choose the key exchange, the client's first message is read before TLS answers it: a
+ * device that offers a post-quantum group is held to one, and X25519 alone is left to an older iPhone and to pairing.
  */
 class TlsFrontServer(
     private val identity: () -> TlsIdentity,
@@ -80,7 +85,8 @@ class TlsFrontServer(
     private val sessions = java.util.concurrent.ConcurrentHashMap<SSLSocket, BridgedPeer>()
     private val lastActivity = java.util.concurrent.ConcurrentHashMap<SSLSocket, AtomicLong>()
     private var sweeper: java.util.concurrent.ScheduledExecutorService? = null
-    private var server: SSLServerSocket? = null
+    private var server: ServerSocket? = null
+    private lateinit var context: SSLContext
 
     override fun start(): Int {
         check(running.compareAndSet(false, true)) { "TLS front already started" }
@@ -140,7 +146,7 @@ class TlsFrontServer(
         }
     }
 
-    private fun createServerSocket(): SSLServerSocket {
+    private fun createServerSocket(): ServerSocket {
         val id = identity()
         val keyStore = KeyStore.getInstance("PKCS12").apply {
             load(null, null)
@@ -148,26 +154,48 @@ class TlsFrontServer(
         }
         val keyManagers = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
             .apply { init(keyStore, KEY_PASSWORD) }.keyManagers
-        val context = TlsContexts.newContext()
+        context = TlsContexts.newContext()
         context.init(keyManagers, arrayOf<TrustManager>(PinningClientTrustManager(directory, allowUnpinned)), null)
         val address = InetAddress.getByName(bindHost)
-        val factory = context.serverSocketFactory
+        fun listen(port: Int): ServerSocket =
+            if (tlsAfterHello != null) ServerSocket(port, BACKLOG, address) else context.serverSocketFactory.createServerSocket(port, BACKLOG, address)
         val socket = try {
-            factory.createServerSocket(preferredPort, BACKLOG, address) as SSLServerSocket
+            listen(preferredPort)
         } catch (e: IOException) {
             log("TLS port $preferredPort unavailable, using an ephemeral port", e)
-            factory.createServerSocket(0, BACKLOG, address) as SSLServerSocket
+            listen(0)
         }
+        if (socket !is SSLServerSocket) return socket
         socket.needClientAuth = true
         socket.enabledProtocols = preferredProtocols(socket.supportedProtocols)
         TlsContexts.strengthen(socket)
         return socket
     }
 
-    private fun acceptLoop(socket: SSLServerSocket) {
+    /** Answers [raw]'s first TLS message; the second value is true when the peer was let on with X25519 alone and still has to prove it may. */
+    private fun secured(raw: Socket): Pair<SSLSocket, Boolean> {
+        val answer = tlsAfterHello ?: return raw as SSLSocket to false
+        val hello = ClientHello.read(raw.getInputStream())
+        val classical = (directory.hasClassicalPeers || allowUnpinned()) && ClientHello.offersClassicalOnly(hello)
+        val socket = answer(context, raw, hello)
+        socket.useClientMode = false
+        socket.needClientAuth = true
+        socket.enabledProtocols = preferredProtocols(socket.supportedProtocols)
+        TlsContexts.strengthen(socket, if (classical) TlsContexts.KeyExchange.Classical else TlsContexts.KeyExchange.PostQuantum)
+        return socket to classical
+    }
+
+    private fun mayStayClassical(standing: PeerStanding): Boolean = when (standing) {
+        is PeerStanding.Paired -> directory.usesClassicalKeyExchange(standing.deviceId)
+        is PeerStanding.Revoked -> directory.usesClassicalKeyExchange(standing.deviceId)
+        PeerStanding.PairingOnly -> true
+        PeerStanding.Rejected -> false
+    }
+
+    private fun acceptLoop(socket: ServerSocket) {
         while (running.get()) {
             val client = try {
-                socket.accept() as SSLSocket
+                socket.accept()
             } catch (e: IOException) {
                 if (running.get()) log("TLS accept failed", e)
                 return
@@ -192,14 +220,17 @@ class TlsFrontServer(
         }
     }
 
-    private fun handle(client: SSLSocket) {
+    private fun handle(accepted: Socket) {
+        var client: SSLSocket? = null
         var upstream: Socket? = null
         var sourcePort = -1
         try {
-            open.add(client)
-            client.soTimeout = HANDSHAKE_TIMEOUT_MS
-            client.startHandshake()
-            val leaf = client.session.peerCertificates.firstOrNull() as? X509Certificate ?: run {
+            open.add(accepted)
+            accepted.soTimeout = HANDSHAKE_TIMEOUT_MS
+            val (socket, classical) = secured(accepted)
+            client = socket
+            socket.startHandshake()
+            val leaf = socket.session.peerCertificates.firstOrNull() as? X509Certificate ?: run {
                 log("TLS client sent no certificate", null)
                 return
             }
@@ -209,39 +240,45 @@ class TlsFrontServer(
                 log("TLS client key ${TlsPin.forLog(pin)} is not pinned", null)
                 return
             }
+            if (classical && !mayStayClassical(standing)) {
+                log("TLS client key ${TlsPin.forLog(pin)} offered no post-quantum key exchange", null)
+                return
+            }
             val deviceId = when (standing) {
                 is PeerStanding.Paired -> standing.deviceId
                 is PeerStanding.Revoked -> standing.deviceId
                 else -> ""
             }
-            client.soTimeout = 0
-            client.tcpNoDelay = true
-            client.keepAlive = true
+            socket.soTimeout = 0
+            socket.tcpNoDelay = true
+            socket.keepAlive = true
             val up = Socket(BRIDGE_ADDRESS, bridgePort).also { upstream = it; open.add(it) }
             up.tcpNoDelay = true
             sourcePort = up.localPort
-            val peer = BridgedPeer(deviceId, pin, client.inetAddress.hostAddress.orEmpty().substringBefore('%'), pairingOnly = standing == PeerStanding.PairingOnly, revokedOnly = standing is PeerStanding.Revoked)
+            val peer = BridgedPeer(deviceId, pin, socket.inetAddress.hostAddress.orEmpty().substringBefore('%'), pairingOnly = standing == PeerStanding.PairingOnly, revokedOnly = standing is PeerStanding.Revoked)
             TlsBridgeRegistry.register(sourcePort, peer)
-            sessions[client] = peer
-            val activity = AtomicLong(System.nanoTime()).also { lastActivity[client] = it }
-            val toServer = pool.submit { pipe(client, up, closeTargetOutputOnly = true, activity) }
-            pipe(up, client, closeTargetOutputOnly = false, activity)
+            sessions[socket] = peer
+            val activity = AtomicLong(System.nanoTime()).also { lastActivity[socket] = it }
+            val toServer = pool.submit { pipe(socket, up, closeTargetOutputOnly = true, activity) }
+            pipe(up, socket, closeTargetOutputOnly = false, activity)
             toServer.cancel(true)
         } catch (e: Exception) {
             if (running.get()) log("TLS connection ended: ${e.javaClass.simpleName}", if (e is IOException) null else e)
         } finally {
             if (sourcePort > 0) TlsBridgeRegistry.unregister(sourcePort)
-            sessions.remove(client)
-            lastActivity.remove(client)
+            client?.let {
+                sessions.remove(it)
+                lastActivity.remove(it)
+            }
             try {
-                client.close()
+                (client ?: accepted).close()
             } catch (_: java.io.IOException) {
             }
             try {
                 upstream?.close()
             } catch (_: java.io.IOException) {
             }
-            open.remove(client)
+            open.remove(accepted)
             upstream?.let(open::remove)
             slots.release()
         }

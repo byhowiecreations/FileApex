@@ -21,10 +21,10 @@ object ServiceWatchdogScheduler {
     private const val KEY_AUTO_LAUNCH_MIRROR = "auto_launch_on_reboot"
     private const val KEY_EXACT_ALARM_WARNING = "exact_alarm_unavailable"
     private const val KEY_BATTERY_OPTIMIZATION_WARNING = "battery_optimization_active"
-    private const val KEY_SHARE_SERVER_HEARTBEAT_EPOCH_MS = "share_server_heartbeat_epoch_ms"
-    /** Disk flush cadence, in-memory skip until this age. 15 min stays inside the 25 min stale window. */
     private const val DUPLICATE_SCHEDULE_WINDOW_MS = 3_000L
-    private const val HEARTBEAT_WRITE_MIN_INTERVAL_MS = 15 * 60 * 1000L
+
+    /** Never saved: the share server lives in this process, so a sign of life must not outlive it. */
+    @Volatile private var shareServerHeartbeatEpochMs = 0L
 
     fun scheduleNext(context: Context) {
         scheduleAt(
@@ -121,26 +121,16 @@ object ServiceWatchdogScheduler {
         return PendingIntent.getBroadcast(context, REQUEST_CODE, intent, flags)
     }
 
-    fun recordShareServerHeartbeat(context: Context) {
-        val prefs = directBootPrefs(context)
-        val last = prefs.getLong(KEY_SHARE_SERVER_HEARTBEAT_EPOCH_MS, 0L)
-        if (TimeUtils.isWithinWindow(last, HEARTBEAT_WRITE_MIN_INTERVAL_MS)) return
-        prefs.edit()
-            .putLong(KEY_SHARE_SERVER_HEARTBEAT_EPOCH_MS, TimeUtils.now())
-            .commit()
+    fun recordShareServerHeartbeat() {
+        shareServerHeartbeatEpochMs = TimeUtils.now()
     }
 
-    fun clearShareServerHeartbeat(context: Context) {
-        directBootPrefs(context).edit()
-            .remove(KEY_SHARE_SERVER_HEARTBEAT_EPOCH_MS)
-            .commit()
+    fun clearShareServerHeartbeat() {
+        shareServerHeartbeatEpochMs = 0L
     }
 
-    fun isShareServerRunning(context: Context): Boolean {
-        val lastHeartbeat = directBootPrefs(context)
-            .getLong(KEY_SHARE_SERVER_HEARTBEAT_EPOCH_MS, 0L)
-        return TimeUtils.isWithinWindow(lastHeartbeat, TimeUtils.SHARE_SERVER_HEARTBEAT_STALE_MS)
-    }
+    fun isShareServerRunning(): Boolean =
+        TimeUtils.isWithinWindow(shareServerHeartbeatEpochMs, TimeUtils.SHARE_SERVER_HEARTBEAT_STALE_MS)
 
     /**
      * Boot-safe watchdog toggle, reads device-protected mirror only (no credential storage).

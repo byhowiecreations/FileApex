@@ -12,9 +12,11 @@ import platform.UserNotifications.UNMutableNotificationContent
 import platform.UserNotifications.UNNotification
 import platform.UserNotifications.UNNotificationPresentationOptionBanner
 import platform.UserNotifications.UNNotificationPresentationOptionList
+import platform.UserNotifications.UNNotificationPresentationOptionNone
 import platform.UserNotifications.UNNotificationPresentationOptions
 import platform.UserNotifications.UNNotificationRequest
 import platform.UserNotifications.UNNotificationSound
+import platform.UserNotifications.UNPushNotificationTrigger
 import platform.UserNotifications.UNUserNotificationCenter
 import platform.UserNotifications.UNUserNotificationCenterDelegateProtocol
 import platform.darwin.NSObject
@@ -42,7 +44,11 @@ private class ForegroundBanners : NSObject(), UNUserNotificationCenterDelegatePr
         center: UNUserNotificationCenter,
         willPresentNotification: UNNotification,
         withCompletionHandler: (UNNotificationPresentationOptions) -> Unit
-    ) = withCompletionHandler(UNNotificationPresentationOptionBanner or UNNotificationPresentationOptionList)
+    ) = withCompletionHandler(
+        // What came through Apple says a file waits for the app to open, and it is open.
+        if (willPresentNotification.request.trigger is UNPushNotificationTrigger) UNNotificationPresentationOptionNone
+        else UNNotificationPresentationOptionBanner or UNNotificationPresentationOptionList
+    )
 }
 
 internal object IosNotifications {
@@ -66,6 +72,11 @@ internal object IosNotifications {
                 else -> add(center, identifier, content)
             }
         }
+    }
+
+    /** Asks the first time; afterwards iOS answers from what the owner chose. */
+    fun requestPermission(answered: (granted: Boolean) -> Unit) {
+        center().requestAuthorizationWithOptions(UNAuthorizationOptionAlert or UNAuthorizationOptionSound or UNAuthorizationOptionBadge) { granted, _ -> answered(granted) }
     }
 
     private fun add(center: UNUserNotificationCenter, identifier: String, content: UNMutableNotificationContent) {

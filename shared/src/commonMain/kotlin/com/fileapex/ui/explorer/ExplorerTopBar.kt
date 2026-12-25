@@ -1,6 +1,5 @@
 package com.fileapex.ui.explorer
 
-import com.fileapex.platform.ExternalFolders
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.fileapex.ui.ExplorerNavigationAction
 import androidx.compose.foundation.layout.Arrangement
@@ -118,7 +117,7 @@ internal fun ExplorerScope.ExplorerCopyButtons() {
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                val readOnly = !state.isRemoteTarget && viewModel.selection.selectedItems().all { ExternalFolders.isInPhotos(it.absolutePath) }
+                val readOnly = viewModel.selection.selectedItems().all { viewModel.browser.isInPhotos(it.absolutePath) }
                 if (ExplorerSelectionBarPolicy.showDelete(selectedCount, isPicker = false, isDemo = target is BrowseTarget.Demo, readOnly = readOnly)) {
                     ExtendedFloatingActionButton(
                         // Local items go to the trash and can be restored; a remote delete is confirmed first.
@@ -129,7 +128,7 @@ internal fun ExplorerScope.ExplorerCopyButtons() {
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 }
-                if (ExplorerSelectionBarPolicy.showCut(selectedCount, state.isRemoteTarget, isPicker = false)) {
+                if (ExplorerSelectionBarPolicy.showCut(selectedCount, state.isRemoteTarget, isPicker = false, readOnly = readOnly)) {
                     ExtendedFloatingActionButton(
                         onClick = { viewModel.copySelected(cut = true) },
                         icon = { Icon(imageVector = Icons.Filled.ContentCut, contentDescription = null) },

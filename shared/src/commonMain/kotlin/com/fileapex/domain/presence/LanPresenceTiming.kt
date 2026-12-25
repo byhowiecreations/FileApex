@@ -23,6 +23,9 @@ object LanPresenceTiming {
 
     const val ON_DEMAND_HEALTH_TIMEOUT_MS = 1_500L
 
+    /** The same for a device behind Iroh or Tailscale, whose answer may come through a relay. */
+    const val TUNNEL_ANSWER_TIMEOUT_MS = 3_000L
+
     const val DEVICE_DETAILS_PING_TIMEOUT_MS = 800L
 
     /** Node-state (identity/metadata) refresh after a successful probe. */

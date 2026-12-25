@@ -10,17 +10,19 @@ import com.fileapex.domain.model.ClipboardPayload
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.domain.transfer.LocalTransferTree
 import com.fileapex.domain.transfer.MultiCopyBroadcastEngine
-import com.fileapex.domain.transfer.MultiCopyDestination
+import com.fileapex.domain.transfer.MultiCopyDestinations
 import com.fileapex.domain.transfer.MultiCopyDeviceOption
 import com.fileapex.domain.transfer.MultiCopyResult
 import com.fileapex.domain.transfer.MultiCopySource
 import com.fileapex.domain.transfer.TransferActivityGuard
 import com.fileapex.domain.transfer.TransferBatchScheduler
 import com.fileapex.domain.transfer.TransferJob
+import com.fileapex.domain.transfer.TransferTransactionIds
 import com.fileapex.i18n.AppI18n
 import com.fileapex.network.FileApexClient
 import com.fileapex.network.SocketFileStreamer
 import com.fileapex.network.TransferRuntime
+import com.fileapex.network.discardUpload
 import com.fileapex.network.transferCatching
 import com.fileapex.platform.prepareLocalDirectoryAccess
 import com.fileapex.platform.UniqueFileNames
@@ -129,14 +131,14 @@ class FileTransferService(
         TransferActivityGuard.addBatchBytes(
             sources.filterNot { it.isDirectory }.sumOf { it.sizeBytes } * selectedDevices.size
         )
-        val jobs = withDistinctDestinations(sources).map { source ->
+        val jobs = MultiCopyDestinations.distinct(sources).map { source ->
             TransferJob(
                 label = source.fileName,
                 sizeBytes = source.sizeBytes,
                 isDirectory = source.isDirectory,
                 relativePath = source.relativeDestPath
             ) {
-                multiCopyEngine.broadcast(listOf(source), destinationsFor(source, selectedDevices), transferKey).first()
+                multiCopyEngine.broadcast(listOf(source), MultiCopyDestinations.of(source, selectedDevices), transferKey).first()
             }
         }
         TransferBatchScheduler.runAll(jobs) { job, failure ->
@@ -150,56 +152,19 @@ class FileTransferService(
         }
     }
 
-    private fun destinationsFor(
-        source: MultiCopySource,
-        selectedDevices: List<MultiCopyDeviceOption>
-    ): List<MultiCopyDestination> = selectedDevices.map { option ->
-        val preferred = PathUtils.join(option.destinationRoot, source.relativeDestPath)
-        if (option.isLocal) {
-            SystemFileSystem.createDirectories(Path(option.destinationRoot))
-            val target = if (source.isDirectory) {
-                preferred.also { SystemFileSystem.createDirectories(Path(it)) }
-            } else {
-                UniqueFileNames.resolve(preferred).also { resolved ->
-                    Path(resolved).parent?.let { SystemFileSystem.createDirectories(it) }
-                }
-            }
-            MultiCopyDestination.LocalDevice(
-                deviceId = option.deviceId,
-                deviceName = option.deviceName,
-                absolutePath = target
-            )
-        } else {
-            MultiCopyDestination.RemoteDevice(
-                deviceId = option.deviceId,
-                deviceName = option.deviceName,
-                host = option.host,
-                port = option.port,
-                absolutePath = preferred
-            )
-        }
-    }
-
-    /**
-     * Concurrent workers would race on one part file when two flat sources share a name,
-     * so later duplicates get the usual `name (n).ext` before anything is scheduled.
-     */
-    private fun withDistinctDestinations(sources: List<MultiCopySource>): List<MultiCopySource> {
-        val taken = HashSet<String>()
-        return sources.map { source ->
-            val key = source.relativeDestPath.lowercase()
-            if (taken.add(key) || source.isDirectory) return@map source
-            val folder = source.relativeDestPath.substringBeforeLast('/', missingDelimiterValue = "")
-            val name = source.relativeDestPath.substringAfterLast('/')
-            var index = 1
-            var candidate: String
-            do {
-                val numbered = UniqueFileNames.numbered(name, index++)
-                candidate = if (folder.isEmpty()) numbered else "$folder/$numbered"
-            } while (!taken.add(candidate.lowercase()))
-            when (source) {
-                is MultiCopySource.Local -> source.copy(relativeDestPath = candidate)
-                is MultiCopySource.Remote -> source.copy(relativeDestPath = candidate)
+    /** Undoes what [multiCopyToDevices] left unfinished under [transferKey]; files that arrived whole stay. */
+    internal suspend fun discardPartialCopies(
+        sources: List<MultiCopySource>,
+        selectedDevices: List<MultiCopyDeviceOption>,
+        transferKey: String
+    ) = withContext(TransferRuntime.outbound) {
+        val files = MultiCopyDestinations.distinct(sources).filterNot { it.isDirectory }
+        for (device in selectedDevices.filterNot { it.isLocal }) {
+            for (file in files) {
+                val target = MultiCopyDestinations.preferredPath(file, device)
+                val transactionId = TransferTransactionIds.forQueueRow(transferKey, file.relativeDestPath, device.deviceId)
+                // One that is gone or too old to know the call answers no better for the next file.
+                if (!client.discardUpload(device.host, device.port, target, transactionId)) break
             }
         }
     }

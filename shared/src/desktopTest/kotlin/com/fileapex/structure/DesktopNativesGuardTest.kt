@@ -50,13 +50,27 @@ class DesktopNativesGuardTest {
     }
 
     @Test
-    fun desktopIrohComesFromTheAwsLcCopyAndWindowsAndLinuxRefuseToPackageWithoutIt() {
+    fun irohIsThePublishedReleaseOnEveryPlatform() {
         val settings = File(root, "settings.gradle.kts").readText()
         val sharedBuild = File(root, "shared/build.gradle.kts").readText()
-        assertTrue("settings must offer the local 1.2.0-pq jar", settings.contains("computer/iroh/iroh/1.2.0-pq/iroh-1.2.0-pq.jar"))
-        assertTrue("settings must publish fileapex.irohdesktop", settings.contains("fileapex.irohdesktop"))
-        assertTrue("desktop code must use the aws-lc-rs jar", sharedBuild.contains("computer.iroh:iroh:1.2.0-pq"))
-        assertTrue("the slim jar must start from the same jar", slimScript.contains("computer.iroh:iroh:1.2.0-pq"))
-        assertTrue("Windows and Linux must stop when the aws-lc-rs jar is missing", slimScript.contains("The Iroh jar with aws-lc-rs is missing"))
+        assertTrue("desktop must use the catalog version", sharedBuild.contains("implementation(libs.iroh)"))
+        assertTrue("Android must use the catalog version", sharedBuild.contains("implementation(libs.iroh.android)"))
+        assertTrue("the slim jar must start from the catalog version", slimScript.contains("""catalog.findLibrary("iroh")"""))
+        for ((name, text) in listOf("settings" to settings, "shared" to sharedBuild, "slim jars" to slimScript)) {
+            assertFalse("$name names a rebuilt Iroh copy", Regex("""computer\.iroh:iroh(-android)?:|\.fileapex/maven|fileapex\.iroh|fileapex\.noiroh""").containsMatchIn(text))
+        }
+        assertFalse("no build may leave Iroh out except F-Droid", File(root, "shared/src/irohStub").exists())
+    }
+
+    /** What a task leaves out is not an input Gradle sees, so the Intel DMG got the M-series libraries the build before it had made. */
+    @Test fun everyJarCutToOneChipNamesThatChipAsAnInput() {
+        val expected = mapOf(
+            "val slimIroh = " to "irohNatives", "val slimSqlite = " to "sqliteNatives", "val slimJna = " to "jnaPlatform",
+            "fun configureSlimJline(" to "jlineHost", "val slimSkikoRuntime = " to "skikoRuntimeSuffix"
+        )
+        for ((start, value) in expected) {
+            val body = slimScript.substringAfter(start, "").substringBefore("\n}\n")
+            assertTrue("$start must declare $value", Regex("""inputs\.property\("natives", $value(\.toString\(\))?\)""").containsMatchIn(body))
+        }
     }
 }

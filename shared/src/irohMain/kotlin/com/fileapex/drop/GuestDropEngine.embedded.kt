@@ -1,10 +1,11 @@
 package com.fileapex.drop
 
+import com.fileapex.iroh.IrohNetworkChange
 import com.fileapex.iroh.IrohStream
+import com.fileapex.iroh.newIrohEndpointBuilder
 import computer.iroh.BiStream
 import computer.iroh.Connection
 import computer.iroh.Endpoint
-import computer.iroh.EndpointBuilder
 import computer.iroh.RelayConfig
 import computer.iroh.RelayMap
 import computer.iroh.RelayMode
@@ -30,7 +31,7 @@ actual fun embeddedGuestDropEngine(): GuestDropEngine? = object : GuestDropEngin
 }
 
 /** Drop ALPN only, loopback sockets only, so a visitor can reach this device through the relay and nothing else. */
-internal class GuestDropIrohEndpoint private constructor(val raw: Endpoint, private val streamWaitMs: Long) : GuestDropEndpoint {
+internal class GuestDropIrohEndpoint(val raw: Endpoint, private val streamWaitMs: Long) : GuestDropEndpoint {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val inbox = Channel<IrohStream>(INBOX, onUndeliveredElement = { it.abort() })
     private val connectionSlots = Semaphore(MAX_CONNECTIONS)
@@ -40,6 +41,7 @@ internal class GuestDropIrohEndpoint private constructor(val raw: Endpoint, priv
 
     init {
         scope.launch { acceptLoop() }
+        scope.launch { IrohNetworkChange.collect { raw.networkChange() } }
     }
 
     override fun relayUrl(): String? = raw.addr().relayUrl()
@@ -153,7 +155,7 @@ internal class GuestDropIrohEndpoint private constructor(val raw: Endpoint, priv
 
         suspend fun bind(secretKey: ByteArray, useRelay: Boolean, relayUrl: String? = null, streamWaitMs: Long = STREAM_WAIT_MS): GuestDropIrohEndpoint {
             val endpoint = try {
-                val builder = EndpointBuilder()
+                val builder = newIrohEndpointBuilder()
                 if (useRelay) builder.applyN0() else builder.applyN0DisableRelay()
                 if (useRelay && relayUrl != null) {
                     // Our own relay alone, with no token: it lets in the endpoint ids the Worker lists for live drops.

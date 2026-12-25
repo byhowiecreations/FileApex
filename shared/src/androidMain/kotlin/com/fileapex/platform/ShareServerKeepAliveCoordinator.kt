@@ -74,7 +74,7 @@ object ShareServerKeepAliveCoordinator {
     fun onPowerConnected(context: Context) {
         val appContext = context.applicationContext
         if (!ServiceWatchdogScheduler.isWatchdogEnabled(appContext)) return
-        if (ShareServerPendingStart.isPending(appContext) || !ServiceWatchdogScheduler.isShareServerRunning(appContext)) {
+        if (ShareServerPendingStart.isPending(appContext) || !ServiceWatchdogScheduler.isShareServerRunning()) {
             Log.i(TAG, "Power connected - attempting share-server recovery")
             reassertOrRestart(appContext, reason = "freeze_guard:power_connected")
         }
@@ -98,7 +98,7 @@ object ShareServerKeepAliveCoordinator {
             )
             return
         }
-        if (!ServiceWatchdogScheduler.isShareServerRunning(appContext)) {
+        if (!ServiceWatchdogScheduler.isShareServerRunning()) {
             Log.i(TAG, "Stale share-server heartbeat - attempting watchdog restart ($reason)")
             ShareServerRestartCoordinator.attemptWatchdogRestart(
                 appContext,

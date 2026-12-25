@@ -98,6 +98,7 @@ func (n *Node) routes() http.Handler {
 	mux.HandleFunc("/api/v1/files/digest", n.handleDigest)
 	mux.HandleFunc("/api/v1/files/resume", n.handleResume)
 	mux.HandleFunc("/api/v1/files/upload", n.handleUpload)
+	mux.HandleFunc("/api/v1/files/upload-cancel", n.handleUploadCancel)
 	mux.HandleFunc("/api/v1/files/mkdir", n.handleMkdir)
 	mux.HandleFunc("/api/v1/files/delete", n.handleDelete)
 	mux.HandleFunc("/api/v1/diagnostics", n.handleDiagnostics)
@@ -361,19 +362,32 @@ func (n *Node) handleResume(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	expected := queryInt64(r, "expectedSize")
-	tx := r.URL.Query().Get("txId")
+	tx := strings.TrimSpace(r.URL.Query().Get("txId"))
 	sender := requestSender(r)
+	backup := r.URL.Query().Get("backup") == "1"
+	// A backup replaces the file at the preferred path, so its part sits beside that file.
+	// Any other upload lands at the first free numbered name, and only that name's part counts.
+	finalPath := resolved
+	if !backup {
+		finalPath = uniqueName(resolved)
+	}
+	part := partPathForTx(finalPath, tx)
+	key := uploadTurnKey(sender, tx, part)
+	if tx == "" && n.uploadTurns.taken(key) {
+		// Someone is writing this part. Without an id nobody can tell whether it is this sender, so it is left alone.
+		arrived := fileSize(part)
+		if arrived >= expected {
+			arrived = 0
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"offset": arrived, "complete": false})
+		return
+	}
+	turn := n.uploadTurns.take(key, tx != "")
+	defer turn.release()
 	if entry, ok := n.findCompleted(tx, sender, expected); ok {
 		writeJSON(w, http.StatusOK, map[string]any{"offset": entry.Size, "complete": true})
 		return
 	}
-	// A backup replaces the file at the preferred path, so its part sits beside that file.
-	// Any other upload lands at the first free numbered name, and only that name's part counts.
-	finalPath := resolved
-	if r.URL.Query().Get("backup") != "1" {
-		finalPath = uniqueName(resolved)
-	}
-	part := partPathForTx(finalPath, tx)
 	onDisk := fileSize(part)
 	if expected > 0 && onDisk > expected {
 		writeJSON(w, http.StatusOK, map[string]any{"offset": int64(0), "complete": false})
@@ -388,7 +402,10 @@ func (n *Node) handleResume(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{"offset": int64(0), "complete": false})
 			return
 		}
-		if err := os.Rename(part, finalPath); err != nil {
+		if _, err := n.storeUpload(part, finalPath, backup, tx, sender, onDisk); errors.Is(err, errUploadCancelled) {
+			http.Error(w, cancelledUploadBody, http.StatusGone)
+			return
+		} else if err != nil {
 			http.Error(w, "resume_failed", http.StatusInternalServerError)
 			return
 		}
@@ -428,7 +445,7 @@ func (n *Node) handleUpload(w http.ResponseWriter, r *http.Request) {
 	tx := strings.TrimSpace(r.URL.Query().Get("txId"))
 	totalSize := queryInt64(r, "totalSize")
 	if entry, ok := n.findCompleted(tx, sender, totalSize); ok {
-		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = io.Copy(io.Discard, n.uploadBody(w, r))
 		log.Printf("Upload already stored tx=%s file=%s", tx, filepath.Base(entry.FinalPath))
 		writeText(w, http.StatusCreated, "ok")
 		return
@@ -439,7 +456,6 @@ func (n *Node) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	// Folder backup (backup=1) replaces an older copy in place; every other upload is numbered.
 	backup := r.URL.Query().Get("backup") == "1"
-	n.uploadMu.Lock()
 	finalPath := resolved
 	if !backup {
 		finalPath = uniqueName(resolved)
@@ -447,6 +463,20 @@ func (n *Node) handleUpload(w http.ResponseWriter, r *http.Request) {
 	// One part per transaction: a retry resumes its own bytes, a different upload of the
 	// same name never writes into it. Uploads with no transaction keep the shared path.
 	part := partPathForTx(finalPath, tx)
+	turn := n.uploadTurns.take(uploadTurnKey(sender, tx, part), tx != "")
+	defer turn.release()
+	if entry, ok := n.findCompleted(tx, sender, totalSize); ok {
+		_, _ = io.Copy(io.Discard, n.uploadBody(w, r))
+		log.Printf("Upload already stored tx=%s file=%s", tx, filepath.Base(entry.FinalPath))
+		writeText(w, http.StatusCreated, "ok")
+		return
+	}
+	n.uploadMu.Lock()
+	if n.cancelledUploads.has(sender, tx) {
+		n.uploadMu.Unlock()
+		http.Error(w, cancelledUploadBody, http.StatusGone)
+		return
+	}
 	if err := os.MkdirAll(filepath.Dir(finalPath), 0o755); err != nil {
 		n.uploadMu.Unlock()
 		http.Error(w, "upload_failed", http.StatusInternalServerError)
@@ -485,9 +515,18 @@ func (n *Node) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	n.uploadMu.Unlock()
 
-	received, copyErr := io.Copy(partFile, r.Body)
+	received, copyErr := turn.receive(partFile, n.uploadBody(w, r))
 	_ = partFile.Sync()
 	_ = partFile.Close()
+	if n.dropIfCancelled(sender, tx, part) {
+		http.Error(w, cancelledUploadBody, http.StatusGone)
+		return
+	}
+	if errors.Is(copyErr, errUploadSuperseded) {
+		log.Printf("Upload continued by a newer request file=%s", filepath.Base(part))
+		http.Error(w, "upload_superseded", http.StatusConflict)
+		return
+	}
 	total := offset + received
 	session := r.ContentLength
 	complete := false
@@ -524,29 +563,19 @@ func (n *Node) handleUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "checksum_mismatch", http.StatusBadRequest)
 		return
 	}
-	n.uploadMu.Lock()
-	dest := finalPath
-	if _, err := os.Lstat(dest); err == nil && !backup {
-		dest = uniqueName(dest)
+	dest, renameErr := n.storeUpload(part, finalPath, backup, tx, sender, total)
+	if errors.Is(renameErr, errUploadCancelled) {
+		http.Error(w, cancelledUploadBody, http.StatusGone)
+		return
 	}
-	renameErr := os.Rename(part, dest)
-	n.uploadMu.Unlock()
 	if renameErr != nil {
 		cause := renameErr
 		if linkErr, ok := renameErr.(*os.LinkError); ok {
 			cause = linkErr.Err
 		}
-		log.Printf("Could not finish upload %s: %v", filepath.Base(dest), cause)
+		log.Printf("Could not finish upload %s: %v", filepath.Base(finalPath), cause)
 		http.Error(w, "upload_failed", http.StatusInternalServerError)
 		return
-	}
-	if tx != "" {
-		n.rememberCompleted(diskTx{
-			TransactionID: tx,
-			SenderID:      sender,
-			FinalPath:     dest,
-			Size:          total,
-		})
 	}
 	log.Printf("Received %s (%d bytes) from %s", filepath.Base(dest), total, n.peerLabel(sender))
 	writeText(w, http.StatusCreated, "ok")

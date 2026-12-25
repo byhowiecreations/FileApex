@@ -12,7 +12,9 @@ data class SecurePairingExchange(
     val timeoutMs: Long,
     /** Scanned QR: the host key it carried (checked before anything is sent) and the secret that proves both ends. */
     val qrHostPin: String = "",
-    val qrSecret: String = ""
+    val qrSecret: String = "",
+    /** The host said its TLS has no post-quantum group. */
+    val classicalHost: Boolean = false
 )
 
 sealed interface SecurePairingOutcome {

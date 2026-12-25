@@ -16,7 +16,6 @@ import com.fileapex.domain.peer.PeerNodeStateMapper
 import com.fileapex.i18n.AppI18n
 import com.fileapex.i18n.AppLocale
 import com.fileapex.util.NetworkUtils
-import com.fileapex.util.PathUtils
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
 import io.ktor.http.ContentType
@@ -34,8 +33,6 @@ import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.response.respond
 import io.ktor.server.response.respondText
 import io.ktor.server.routing.routing
-import io.ktor.utils.io.ByteReadChannel
-import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -47,9 +44,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -84,6 +79,8 @@ class FileApexServer(
         { id -> FileApexServices.presenceMonitor.onPeerGoodbye(id) },
     /** Agrees on a pair secret with a proven peer; null where this device's TLS is not post-quantum. */
     internal val pairSecrets: () -> com.fileapex.membership.PairSecretAgreement? = { FileApexServices.membershipHub?.pairSecrets?.agreement },
+    /** A proven iPhone gave its push address, or took it back with an empty one. */
+    internal val storePushAddress: (deviceId: String, address: com.fileapex.push.PushAddress) -> Unit = com.fileapex.di.PushWiring::store,
     /** What the macOS Finder extensions ask of this app over 127.0.0.1; null where there are none. */
     internal val localExtension: LocalExtensionApi? = null,
     internal val receiveFolder: () -> String = { com.fileapex.platform.defaultDownloadsDir() },
@@ -121,6 +118,7 @@ class FileApexServer(
     }
     internal val localFiles = LocalFileRepository()
     internal val abandonedParts = AbandonedParts()
+    internal val uploads = InboundUploads(this)
 
     val isRunning: Boolean
         get() = engineLock.withLock { serverEngine != null }
@@ -194,6 +192,7 @@ class FileApexServer(
                         registerTlsRoutes(this@FileApexServer)
                         registerChainRoutes(this@FileApexServer)
                         registerPairSecretRoutes(this@FileApexServer)
+                        registerPushRoutes(this@FileApexServer)
                         registerIdentityChangeRoutes(this@FileApexServer)
                         registerLocalExtensionRoutes(this@FileApexServer)
                         registerPresenceRoutes(this@FileApexServer)
@@ -350,113 +349,11 @@ class FileApexServer(
 
     internal val pinGate = PeerPinGate()
 
-    /**
-     * Reads an upload body without hanging when the sender closes early or stalls.
-     * URLSession clients send Content-Length; FileApex/Ktor senders may use chunked EOF.
-     * Partial files are kept at [targetPath] so a later request can resume from disk length.
-     */
-    internal suspend fun receiveUploadBytes(
-        channel: ByteReadChannel,
-        targetPath: String,
-        startOffset: Long,
-        expectedLength: Long?,
-        onBytesReceived: (Long) -> Unit = {}
-    ): Long = withContext(TransferRuntime.inbound) {
-        var received = 0L
-        var idleDeadlineMs = TimeUtils.now() + UPLOAD_IDLE_TIMEOUT_MS
-        SocketFileStreamer.openAppender(targetPath, startOffset).use { raf ->
-            val buffer = ByteArray(SocketFileStreamer.BUFFER_BYTES)
-            while (expectedLength == null || received < expectedLength) {
-                if (TimeUtils.now() >= idleDeadlineMs) break
-                val remaining = expectedLength?.minus(received)
-                val want = if (remaining == null) {
-                    buffer.size
-                } else {
-                    minOf(buffer.size.toLong(), remaining).toInt().coerceAtLeast(1)
-                }
-                val read = channel.readAvailable(buffer, 0, want)
-                when {
-                    read > 0 -> {
-                        raf.write(buffer, 0, read)
-                        received += read.toLong()
-                        onBytesReceived(received)
-                        idleDeadlineMs = TimeUtils.now() + UPLOAD_IDLE_TIMEOUT_MS
-                    }
-                    channel.isClosedForRead -> break
-                    expectedLength != null && received >= expectedLength -> break
-                    !awaitUploadContent(channel) -> break
-                }
-            }
-        }
-        received
-    }
-
-    /**
-     * Writes one byte range of a segmented upload in place. Progress is flushed and recorded
-     * in [RangeLedger] every [TransferRuntime.CHECKPOINT_BYTES] and when the request ends, so
-     * a dropped connection only re-sends the unrecorded tail.
-     */
-    internal suspend fun receiveSegmentBytes(
-        channel: ByteReadChannel,
-        partPath: String,
-        totalSize: Long,
-        offset: Long,
-        length: Long,
-        onBytesReceived: (Long) -> Unit = {}
-    ): Long = withContext(TransferRuntime.inbound) {
-        var received = 0L
-        var recorded = 0L
-        var idleDeadlineMs = TimeUtils.now() + UPLOAD_IDLE_TIMEOUT_MS
-        val file = File(partPath)
-        file.parentFile?.mkdirs()
-        RandomAccessFile(file, "rw").use { raf ->
-            raf.seek(offset)
-            val buffer = ByteArray(SocketFileStreamer.BUFFER_BYTES)
-            try {
-                while (received < length) {
-                    if (TimeUtils.now() >= idleDeadlineMs) break
-                    val want = minOf(buffer.size.toLong(), length - received).toInt()
-                    val read = channel.readAvailable(buffer, 0, want)
-                    when {
-                        read > 0 -> {
-                            raf.write(buffer, 0, read)
-                            received += read.toLong()
-                            onBytesReceived(received)
-                            idleDeadlineMs = TimeUtils.now() + UPLOAD_IDLE_TIMEOUT_MS
-                            if (received - recorded >= TransferRuntime.CHECKPOINT_BYTES) {
-                                raf.sync()
-                                RangeLedger.record(partPath, totalSize, ByteSpan(offset, offset + received))
-                                recorded = received
-                            }
-                            InFlightSegmentBytes.update(partPath, offset, received - recorded)
-                        }
-                        channel.isClosedForRead -> break
-                        !awaitUploadContent(channel) -> break
-                    }
-                }
-            } finally {
-                if (received > recorded) {
-                    cancellableCatching("FileApexServer: raf.sync") {
-                        raf.sync()
-                        RangeLedger.record(partPath, totalSize, ByteSpan(offset, offset + received))
-                    }
-                }
-                InFlightSegmentBytes.clear(partPath, offset)
-            }
-        }
-        received
-    }
-
-    // A sender that stalls without closing must not pin a handler forever.
-    private suspend fun awaitUploadContent(channel: ByteReadChannel): Boolean =
-        withTimeoutOrNull(UPLOAD_IDLE_TIMEOUT_MS) { channel.awaitContent() } ?: false
-
     companion object {
         /** Ask for [bridgePort] to let the system choose the loopback bridge port when it binds, so no other process can take it first. */
         const val EPHEMERAL_BRIDGE_PORT = -1
         private const val PHOTOS_THUMBNAIL_QUALITY = 80
         private const val START_TIMEOUT_MS = 10_000L
-        private const val UPLOAD_IDLE_TIMEOUT_MS = 60_000L
         /** Every request carries `from`; one Room write per peer per interval is enough for presence grace. */
         private const val INBOUND_PEER_WRITE_INTERVAL_MS = 45_000L
         internal fun webShareHtml(): String {

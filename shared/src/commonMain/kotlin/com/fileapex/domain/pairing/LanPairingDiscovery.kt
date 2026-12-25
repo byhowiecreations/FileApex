@@ -207,7 +207,8 @@ object LanPairingDiscovery {
             deviceId = payload.deviceId,
             pinRequired = payload.pinRequired,
             tlsPin = payload.tlsPin,
-            tlsPort = payload.tlsPort
+            tlsPort = payload.tlsPort,
+            classicalKeyExchange = payload.classicalKeyExchange
         )
     }
 

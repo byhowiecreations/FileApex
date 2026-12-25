@@ -19,7 +19,11 @@ data class PairingBeacon(
     val pinRequired: Boolean = false,
     /** Unauthenticated claim; the user compares the short fingerprint on both screens. */
     val tlsPin: String = "",
-    val tlsPort: Int = 0
+    val tlsPort: Int = 0,
+    /** The host's TLS has no post-quantum group, see [com.fileapex.security.tls.ClassicalKeyExchange]. An unauthenticated claim; sent only when true. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val classicalKeyExchange: Boolean = false
 ) {
     fun toPairingPayload(): PairingPayload = PairingPayloadFactory.create(
         deviceId = deviceId,
@@ -29,7 +33,8 @@ data class PairingBeacon(
         rootPath = "",
         pinRequired = pinRequired,
         tlsPin = tlsPin,
-        tlsPort = tlsPort
+        tlsPort = tlsPort,
+        classicalKeyExchange = classicalKeyExchange
     )
 
     companion object {

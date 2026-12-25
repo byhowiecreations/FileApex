@@ -36,7 +36,7 @@ internal suspend fun <T> trackInboundUpload(
         fileName = fileName,
         destinationDeviceName = peerName,
         streamKey = streamKey,
-        isReceive = true
+        isReceive = true, startedByPeer = true
     )
     if (totalBytes > 0L) {
         TransferActivityGuard.updateProgress(offset, totalBytes, streamKey = streamKey)
@@ -101,7 +101,7 @@ internal object InboundSegmentProgress {
                 fileName = fileName,
                 destinationDeviceName = peerName,
                 streamKey = entry.streamKey,
-                isReceive = true
+                isReceive = true, startedByPeer = true
             )
             if (totalSize > 0L) {
                 TransferActivityGuard.updateProgress(initialDone, totalSize, streamKey = entry.streamKey)

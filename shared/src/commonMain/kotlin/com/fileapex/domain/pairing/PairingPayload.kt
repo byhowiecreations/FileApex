@@ -23,7 +23,11 @@ data class PairingPayload(
     val pairingSecret: String = "",
     /** True only when [tlsPin] came from a scanned QR code; beacon and JSON pins need user confirmation. */
     @kotlinx.serialization.Transient
-    val tlsPinTrusted: Boolean = false
+    val tlsPinTrusted: Boolean = false,
+    /** The host's TLS has no post-quantum group, see [com.fileapex.security.tls.ClassicalKeyExchange]. An unauthenticated claim; sent only when true. */
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault(kotlinx.serialization.EncodeDefault.Mode.NEVER)
+    val classicalKeyExchange: Boolean = false
 ) {
     /**
      * Compact URI for QR codes, omits [rootPath] / [publicKeyHash] (fetched from the broadcaster after scan).
@@ -42,6 +46,7 @@ data class PairingPayload(
             append("&tport=").append(tlsPort)
         }
         if (pairingSecret.isNotBlank()) append("&s=").append(pairingSecret)
+        if (classicalKeyExchange) append("&ck=1")
     }
 
     companion object {
@@ -210,7 +215,8 @@ data class PairingPayload(
                 tlsPin = tlsPin,
                 tlsPort = tlsPort,
                 pairingSecret = secret,
-                tlsPinTrusted = tlsPin.isNotEmpty() && tlsPort > 0
+                tlsPinTrusted = tlsPin.isNotEmpty() && tlsPort > 0,
+                classicalKeyExchange = params["ck"] == "1"
             )
         }
 
@@ -266,7 +272,8 @@ object PairingPayloadFactory {
         pinRequired: Boolean = false,
         tlsPin: String = "",
         tlsPort: Int = 0,
-        pairingSecret: String = ""
+        pairingSecret: String = "",
+        classicalKeyExchange: Boolean = false
     ): PairingPayload {
         return PairingPayload(
             deviceId = deviceId,
@@ -278,7 +285,8 @@ object PairingPayloadFactory {
             pinRequired = pinRequired,
             tlsPin = tlsPin,
             tlsPort = tlsPort,
-            pairingSecret = pairingSecret
+            pairingSecret = pairingSecret,
+            classicalKeyExchange = classicalKeyExchange
         )
     }
 }

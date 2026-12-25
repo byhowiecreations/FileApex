@@ -135,13 +135,13 @@ kotlin {
 
     jvm("desktop")
 
-    // The iOS target exists only on a Mac (Xcode and the Apple SDKs); iOS 14 is the floor.
+    // The iOS target exists only on a Mac (Xcode and the Apple SDKs); iOS 15 is the floor.
     if (isMacHost()) {
         iosSimulatorArm64 {
-            compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_simulator_arm64=14.0")
+            compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_simulator_arm64=15.0")
         }
         iosArm64 {
-            compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_arm64=14.0")
+            compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_arm64=15.0")
         }
     }
 
@@ -1194,6 +1194,14 @@ private fun Project.verifyDmgSignature(dmg: File) {
         work.deleteRecursively()
     }
     logger.lifecycle("Verified signing identity inside ${dmg.name}")
+}
+
+/** The Apple-signed copy of a shipped DMG for people who do not have FileApex yet, see macos/scripts/sign_developer_id.sh. */
+private fun Project.makeDeveloperIdDmg(dmg: File, appCopy: File? = null) {
+    if (System.getenv("FILEAPEX_MAC_UNSIGNED") == "1") return
+    val script = rootProject.layout.projectDirectory.file("macos/scripts/sign_developer_id.sh").asFile
+    runOrFail(*listOfNotNull(script.absolutePath, dmg.absolutePath, dmg.parentFile.absolutePath, appCopy?.absolutePath).toTypedArray())
+    logger.lifecycle("Made the Apple-signed copy of ${dmg.name}")
 }
 
 /** Runs after [packageDmg] so `current/`-bound DMGs mount with the real FileApex icon, not jpackage's generic one. */
@@ -2601,6 +2609,7 @@ tasks.register("packageSiliconDmg") {
             replaceAppInDmg(siliconDmg, stagingApp)
             verifyDmgSignature(siliconDmg)
             moveToCurrent(dest, siliconDmg, destName = "FileApex-v$fileapexVersionName-Silicon.dmg", logger = logger)
+            makeDeveloperIdDmg(dest.resolve("FileApex-v$fileapexVersionName-Silicon.dmg"), dest.resolve("notarize/FileApex.app"))
         }
         moveToCurrent(dest, stagingApp, logger = logger)
         requireMacShareCatalogs(dest.resolve("FileApex.app"))
@@ -2660,6 +2669,7 @@ tasks.register("packageIntelDmg") {
                 destName = "FileApex-v$fileapexVersionName-Intel.dmg",
                 logger = logger
             )
+            makeDeveloperIdDmg(currentBuildsDest().resolve("FileApex-v$fileapexVersionName-Intel.dmg"))
         }
         pruneMacComposeStaging("after Intel DMG ship")
     }

@@ -6,13 +6,15 @@ import org.junit.Test
 
 class AppLifecyclePresenceTest {
     private val events = mutableListOf<String>()
+    private var transferContinues = false
     private val presence = AppLifecyclePresence(
         rebuildServer = { events += "rebuild server" },
         readvertise = { events += "advertise" },
         onForeground = { events += "foreground" },
         stopAdvertising = { events += "stop advertising" },
         onBackground = { events += "background" },
-        sayGoodbye = { events += "goodbye" }
+        sayGoodbye = { events += "goodbye" },
+        transferContinues = { transferContinues }
     )
 
     @Test
@@ -64,6 +66,29 @@ class AppLifecyclePresenceTest {
         presence.becameActive()
         events.clear()
         presence.becameActive()
+        assertEquals(emptyList<String>(), events)
+    }
+
+    @Test
+    fun whileATransferGoesOnInTheBackgroundTheGoodbyeWaitsForItsEnd() = runBlocking {
+        presence.becameActive()
+        events.clear()
+        transferContinues = true
+        presence.enteredBackground()
+        assertEquals(emptyList<String>(), events)
+        transferContinues = false
+        presence.transferEnded()
+        assertEquals(listOf("goodbye", "stop advertising", "background"), events)
+    }
+
+    @Test
+    fun comingBackDuringTheTransferCancelsTheGoodbyeAndKeepsTheServer() = runBlocking {
+        presence.becameActive()
+        events.clear()
+        transferContinues = true
+        presence.enteredBackground()
+        presence.becameActive()
+        presence.transferEnded()
         assertEquals(emptyList<String>(), events)
     }
 }

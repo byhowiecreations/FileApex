@@ -80,6 +80,7 @@ interface AppSettings {
 
     /** Hidden Simple Home link state: the choice time, the computer's grant and the phone's claim. */
     val pairLink: PairLinkSettings
+    val push: PushSettings
     val motion: MotionSettings
     val companion: CompanionSettings
     val transferEffects: TransferEffectsSettings

@@ -65,7 +65,7 @@ class ExplorerViewModel(
         isRemote = isRemote
     )
     internal val mutations = ExplorerMutationActions(_uiState, viewModelScope, target, browser, browseRoot, remoteDeviceId, { refresh() }, { selection.selectedItems() })
-    private val copying = ExplorerCopyActions(_uiState, viewModelScope, settings, transfers, { refresh() }, { selection.selectedItems() }, mutations.conflicts)
+    internal val copying = ExplorerCopyActions(_uiState, viewModelScope, settings, transfers, { refresh() }, { selection.selectedItems() }, mutations.conflicts)
     internal val selection = ExplorerSelectionActions(
         _uiState,
         viewModelScope,

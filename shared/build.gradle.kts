@@ -176,9 +176,6 @@ plugins {
 val fileapexVersionName = extra["fileapex.version.name"] as String
 val fileapexVersionCode = extra["fileapex.version.code"] as String
 val fileapexFdroid = extra["fileapex.fdroid"] as Boolean
-val fileapexNoIroh = extra["fileapex.noiroh"] as Boolean
-val fileapexIroh16k = extra["fileapex.iroh16k"] as Boolean
-val fileapexIrohDesktop = extra["fileapex.irohdesktop"] as Boolean
 
 kotlin {
     compilerOptions {
@@ -193,9 +190,9 @@ kotlin {
 
     jvm("desktop")
 
-    // iOS 14 is the floor (Compose Multiplatform 1.11 minimum); Kotlin/Native would otherwise link for its own default.
+    // iOS 15 is the floor (App Store minimum from April 2027); Kotlin/Native would otherwise link for its own default.
     iosSimulatorArm64 {
-        compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_simulator_arm64=14.0")
+        compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_simulator_arm64=15.0")
         // The simulator only gives a process Keychain access when its binary carries entitlements; the test binary is spawned bare, so they go in a Mach-O section.
         binaries.getTest(org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType.DEBUG).linkerOpts(
             "-sectcreate", "__TEXT", "__entitlements", project.file("native/apple-crypto/simulator-test.entitlements").absolutePath
@@ -203,7 +200,7 @@ kotlin {
     }
     // The iPhone itself: a device build links this target, the simulator one the target above.
     iosArm64 {
-        compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_arm64=14.0")
+        compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_arm64=15.0")
     }
     macosArm64()
 
@@ -212,8 +209,8 @@ kotlin {
     if (org.gradle.internal.os.OperatingSystem.current().isMacOsX) {
         val swiftBuilds = mapOf(
             "macosArm64" to listOf("macosx", "arm64-apple-macos13.0"),
-            "iosSimulatorArm64" to listOf("iphonesimulator", "arm64-apple-ios14.0-simulator"),
-            "iosArm64" to listOf("iphoneos", "arm64-apple-ios14.0")
+            "iosSimulatorArm64" to listOf("iphonesimulator", "arm64-apple-ios15.0-simulator"),
+            "iosArm64" to listOf("iphoneos", "arm64-apple-ios15.0")
         )
         swiftBuilds.forEach { (targetName, config) ->
             val outDir = layout.buildDirectory.dir("apple-crypto/$targetName")
@@ -264,8 +261,7 @@ kotlin {
             // Firebase, Credential Manager and Play Services actuals, or no-op stubs for F-Droid.
             kotlin.srcDir(if (fileapexFdroid) "src/androidFdroid/kotlin" else "src/androidGoogle/kotlin")
             // Iroh ships prebuilt native libraries, which F-Droid does not accept, so that build leaves it out.
-            // The Play bundle leaves it out too until its arm64 library is 16 KB aligned (see settings.gradle.kts).
-            if (!fileapexFdroid) kotlin.srcDir(if (fileapexNoIroh) "src/irohStub/kotlin" else "src/irohMain/kotlin")
+            if (!fileapexFdroid) kotlin.srcDir("src/irohMain/kotlin")
         }
 
         val appleMain by creating {
@@ -330,10 +326,9 @@ kotlin {
             implementation(libs.zxing.android.embedded)
             implementation(libs.androidx.work.runtime)
             if (!fileapexFdroid) {
-                if (!fileapexNoIroh && fileapexIroh16k) implementation("computer.iroh:iroh-android:1.2.0-16k") // fdroid:remove
-                if (!fileapexNoIroh && !fileapexIroh16k) implementation(libs.iroh.android) // fdroid:remove
-                // The iroh-android POM asks for jna 5.15.0, whose libjnidispatch.so crashes 16 KB devices (RELRO end).
-                if (!fileapexNoIroh) implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar") // fdroid:remove
+                implementation(libs.iroh.android) // fdroid:remove
+                // Desktop and Android use one JNA version; 5.15.0, which the Iroh jar asks for, crashes 16 KB devices (RELRO end).
+                implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar") // fdroid:remove
                 implementation(libs.conscrypt.android) // fdroid:remove
                 implementation(project.dependencies.platform(libs.firebase.bom)) // fdroid:remove
                 implementation(libs.firebase.auth) // fdroid:remove
@@ -361,7 +356,7 @@ kotlin {
             kotlin.srcDir(layout.buildDirectory.dir("generated/desktopCloud/kotlin"))
             kotlin.srcDir("src/irohMain/kotlin")
             dependencies {
-                if (fileapexIrohDesktop) implementation("computer.iroh:iroh:1.2.0-pq") else implementation(libs.iroh)
+                implementation(libs.iroh)
                 implementation(compose.desktop.currentOs)
                 implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.jna)
@@ -556,7 +551,7 @@ tasks.matching { it.name.startsWith("ksp") && it.name.contains("Desktop", ignore
 val themeGoldenDir = layout.projectDirectory.dir("src/desktopTest/resources/theme-goldens")
 val recordThemeGoldens = providers.gradleProperty("recordThemeGoldens").getOrElse("false")
 
-val hybridTlsTestClass = "com.fileapex.security.tls.HybridTlsHandshakeTest"
+val hybridTlsTestClasses = listOf("com.fileapex.security.tls.HybridTlsHandshakeTest", "com.fileapex.network.OlderIphoneLifecycleTest")
 
 // Desktop tests never see the settings or files of the FileApex installed on this machine. On macOS Preferences ignore
 // user.home, so they need their own store as well.
@@ -571,7 +566,7 @@ val runtimeJdkHome = rootProject.extra["fileapex.runtime.jdk.home"] as String
 val runtimeJdkExpected = rootProject.extra["fileapex.runtime.jdk.expected"] as String
 
 tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
-    filter.excludeTestsMatching(hybridTlsTestClass)
+    hybridTlsTestClasses.forEach { filter.excludeTestsMatching(it) }
     // Test classes run in up to four JVMs at once; each JVM has its own singletons, so they do not share state.
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
     // No Dock icon, no window and no focus change on the Mac while tests run.
@@ -584,7 +579,7 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     inputs.files(fileTree(themeGoldenDir)).withPropertyName("themeGoldens")
 }
 
-// The hybrid X25519MLKEM768 handshake needs the JDK the app bundles, so this one class runs on the runtime JDK launcher.
+// The hybrid X25519MLKEM768 handshake needs the JDK the app bundles, so these classes run on the runtime JDK launcher.
 val desktopTestTask = tasks.named<Test>("desktopTest")
 tasks.register<Test>("desktopHybridTlsTest") {
     group = "verification"
@@ -593,7 +588,7 @@ tasks.register<Test>("desktopHybridTlsTest") {
     classpath = files(desktopTestTask.map { it.classpath })
     doFirst { check(runtimeJdkHome.isNotEmpty()) { "Runtime JDK not found: install it at $runtimeJdkExpected or set FILEAPEX_RUNTIME_JDK" } }
     if (runtimeJdkHome.isNotEmpty()) executable = "$runtimeJdkHome/bin/java"
-    filter.includeTestsMatching(hybridTlsTestClass)
+    hybridTlsTestClasses.forEach { filter.includeTestsMatching(it) }
     systemProperty("java.awt.headless", "true")
 }
 

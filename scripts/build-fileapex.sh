@@ -270,6 +270,8 @@ git_remote_name() {
     echo "${r:-origin}"
 }
 
+has_git_remote() { git -C "$PROJECT_DIR" remote 2>/dev/null | grep -qxF -- "$1"; }
+
 ensure_configured() {
     migrate_legacy_hosts
     [[ -f "$CONFIG_FILE" ]] && return 0
@@ -791,7 +793,7 @@ run_remote_signed() { # MAC|ANDROID version branch
     local t="$1" version="$2" branch="$3" remote_tmp label flag
     local host dir dir_rel key remote expected files=() fargs="" f n local_sha remote_sha
     case "$t" in
-        MAC) label=Mac; flag=-mac; files=("FileApex-v$version-Silicon.dmg" "FileApex-v$version-Intel.dmg") ;;
+        MAC) label=Mac; flag=-mac; files=("FileApex-v$version-Silicon.dmg" "FileApex-v$version-Intel.dmg" "FileApex-v$version-Mac-M-series.dmg" "FileApex-v$version-Mac-x86.dmg") ;;
         *) label=Android; flag=-android; files=("FileApex-v$version.apk" "FileApex-v$version-armeabi-v7a.apk" "FileApex-v$version-release.aab") ;;
     esac
     host="$(config_get "${t}_HOST")"; dir="$(config_get "${t}_DIR")"; key="$(key_path "$t")"
@@ -871,7 +873,7 @@ build_relevant_changes() {
 
 # Verify clean working tree and pushed HEAD on the configured git remote before remote SSH builds.
 verify_git_pushed_for_remote() {
-    local branch="$1" remote ignored
+    local branch="$1" remote ignored fetch_error=""
     remote="$(git_remote_name)"
     ignored="$(git -C "$PROJECT_DIR" status --porcelain --untracked-files=no 2>/dev/null | cut -c4- | grep -E '^(README|PRIVACY|DOCKER|SECURITY|comparison|screenshots|rules)\.md$' | tr '\n' ' ')"
     [[ -n "$ignored" ]] && warn "Not part of any build, left uncommitted: $ignored"
@@ -881,8 +883,22 @@ verify_git_pushed_for_remote() {
         after_build "" 1
         return 1
     fi
+    if ! has_git_remote "$remote"; then
+        fail "This checkout has no git remote named $remote. It has: $(git -C "$PROJECT_DIR" remote 2>/dev/null | tr '\n' ' ')"
+        warn "Pick the right one with: $(basename "$0") -machines. The other computers need a remote with the same name."
+        after_build "" 1
+        return 1
+    fi
     step "Checking $remote/$branch..."
-    if ! git fetch -q "$remote" "$branch" 2>/dev/null || [[ "$(git rev-parse HEAD)" != "$(git rev-parse "$remote/$branch" 2>/dev/null)" ]]; then
+    if fetch_error="$(LC_ALL=C git fetch -q "$remote" "$branch" 2>&1)"; then
+        fetch_error=""
+    elif [[ "$fetch_error" != *"couldn't find remote ref"* ]]; then
+        fail "Could not reach $remote, so the pushed branch could not be checked. Git said:"
+        printf '%s\n' "$fetch_error" | sed 's/^/      /'
+        after_build "" 1
+        return 1
+    fi
+    if [[ -n "$fetch_error" || "$(git rev-parse HEAD)" != "$(git rev-parse "$remote/$branch" 2>/dev/null)" ]]; then
         fail "HEAD is not pushed to $remote/$branch."
         warn "Push the branch to $remote first so remote hosts build the same commit."
         after_build "" 1
@@ -1121,48 +1137,99 @@ build_site() {
     ok "Website zip for Cloudflare (drag it into Create deployment): current/fileapex-site.zip"
 }
 
-# The iPhone app: signed with the Apple ID certificate and profile Xcode keeps (override with FILEAPEX_IOS_TEAM, FILEAPEX_IOS_IDENTITY, FILEAPEX_IOS_PROFILE), then zipped into current/FileApex-v<version>.ipa.
-# A free Apple ID profile lasts 7 days; after that the app stops opening until it is built and installed again.
-build_ios() {
-    local version profiles_dir profile share_profile identity team profile_plist out_ipa staging
+# The daemon image for servers and Unraid: "" builds and pushes to Docker Hub, -build and -push do one of the two.
+docker_image() {
+    require_docker || return 1
+    step "FileApex daemon image for Docker Hub"
+    "$PROJECT_DIR/native/tsnet/daemon/publish-docker.sh" ${1:+"$1"} || { fail "Daemon image failed"; return 1; }
+    case "${1:-}" in
+        -build) ok "Daemon image built. Nothing was pushed." ;;
+        -push) ok "Daemon image pushed to Docker Hub" ;;
+        *) ok "Daemon image built and pushed to Docker Hub" ;;
+    esac
+}
+
+# Without development profiles in the signing folder, the newest ones Xcode keeps are used (a free Apple ID: valid for 7 days).
+ios_xcode_profiles() {
+    [[ -f "$SIGNING_DIR/com.fileapex.ios.development.mobileprovision" ]] && return 0
+    local candidate app_id
+    while IFS= read -r candidate; do
+        app_id="$(security cms -D -i "$candidate" 2>/dev/null | plutil -extract Entitlements.application-identifier raw -o - - 2>/dev/null)"
+        case "$app_id" in
+            *.com.fileapex.ios.share) export FILEAPEX_IOS_SHARE_PROFILE="${FILEAPEX_IOS_SHARE_PROFILE:-$candidate}" ;;
+            *.com.fileapex.ios) export FILEAPEX_IOS_PROFILE="${FILEAPEX_IOS_PROFILE:-$candidate}" ;;
+        esac
+    done < <(ls -t "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"/*.mobileprovision 2>/dev/null)
+    return 0
+}
+
+# Apple's check of the Apple-signed Mac files. The login for it is the notarytool profile "fileapex-notary" in the keychain.
+notarize_mac() (
+    local version file upload work answer
     version="$(get_version)"
     [[ -n "$version" ]] || { fail "no version in version.md"; return 1; }
-    profiles_dir="$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
-    profile="${FILEAPEX_IOS_PROFILE:-}"
-    share_profile="${FILEAPEX_IOS_SHARE_PROFILE:-}"
-    if [[ -z "$profile" || -z "$share_profile" ]]; then
-        local candidate app_id
-        while IFS= read -r candidate; do
-            app_id="$(security cms -D -i "$candidate" 2>/dev/null | plutil -extract Entitlements.application-identifier raw -o - - 2>/dev/null)"
-            case "$app_id" in
-                *.com.fileapex.ios.share) [[ -n "$share_profile" ]] || share_profile="$candidate" ;;
-                *.com.fileapex.ios) [[ -n "$profile" ]] || profile="$candidate" ;;
-            esac
-        done < <(ls -t "$profiles_dir"/*.mobileprovision 2>/dev/null)
-    fi
-    [[ -f "$share_profile" ]] || { fail "No provisioning profile for com.fileapex.ios.share (run: FILEAPEX_IOS_TEAM=<your team id> xcodebuild -project iosApp/signing/HelperProj.xcodeproj -scheme HelperApp -destination generic/platform=iOS -allowProvisioningUpdates build)"; return 1; }
-    [[ -f "$profile" ]] || { fail "No provisioning profile for com.fileapex.ios in $profiles_dir (sign in to Xcode with the Apple ID and build once, or set FILEAPEX_IOS_PROFILE)"; return 1; }
-    identity="${FILEAPEX_IOS_IDENTITY:-$(security find-identity -v -p codesigning | awk '/valid identities/{next} {print $2; exit}')}"
-    [[ -n "$identity" ]] || { fail "No code signing identity in the keychain (security find-identity -v -p codesigning)"; return 1; }
+    xcrun notarytool history --keychain-profile fileapex-notary >/dev/null 2>&1 || {
+        fail "Apple did not accept the saved login. Save it once with: xcrun notarytool store-credentials fileapex-notary"; return 1; }
+    work="$(mktemp -d "${TMPDIR:-/tmp}/fileapex-notarize.XXXXXX")"
+    trap 'rm -rf "$work"' EXIT
+    for file in "$CURRENT_DIR/FileApex-v$version-Mac-M-series.dmg" "$CURRENT_DIR/FileApex-v$version-Mac-x86.dmg" "$CURRENT_DIR/notarize/FileApex.app"; do
+        [[ -e "$file" ]] || { fail "Missing ${file#"$PROJECT_DIR/"}: build it with -mac first"; return 1; }
+    done
+    for file in "$CURRENT_DIR/FileApex-v$version-Mac-M-series.dmg" "$CURRENT_DIR/FileApex-v$version-Mac-x86.dmg" "$CURRENT_DIR/notarize/FileApex.app"; do
+        step "Sending $(basename "$file") to Apple and waiting for the answer"
+        upload="$file"
+        if [[ -d "$file" ]]; then upload="$work/FileApex.zip"; ditto -c -k --keepParent "$file" "$upload" || return 1; fi
+        xcrun notarytool submit "$upload" --keychain-profile fileapex-notary --wait --output-format json >"$work/answer.json" || {
+            cat "$work/answer.json"; fail "Apple's service did not finish"; return 1; }
+        answer="$(plutil -extract status raw -o - "$work/answer.json")"
+        if [[ "$answer" != Accepted ]]; then
+            xcrun notarytool log "$(plutil -extract id raw -o - "$work/answer.json")" --keychain-profile fileapex-notary
+            fail "Apple answered $answer for $(basename "$file"), the reasons are above"
+            return 1
+        fi
+        xcrun stapler staple "$file" && xcrun stapler validate "$file" || { fail "Could not attach the approval"; return 1; }
+        if [[ -d "$file" ]]; then spctl --assess --type execute -v "$file"; else spctl --assess --type open --context context:primary-signature -v "$file"; fi || {
+            fail "macOS would still refuse $(basename "$file")"; return 1; }
+        ok "$(basename "$file") is notarized"
+    done
+)
+
+# The iPhone app, signed with the files in the signing folder (iosApp/signing-files.sh).
+# development: for the owner's own devices. store: optimised, for TestFlight and the App Store.
+# Runs in a subshell, so the files of one kind never reach a build of the other.
+build_ios() (
+    local kind="${1:-development}" version profile_plist expires staging out_ipa
+    version="$(get_version)"
+    [[ -n "$version" ]] || { fail "no version in version.md"; return 1; }
+    # shellcheck source=/dev/null
+    . "$PROJECT_DIR/iosApp/signing-files.sh"
+    [[ "$kind" == development ]] && ios_xcode_profiles
+    ios_signing_files "$SIGNING_DIR" "$kind" || { fail "The iPhone signing files are incomplete (signing folder: SIGNING_DIR in $CONFIG_FILE)"; return 1; }
     profile_plist="$(mktemp "${TMPDIR:-/tmp}/fileapex-profile.XXXXXX")"
-    security cms -D -i "$profile" > "$profile_plist" 2>/dev/null
-    team="${FILEAPEX_IOS_TEAM:-$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$profile_plist" 2>/dev/null)}"
-    local expires; expires="$(/usr/libexec/PlistBuddy -c 'Print :ExpirationDate' "$profile_plist" 2>/dev/null)"
+    security cms -D -i "$FILEAPEX_IOS_PROFILE" > "$profile_plist" 2>/dev/null
+    export FILEAPEX_IOS_TEAM="${FILEAPEX_IOS_TEAM:-$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$profile_plist" 2>/dev/null)}"
+    expires="$(/usr/libexec/PlistBuddy -c 'Print :ExpirationDate' "$profile_plist" 2>/dev/null)"
     rm -f "$profile_plist"
-    [[ -n "$team" ]] || { fail "Could not read the team id from the profile"; return 1; }
-    step "Building and signing the iPhone app (profile expires: ${expires:-unknown})"
-    FILEAPEX_IOS_TEAM="$team" FILEAPEX_IOS_IDENTITY="$identity" FILEAPEX_IOS_PROFILE="$profile" FILEAPEX_IOS_SHARE_PROFILE="$share_profile" \
-        "$PROJECT_DIR/iosApp/build-device-app.sh" || { fail "iPhone app build failed"; return 1; }
+    [[ -n "$FILEAPEX_IOS_TEAM" ]] || { fail "Could not read the team id from the profile"; return 1; }
+    step "Building and signing the iPhone app, $kind (profile expires: ${expires:-unknown})"
+    mkdir -p "$CURRENT_DIR"
+    if [[ "$kind" == store ]]; then
+        "$PROJECT_DIR/iosApp/build-device-app.sh" release || { fail "iPhone app build failed"; return 1; }
+        out_ipa="$CURRENT_DIR/FileApex-v$version-store.ipa"
+        mv -f "$PROJECT_DIR/iosApp/build/release/FileApex.ipa" "$out_ipa" || { fail "Could not move the .ipa"; return 1; }
+        ok "iPhone app for TestFlight and the App Store: current/$(basename "$out_ipa")"
+        return 0
+    fi
+    "$PROJECT_DIR/iosApp/build-device-app.sh" || { fail "iPhone app build failed"; return 1; }
     staging="$(mktemp -d "${TMPDIR:-/tmp}/fileapex-ipa.XXXXXX")"
     mkdir -p "$staging/Payload"
     cp -R "$PROJECT_DIR/iosApp/build/device/FileApex.app" "$staging/Payload/"
-    mkdir -p "$CURRENT_DIR"
     out_ipa="$CURRENT_DIR/FileApex-v$version.ipa"
     rm -f "$out_ipa"
     (cd "$staging" && zip -qry "$out_ipa" Payload) || { rm -rf "$staging"; fail "Could not zip the .ipa"; return 1; }
     rm -rf "$staging"
     ok "iPhone app: current/FileApex-v$version.ipa"
-}
+)
 
 usage() {
     cat <<EOF
@@ -1171,7 +1238,8 @@ Usage: $(basename "$0") [flag ...]
 With no arguments, launches the interactive build menu.
 With one or more flags, runs the requested build(s) directly and exits:
 
-  -mac              Build both Mac DMGs (Silicon + Intel)
+  -mac              Build the Mac DMGs (Silicon + Intel), each also as an Apple-signed copy
+  -notarize         Send the Apple-signed DMGs and app in current/ to Apple, wait, and attach the approval
   -mac-app          Build Mac Silicon .app bundle only
   -silicon          Build Mac Silicon DMG
   -intel            Build Mac Intel DMG
@@ -1186,11 +1254,15 @@ With one or more flags, runs the requested build(s) directly and exits:
   -linux            Build Linux .deb, .rpm, and .AppImage (on this machine or over SSH, as set up)
   -deb, -rpm, -appimage  Build only those Linux packages (combine them freely; -appimage includes its .zsync)
   -xpi, -firefox    Build Firefox extension (.xpi)
-  -ios, -ipa        Build the signed iPhone app and zip it to current/FileApex-v<version>.ipa
+  -ios, -ipa        Build the iPhone app for your own devices: current/FileApex-v<version>.ipa
+  -ios-store        Build the iPhone app for TestFlight and the App Store: current/FileApex-v<version>-store.ipa
   -test             Run the desktop and Android unit tests and compile every target (builds never run tests; nothing is packaged)
   -relay           Build the drop relay for the Oracle VM in Docker (Linux aarch64, tests included)
   -wasm             Build the drop page's browser client in Docker (tests included)
   -site             Test the Worker in Docker, regenerate _worker.js and zip the website into current/fileapex-site.zip
+  -docker           Build the FileApex daemon image and push it to Docker Hub, in one go (never part of -complete)
+  -docker-build     Only build the daemon image. Nothing is pushed
+  -docker-push      Only push the daemon image that -docker-build made. Nothing is built
   -initialize       First run: check this machine, save tool locations, ask which machines build Windows and Linux
   -machines         Add or change the Windows and Linux build machines (-machines --show prints the settings)
   -doctor           Check this machine has everything the builds need (read-only; names what is missing and how to fix it)
@@ -1218,7 +1290,7 @@ resolve_signing_dir() {
     d="$(config_get SIGNING_DIR)"
     if [[ -z "$d" && -f "$SIGN_ENV_FILE" ]]; then
         keychain="$(grep -E '^export FILEAPEX_MAC_SIGN_KEYCHAIN=' "$SIGN_ENV_FILE" | tail -n 1 | sed 's/^[^=]*=//; s/^"//; s/"$//')"
-        [[ -n "$keychain" ]] && d="$(dirname "$keychain")"
+        [[ -n "$keychain" ]] && d="$(dirname "$(expand_home_text "$keychain")")"
     fi
     echo "${d:-$HOME/.fileapex/signing}"
 }
@@ -1376,10 +1448,10 @@ doctor_mac() {
         "download Go ${go_version:-from go.mod} for macOS from go.dev into ~/Library/FileApex-build/go"
     doctor_check "Go module cache" "$(compgen -G "$HOME/Library/FileApex-build/gomodcache/tailscale.com@*" >/dev/null && echo 1 || echo 0)" "tailscale.com sources" \
         "cd native/tsnet and run go mod download with GOMODCACHE=~/Library/FileApex-build/gomodcache"
-    doctor_check "Docker" "$([[ -n "$(docker_bin)" ]] && echo 1 || echo 0)" "Docker Desktop: the drop relay, the browser client and the website build in containers (-relay, -wasm, -site)" \
+    doctor_check "Docker" "$([[ -n "$(docker_bin)" ]] && echo 1 || echo 0)" "Docker Desktop: the drop relay, the browser client, the website and the daemon image build in containers (-relay, -wasm, -site, -docker)" \
         "install Docker Desktop from docker.com; do not install Rust or Node on this Mac, their builds raise Apple malware prompts"
-    doctor_check "Rust (optional)" "$(command -v cargo >/dev/null 2>&1 && echo 1 || echo 0)" "cargo; only for rebuilding Iroh for Android (scripts/build_iroh_android.sh); never run it for the relay, the browser client or the website, those build in Docker" \
-        "install rustup from rustup.rs only if you rebuild Iroh"
+    doctor_check "Rust (optional)" "$(command -v cargo >/dev/null 2>&1 && echo 1 || echo 0)" "cargo; no build here uses it. The relay, the browser client and the website build in Docker" \
+        "nothing to do"
     doctor_check "Rosetta" "$(/usr/bin/arch -x86_64 /usr/bin/true 2>/dev/null && echo 1 || echo 0)" "needed for the Intel DMG" \
         "sudo softwareupdate --install-rosetta --agree-to-license"
     doctor_check "Xcode tools" "$(command -v swiftc >/dev/null && command -v codesign >/dev/null && echo 1 || echo 0)" "swiftc and codesign" \
@@ -1407,8 +1479,8 @@ doctor_linux() {
         "nothing to do: scripts/build_linux.sh downloads Temurin 21 on its first run, or set LIN_JDK to your own"
     doctor_check "Go" "$([[ -x "$go" ]] && echo 1 || echo 0)" "${go:-not found}" \
         "install Go (version in native/tsnet/go.mod) from go.dev and set LIN_GO to its folder"
-    doctor_check "Rust (optional)" "$(flag command -v cargo)" "cargo; only for rebuilding Iroh for Android (scripts/build_iroh_android.sh), not by these packages" \
-        "install rustup from rustup.rs only if you rebuild Iroh"
+    doctor_check "Rust (optional)" "$(flag command -v cargo)" "cargo; not used by these packages" \
+        "nothing to do"
     doctor_check "appimagetool" "$(flag command -v appimagetool)" "on PATH" \
         "download appimagetool from the AppImageKit releases and put it on PATH"
     doctor_check "zsyncmake" "$(flag command -v zsyncmake)" "on PATH" \
@@ -1430,8 +1502,8 @@ doctor_windows() {
         "install Temurin 21 from adoptium.net and add it to PATH"
     doctor_check "Go" "$([[ -x "$go" ]] && echo 1 || echo 0)" "${go:-not found}" \
         "install Go (version in native/tsnet/go.mod) from go.dev"
-    doctor_check "Rust (optional)" "$(flag command -v cargo)" "cargo; only for rebuilding Iroh for Android (scripts/build_iroh_android.sh), not by these packages" \
-        "install rustup from rustup.rs only if you rebuild Iroh"
+    doctor_check "Rust (optional)" "$(flag command -v cargo)" "cargo; not used by these packages" \
+        "nothing to do"
     doctor_check "MSYS2 gcc" "$([[ -f "$msys/gcc.exe" ]] && echo 1 || echo 0)" "$msys/gcc.exe" \
         "install MSYS2 from msys2.org, then run pacman -S mingw-w64-ucrt-x86_64-gcc in the UCRT64 shell"
     doctor_check "Inno Setup" "$([[ -f "$inno" ]] && echo 1 || echo 0)" "$inno" \
@@ -1468,6 +1540,22 @@ doctor_remote_target() { # WIN|LIN
         return 0
     fi
     doctor_check "$label connection" 1 "answers over SSH"
+    local remote remote_there=0; remote="$(git_remote_name)"
+    if check_remote_value REMOTE "$remote" 2>/dev/null; then
+        if [[ "$t" == WIN ]]; then
+            remote_there="$(remote_flag "$key" "$host" "[bool]((git -C \"$dir\" remote) -contains \"$remote\")")"
+        else
+            remote_there="$(remote_flag "$key" "$host" "git -C '$dir_rel' remote | grep -qxF '$remote' && echo True || echo False")"
+        fi
+    fi
+    doctor_check "$label git remote" "$remote_there" "$remote" "on that machine, in $dir: git remote rename <its name> $remote"
+    # The build stops without this key when google-services.json is there; only its presence is checked, never its value.
+    local fb_there=""
+    case "$t" in
+        WIN) fb_there="$(remote_flag "$key" "$host" "(-not (Test-Path \"$dir/json/google-services.json\")) -or [bool](Select-String -Quiet -Path \"\$HOME/.gradle/gradle.properties\" -Pattern '^fileapex\.firebase\.desktop\.api\.key=.')")" ;;
+        LIN) fb_there="$(remote_flag "$key" "$host" "{ [ ! -f '$dir_rel/json/google-services.json' ] || grep -q '^fileapex\.firebase\.desktop\.api\.key=.' ~/.gradle/gradle.properties 2>/dev/null; } && echo True || echo False")" ;;
+    esac
+    [[ -z "$fb_there" ]] || doctor_check "$label desktop Firebase key" "$fb_there" "fileapex.firebase.desktop.api.key in ~/.gradle/gradle.properties there" "copy that line from this computer's ~/.gradle/gradle.properties"
     if [[ "$t" == MAC || "$t" == ANDROID ]]; then
         doctor_check "$label checkout" "$(remote_flag "$key" "$host" "[ -d '$dir_rel/.git' ] && echo True || echo False")" "$dir" "clone the repository there"
         doctor_check "$label signing settings" "$(remote_flag "$key" "$host" "[ -f '$dir_rel/signing.local.env' ] && echo True || echo False")" "signing.local.env there" "set up signing on that Mac (-setup-signing or -restore-signing, then signing.local.env)"
@@ -1498,6 +1586,11 @@ doctor() {
         windows) doctor_windows ;;
         *) fail "Unsupported system: $(uname -s)"; return 1 ;;
     esac
+    if any_ssh_target; then
+        local remote; remote="$(git_remote_name)"
+        doctor_check "Git remote" "$(has_git_remote "$remote" && echo 1 || echo 0)" "$remote, the one the other computers pull from" \
+            "run build-fileapex.sh -machines and pick one of: $(git -C "$PROJECT_DIR" remote 2>/dev/null | tr '\n' ' ')"
+    fi
     doctor_remote_target WIN
     doctor_remote_target LIN
     doctor_remote_target MAC
@@ -1755,6 +1848,7 @@ main_menu() {
             "🪟  Windows (.exe)" \
             "🐧  Linux (.deb, .rpm, AppImage)" \
             "🦊  Firefox Extension" \
+            "I:🐳  Docker image (daemon)" \
             "T:🧪  Tests (no packaging)" \
             "S:⚙   Setup and machines" \
             "D:🩺  Doctor (check this machine)" \
@@ -1802,6 +1896,14 @@ main_menu() {
                 ;;
             8)
                 execute_build "Firefox Extension" ":composeApp:shipFirefoxExtension"
+                ;;
+            I)
+                menu "Docker image" "Build and push to Docker Hub" "Only build" "Only push" "← Back"
+                case "$MENU_CHOICE" in
+                    1) docker_image; after_build "" $? ;;
+                    2) docker_image -build; after_build "" $? ;;
+                    3) docker_image -push; after_build "" $? ;;
+                esac
                 ;;
             T)
                 run_tests
@@ -1861,6 +1963,7 @@ set -- ${filtered[@]+"${filtered[@]}"}
 
 if (($# > 0)); then
     CLI_MODE=1
+    IMAGE_BUILD=0; IMAGE_PUSH=0
     for arg in "$@"; do
         case "${arg#--}" in
             -h|h|-help|help)
@@ -1879,6 +1982,9 @@ if (($# > 0)); then
                 ;;
             -mac|mac)
                 execute_build "Mac DMGs (Silicon + Intel)" ":composeApp:packageBothDmg" || exit $?
+                ;;
+            -notarize|notarize)
+                notarize_mac || exit $?
                 ;;
             -mac-app|mac-app|-app|app)
                 execute_build "Mac app (Silicon)" ":composeApp:packageSiliconApp" || exit $?
@@ -1924,6 +2030,15 @@ if (($# > 0)); then
             -site|site)
                 build_site || exit $?
                 ;;
+            -docker|docker)
+                IMAGE_BUILD=1; IMAGE_PUSH=1
+                ;;
+            -docker-build|docker-build)
+                IMAGE_BUILD=1
+                ;;
+            -docker-push|docker-push)
+                IMAGE_PUSH=1
+                ;;
             -complete|complete|-all|all)
                 execute_complete_build || exit $?
                 ;;
@@ -1935,6 +2050,9 @@ if (($# > 0)); then
                 ;;
             -ios|ios|-ipa|ipa)
                 build_ios || exit $?
+                ;;
+            -ios-store|ios-store)
+                build_ios store || exit $?
                 ;;
             -xpi|xpi|-firefox|firefox)
                 execute_build "Firefox Extension" ":composeApp:shipFirefoxExtension" || exit $?
@@ -1948,6 +2066,10 @@ if (($# > 0)); then
         esac
     done
     if [[ -n "$LINUX_PARTS" ]]; then execute_linux_build || exit $?; fi
+    # Last, so that both steps make one build with a push, and nothing goes public after a build that failed.
+    if ((IMAGE_BUILD && IMAGE_PUSH)); then docker_image || exit $?
+    elif ((IMAGE_BUILD)); then docker_image -build || exit $?
+    elif ((IMAGE_PUSH)); then docker_image -push || exit $?; fi
     exit 0
 fi
 

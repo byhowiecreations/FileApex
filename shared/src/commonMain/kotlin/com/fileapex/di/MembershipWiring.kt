@@ -202,6 +202,7 @@ internal object MembershipWiring {
     /** A device the chain removed: its session ends, presence is recounted and the cloud link learns of it. */
     private fun tearDownRemoved(deviceId: String) {
         com.fileapex.session.DeviceSessionManager.clearSession(deviceId)
+        FileApexServices.settings.push.forgetPeer(deviceId)
         FileApexServices.settings.irohRelay.markTokenReview()
         teardownScope.launch {
             cancellableCatching {
@@ -239,6 +240,7 @@ internal object MembershipWiring {
             com.fileapex.cloud.device.DeviceIdentity.onChainReady()
             launch { running.pairSecrets?.sync?.run() }
             launch { running.clusterKeySync?.run() }
+            launch { PushWiring.runSharing() }
             launch {
                 var known = emptySet<String>()
                 onlineIds.collect { ids ->
@@ -256,6 +258,7 @@ internal object MembershipWiring {
                     running.applyChain()
                     running.chainTick.tick(running.chainRoster(), onlineIds.value, com.fileapex.security.tls.LocalTlsInfo.pin)
                     running.pairSecrets?.sync?.poke()
+                    PushWiring.sharing.poke()
                     running.clusterKeyRenewal?.check()
                     running.clusterKeySync?.poke()
                     running.keyRotation?.tick()

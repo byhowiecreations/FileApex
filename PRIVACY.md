@@ -2,7 +2,7 @@
 
 **Effective Date:** Dec 22, 2026
 **Developer:** ByHowieCreations
-**Application:** FileApex (Android, macOS, Windows, Linux)
+**Application:** FileApex (Android, iPhone, macOS, Windows, Linux)
 **Contact:** byhowiecreations@gmail.com
 
 ## Summary
@@ -17,7 +17,7 @@ FileApex has no ads, no third-party trackers, no analytics SDKs, and does not se
 
 **Files (Cloud Relay, opt-in):** If you enable Google Drive Relay, files/attachments are stored in a `FileApex Relay` folder in your own Google Drive, and receiving devices download them directly from that folder. By default they are stored as they are, so you can also open them in Drive yourself; turn on "Encrypt files" to encrypt them before upload, in which case only the file names stay visible. Google limits the app to files FileApex itself created, so it cannot see or modify other files in your Drive.
 
-**Device pairing metadata:** Device name, hardware model/OS, local IP and port, battery/storage/RAM (shown in Device Details), and cryptographic pairing tokens, and public keys. If you set a PIN, it is stored only on the device you set it on, encrypted. This is kept in a local database on your device, where device names, addresses and message text are encrypted. When you remove a device it loses access at once. A signed record of the removal, with the device's id, public keys and last known name, stays on your devices so that it cannot come back without being paired again; it is erased when you leave the cluster or clear the app's data.
+**Device pairing metadata:** Device name, hardware model/OS, local IP and port, battery/storage/RAM (shown in Device Details; iPhone and iPad never report storage or running time), and cryptographic pairing tokens, and public keys. If you set a PIN, it is stored only on the device you set it on, encrypted. This is kept in a local database on your device, where device names, addresses and message text are encrypted. When you remove a device it loses access at once. A signed record of the removal, with the device's id, public keys and last known name, stays on your devices so that it cannot come back without being paired again; it is erased when you leave the cluster or clear the app's data.
 
 **Device list for linked devices.** If you link a Google Account, FileApex keeps a small list of your devices in Firebase, a Google service set up for FileApex, so they can find each other. It is not a copy of your data: your files, messages, clipboard and notifications are never in it. Other FileApex users cannot see it.
 
@@ -52,6 +52,10 @@ Access rules limit the list to your own signed-in account. As with any service, 
 
 **Camera:** Optional, used only to scan a pairing QR code as a backup to the default 6-digit pairing method. Frames are processed in memory; nothing is saved or uploaded.
 
+**iPhone app:** The iPhone app works on your local network only. It has no Google sign-in, Google Drive relay or Google push messages, and it never checks for updates itself; the App Store does that. Received files are saved in the FileApex folder, which you can see in the Files app. If you allow access to Photos, FileApex shows your library so you can pick what to send, and your own paired devices can browse it while FileApex is open. You can choose to save received pictures and videos into Photos, and you can take the permission back at any time in iOS Settings. The clipboard is read only when you send or paste. The camera is used only to scan a pairing QR code.
+
+**Apple Push Notifications (iPhone and iPad):** iOS closes apps in the background, and only Apple's push service (APNs) can reach them then. From version 0.24.4, the app can show a notification when one of your paired devices has a file waiting for a closed iPhone or iPad. iOS asks for your permission first, and you can turn it off at any time in iOS Settings, Notifications, FileApex. It needs no Google Account. Your iPhone or iPad gets a push token from Apple and gives it only to your own paired devices, over their encrypted connection. When a file waits, the sending device passes that token and its own device name to the FileApex message relay on Cloudflare, which hands them to Apple. The relay stores neither. The notification carries the name of the sending device, and no file names, file contents, messages or clipboard content. Apple delivers the notification and handles it under its own privacy policy. When you turn notifications off, your devices delete the token the next time they connect to the iPhone or iPad.
+
 ## Third-Party Services
 
 Everything here is off until you turn it on, except the two GitHub checks, which are on by default and can be turned off in Settings.
@@ -60,6 +64,7 @@ Everything here is off until you turn it on, except the two GitHub checks, which
 |---|---|---|
 | Firebase Cloud Messaging (Google) | Push signaling, wake notifications | Device push tokens, connection signaling, encrypted Bulletin Board text and attachment details, encrypted clipboard text |
 | Firebase Authentication and Firestore (Google) | Sign-in, and the list of your devices described above. If you allow Device Details over cellular, they pass through here encrypted | Account email and name, the device list, encrypted Device Details |
+| Apple Push Notification service (Apple) | Notifies a closed iPhone or iPad app that a paired device has a file waiting | Device push token, name of the sending device |
 | Google Drive API (Google) | Optional file relay & attachment storage | Files stored in your own `FileApex Relay` Drive folder |
 | Google Sign-In / OAuth (Google) | Account authentication | OAuth tokens, kept on the device that signed in |
 | GitHub Releases API | Update checks | Public release tag lookup only, no identifiers sent |
@@ -69,9 +74,9 @@ Everything here is off until you turn it on, except the two GitHub checks, which
 | Iroh relay (n0 computer's public relays, or one you host) | Optional. Connects your devices, and Friends, across networks | IP addresses, connection ids, timing and amount of data. Contents are encrypted end to end |
 | FileApex link relay and website (relay.getfileapex.com, getfileapex.com) | Optional. One-time links, described below | Described under Share as a link |
 
-If you never sign in with Google or enable cloud relay, none of these are contacted, and FileApex runs entirely offline on your local network, with the exception of the GitHub update check and the Critical Notifications check described above. Both are on by default and you can turn each off in Settings.
+If you never sign in with Google, enable cloud relay or allow notifications on a paired iPhone or iPad, none of these are contacted, and FileApex runs entirely offline on your local network, with the exception of the GitHub update check and the Critical Notifications check described above. Both are on by default and you can turn each off in Settings.
 
-**Cloud messages.** If you link a Google Account, FileApex sends its push messages through a small relay on Cloudflare. The relay exists only to add the developer's Google API key, so the key is not stored in the app. It passes each message to Google and does not keep it. It also checks that a device belongs to your account and records that in Firebase. If you never link a Google Account, it is never contacted.
+**Cloud messages.** If you link a Google Account, FileApex sends its push messages through a small relay on Cloudflare. The relay exists only to add the developer's Google API key, so the key is not stored in the app. It passes each message to Google and does not keep it. It also checks that a device belongs to your account and records that in Firebase. If you never link a Google Account, it is never contacted, except for Apple push notifications if you allow notifications on a paired iPhone or iPad.
 
 **Share as a link.** You can turn one of your files into a link that works once, so a person without FileApex can download it in a browser. The file is never uploaded: it goes from your device to their browser while FileApex stays open, through an Iroh relay that cannot read it because the transfer is encrypted to a key made only for that link. The web page at getfileapex.com/drop/ is a static page; everything it needs (a one-time secret, the file name, the size) sits after the `#` in the link, which browsers never send to the website. The website and the relay can see that a page was opened and, roughly, when and how much data moved. They cannot see the file name or the contents. When a link is made the app also tells the FileApex website (hosted on Cloudflare) which temporary endpoint ids may use the FileApex relay for that link (the device's temporary id and two ids derived from the link's secret) and when they expire; the ids are deleted when they expire. This needs no account or sign-in. The website does not receive the secret, the file name, the size or the contents; like any web request it sees the IP address of whoever contacts it. If the website cannot be reached, the link uses n0's public relay instead. The page connects only to getfileapex.com and to the one relay named in the link; it does not use any address lookup service or test other relays. The software on the page and its licences are listed at getfileapex.com/drop/licenses.txt. The link carries no IP address of yours and no file path. Anyone who holds the link can download the file until it has been downloaded once, you stop sharing, or its time limit (15 minutes to 24 hours, which you choose) runs out. The page has no analytics, cookies or account. FileApex asks you to accept the use of a relay server before the first link is made, and you can withdraw that at any time under Settings, Security & Access Control, Share as link; withdrawing it hides the action and stops any open link.
 
@@ -82,7 +87,8 @@ If you never sign in with Google or enable cloud relay, none of these are contac
 | Storage / All Files Access | Browse, send, and receive files |
 | Local Network / Wi-Fi | Discover and connect to paired devices |
 | Notifications | Transfer progress, incoming files, Bulletin Board alerts |
-| Camera (Android, optional) | Backup QR pairing method |
+| Photos (iPhone and iPad, optional) | Browse and send your pictures and videos, and save received ones |
+| Camera (Android and iPhone, optional) | Backup QR pairing method |
 | Foreground Service & Boot (Android, optional) | Keeps local server reachable in the background |
 | Battery & Power Status | Device Details screen, low-battery alerts |
 | Nearby Wi-Fi (Android, optional) | Network name in Device Details |
@@ -98,7 +104,7 @@ If you never sign in with Google or enable cloud relay, none of these are contac
 ## Security
 
 - Pairing requires a QR scan or a code that you compare and confirm on both devices.
-- Paired devices authenticate and encrypt direct connections using mutual TLS 1.3 with pinned EC certificates on LAN, the same inside WireGuard on Tailscale (`tsnet`), and TLS 1.3 over QUIC on Iroh. These connections use a hybrid post-quantum key exchange (ML-KEM combined with a classical curve).
+- Paired devices authenticate and encrypt direct connections using mutual TLS 1.3 with pinned EC certificates on LAN, the same inside WireGuard on Tailscale (`tsnet`), and TLS 1.3 over QUIC on Iroh. These connections use a hybrid post-quantum key exchange (ML-KEM combined with a classical curve). An iPhone or iPad has it from iOS or iPadOS 26. Below that, its direct connections use the classical curve alone.
 - Optional PIN lock can be set to gate pairing and file browsing.
 - Clipboard content and mirrored phone notifications are end-to-end encrypted on-device (AES-256-GCM). Friends transfers and one-time browser links (`getfileapex.com/drop`) are end-to-end encrypted with TLS 1.3 over QUIC.
 - Keys and sensitive text stored by the app are encrypted on the device, with the key held by Android Keystore, macOS Keychain or Windows DPAPI, and on Linux by the desktop keyring or a key file only your user can read. The Docker node keeps its keys in its data volume.

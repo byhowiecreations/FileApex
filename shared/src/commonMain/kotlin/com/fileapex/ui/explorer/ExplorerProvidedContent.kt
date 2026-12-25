@@ -26,6 +26,7 @@ internal fun ExplorerScope.ExplorerProvidedContent() {
         LocalExplorerPaneFocus provides ownedFocus,
         LocalExplorerBrowseTarget provides target,
         LocalExplorerMutations provides ExplorerMutations(
+            photosAlbumOf = { viewModel.browser.photosAlbumOf(it.absolutePath) },
             rename = viewModel::renameItem,
             compress = viewModel::compressItem,
             uncompress = viewModel::uncompressItem,

@@ -5,6 +5,8 @@ import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.presentation.BrowseTarget
 
 class ExplorerMutations(
+    /** Set for items of an iPhone's Photos library, here or on another device: they can be opened and sent, never changed. */
+    val photosAlbumOf: (RemoteFileItem) -> String?,
     val rename: (RemoteFileItem, String) -> Unit,
     val compress: (RemoteFileItem) -> Unit,
     val uncompress: (RemoteFileItem) -> Unit,
@@ -15,4 +17,4 @@ class ExplorerMutations(
 
 val LocalExplorerMutations = staticCompositionLocalOf<ExplorerMutations?> { null }
 val LocalExplorerBrowseTarget = staticCompositionLocalOf<BrowseTarget?> { null }
-val LocalExplorerItemInspector = staticCompositionLocalOf<((RemoteFileItem, Boolean, BrowseTarget, () -> Unit) -> Unit)?> { null }
+val LocalExplorerItemInspector = staticCompositionLocalOf<((RemoteFileItem, Boolean, BrowseTarget, String?, () -> Unit) -> Unit)?> { null }

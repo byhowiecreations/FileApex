@@ -160,6 +160,15 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="created_label">创建时间</string>
     <string name="dimensions_label">尺寸</string>
     <string name="duration_label">时长</string>
+    <string name="info_kind_label">种类</string>
+    <string name="info_size_label">大小</string>
+    <string name="info_modified_label">修改时间</string>
+    <string name="info_where_label">位置</string>
+    <string name="info_device_label">设备</string>
+    <string name="kind_image">%1$s 图像</string>
+    <string name="kind_video">%1$s 视频</string>
+    <string name="kind_audio">%1$s 音频</string>
+    <string name="kind_file">%1$s 文件</string>
     <string name="create_action">创建</string>
     <string name="undo">撤销</string>
     <string name="name_conflict_title">“%1$s”已存在</string>
@@ -574,6 +583,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="drive_relay_notif_off">在“Google 账号”中启用 Google Drive Relay 后才会开启。</string>
     <string name="file_transfer_notif_desc">成功从配对设备接收文件后显示通知。</string>
     <string name="live_activity_desc">在浮动胶囊中显示进行中的文件传输进度。排队项目使用标题栏时钟图标。</string>
+    <string name="live_activity_desc_ios">离开 App 后，在此设备上开始的传输会继续进行，并在锁定屏幕上显示进度。需要 iOS 26 或更高版本。</string>
     <string name="show_receive_notif_desc">开启后，本设备在成功接收文件后显示通知（包含文件名）。关闭则保持静默。仅适用于接收，不适用于发送。默认关闭。</string>
     <string name="remote_delete_desc">允许公告板远程“全部删除”本地存储中的文件。</string>
     <string name="drive_relay_desc">将中继文件存储在 Google Drive 的 FileApex Relay 文件夹中。可在 Wi‑Fi 下使用。FileApex 无法查看你的其他 Drive 文件。桌面端没有 FCM，因此会在启动时以及离开 Wi‑Fi 后每 15 分钟检查该文件夹。</string>
@@ -1636,6 +1646,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="field_KeyExchange">密钥交换</string>
     <string name="key_exchange_pq_1024">仅后量子（ML-KEM-1024 混合）</string>
     <string name="key_exchange_pq_768">仅后量子（ML-KEM-768 混合）</string>
+    <string name="key_exchange_classical">传统（X25519），后量子需要 iOS 26</string>
     <string name="key_exchange_update">未强制，请更新到 %1$s</string>
     <string name="app_source_github">GitHub</string>
     <string name="app_source_fdroid">F-Droid</string>
@@ -2106,5 +2117,9 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="save_media_to_dcim">将照片和视频保存到 DCIM</string>
     <string name="save_media_to_dcim_desc_off">照片和视频将保存到上方文件夹。</string>
     <string name="save_media_to_dcim_desc_on">照片和视频将保存到 DCIM/FileApex。</string>
+    <string name="iphone_notifications_off_title">FileApex 的通知已关闭</string>
+    <string name="iphone_notifications_off_desc">请在“设置”中为 FileApex 打开“允许通知”。在此之前，FileApex 关闭时有文件等待接收将不会通知你。</string>
+    <string name="system_notifications_off_title">macOS 未显示 FileApex 的通知</string>
+    <string name="system_notifications_off_desc">请在“系统设置”的“通知”中为 FileApex 打开“允许通知”。</string>
 </resources>
 

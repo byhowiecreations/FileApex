@@ -269,6 +269,7 @@ type tlsState struct {
 	clients  map[string]*http.Client
 	next     map[string]time.Time
 	conns    map[string]map[net.Conn]struct{}
+	roster   func() []deviceRecord
 }
 
 func newTLSState(dir string, now time.Time) (*tlsState, error) {
@@ -498,11 +499,12 @@ func requiresTLS(path string) bool {
 	return true
 }
 
-// postQuantumGroups is the whole key exchange offer: hybrids only, strongest first, no classical group (matches TlsContexts.kt).
+// postQuantumGroups is the key exchange offer: hybrids only, strongest first, no classical group (matches TlsContexts.kt).
+// The one exception is an iPhone below iOS 26, see tls_classical.go.
 var postQuantumGroups = []tls.CurveID{tls.SecP384r1MLKEM1024, tls.X25519MLKEM768}
 
 func (t *tlsState) serverConfig() *tls.Config {
-	return &tls.Config{
+	cfg := &tls.Config{
 		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 			cert := t.current().cert
 			return &cert, nil
@@ -528,6 +530,10 @@ func (t *tlsState) serverConfig() *tls.Config {
 			return nil
 		},
 	}
+	cfg.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		return t.classicalFor(cfg, hello), nil
+	}
+	return cfg
 }
 
 func leafPin(leaf *x509.Certificate) (string, error) {
@@ -844,6 +850,11 @@ func (n *Node) tlsClientFor(route tlsRoute) *http.Client {
 				return nil, err
 			}
 			conn := tls.Client(raw, cfg)
+			if peer, ok := n.peerRecord(route.id); ok && peer.saysClassical() {
+				classical := cfg.Clone()
+				classical.CurvePreferences = postQuantumFirst
+				conn = tls.Client(raw, classical)
+			}
 			if err := conn.HandshakeContext(ctx); err != nil {
 				raw.Close()
 				return nil, err

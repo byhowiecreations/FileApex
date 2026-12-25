@@ -22,7 +22,7 @@ internal object JvmSecurePairing {
         override val localPin: String get() = PeerTlsConnector.clientIdentity().second
 
         override suspend fun connect(request: SecurePairingExchange, expectedHostPin: String): PairingConnection = try {
-            val (ssl, pin) = TlsExchange.connect(request.host, request.tlsPort, request.timeoutMs, expectedHostPin, bindIps)
+            val (ssl, pin) = TlsExchange.connect(request.host, request.tlsPort, request.timeoutMs, expectedHostPin, bindIps, request.classicalHost)
             Connection(ssl, request, pin)
         } catch (e: CertificateException) {
             throw PairingCertificateException(e.message ?: "certificate refused", e)

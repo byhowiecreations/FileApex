@@ -129,7 +129,12 @@ object SocketFileStreamer {
             val part = File(partPath)
             val dest = File(destPath)
             dest.parentFile?.mkdirs()
-            if (overwrite && dest.exists()) dest.delete()
+            if (overwrite) {
+                // One step: when it fails, the earlier copy is still whole.
+                moveFile(part, dest, replaceExisting = true, atomic = false)
+                MediaScanHooks.notifyWritten(destPath)
+                return destPath
+            }
             if (part.renameTo(dest)) {
                 MediaScanHooks.notifyWritten(destPath)
                 return destPath

@@ -28,7 +28,7 @@ SWIFT_SOURCES=(
   "$TRAY/DropPromiseReceiver.swift"
   "$TRAY/NativeToast.swift"
   "$TRAY/MacDockTile.swift"
-  "$TRAY/FriendsNotifications.swift"
+  "$TRAY/DesktopNotifications.swift"
   "$TRAY/TrayDeviceBridge.swift"
   "$TRAY/LocalNetworkProbe.swift"
   "$TRAY/LanHttpClient.swift"

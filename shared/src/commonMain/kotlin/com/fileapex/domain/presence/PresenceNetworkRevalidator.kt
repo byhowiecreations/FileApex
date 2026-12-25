@@ -5,6 +5,8 @@ import com.fileapex.cloud.drive.DriveRelayCoordinator
 import com.fileapex.cloud.GoogleLinkCoordinator
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.di.FileApexServices
+import com.fileapex.iroh.IrohNetworkChange
+import com.fileapex.iroh.IrohRuntime
 import com.fileapex.network.FileApexMdnsBrowser
 import com.fileapex.network.ServerLifecycleManager
 import com.fileapex.platform.isActiveLanConnectivity
@@ -29,7 +31,8 @@ object PresenceNetworkRevalidator {
 
     fun onLanNetworkTransition() {
         if (!FileApexServices.isDatabaseReady()) return
-        com.fileapex.iroh.IrohRuntime.onNetworkChanged()
+        IrohNetworkChange.announce()
+        IrohRuntime.onNetworkChanged()
         // onAvailable and onLinkPropertiesChanged arrive back to back; the later one restarts the sequence.
         revalidation?.cancel()
         revalidation = scope.launch {

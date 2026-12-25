@@ -41,6 +41,12 @@ interface TlsPeerDirectory {
 
     /** Device id of a removed device whose pin is still kept, so it can be told it was removed; null otherwise. */
     fun revokedDeviceIdForPin(pin: String): String? = null
+
+    /** True for a device that may connect without a post-quantum key exchange, see [ClassicalKeyExchange]. */
+    fun usesClassicalKeyExchange(deviceId: String): Boolean = false
+
+    /** False keeps the classical exchange out of every handshake. */
+    val hasClassicalPeers: Boolean get() = false
 }
 
 interface TlsFront {

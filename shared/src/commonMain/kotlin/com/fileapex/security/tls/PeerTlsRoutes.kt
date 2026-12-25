@@ -13,9 +13,10 @@ import com.fileapex.concurrent.AtomicReference
 
 /**
  * Where to reach a pinned peer over TLS. A route means plain HTTP to that peer is never used. [preamble] is written
- * on the raw socket before the handshake: the session token the local tailnet pipe wants first.
+ * on the raw socket before the handshake: the session token the local tailnet pipe wants first. [classicalKeyExchange]
+ * is set for a device that said its TLS has no post-quantum group.
  */
-data class PeerTlsRoute(val deviceId: String, val pins: Set<String>, val tlsPort: Int, val preamble: String = "")
+data class PeerTlsRoute(val deviceId: String, val pins: Set<String>, val tlsPort: Int, val preamble: String = "", val classicalKeyExchange: Boolean = false)
 
 data class PeerTlsEndpoint(val host: String, val httpPort: Int, val route: PeerTlsRoute)
 
@@ -61,13 +62,14 @@ object PeerTlsRoutes {
         for (device in devices) {
             if (device.isRemoved || device.tlsPin.isEmpty() || device.port <= 0) continue
             val pins = setOfNotNull(device.tlsPin, device.tlsPinAlt.ifEmpty { null })
+            val classical = ClassicalKeyExchange.offeredTo(device)
             val ip = device.lastKnownIp.trim()
             if (ip.isNotEmpty() && device.tlsPort in 1..65535) {
-                current[key(ip, device.port)] = PeerTlsRoute(device.deviceId, pins, device.tlsPort)
+                current[key(ip, device.port)] = PeerTlsRoute(device.deviceId, pins, device.tlsPort, classicalKeyExchange = classical)
             }
             // Over the tailnet the peer's TLS front answers on its share port, so a tailnet caller is pinned like a LAN one.
             val tailnetIp = device.tailnetIpv4.trim()
-            if (tailnetIp.isNotEmpty()) map[key(tailnetIp, device.port)] = PeerTlsRoute(device.deviceId, pins, device.port)
+            if (tailnetIp.isNotEmpty()) map[key(tailnetIp, device.port)] = PeerTlsRoute(device.deviceId, pins, device.port, classicalKeyExchange = classical)
         }
         addressesLock.withLock {
             val latest = current.values.associateBy { it.deviceId }
@@ -87,9 +89,9 @@ object PeerTlsRoutes {
      * Keeps a pinned route to a device the roster no longer lists, so the notice that removes it can still go over TLS:
      * the removed device refuses plain HTTP from a peer it has pinned. Close the result once the notice was sent.
      */
-    fun holdRoute(deviceId: String, pins: Set<String>, host: String, httpPort: Int, tlsPort: Int): AutoCloseable {
+    fun holdRoute(deviceId: String, pins: Set<String>, host: String, httpPort: Int, tlsPort: Int, classicalKeyExchange: Boolean = false): AutoCloseable {
         val key = key(host, httpPort)
-        val route = PeerTlsRoute(deviceId, pins, tlsPort)
+        val route = PeerTlsRoute(deviceId, pins, tlsPort, classicalKeyExchange = classicalKeyExchange)
         held[key] = route
         publish()
         return AutoCloseable {
@@ -105,7 +107,10 @@ object PeerTlsRoutes {
     fun tryTailnetAddress(device: PairedDeviceEntity, ipv4: String): AutoCloseable? {
         if (device.isRemoved || device.tlsPin.isEmpty() || device.port <= 0 || ipv4.isBlank()) return null
         val key = key(ipv4, device.port)
-        tailnetCandidates[key] = PeerTlsRoute(device.deviceId, setOfNotNull(device.tlsPin, device.tlsPinAlt.ifEmpty { null }), device.port)
+        tailnetCandidates[key] = PeerTlsRoute(
+            device.deviceId, setOfNotNull(device.tlsPin, device.tlsPinAlt.ifEmpty { null }), device.port,
+            classicalKeyExchange = ClassicalKeyExchange.offeredTo(device)
+        )
         return AutoCloseable { tailnetCandidates.remove(key) }
     }
 

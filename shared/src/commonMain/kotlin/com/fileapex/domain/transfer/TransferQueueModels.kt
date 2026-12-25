@@ -25,4 +25,7 @@ data class QueueAwareSendResult(
     val hadImmediateSend: Boolean get() = batch != null && !batch.allFailed
     val hadQueue: Boolean get() = queuedDeviceNames.isNotEmpty()
     val hadRelay: Boolean get() = relayedDeviceNames.isNotEmpty()
+
+    /** The message only announces a send whose progress shows elsewhere; a finished or failed copy is news of its own. */
+    val onlySaysItStarted: Boolean get() = hadQueue && batch?.results.orEmpty().all { it.failures.isEmpty() }
 }

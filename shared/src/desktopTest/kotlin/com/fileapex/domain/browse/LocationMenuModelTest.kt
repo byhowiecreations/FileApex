@@ -132,6 +132,14 @@ class LocationMenuModelTest {
     )
 
     @Test
+    fun anAlbumIsNamedAsPartOfTheAppFolderAndOtherDrivesKeepTheirName() {
+        val roots = LocationMenuModel.namedRoots(iphonePlaces, albumsAtRoot = library, rootLabel = "FileApex")
+        assertEquals("FileApex/Videos", LocationMenuModel.displayPath("$library/Videos", app, "FileApex", roots))
+        assertEquals("USB/a", LocationMenuModel.displayPath("/usb/a", app, "FileApex", roots))
+        assertEquals(iphonePlaces, LocationMenuModel.namedRoots(iphonePlaces, albumsAtRoot = library, rootLabel = null))
+    }
+
+    @Test
     fun albumsListedAtTheTopNeedNoEntryOfTheirOwn() {
         assertEquals(listOf("USB"), iphoneMenu(app).drives.map { it.label })
         assertEquals(emptyList<String>(), iphoneMenu(app, recents = listOf(library), mode = TrailMode.Recent).trail.map { it.path })

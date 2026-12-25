@@ -2,6 +2,7 @@ package com.fileapex.platform
 
 import com.fileapex.domain.notifications.NotificationAppInfo
 import com.fileapex.domain.notifications.NotificationPayload
+import com.fileapex.push.ThisIphone
 
 actual fun isNotificationAccessGranted(): Boolean = false
 
@@ -20,3 +21,7 @@ actual fun replyToPhoneNotification(key: String, text: String, allowedPackages: 
 actual fun supportsDevicePopups(): Boolean = false
 
 actual fun showDevicePopup(title: String, text: String) {}
+
+actual fun systemNotificationsBlocked(): Boolean = ThisIphone.address.value?.isEmpty == true
+
+actual fun openSystemNotificationSettings() = ThisIphone.openSettings()

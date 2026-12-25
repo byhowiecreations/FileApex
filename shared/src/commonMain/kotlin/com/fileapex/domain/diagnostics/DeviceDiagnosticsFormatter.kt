@@ -135,7 +135,7 @@ object DeviceDiagnosticsFormatter {
             DeviceDetailsFieldId.Make -> snapshot.device.make.ifBlank { "-" }
             DeviceDetailsFieldId.Model -> snapshot.device.model.ifBlank { "-" }
             DeviceDetailsFieldId.AppVersion -> appVersionSummary(snapshot.app)
-            DeviceDetailsFieldId.KeyExchange -> PeerKeyExchange.summary(snapshot.app, snapshot.platform)
+            DeviceDetailsFieldId.KeyExchange -> PeerKeyExchange.summary(snapshot.app, snapshot.platform, snapshot.device.osBuildVersion)
             DeviceDetailsFieldId.Kernel -> snapshot.device.kernelVersion.ifBlank { "-" }
             DeviceDetailsFieldId.OsBuild -> snapshot.device.osBuildVersion.ifBlank { "-" }
             DeviceDetailsFieldId.Processor -> processorSummary(snapshot.processor)

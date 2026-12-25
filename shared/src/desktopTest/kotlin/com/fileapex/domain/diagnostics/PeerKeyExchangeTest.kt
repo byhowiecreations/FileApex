@@ -23,6 +23,17 @@ class PeerKeyExchangeTest {
     }
 
     @Test
+    fun anIphoneShowsWhatItsSystemVersionCanDo() {
+        fun shown(system: String) = PeerKeyExchange.summary(app("0.24.4", "appstore"), "iOS", system)
+        assertEquals(AppI18n.t("key_exchange_pq_768"), shown("Version 27.2 (Build 24B8117)"))
+        assertEquals(AppI18n.t("key_exchange_pq_768"), shown("Version 26.0 (Build 23A341)"))
+        assertEquals(AppI18n.t("key_exchange_classical"), shown("Version 18.6 (Build 22G86)"))
+        assertEquals(AppI18n.t("key_exchange_classical"), shown("Version 15.0 (Build 19A339)"))
+        assertEquals("-", shown(""))
+        assertNotEquals("key_exchange_classical", AppI18n.t("key_exchange_classical"))
+    }
+
+    @Test
     fun aPeerBelowTheMinimumVersionIsToldToUpdate() {
         assertEquals(AppI18n.t("key_exchange_update", "0.22.1"), PeerKeyExchange.summary(app("0.21.17"), "Android"))
     }

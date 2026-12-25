@@ -10,7 +10,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 getrandom = { version = "0.3", features = ["wasm_js"] }
-iroh = { version = "1.4", default-features = false, features = ["tls-ring"] }
+iroh = { version = "1.7", default-features = false, features = ["tls-ring-ml-kem"] }
 js-sys = "0.3"
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"

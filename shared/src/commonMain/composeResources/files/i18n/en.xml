@@ -160,6 +160,15 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="created_label">Created</string>
     <string name="dimensions_label">Dimensions</string>
     <string name="duration_label">Length</string>
+    <string name="info_kind_label">Kind</string>
+    <string name="info_size_label">Size</string>
+    <string name="info_modified_label">Modified</string>
+    <string name="info_where_label">Where</string>
+    <string name="info_device_label">Device</string>
+    <string name="kind_image">%1$s image</string>
+    <string name="kind_video">%1$s video</string>
+    <string name="kind_audio">%1$s audio</string>
+    <string name="kind_file">%1$s file</string>
     <string name="create_action">Create</string>
     <string name="undo">Undo</string>
     <string name="name_conflict_title">%1$s already exists</string>
@@ -585,6 +594,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="drive_relay_notif_off">Turns on after Google Drive Relay is enabled under Google Account.</string>
     <string name="file_transfer_notif_desc">Show a notification after files are successfully received from paired devices.</string>
     <string name="live_activity_desc">Shows progress of active file transfers in a floating capsule. Queued items use the header clock icon.</string>
+    <string name="live_activity_desc_ios">Keeps a transfer you started here running after you leave the app, with its progress on the Lock Screen. Needs iOS 26 or later.</string>
     <string name="show_receive_notif_desc">When on, this device shows a notification after files are received successfully (includes filenames). Off keeps transfers silent. Applies only when receiving, not when sending. Default is off.</string>
     <string name="remote_delete_desc">Lets another device that deletes a shared Bulletin Board file also remove its stored copy from this device.</string>
     <string name="drive_relay_desc">Store relayed files in a FileApex Relay folder on your Google Drive. Works on Wi‑Fi. FileApex cannot see your other Drive files. Desktop has no FCM, so it checks that folder on launch and every 15 minutes when off Wi‑Fi.</string>
@@ -1655,6 +1665,7 @@ Tap Central Hub (+) to Pair</string>
     <string name="field_KeyExchange">Key exchange</string>
     <string name="key_exchange_pq_1024">Post-quantum only (ML-KEM-1024 hybrid)</string>
     <string name="key_exchange_pq_768">Post-quantum only (ML-KEM-768 hybrid)</string>
+    <string name="key_exchange_classical">Classical (X25519), needs iOS 26 for post-quantum</string>
     <string name="key_exchange_update">Not enforced, update to %1$s</string>
     <string name="app_source_github">GitHub</string>
     <string name="app_source_fdroid">F-Droid</string>
@@ -2125,5 +2136,9 @@ Tap Central Hub (+) to Pair</string>
     <string name="save_media_to_dcim">Save photos and videos to DCIM</string>
     <string name="save_media_to_dcim_desc_off">Photos and videos are saved to the receive folder above.</string>
     <string name="save_media_to_dcim_desc_on">Photos and videos are saved to DCIM/FileApex.</string>
+    <string name="iphone_notifications_off_title">Notifications are off for FileApex</string>
+    <string name="iphone_notifications_off_desc">Turn on Allow Notifications for FileApex in Settings. Until then you are not told when a file is waiting while FileApex is closed.</string>
+    <string name="system_notifications_off_title">macOS is not showing FileApex notifications</string>
+    <string name="system_notifications_off_desc">Turn on Allow notifications for FileApex in System Settings, Notifications.</string>
 </resources>
 

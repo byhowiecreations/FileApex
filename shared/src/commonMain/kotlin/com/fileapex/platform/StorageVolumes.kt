@@ -16,7 +16,9 @@ data class StorageVolume(
     /** A stick, card or external disk, as opposed to a disk built into the device. */
     val isRemovable: Boolean = false,
     /** The disk technology when the system tells; shown as the drive's icon. */
-    val kind: DriveKind = DriveKind.Unknown
+    val kind: DriveKind = DriveKind.Unknown,
+    /** An iPhone's Photos library: its albums are listed at the top of the device, and nothing in it is changed from FileApex. */
+    val isPhotoLibrary: Boolean = false
 )
 
 /** Mounted drives of this device other than the home folder, read live on every call. */

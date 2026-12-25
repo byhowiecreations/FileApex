@@ -142,16 +142,20 @@ type Node struct {
 	helloConn       *net.UDPConn
 	tls             *tlsState
 	uploadMu        sync.Mutex
-	signing         *ecdsa.PrivateKey
-	chain           *chainLog
-	chainPath       string
-	applier         *chainApplier
-	handledRemoval  string
-	pairedAt        time.Time
-	tickMu          sync.Mutex
-	served          chainServedCounters
-	watch           *chainWatch
-	peerHeads       map[string]string
+	// Guarded by uploadMu.
+	cancelledUploads cancelledUploads
+	uploadTurns      uploadTurns
+	uploadIdle       time.Duration
+	signing          *ecdsa.PrivateKey
+	chain            *chainLog
+	chainPath        string
+	applier          *chainApplier
+	handledRemoval   string
+	pairedAt         time.Time
+	tickMu           sync.Mutex
+	served           chainServedCounters
+	watch            *chainWatch
+	peerHeads        map[string]string
 }
 
 const (
@@ -184,6 +188,7 @@ func newNode(dataDir string) (*Node, error) {
 		peers:        map[string]deviceRecord{},
 		pins:         map[string]string{},
 		sessionCh:    make(chan struct{}),
+		uploadIdle:   uploadIdleTimeout,
 		clusterPath:  filepath.Join(abs, "cluster.json"),
 		identityPath: filepath.Join(abs, "identity.json"),
 		configPath:   filepath.Join(abs, "config.json"),
@@ -202,6 +207,7 @@ func newNode(dataDir string) (*Node, error) {
 		log.Printf("TLS disabled: %v", err)
 	} else {
 		n.tls = state
+		state.roster = n.roster
 	}
 	if err := n.loadCluster(); err != nil {
 		log.Printf("Ignoring unreadable cluster state: %v", err)
@@ -506,7 +512,7 @@ func (n *Node) handshake(ctx context.Context, beacon pairingBeacon, pin string) 
 		return fmt.Errorf("no LAN address other devices can reach (saw %q)", ip)
 	}
 
-	host := deviceFromState(remote)
+	host := pairingHost(remote, beacon)
 	host.DeviceID = hostID
 	if host.DeviceName == "" {
 		host.DeviceName = beacon.DeviceName

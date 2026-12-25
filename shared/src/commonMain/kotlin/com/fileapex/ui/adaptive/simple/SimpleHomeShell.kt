@@ -312,7 +312,9 @@ private fun SimpleSidePanelsContent(
             }
             Box(modifier = Modifier.weight(1f).fillMaxHeight().then(centerClickDismissMod)) {
                 val contentFade = if (SimpleShellFadePolicy.fadeOuterContent(destination)) Modifier.fadeBottomEdge() else Modifier
-                Box(modifier = Modifier.fillMaxSize().then(contentFade)) { content() }
+                Box(modifier = Modifier.fillMaxSize().then(contentFade)) {
+                    CompositionLocalProvider(LocalShowsTransferBanner provides true) { content() }
+                }
                 Column(Modifier.align(Alignment.TopCenter)) {
                     com.fileapex.ui.TlsUnavailableBanner()
                     com.fileapex.ui.LocalNetworkBanner()

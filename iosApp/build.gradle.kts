@@ -5,16 +5,16 @@ plugins {
 }
 
 kotlin {
-    // iOS 14 is the floor (Compose Multiplatform 1.11 minimum). The simulator target runs on the Mac, the arm64 one on an iPhone.
+    // iOS 15 is the floor (App Store minimum from April 2027). The simulator target runs on the Mac, the arm64 one on an iPhone.
     iosSimulatorArm64 {
-        compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_simulator_arm64=14.0")
+        compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_simulator_arm64=15.0")
         binaries.framework {
             baseName = "FileApexIos"
             isStatic = true
         }
     }
     iosArm64 {
-        compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_arm64=14.0")
+        compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=osVersionMin.ios_arm64=15.0")
         binaries.framework {
             baseName = "FileApexIos"
             isStatic = true

@@ -801,7 +801,7 @@ class MainActivity : ComponentActivity() {
             Log.i(TAG, "Deferring share server start - 0 paired devices")
             return
         }
-        val heartbeatStale = !ServiceWatchdogScheduler.isShareServerRunning(this)
+        val heartbeatStale = !ServiceWatchdogScheduler.isShareServerRunning()
         if (wasPending || heartbeatStale) {
             Log.i(
                 TAG,

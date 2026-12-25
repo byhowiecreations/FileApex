@@ -34,7 +34,11 @@ data class LiveTransferStats(
     /** True while the active transfer goes through the Google Drive relay (Cancel then asks what to do with Drive). */
     val driveRelay: Boolean = false,
     /** True while every active stream in the batch is an inbound receive. */
-    val isReceiving: Boolean = false
+    val isReceiving: Boolean = false,
+    /** True when the owner started one of the running transfers on this device: a send, or a download from a peer. */
+    val startedHere: Boolean = false,
+    /** True when the batch that ended last moved every byte it set out to. */
+    val lastBatchCompleted: Boolean = false
 )
 
 /**
@@ -67,7 +71,8 @@ object TransferActivityGuard {
         val deviceId: String,
         @Volatile var deviceName: String,
         @Volatile var fileName: String,
-        val isReceive: Boolean = false
+        val isReceive: Boolean = false,
+        val startedByPeer: Boolean = false
     ) {
         @Volatile var sentBytes: Long = 0L
         @Volatile var totalBytes: Long = 0L
@@ -86,6 +91,9 @@ object TransferActivityGuard {
     }
     private val batchTotalBytes = AtomicLong(0L)
     private val batchFinishedBytes = AtomicLong(0L)
+    /** Bytes of the batch's files that arrived whole; a file that broke off and was sent again counts once. */
+    private val batchWholeBytes = AtomicLong(0L)
+    @Volatile private var batchBrokeOff = false
     /** Job or socket -> owner id (a queue row id, or blank when it belongs to no row). */
     private val cancelableJobs = ConcurrentHashMap<Job, String>()
     private val transferSockets = ConcurrentHashMap<AutoCloseable, String>()
@@ -169,13 +177,14 @@ object TransferActivityGuard {
         destinationDeviceName: String = "",
         deviceId: String = "",
         streamKey: String = "",
-        isReceive: Boolean = false
+        isReceive: Boolean = false,
+        startedByPeer: Boolean = false
     ) {
         if (fileName.isNotBlank()) currentFileName = fileName
         if (destinationDeviceName.isNotBlank()) this.destinationDeviceName = destinationDeviceName
         val key = streamKey.ifBlank { deviceId }
         if (key.isNotBlank()) {
-            streams[key] = Stream(deviceId, destinationDeviceName, fileName.ifBlank { currentFileName }, isReceive = isReceive)
+            streams[key] = Stream(deviceId, destinationDeviceName, fileName.ifBlank { currentFileName }, isReceive = isReceive, startedByPeer = startedByPeer)
         } else {
             anonymousActive.incrementAndGet()
         }
@@ -218,6 +227,7 @@ object TransferActivityGuard {
         if (key.isNotBlank()) {
             streams.remove(key)?.let {
                 batchFinishedBytes.addAndGet(it.totalBytes.coerceAtLeast(it.sentBytes))
+                if (it.totalBytes > 0L && it.sentBytes >= it.totalBytes) batchWholeBytes.addAndGet(it.totalBytes) else batchBrokeOff = true
                 recordIfFinished(it)
             }
         } else if (anonymousActive.updateAndGet { current -> (current - 1).coerceAtLeast(0) } == 0) {
@@ -349,8 +359,14 @@ object TransferActivityGuard {
         if (isTransferActive()) return@withLock
         currentFileName = ""
         destinationDeviceName = ""
+        val planned = batchTotalBytes.get()
+        val whole = batchWholeBytes.get()
+        val ran = _isTransferActiveFlow.value
+        val completed = if (ran) whole > 0L && (if (planned > 0L) whole >= planned else !batchBrokeOff) else _statsFlow.value.lastBatchCompleted
         batchTotalBytes.set(0L)
         batchFinishedBytes.set(0L)
+        batchWholeBytes.set(0L)
+        batchBrokeOff = false
         speedLock.withLock {
             lastSampleTimeMs = 0L
             lastSampleBytes = 0L
@@ -364,7 +380,8 @@ object TransferActivityGuard {
             isActive = false,
             cancelable = cancelableJobs.isNotEmpty(),
             parksOnCancel = cancelableJobs.values.any { it.isNotEmpty() },
-            driveRelay = driveRelayActive.get() > 0
+            driveRelay = driveRelayActive.get() > 0,
+            lastBatchCompleted = completed
         )
     }
 
@@ -404,7 +421,9 @@ object TransferActivityGuard {
             cancelable = cancelableJobs.isNotEmpty(),
             parksOnCancel = cancelableJobs.values.any { it.isNotEmpty() },
             driveRelay = driveRelayActive.get() > 0,
-            isReceiving = active.isNotEmpty() && active.all { it.isReceive }
+            isReceiving = active.isNotEmpty() && active.all { it.isReceive },
+            startedHere = active.any { !it.startedByPeer },
+            lastBatchCompleted = _statsFlow.value.lastBatchCompleted
         )
     }
 
