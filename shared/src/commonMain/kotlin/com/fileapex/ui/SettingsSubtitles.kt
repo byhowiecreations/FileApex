@@ -42,7 +42,7 @@ internal fun companionSettingsSubtitle(state: SettingsUiState): String {
 }
 
 internal fun clipboardSettingsSubtitle(state: SettingsUiState): String {
-    if (!state.clipboardSharingEnabled) return AppI18n.t("off")
+    if (!state.clipboardSharingEnabled) return AppI18n.t(if (state.clipboardReceiveEnabled) "clipboard_receive_only" else "off")
     val mode = clipboardShareTargetsSubtitle(state)
     val extras = buildList {
         if (currentPlatformLabel() == "Android" && state.clipboardAccessibilityEnabled) add(AppI18n.t("accessibility"))

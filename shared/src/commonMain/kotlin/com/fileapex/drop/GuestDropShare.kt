@@ -40,7 +40,7 @@ object GuestDropStrings {
         "share_link_copy", "share_link_copied", "share_link_share", "share_link_stop", "share_link_expires",
         "share_link_closed", "share_link_message", "share_link_fail_unavailable", "share_link_fail_file", "share_link_fail_relay",
         "share_link_fail_many", "share_link_fail_start", "share_link_open_links", "share_link_downloading",
-        "share_link_fail_consent", "share_link_consent_title", "share_link_consent_body", "share_link_consent_accept",
+        "share_link_fail_consent", "share_link_fail_photo", "share_link_consent_title", "share_link_consent_body", "share_link_consent_accept",
         "share_link_consent_decline", "share_link_page_title", "share_link_page_switch", "share_link_page_on", "share_link_page_off",
         "share_link_page_unasked", "share_link_page_about"
     )
@@ -52,6 +52,7 @@ object GuestDropStrings {
         ShareFailure.TooMany -> "share_link_fail_many"
         ShareFailure.CouldNotStart -> "share_link_fail_start"
         ShareFailure.NotAccepted -> "share_link_fail_consent"
+        ShareFailure.PhotoNotCleaned -> "share_link_fail_photo"
     }
 }
 
@@ -67,7 +68,8 @@ object GuestDropHub {
         GuestDropService(
             { embeddedGuestDropEngine() }, scope, GuestDrops(maxLive = if (currentPlatformLabel() == "Android") 1 else 3),
             allowed = { consent().allowed },
-            registrar = KtorDropRelayRegistrar({ FileApexServices.httpClient })
+            registrar = KtorDropRelayRegistrar({ FileApexServices.httpClient }),
+            cleanPhotos = { FileApexServices.settings.friends.removePhotoData.value }
         )
             .also { GuestDropNoticeWatcher(scope, it.active) { notice -> onNotice(notice) } }
     }

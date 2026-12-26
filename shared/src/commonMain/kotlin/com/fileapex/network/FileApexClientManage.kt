@@ -3,8 +3,8 @@ package com.fileapex.network
 import com.fileapex.data.files.NameConflictChoice
 import com.fileapex.i18n.AppI18n
 
-/** Deletes [remotePath] on the peer. The peer's owner must have remote deletion switched on. [permanent] is only sent after the peer said its trash is unavailable. */
-suspend fun FileApexClient.deleteRemote(host: String, port: Int, remotePath: String, permanent: Boolean = false) {
+/** Deletes [remotePath] on the peer. The peer's owner must have remote deletion switched on. [permanent] is only sent after the peer said its trash is unavailable. Returns a token for [restoreRemote], or null when the item cannot come back. */
+suspend fun FileApexClient.deleteRemote(host: String, port: Int, remotePath: String, permanent: Boolean = false): String? {
     val response = boundPost(
         host = host,
         port = port,
@@ -26,7 +26,12 @@ suspend fun FileApexClient.deleteRemote(host: String, port: Int, remotePath: Str
         response.statusCode == 404 || response.statusCode == 405 -> error(AppI18n.t("remote_delete_unsupported"))
     }
     requireSuccess(response, "Delete failed (${response.statusCode}): $remotePath")
+    return response.body.trim().takeIf { it.startsWith(RemoteTrash.UNDO_PREFIX) }?.removePrefix(RemoteTrash.UNDO_PREFIX)
 }
+
+/** Brings back what [deleteRemote] gave [token] for. */
+suspend fun FileApexClient.restoreRemote(host: String, port: Int, token: String) =
+    manageRemote(host, port, "/api/v1/files/restore", mapOf("token" to token))
 
 /** Renames [remotePath] on the peer to [newName] inside the same folder. */
 suspend fun FileApexClient.renameRemote(host: String, port: Int, remotePath: String, newName: String) =
@@ -60,6 +65,7 @@ private suspend fun FileApexClient.manageRemote(host: String, port: Int, basePat
     when {
         response.statusCode == 403 -> error(AppI18n.t("pin_required_open_device"))
         response.statusCode == 404 && reason == RemoteFileManage.NOT_FOUND -> error(AppI18n.t("remote_item_missing"))
+        response.statusCode == 404 && reason == RemoteTrash.UNDO_GONE -> error(AppI18n.t("remote_undo_gone"))
         // Peers older than this feature have no such route.
         response.statusCode == 404 || response.statusCode == 405 -> error(AppI18n.t("remote_manage_unsupported"))
         response.statusCode == 409 && reason == RemoteDeletePolicy.TRASH_UNAVAILABLE -> error(AppI18n.t("remote_replace_trash_unavailable"))

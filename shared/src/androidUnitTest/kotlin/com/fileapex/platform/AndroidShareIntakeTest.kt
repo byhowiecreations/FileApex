@@ -3,6 +3,7 @@ package com.fileapex.platform
 import android.app.Application
 import android.content.ContentProvider
 import android.content.ContentValues
+import android.content.Intent
 import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -31,6 +32,24 @@ class AndroidShareIntakeTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private fun register(input: InputStream): Uri = Uri.parse("content://fileapex.intake.test/${UUID.randomUUID()}").also {
         Shadows.shadowOf(context.contentResolver).registerInputStream(it, input)
+    }
+
+    private fun linkShare() = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "https://example.com/")
+
+    @Test fun aShareFromAnotherAppIsTaken() {
+        assertTrue(AndroidShareIntake.isNewShare(linkShare(), restored = false))
+        assertFalse(AndroidShareIntake.isNewShare(Intent(Intent.ACTION_MAIN), restored = false))
+    }
+
+    /** Android hands the last share back when the app is reopened from Recents or after its process ended; it must not be sent twice. */
+    @Test fun anOldShareIsNotTakenAgain() {
+        assertFalse(AndroidShareIntake.isNewShare(linkShare(), restored = true))
+        assertFalse(AndroidShareIntake.isNewShare(linkShare().addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY), restored = false))
+    }
+
+    /** After an app update the share comes back without its content. */
+    @Test fun aShareWithoutAnyContentIsAnOrdinaryOpen() {
+        assertFalse(AndroidShareIntake.isNewShare(Intent(Intent.ACTION_SEND).setType("text/plain"), restored = false))
     }
 
     @Test fun emptyProviderFilesAreValidStagedFiles() = runBlocking {

@@ -12,6 +12,9 @@ object InboxTarget {
 
     fun isInbox(raw: String): Boolean = raw == ROOT || raw.startsWith("$ROOT/") || raw.startsWith("$ROOT\\")
 
+    /** True for `@inbox/<folder>/<name>`: the file belongs to a folder that was sent whole. */
+    fun namesFolder(raw: String): Boolean = isInbox(raw) && raw.removePrefix(ROOT).split('/', '\\').count { it.isNotEmpty() } > 1
+
     /** The absolute path under [inboxDir], the input itself for an ordinary path, or null when it climbs out. */
     fun resolve(raw: String, inboxDir: String): String? {
         if (!isInbox(raw)) return raw

@@ -187,7 +187,8 @@ internal class DevicesDropActions(
                 host = sourceEndpoint?.host ?: sourceDevice.lastKnownIp,
                 port = sourceEndpoint?.port ?: sourceDevice.port,
                 isDirectory = false,
-                relativeDestPath = fileName
+                relativeDestPath = fileName,
+                modifiedEpochMs = uri.modifiedEpochMs
             )
 
             withContext(Dispatchers.IO) {

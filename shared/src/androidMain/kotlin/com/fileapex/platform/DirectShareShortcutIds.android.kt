@@ -2,6 +2,7 @@ package com.fileapex.platform
 
 import android.content.Intent
 import android.net.Uri
+import com.fileapex.data.settings.ShareTargetOrder
 
 /** The ids, extras and `fileapex://open` links that tie a launcher or share-sheet shortcut to a device, friend, the Bulletin Board or the local files. */
 object DirectShareShortcutIds {
@@ -10,7 +11,7 @@ object DirectShareShortcutIds {
     const val EXTRA_OPEN_BULLETIN = "com.fileapex.extra.OPEN_BULLETIN"
     /** Matches [android.content.pm.ShortcutManager.EXTRA_SHORTCUT_ID] on API 29+. */
     const val EXTRA_SHORTCUT_ID = "android.intent.extra.shortcut.ID"
-    const val BULLETIN_SHORTCUT_ID = "share-bulletin-board"
+    const val BULLETIN_SHORTCUT_ID = ShareTargetOrder.BULLETIN_BOARD
     /** The static launcher shortcut in res/xml/shortcuts.xml. */
     const val LOCAL_FILES_SHORTCUT_ID = "open-local-files"
     const val OPEN_URI_SCHEME = "fileapex"
@@ -27,6 +28,10 @@ object DirectShareShortcutIds {
 
     fun shortcutId(deviceId: String): String = "$SHORTCUT_PREFIX$deviceId"
 
+    /** The shortcut of an entry in [ShareTargetOrder]: a device id or the Bulletin Board. */
+    fun shortcutIdForTarget(targetId: String): String =
+        if (targetId == ShareTargetOrder.BULLETIN_BOARD) BULLETIN_SHORTCUT_ID else shortcutId(targetId)
+
     fun deviceIdFromShortcutId(shortcutId: String?): String? {
         if (shortcutId.isNullOrBlank() || shortcutId == BULLETIN_SHORTCUT_ID) return null
         if (!shortcutId.startsWith(SHORTCUT_PREFIX)) return null
@@ -35,6 +40,10 @@ object DirectShareShortcutIds {
 
     fun friendKeyFromShortcutId(shortcutId: String?): String? =
         shortcutId?.takeIf { it.startsWith(FRIEND_PREFIX) }?.removePrefix(FRIEND_PREFIX)?.takeIf { it.isNotBlank() }
+
+    /** The friend to tick in the share screen. Friends receive files only, so a shared text ticks nobody. */
+    fun friendForShare(shortcutId: String?, hasFiles: Boolean): String? =
+        if (hasFiles) friendKeyFromShortcutId(shortcutId) else null
 
     fun isBulletinShortcut(shortcutId: String?): Boolean = shortcutId == BULLETIN_SHORTCUT_ID
 

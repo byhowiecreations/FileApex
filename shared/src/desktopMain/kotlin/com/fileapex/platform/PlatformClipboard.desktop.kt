@@ -1,6 +1,5 @@
 package com.fileapex.platform
 
-import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.DataFlavor
 import java.awt.datatransfer.StringSelection
@@ -147,14 +146,7 @@ actual object PlatformClipboard {
     }
 
     actual fun openUrlInDefaultBrowser(url: String) {
-        cancellableCatching("PlatformClipboard openUrlInDefaultBrowser") {
-            if (DesktopDisplayEnv.awtUsable() && Desktop.isDesktopSupported()) {
-                val desktop = Desktop.getDesktop()
-                if (desktop.isSupported(Desktop.Action.BROWSE)) {
-                    desktop.browse(URI(RichHandoff.canonicalVideoUrl(url)))
-                }
-            }
-        }
+        DesktopOpen.page(RichHandoff.canonicalVideoUrl(url))
     }
 
     actual fun sharePlainText(text: String, title: String) {

@@ -278,7 +278,7 @@ internal fun SimpleOverviewFooterExtras(
             SimpleBackupStatusRow(onOpenBackupSettings = onOpenBackupSettings)
         }
     }
-    if (isInitialLoadComplete && !isDemoActive && com.fileapex.platform.storageToolsSupported()) {
+    if (isInitialLoadComplete && !isDemoActive && com.fileapex.platform.folderScanner == null) {
         SimpleStorageToolsStrip(onClick = onOpenStorageTools)
     }
 }

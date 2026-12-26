@@ -37,7 +37,7 @@ import com.fileapex.ui.JadedCardCornerBadge
 import com.fileapex.ui.JadedFolderGlyph
 import com.fileapex.ui.androidPressThenRelease
 import com.fileapex.ui.desktopItemClicks
-import com.fileapex.ui.dnd.deviceFileDragSource
+import com.fileapex.ui.dnd.dragSourceOf
 import com.fileapex.ui.dnd.reportDropSpot
 import com.fileapex.ui.dropDestinationFrame
 import com.fileapex.ui.dropTargetHot
@@ -89,14 +89,7 @@ internal fun ExplorerGridCell(
         )
     }
 
-    val dragModifier = if (item.absolutePath.isNotBlank()) {
-        Modifier.deviceFileDragSource(
-            absolutePath = item.absolutePath,
-            sourceDeviceId = if (isRemoteTarget) sourceDeviceId else null,
-            fileName = item.name,
-            fileSize = item.sizeBytes
-        )
-    } else Modifier
+    val dragModifier = Modifier.dragSourceOf(item, if (isRemoteTarget) sourceDeviceId else null)
 
     val jadedShape = RoundedCornerShape(16.dp)
     val cardChrome = if (ink.jadedGlyphs) jadedCardChrome(jadedShape) else Modifier

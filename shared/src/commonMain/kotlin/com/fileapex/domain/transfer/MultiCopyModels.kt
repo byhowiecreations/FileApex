@@ -1,5 +1,8 @@
 package com.fileapex.domain.transfer
 
+import com.fileapex.io.File
+import com.fileapex.io.lastModified
+
 /**
  * One selectable destination in the Multi Copy picker.
  * Local is optional, files go there only when the user selects This device.
@@ -24,13 +27,16 @@ sealed interface MultiCopySource {
      * Flat files use [fileName]; folder drops use `FolderName/sub/file.ext`.
      */
     val relativeDestPath: String
+    /** Why this folder's content could not be listed. The folder counts as failed, so a copy with files missing is never reported as complete. */
+    val listingError: Throwable?
 
     data class Local(
         override val fileName: String,
         override val sizeBytes: Long,
         override val absolutePath: String,
         override val isDirectory: Boolean = false,
-        override val relativeDestPath: String = fileName
+        override val relativeDestPath: String = fileName,
+        override val listingError: Throwable? = null
     ) : MultiCopySource
 
     data class Remote(
@@ -40,9 +46,19 @@ sealed interface MultiCopySource {
         val host: String,
         val port: Int,
         override val isDirectory: Boolean = false,
-        override val relativeDestPath: String = fileName
+        override val relativeDestPath: String = fileName,
+        override val listingError: Throwable? = null,
+        /** From the listing of the source device; 0 when unknown. A local file is asked when it is sent. */
+        val modifiedEpochMs: Long = 0L
     ) : MultiCopySource
 }
+
+/** 0 when unknown. */
+internal val MultiCopySource.modifiedOnSource: Long
+    get() = when (this) {
+        is MultiCopySource.Local -> File(absolutePath).lastModified()
+        is MultiCopySource.Remote -> modifiedEpochMs
+    }
 
 sealed interface MultiCopyDestination {
     val deviceId: String

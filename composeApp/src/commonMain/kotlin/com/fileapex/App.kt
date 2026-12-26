@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fileapex.domain.share.IncomingSharePayload
+import com.fileapex.domain.share.isText
 import com.fileapex.data.settings.backgroundBrush
 import com.fileapex.data.settings.KineticStyle
 import com.fileapex.data.settings.traits
@@ -57,7 +58,6 @@ import com.fileapex.presentation.DevicesViewModel
 import com.fileapex.session.DeviceSessionManager
 import com.fileapex.update.AppUpdateCoordinator
 import com.fileapex.ui.DevicesScreen
-import com.fileapex.ui.dialogs.ClipboardOptInDialog
 import com.fileapex.ui.FileExplorerScreen
 import com.fileapex.ui.GenerateQrScreen
 import com.fileapex.ui.JoinDeviceScreen
@@ -139,8 +139,6 @@ fun App(
     onOpenBulletinBoardConsumed: () -> Unit = {},
     pendingOpenDeviceId: String? = null,
     onOpenDeviceRequestConsumed: () -> Unit = {},
-    pendingClipboardOptInSender: String? = null,
-    onClipboardOptInConsumed: () -> Unit = {},
     pendingOpenSettingsPage: String? = null,
     onOpenSettingsPageConsumed: () -> Unit = {},
     pendingOpenFriends: Boolean = false,
@@ -180,8 +178,8 @@ fun App(
     LaunchedEffect(incomingShare, directShareDeviceId) {
         val payload = incomingShare ?: return@LaunchedEffect
         route = AppRoute.ShareSend(payload, directShareDeviceId)
-        val staged = payload.files.isNotEmpty() &&
-            payload.files.all { it.absolutePath.isNotBlank() && it.sizeBytes > 0L }
+        val staged = payload.isText || (payload.files.isNotEmpty() &&
+            payload.files.all { it.absolutePath.isNotBlank() && it.sizeBytes > 0L })
         if (staged) onIncomingShareConsumed()
     }
 
@@ -944,9 +942,6 @@ fun App(
         )
     }
 
-    val optInPromptShown by FileApexServices.settings.clipboard.optInPromptShown.collectAsState()
-    val clipboardSharingEnabled by FileApexServices.settings.clipboard.sharingEnabled.collectAsState()
-
     // Pairing needs both users: the host accepts a joiner, and the joiner confirms the same code before sending anything.
     val pairingBoard = com.fileapex.domain.pairing.PairingConfirmations.board
     val pendingJoin by pairingBoard.pendingJoin.collectAsState()
@@ -1040,56 +1035,6 @@ fun App(
                 }
             },
             onNotNow = { com.fileapex.security.tls.TlsPinAnnouncements.decline(tlsPrompt) }
-        )
-    }
-
-    LaunchedEffect(pendingClipboardOptInSender, optInPromptShown) {
-        if (pendingClipboardOptInSender != null && optInPromptShown) {
-            onClipboardOptInConsumed()
-        }
-    }
-
-    if (pendingClipboardOptInSender != null && !optInPromptShown) {
-        val coroutineScope = rememberCoroutineScope()
-        ClipboardOptInDialog(
-            senderDeviceName = pendingClipboardOptInSender,
-            sharingEnabled = clipboardSharingEnabled,
-            onToggleSharing = { enabled ->
-                FileApexServices.settings.clipboard.setSharingEnabled(enabled)
-                com.fileapex.platform.ClipboardShareChrome.fire()
-                if (enabled) {
-                    com.fileapex.domain.clipboard.ClipboardPendingOptInStore.consume()?.let { pending ->
-                        coroutineScope.launch {
-                            com.fileapex.domain.clipboard.ClipboardShareCoordinator.applyInbound(
-                                senderDeviceId = pending.senderDeviceId,
-                                senderDeviceName = pending.senderDeviceName,
-                                senderPublicKey = pending.senderPublicKey,
-                                ciphertext = pending.ciphertext,
-                                capturedAtEpochMs = pending.capturedAtEpochMs
-                            )
-                        }
-                    }
-                }
-            },
-            onDone = {
-                FileApexServices.settings.clipboard.setOptInPromptShown(true)
-                if (clipboardSharingEnabled) {
-                    com.fileapex.domain.clipboard.ClipboardPendingOptInStore.consume()?.let { pending ->
-                        coroutineScope.launch {
-                            com.fileapex.domain.clipboard.ClipboardShareCoordinator.applyInbound(
-                                senderDeviceId = pending.senderDeviceId,
-                                senderDeviceName = pending.senderDeviceName,
-                                senderPublicKey = pending.senderPublicKey,
-                                ciphertext = pending.ciphertext,
-                                capturedAtEpochMs = pending.capturedAtEpochMs
-                            )
-                        }
-                    }
-                } else {
-                    com.fileapex.domain.clipboard.ClipboardPendingOptInStore.clear()
-                }
-                onClipboardOptInConsumed()
-            }
         )
     }
     }

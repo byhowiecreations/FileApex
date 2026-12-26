@@ -34,6 +34,11 @@ class ExplorerRemoteManageTest {
     private val moveChoices = mutableListOf<NameConflictChoice?>()
     private val folders = mutableListOf<String>()
     private var moveFails = false
+    private val deletes = mutableListOf<String>()
+    private val restored = mutableListOf<String>()
+    private val lost = mutableSetOf<String>()
+    private var canRestore = true
+    private val selection = mutableListOf(a)
     private val refreshed = mutableListOf<Unit>()
     private val state = MutableStateFlow(ExplorerUiState(currentPath = "/d/sub", panePath = "/d/sub", contentFiles = listOf(a)))
 
@@ -44,8 +49,10 @@ class ExplorerRemoteManageTest {
     private val mutations: ExplorerMutationActions by lazy {
         val browser = BrowserCoordinator(target, FileTransferService(client = FileApexClient(localDeviceId = { "self-test" })))
         ExplorerMutationActions(
-            state, CoroutineScope(Job() + Dispatchers.Unconfined), target, browser, "/d", "peer", { refreshed += Unit }, { listOf(a) },
+            state, CoroutineScope(Job() + Dispatchers.Unconfined), target, browser, "/d", "peer", { refreshed += Unit }, { selection.toList() },
             remoteCalls = RemoteFileCalls(
+                delete = { _, path, _ -> deletes += path; if (canRestore) "t$path" else null },
+                restore = { _, token -> if (token in lost) error("gone") else restored += token },
                 rename = { _, path, name -> renames += path to name },
                 move = { _, path, directory, choice -> if (moveFails) error("boom") else { moves += path to directory; moveChoices += choice } },
                 createFolder = { _, path -> folders += path }
@@ -63,6 +70,33 @@ class ExplorerRemoteManageTest {
         waitFor { refreshed.isNotEmpty() }
         assertEquals(listOf("/d/a.txt" to "b.txt"), renames)
         assertFalse(refreshed.isEmpty())
+    }
+
+    @Test fun aRenameOnTheOtherDeviceCanBeUndone() {
+        mutations.renameItem(a, "b.txt")
+        waitFor { refreshed.isNotEmpty() }
+        mutations.undo(state.value.undo!!)
+        waitFor { refreshed.size == 2 }
+        assertEquals(listOf("/d/a.txt" to "b.txt", "/d/b.txt" to "a.txt"), renames)
+    }
+
+    @Test fun aDeleteOnTheOtherDeviceCanBeUndoneAndOneLostItemKeepsNoOtherAway() {
+        selection += RemoteFileItem("b.txt", "/d/b.txt", 1, 0, false, "text/plain")
+        mutations.deleteSelected()
+        waitFor { refreshed.isNotEmpty() }
+        assertEquals(listOf("/d/a.txt", "/d/b.txt"), deletes)
+        lost += "t/d/a.txt"
+        mutations.undo(state.value.undo!!)
+        waitFor { refreshed.size == 2 }
+        assertEquals(listOf("t/d/b.txt"), restored)
+        assertNotNull(state.value.errorMessage)
+    }
+
+    @Test fun anOlderDeviceThatCannotGiveItBackOffersNoUndo() {
+        canRestore = false
+        mutations.deleteItem(a)
+        waitFor { refreshed.isNotEmpty() }
+        assertNull(state.value.undo)
     }
 
     @Test fun anUnsafeNameIsRefusedBeforeAnythingIsSent() {
@@ -84,6 +118,28 @@ class ExplorerRemoteManageTest {
         waitFor { moves.size == 2 && !TransferClipboard.hasContent() }
         assertEquals(listOf("/d/a.txt" to "/d/sub", "/d/b.txt" to "/d/sub"), moves)
         assertFalse(TransferClipboard.hasContent())
+    }
+
+    @Test fun aMoveOnTheOtherDeviceCanBeUndone() {
+        TransferClipboard.cutAll(listOf(payload("peer", "/d/a.txt"), payload("peer", "/e/b.txt")))
+        mutations.pasteCut()
+        waitFor { state.value.undo != null }
+        moves.clear()
+        mutations.undo(state.value.undo!!)
+        waitFor { moves.size == 2 }
+        assertEquals(setOf("/d/sub/a.txt" to "/d", "/d/sub/b.txt" to "/e"), moves.toSet())
+    }
+
+    @Test fun aMoveThatReplacedOrTookAnotherNameThereIsNotOfferedForUndo() {
+        for (choice in listOf(NameConflictChoice.Replace, NameConflictChoice.KeepBoth)) {
+            cutWithAClash()
+            val before = refreshed.size
+            mutations.pasteCut()
+            waitFor { mutations.conflicts.ask.value != null }
+            mutations.conflicts.answer(choice, applyToAll = true)
+            waitFor { refreshed.size > before }
+            assertNull(state.value.undo)
+        }
     }
 
     @Test fun cutItemsOfAnotherDeviceAreNotMovedHere() {

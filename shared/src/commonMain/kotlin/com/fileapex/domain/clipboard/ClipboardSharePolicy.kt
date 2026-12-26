@@ -106,6 +106,9 @@ object ClipboardSharePolicy {
         )
     }
 
+    /** An older sender does not say; its links open where the person had turned sharing on, as they did before. */
+    fun opensReceivedLink(sharedOnPurpose: Boolean?, sharesOwnClipboard: Boolean): Boolean = sharedOnPurpose ?: sharesOwnClipboard
+
     fun isExpired(capturedAtEpochMs: Long, nowEpochMs: Long): Boolean {
         if (capturedAtEpochMs <= 0L) return true
         return nowEpochMs - capturedAtEpochMs >= PAYLOAD_TTL_MS

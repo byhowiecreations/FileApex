@@ -9,10 +9,9 @@ internal fun FileApexServer.isPathAllowed(absolutePath: String): Boolean {
     if (normalized == "/" || PathUtils.hasParentSegment(absolutePath)) return false
     // Resolved on disk, so a link must not lead out. The receive folder is this device's own choice and is always allowed.
     val inbox = receiveFolder()
-    val mediaInbox = com.fileapex.platform.DownloadsPaths.mediaInbox()
     return PathUtils.isConfinedOnDisk(absolutePath, root) ||
         (inbox.isNotBlank() && PathUtils.normalize(inbox) != "/" && PathUtils.isConfinedOnDisk(absolutePath, inbox)) ||
-        (!mediaInbox.isNullOrBlank() && PathUtils.normalize(mediaInbox) != "/" && PathUtils.isConfinedOnDisk(absolutePath, mediaInbox)) ||
+        com.fileapex.platform.DownloadsPaths.isTypeLanding(absolutePath) ||
         SharedDrives.holds(sharedVolumes(), absolutePath)
 }
 
@@ -31,7 +30,7 @@ internal fun FileApexServer.isDeletablePath(absolutePath: String): Boolean =
 internal fun FileApexServer.targetPathParam(call: io.ktor.server.application.ApplicationCall): String? {
     val raw = call.request.queryParameters["targetPath"]?.trim() ?: return null
     val landing = if (InboxTarget.isInbox(raw)) {
-        com.fileapex.platform.DownloadsPaths.landingFolder(raw, receiveFolder())
+        com.fileapex.platform.DownloadsPaths.landingFolder(raw, receiveFolder(), insideFolder = InboxTarget.namesFolder(raw))
     } else {
         receiveFolder()
     }

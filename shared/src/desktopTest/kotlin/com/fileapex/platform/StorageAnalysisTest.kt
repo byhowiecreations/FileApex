@@ -48,6 +48,20 @@ class StorageAnalysisTest {
         assertEquals(listOf("old.zip"), staleFiles(files, CleanupKind.Downloads, 90, now).map { it.name })
     }
 
+    @Test fun aJustReceivedFileWithAnOldDateIsRecentAndNotOffered() {
+        val day = 86_400_000L
+        val now = 400 * day
+        val received = StorageFileEntry("/s/Download/a.zip", "a.zip", 5, now - 300 * day, "", arrivedMillis = now - day)
+        assertEquals(listOf("a.zip"), recentFiles(listOf(received), now).map { it.name })
+        assertEquals(emptyList<StorageFileEntry>(), staleFiles(listOf(received), CleanupKind.Downloads, 90, now))
+    }
+
+    @Test fun ofCopiesWithTheSameDateTheOneThatWasHereFirstIsTheOldest() {
+        fun copy(path: String, arrived: Long) = StorageFileEntry(path, path, 100_000, 1_000L, "", arrivedMillis = arrived)
+        val group = findDuplicateGroups(listOf(copy("/r/received", 9_000L), copy("/r/original", 2_000L)), { _, _ -> "same" }).single()
+        assertEquals(listOf("/r/original", "/r/received"), group.files.map { it.path })
+    }
+
     @Test fun recentFilesAreTheNewestWithinTheLastMonth() {
         val day = 86_400_000L
         val now = 100 * day

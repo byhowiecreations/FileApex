@@ -72,6 +72,7 @@ class MultiCopyBroadcastEngine(
                             client.createDirectory(destination.host, destination.port, destination.absolutePath)
                         }
                     }
+                    verifiedSource.listingError?.let { throw it }
                 }.exceptionOrNull()
                 writerOutcomeFor(destination, failure)
             }
@@ -170,6 +171,7 @@ class MultiCopyBroadcastEngine(
                             remotePath = source.absolutePath,
                             localTargetPath = destination.absolutePath,
                             expectedSizeBytes = source.sizeBytes.takeIf { it > 0L },
+                            modifiedEpochMs = source.modifiedEpochMs,
                             onProgress = onProgress
                         )
                     }
@@ -188,6 +190,7 @@ class MultiCopyBroadcastEngine(
                             sourcePort = source.port,
                             sourcePath = source.absolutePath,
                             sizeBytes = source.sizeBytes,
+                            modifiedEpochMs = source.modifiedEpochMs,
                             host = destination.host,
                             port = destination.port,
                             remoteTargetPath = destination.absolutePath,
@@ -226,7 +229,8 @@ class MultiCopyBroadcastEngine(
                                 absolutePath = destination.absolutePath,
                                 chunks = chunkChannels[index],
                                 totalSize = totalBytes,
-                                sha256 = sha256
+                                sha256 = sha256,
+                                modifiedEpochMs = source.modifiedOnSource
                             )
                         }
                         is MultiCopyDestination.RemoteDevice -> {
@@ -240,7 +244,8 @@ class MultiCopyBroadcastEngine(
                                 totalSize = totalBytes,
                                 transactionId = destinationTransactions[destination.deviceId],
                                 transactionTimestampEpochMs = transactionTimestamp,
-                                sha256 = sha256
+                                sha256 = sha256,
+                                modifiedEpochMs = source.modifiedOnSource
                             )
                         }
                     }
@@ -323,7 +328,7 @@ class MultiCopyBroadcastEngine(
                 onProgress(written, source.sizeBytes)
             }
         }
-        SocketFileStreamer.finalizePart(partPath, resolved)
+        SocketFileStreamer.finalizePart(partPath, resolved, modifiedEpochMs = source.modifiedOnSource)
     }
 
     private suspend fun streamSource(
@@ -362,7 +367,8 @@ class MultiCopyBroadcastEngine(
         absolutePath: String,
         chunks: Channel<ByteArray>,
         totalSize: Long,
-        sha256: String
+        sha256: String,
+        modifiedEpochMs: Long
     ) {
         val resolved = UniqueFileNames.resolve(absolutePath)
         val partPath = SocketFileStreamer.partPathFor(resolved)
@@ -383,7 +389,7 @@ class MultiCopyBroadcastEngine(
                 throw IOException("Copy of ${resolved.substringAfterLast('/')} does not match the source")
             }
         }
-        SocketFileStreamer.finalizePart(partPath, resolved)
+        SocketFileStreamer.finalizePart(partPath, resolved, modifiedEpochMs = modifiedEpochMs)
     }
 
     private fun resultOf(fileName: String, outcomes: List<WriterOutcome>): MultiCopyResult =

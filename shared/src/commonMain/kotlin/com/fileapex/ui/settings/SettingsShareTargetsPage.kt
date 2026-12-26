@@ -36,12 +36,15 @@ import com.fileapex.ui.SettingsScreenLayoutMode
 import com.fileapex.ui.deviceOrderItemVisualOffsetPx
 import com.fileapex.ui.rememberDeviceOrderDragState
 
+private data class ShareTargetEntry(val id: String, val name: String)
+
 @Composable
 internal fun ShareTargetsSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Unit) {
     val sharing = FileApexServices.settings.sharing
     val order by sharing.shareTargetOrder.collectAsState()
     val devices by FileApexServices.deviceRepository.observeDevices().collectAsState(initial = emptyList())
-    val byName = devices.sortedBy { it.deviceName.lowercase() }
+    val entries = devices.sortedBy { it.deviceName.lowercase() }.map { ShareTargetEntry(it.deviceId, it.deviceName) } +
+        ShareTargetEntry(ShareTargetOrder.BULLETIN_BOARD, stringRes("bulletin_board"))
     val dragState = rememberDeviceOrderDragState()
     val defaultRowHeightPx = with(LocalDensity.current) { 56.dp.toPx() }
     var rowHeightPx by remember { mutableFloatStateOf(defaultRowHeightPx) }
@@ -68,21 +71,15 @@ internal fun ShareTargetsSettingsPage(layoutMode: SettingsScreenLayoutMode, onBa
                     Switch(
                         checked = order == null,
                         onCheckedChange = { automatic ->
-                            sharing.setShareTargetOrder(if (automatic) null else byName.map { it.deviceId })
+                            sharing.setShareTargetOrder(if (automatic) null else entries.map { it.id })
                         }
                     )
                 }
             )
             val chosen = order
-            if (devices.isEmpty()) {
-                Text(
-                    text = stringRes("share_targets_none"),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            } else if (chosen != null) {
-                val shown = ShareTargetOrder.arrange(chosen, byName) { it.deviceId }
-                val shownIds = shown.map { it.deviceId }
+            if (chosen != null) {
+                val shown = ShareTargetOrder.arrange(chosen, entries) { it.id }
+                val shownIds = shown.map { it.id }
                 DeviceOrderEdgeAutoScrollEffect(
                     dragState = dragState,
                     scrollState = scrollState,
@@ -94,8 +91,8 @@ internal fun ShareTargetsSettingsPage(layoutMode: SettingsScreenLayoutMode, onBa
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                 SettingsSectionLabel(stringRes("share_targets_shown"))
                 val reducedMotion = LocalReducedMotion.current
-                shown.forEachIndexed { index, device ->
-                    val isDragging = dragState.draggingDeviceId == device.deviceId
+                shown.forEachIndexed { index, entry ->
+                    val isDragging = dragState.draggingDeviceId == entry.id
                     val targetOffsetPx = deviceOrderItemVisualOffsetPx(
                         index = index,
                         dragState = dragState,
@@ -120,7 +117,7 @@ internal fun ShareTargetsSettingsPage(layoutMode: SettingsScreenLayoutMode, onBa
                             },
                         leadingContent = {
                             DeviceOrderDragHandle(
-                                deviceId = device.deviceId,
+                                deviceId = entry.id,
                                 startIndex = index,
                                 itemCount = shown.size,
                                 dragState = dragState,
@@ -130,23 +127,23 @@ internal fun ShareTargetsSettingsPage(layoutMode: SettingsScreenLayoutMode, onBa
                                 }
                             )
                         },
-                        headlineContent = { Text(device.deviceName) },
+                        headlineContent = { Text(entry.name) },
                         trailingContent = {
-                            TextButton(onClick = { sharing.setShareTargetOrder(ShareTargetOrder.exclude(shownIds, device.deviceId)) }) {
+                            TextButton(onClick = { sharing.setShareTargetOrder(ShareTargetOrder.exclude(shownIds, entry.id)) }) {
                                 Text(stringRes("share_targets_hide"))
                             }
                         }
                     )
                 }
-                val hidden = byName.filter { it.deviceId !in shownIds }
+                val hidden = entries.filter { it.id !in shownIds }
                 if (hidden.isNotEmpty()) {
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                     SettingsSectionLabel(stringRes("share_targets_hidden"))
-                    hidden.forEach { device ->
+                    hidden.forEach { entry ->
                         ListItem(
-                            headlineContent = { Text(device.deviceName) },
+                            headlineContent = { Text(entry.name) },
                             trailingContent = {
-                                TextButton(onClick = { sharing.setShareTargetOrder(ShareTargetOrder.include(shownIds, device.deviceId)) }) {
+                                TextButton(onClick = { sharing.setShareTargetOrder(ShareTargetOrder.include(shownIds, entry.id)) }) {
                                     Text(stringRes("share_targets_show"))
                                 }
                             }

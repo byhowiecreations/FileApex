@@ -27,6 +27,7 @@ import com.fileapex.drop.GuestDropHub
 import com.fileapex.drop.GuestLinkConsent
 import com.fileapex.i18n.stringRes
 import com.fileapex.ui.SettingsScreenLayoutMode
+import com.fileapex.ui.settings.RemovePhotoDataSwitch
 import com.fileapex.ui.settings.SettingsPageShell
 import com.fileapex.ui.theme.settingsCardColors
 import com.fileapex.ui.theme.settingsCardShape
@@ -69,6 +70,9 @@ fun ShareLinkSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Un
                         }
                     })
                 }
+            }
+            Card(Modifier.fillMaxWidth(), shape = shape, colors = settingsCardColors()) {
+                RemovePhotoDataSwitch(Modifier.padding(16.dp))
             }
         }
     }

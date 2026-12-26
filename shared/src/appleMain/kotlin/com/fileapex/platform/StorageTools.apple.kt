@@ -4,6 +4,7 @@ package com.fileapex.platform
 
 import com.fileapex.data.files.guessMimeType
 import com.fileapex.io.File
+import com.fileapex.io.arrivedAt
 import com.fileapex.io.lastModified
 import com.fileapex.io.listFiles
 import com.fileapex.io.name
@@ -65,7 +66,7 @@ internal fun walkStorageFiles(root: File, includeEmpty: Boolean = false): List<S
             if (child.name.startsWith(".")) continue
             if (child.isDirectory) visit(child)
             else if (child.isFile && (includeEmpty || child.length() > 0)) {
-                found += StorageFileEntry(child.path, child.name, child.length(), child.lastModified(), guessMimeType(child.name))
+                found += StorageFileEntry(child.path, child.name, child.length(), child.lastModified(), guessMimeType(child.name), child.arrivedAt())
             }
         }
     }
@@ -75,21 +76,8 @@ internal fun walkStorageFiles(root: File, includeEmpty: Boolean = false): List<S
 
 actual fun scanStorage(): StorageScan {
     val everything = walkStorageFiles(File(documentsDirectory()))
-    val grouped = HashMap<StorageCategory, MutableList<StorageFileEntry>>()
-    for (entry in everything) {
-        val category = StorageCategory.of(entry.name, entry.mimeType) ?: continue
-        grouped.getOrPut(category) { ArrayList() } += entry
-    }
-    val bySize = compareByDescending<StorageFileEntry> { it.sizeBytes }
-    return StorageScan(
-        usage = platformStorageUsage(),
-        byCategory = StorageCategory.entries.associateWith { (grouped[it] ?: emptyList<StorageFileEntry>()).sortedWith(bySize) },
-        largest = everything.sortedWith(bySize).take(LARGEST_FILES),
-        everything = everything
-    )
+    return storageScanOf(platformStorageUsage(), everything)
 }
-
-private const val LARGEST_FILES = 500
 
 actual fun listTrashed(): List<TrashedEntry> = appTrash.list()
 

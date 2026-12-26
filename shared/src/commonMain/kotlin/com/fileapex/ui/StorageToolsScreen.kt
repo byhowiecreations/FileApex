@@ -61,9 +61,17 @@ import com.fileapex.ui.tools.CleanupPage
 import com.fileapex.ui.tools.DuplicatesPage
 import com.fileapex.ui.tools.FileListPage
 import com.fileapex.ui.tools.FolderSizesPage
+import com.fileapex.ui.tools.folderWithDriveSlash
 import com.fileapex.ui.tools.ToolsHome
 import com.fileapex.ui.tools.TrashPage
 import com.fileapex.util.cancellableCatching
+import com.fileapex.platform.FolderScanner
+import com.fileapex.platform.fileDigest
+import com.fileapex.platform.folderScanner
+import com.fileapex.platform.without
+import com.fileapex.ui.tools.StorageFolderStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
@@ -139,27 +147,32 @@ internal data class Tile(val icon: ExplorerIcon, val label: String, val summary:
 
 /**
  * Storage analyser for the file manager: usage ring, per-type breakdown, folder sizes, duplicates,
- * cleanup suggestions, favorites and the trash. Replaces the explorer body while open.
+ * cleanup suggestions, favorites and the trash. Replaces the explorer body while open. On a computer it reads one folder,
+ * picked first; [startFolder] is the one offered.
  */
 @Composable
 internal fun StorageToolsScreen(
     onCopyItem: (RemoteFileItem) -> Unit,
     onSendItem: (RemoteFileItem) -> Unit,
+    startFolder: String,
     onClose: () -> Unit,
     onOpenFolder: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val root = remember { defaultStorageRoot().trimEnd('/') }
+    var root by remember { mutableStateOf(defaultStorageRoot().trimEnd('/')) }
     var page by remember { mutableStateOf<ToolsPage>(ToolsPage.Home) }
     var scan by remember { mutableStateOf<StorageScan?>(null) }
     var trash by remember { mutableStateOf<List<TrashedEntry>>(emptyList()) }
     var duplicates by remember { mutableStateOf<List<DuplicateGroup>?>(null) }
     var folderPath by remember { mutableStateOf(root) }
-    var loading by remember { mutableStateOf(true) }
+    var loading by remember { mutableStateOf(folderScanner == null) }
+    var scanning by remember { mutableStateOf<Job?>(null) }
+    var filesRead by remember { mutableStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
 
     fun reload() {
+        if (folderScanner != null) return
         scope.launch {
             loading = true
             val result = withContext(Dispatchers.IO) { cancellableCatching("StorageToolsScreen reload") { scanStorage() to listTrashed() } }
@@ -173,18 +186,46 @@ internal fun StorageToolsScreen(
         }
     }
 
-    val folders = remember(scan) { scan?.let { folderUsages(it.everything, root) }.orEmpty() }
+    fun readFolder(scanner: FolderScanner, picked: String) {
+        root = picked.replace('\\', '/').trimEnd('/')
+        folderPath = root
+        filesRead = 0
+        loading = true
+        error = null
+        scanning = scope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { cancellableCatching("StorageToolsScreen readFolder") { scanner.scan(picked) { filesRead = it } } }
+                result.onSuccess {
+                    scan = it
+                    duplicates = null
+                }.onFailure { error = UserFacingErrors.message(it, "storage_scan_failed") }
+            } finally {
+                loading = false
+            }
+        }
+    }
+    fun onTrashed(paths: Set<String>) {
+        if (folderScanner == null) return reload()
+        scan = scan?.without(paths)
+        duplicates = duplicates?.mapNotNull { group -> group.copy(files = group.files.filterNot { it.path in paths }).takeIf { it.files.size > 1 } }
+    }
+
+    val folders = remember(scan) { scan?.let { it.folders ?: folderUsages(it.everything, root) }.orEmpty() }
 
     LaunchedEffect(Unit) { reload() }
     LaunchedEffect(Unit) { StorageToolsEvents.changed.collect { reload() } }
     LaunchedEffect(page, scan) {
         val current = scan
         if (page == ToolsPage.Duplicates && duplicates == null && current != null) {
-            duplicates = withContext(Dispatchers.IO) { findDuplicateGroups(current.everything) }
+            duplicates = withContext(Dispatchers.IO) {
+                val here = folderScanner?.heldHere(current.everything) ?: current.everything
+                findDuplicateGroups(here, { path, bytes -> ensureActive(); fileDigest(path, bytes) })
+            }
         }
     }
     fun goBack() {
         when {
+            page == ToolsPage.Home && folderScanner != null && scan != null -> scan = null
             page == ToolsPage.Home -> onClose()
             page == ToolsPage.Folders && folderPath != root -> folderPath = folderPath.substringBeforeLast('/')
             else -> page = ToolsPage.Home
@@ -232,7 +273,14 @@ internal fun StorageToolsScreen(
                 }
             }
             val current = scan
+            val scanner = folderScanner
             when {
+                current == null && scanner != null -> StorageFolderStart(
+                    startFolder = startFolder,
+                    filesRead = filesRead.takeIf { loading },
+                    onScan = { readFolder(scanner, it) },
+                    onCancel = { scanning?.cancel() }
+                )
                 current == null && loading -> CenteredNote(stringRes("storage_scanning"))
                 current == null -> CenteredNote(error ?: stringRes("storage_scan_failed"))
                 else -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
@@ -241,26 +289,29 @@ internal fun StorageToolsScreen(
                     Column(pageModifier) {
                         when (val p = page) {
                             ToolsPage.Home -> ToolsHome(current, trash, wide, columns) { page = it }
-                            ToolsPage.Largest -> FileListPage(current.largest, scope, ::reload, onError = { error = it })
+                            ToolsPage.Largest -> FileListPage(current.largest, scope, ::onTrashed, onError = { error = it })
                             ToolsPage.Recent -> FileListPage(
-                                remember(current) { recentFiles(current.everything, currentTimeMillis()) }, scope, ::reload, onError = { error = it }
+                                remember(current) { recentFiles(current.everything, currentTimeMillis()) }, scope, ::onTrashed, onError = { error = it }
                             )
                             is ToolsPage.Category -> FileListPage(
-                                current.byCategory[p.category].orEmpty(), scope, ::reload, onError = { error = it }
+                                current.byCategory[p.category].orEmpty(), scope, ::onTrashed, onError = { error = it }
                             )
-                            ToolsPage.Duplicates -> DuplicatesPage(duplicates, scope, ::reload) { error = it }
+                            ToolsPage.Duplicates -> DuplicatesPage(duplicates, scope, ::onTrashed) { error = it }
                             ToolsPage.Folders -> FolderSizesPage(
                                 folders, folderPath, root,
                                 onDrill = { folderPath = it },
-                                onOpenFolder = onOpenFolder
+                                onOpenFolder = { onOpenFolder(folderWithDriveSlash(it)) }
                             )
-                            is ToolsPage.Cleanup -> CleanupPage(p.kind, current, scope, ::reload) { error = it }
+                            is ToolsPage.Cleanup -> CleanupPage(p.kind, current, scope, ::onTrashed) { error = it }
                             ToolsPage.Trash -> TrashPage(trash, scope, ::reload) { error = it }
                         }
                     }
                 }
             }
-            error?.takeIf { scan != null }?.let {
+            current?.unreadableFolders?.takeIf { it > 0 }?.let {
+                Text(stringRes("storage_unreadable", it), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp))
+            }
+            error?.takeIf { scan != null || folderScanner != null }?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp))
             }
         }

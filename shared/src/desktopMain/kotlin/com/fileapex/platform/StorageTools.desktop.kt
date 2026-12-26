@@ -2,8 +2,7 @@ package com.fileapex.platform
 
 import com.fileapex.util.cancellableCatching
 
-// Storage tools ship on Android first; the explorer hides the Tools button here.
-actual fun storageToolsSupported(): Boolean = false
+actual fun storageToolsSupported(): Boolean = true
 
 actual fun queryStorageUsage(): StorageUsage {
     val root = java.io.File(System.getProperty("user.home").orEmpty())
@@ -11,8 +10,8 @@ actual fun queryStorageUsage(): StorageUsage {
     return StorageUsage(totalBytes = total, usedBytes = (total - root.usableSpace).coerceAtLeast(0L))
 }
 
-actual fun scanStorage(): StorageScan =
-    StorageScan(queryStorageUsage(), StorageCategory.entries.associateWith { emptyList() }, emptyList())
+// A computer is read one folder at a time through folderScanner, and its trash stays the system's.
+actual fun scanStorage(): StorageScan = storageScanOf(queryStorageUsage(), emptyList())
 
 actual fun listTrashed(): List<TrashedEntry> = emptyList()
 

@@ -130,7 +130,8 @@ class ExplorerTransferManager(
                                 host = target.host,
                                 port = target.port,
                                 isDirectory = false,
-                                relativeDestPath = item.name
+                                relativeDestPath = item.name,
+                                modifiedEpochMs = item.lastModified
                             )
                         )
                     }

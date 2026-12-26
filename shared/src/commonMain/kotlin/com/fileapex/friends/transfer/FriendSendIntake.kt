@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 
 /** Decides what a friend send accepts and why anything is dropped, so no send disappears without a reason in the log. */
 object FriendSendIntake {
-    enum class Drop { NO_FRIEND, NOTHING_CHOSEN, NOT_A_FILE, UNAVAILABLE }
+    enum class Drop { NO_FRIEND, NOTHING_CHOSEN, NOT_A_FILE, UNAVAILABLE, PHOTO_NOT_CLEANED }
 
     class Plan(val files: List<File>, val drops: List<Drop>) {
         /** Reasons and counts only: a path or a file name is the user's data and stays out of the log. */
@@ -20,11 +20,11 @@ object FriendSendIntake {
     fun plan(friendKnown: Boolean, paths: List<String>, available: Boolean = true): Plan = planFiles(friendKnown, paths.map { File(it) }, available)
 
     /** Blocking: checks every file, so callers run it on an I/O dispatcher. */
-    fun planFiles(friendKnown: Boolean, files: List<File>, available: Boolean = true): Plan = when {
+    fun planFiles(friendKnown: Boolean, files: List<File>, available: Boolean = true, photosNotCleaned: Int = 0): Plan = when {
         !available -> Plan(emptyList(), listOf(Drop.UNAVAILABLE))
         !friendKnown -> Plan(emptyList(), listOf(Drop.NO_FRIEND))
-        files.isEmpty() -> Plan(emptyList(), listOf(Drop.NOTHING_CHOSEN))
-        else -> files.partition { it.isFile && it.canRead() }.let { (kept, rest) -> Plan(kept, rest.map { Drop.NOT_A_FILE }) }
+        files.isEmpty() && photosNotCleaned == 0 -> Plan(emptyList(), listOf(Drop.NOTHING_CHOSEN))
+        else -> files.partition { it.isFile && it.canRead() }.let { (kept, rest) -> Plan(kept, rest.map { Drop.NOT_A_FILE } + List(photosNotCleaned) { Drop.PHOTO_NOT_CLEANED }) }
     }
 
     private val droppedInternal = MutableSharedFlow<Drop>(extraBufferCapacity = 4)
@@ -36,8 +36,8 @@ object FriendSendIntake {
     suspend fun accept(friendKnown: Boolean, paths: List<String>, available: Boolean = true): List<File> =
         acceptFiles(friendKnown, paths.map { File(it) }, available)
 
-    suspend fun acceptFiles(friendKnown: Boolean, files: List<File>, available: Boolean = true): List<File> {
-        val plan = withContext(Dispatchers.IO) { planFiles(friendKnown, files, available) }
+    suspend fun acceptFiles(friendKnown: Boolean, files: List<File>, available: Boolean = true, photosNotCleaned: Int = 0): List<File> {
+        val plan = withContext(Dispatchers.IO) { planFiles(friendKnown, files, available, photosNotCleaned) }
         println("FriendsHub: ${plan.logLine()}")
         plan.drops.distinct().forEach { droppedInternal.emit(it) }
         return plan.files

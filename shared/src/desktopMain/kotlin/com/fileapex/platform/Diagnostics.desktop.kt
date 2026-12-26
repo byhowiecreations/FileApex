@@ -91,11 +91,7 @@ actual object Diagnostics {
                 os.contains("windows") -> {
                     ProcessBuilder("explorer.exe", "/select,\"${file.absolutePath}\"").start()
                 }
-                else -> {
-                    if (java.awt.Desktop.isDesktopSupported() && java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.OPEN)) {
-                        java.awt.Desktop.getDesktop().open(file.parentFile)
-                    }
-                }
+                else -> DesktopOpen.file(file.parentFile)
             }
         }
     }

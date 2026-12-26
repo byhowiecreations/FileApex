@@ -24,8 +24,8 @@ object LocalRecursiveSearch {
         maxDepth: Int = 8,
         maxResults: Int = 400
     ): LocalSearchListing {
-        val needle = query.trim()
-        if (needle.isEmpty() || rootPath.isBlank()) return LocalSearchListing()
+        val wanted = SearchQuery.parse(query)
+        if (wanted.isEmpty || rootPath.isBlank()) return LocalSearchListing()
         val root = File(rootPath)
         if (!root.exists() || !root.isDirectory) return LocalSearchListing()
 
@@ -45,11 +45,12 @@ object LocalRecursiveSearch {
                 if (isSymlink) continue
 
                 val isDir = child.isDirectory
-                if (name.contains(needle, ignoreCase = true)) {
+                val sizeBytes = if (isDir) null else child.length()
+                if (wanted.matches(listOf(name), name.takeUnless { isDir }, sizeBytes)) {
                     val item = RemoteFileItem(
                         name = name,
                         absolutePath = child.absolutePath,
-                        sizeBytes = if (isDir) 0L else child.length(),
+                        sizeBytes = sizeBytes ?: 0L,
                         lastModified = child.lastModified(),
                         isDirectory = isDir,
                         mimeType = if (isDir) "inode/directory" else guessMimeType(name)

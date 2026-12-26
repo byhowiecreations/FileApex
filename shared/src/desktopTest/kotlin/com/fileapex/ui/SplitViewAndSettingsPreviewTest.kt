@@ -4,6 +4,7 @@ import com.fileapex.data.settings.ExplorerViewMode
 import com.fileapex.data.settings.AppTheme
 import com.fileapex.data.settings.DesktopNavPosition
 import com.fileapex.presentation.BrowseTarget
+import com.fileapex.presentation.explorer.FolderSide
 import com.fileapex.ui.adaptive.SimpleDestination
 import com.fileapex.ui.adaptive.simple.SimpleHomeSplitState
 import com.fileapex.ui.adaptive.simple.SimpleSplitViewPolicy
@@ -120,6 +121,14 @@ class SplitViewAndSettingsPreviewTest {
 class SplitPaneOrderTest {
     private val local = BrowseTarget.Local("local", "This device", "/")
     private val remote = BrowseTarget.Remote("fx-peer", "Peer", "10.0.0.9", 8443, "/")
+
+    @Test
+    fun `Compare calls the upper or left folder A`() {
+        val here = FolderSide(BrowseTarget.Local("me", "Me", "/"), "/here")
+        val there = FolderSide(BrowseTarget.Remote("p", "Peer", "10.0.0.5", 1, "/"), "/there")
+        assertEquals(here to there, ExplorerSplitPolicy.asShown(primary = here, secondary = there))
+        assertEquals(here to there, ExplorerSplitPolicy.asShown(primary = there, secondary = here))
+    }
 
     @Test
     fun `opened local pane stays first next to a remote pane`() {

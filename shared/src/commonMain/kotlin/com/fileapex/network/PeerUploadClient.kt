@@ -2,6 +2,8 @@ package com.fileapex.network
 
 import com.fileapex.concurrent.updateAndGet
 import com.fileapex.i18n.AppI18n
+import com.fileapex.io.File
+import com.fileapex.io.lastModified
 import com.fileapex.network.FileApexClient.Companion.PEER_CONNECT_TIMEOUT_MS
 import com.fileapex.network.FileApexClient.Companion.PEER_REQUEST_TIMEOUT_MS
 import com.fileapex.network.FileApexClient.Companion.TRANSFER_IDLE_TIMEOUT_MS
@@ -32,7 +34,7 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
         remoteTargetPath: String,
         expectedSizeBytes: Long = 0L,
         transactionId: String = "", backup: Boolean = false,
-        sha256: String = ""
+        sha256: String = "", modifiedEpochMs: Long = 0L
     ): Long {
         return cancellableCatching("asking the receiver which bytes it already has") {
             PeerLanHttpPolicy.ensureRoute(host)
@@ -52,6 +54,7 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
                             if (transactionId.isNotBlank()) put(TransferResumeProtocol.TRANSACTION_ID_QUERY, transactionId)
                             if (backup) put("backup", "1")
                             if (sha256.isNotBlank()) put(TransferResumeProtocol.SHA256_QUERY, sha256)
+                            if (modifiedEpochMs > 0L) put(TransferResumeProtocol.MODIFIED_QUERY, modifiedEpochMs.toString())
                         }
                     )
                 ),
@@ -99,6 +102,7 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
         val totalSize = SystemFileSystem.metadataOrNull(source)?.size?.coerceAtLeast(0L) ?: 0L
         val txTimestamp = transactionTimestampEpochMs ?: TimeUtils.now()
         val fileSha256 = com.fileapex.platform.fileDigest(localSourcePath, -1L).orEmpty()
+        val modified = File(localSourcePath).lastModified()
         val segments = TransferRuntime.segmentsFor(totalSize)
         if (!backup && segments > 1 && capabilities.of(host, port).segmentedUpload) {
             uploadSegmented(
@@ -110,6 +114,7 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
                 transactionId = transactionId?.takeIf { it.isNotBlank() } ?: generateDeviceId(),
                 transactionTimestamp = txTimestamp,
                 sha256 = fileSha256,
+                modifiedEpochMs = modified,
                 onProgress = onProgress
             ) { start, end, pathWithQuery, onSent ->
                 peerHttpUploadFromFile(
@@ -133,7 +138,7 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
             if (attempt > 0) {
                 delay(TransferResumeProtocol.RETRY_DELAY_MS * attempt)
             }
-            val offset = (if (attempt == 0 && knownResumeOffset != null) knownResumeOffset else queryUploadResumeOffset(host, port, remoteTargetPath, totalSize, txId, backup, fileSha256))
+            val offset = (if (attempt == 0 && knownResumeOffset != null) knownResumeOffset else queryUploadResumeOffset(host, port, remoteTargetPath, totalSize, txId, backup, fileSha256, modified))
                 .coerceAtMost(totalSize)
             if (offset >= totalSize && totalSize > 0L) {
                 onProgress?.invoke(totalSize, totalSize)
@@ -156,7 +161,8 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
                                 transactionId = txId,
                                 transactionTimestamp = txTimestamp,
                                 backup = backup,
-                                sha256 = fileSha256
+                                sha256 = fileSha256,
+                                modifiedEpochMs = modified
                             )
                         ),
                         contentType = "application/octet-stream",
@@ -199,6 +205,7 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
         transactionId: String,
         transactionTimestamp: Long,
         sha256: String = "",
+        modifiedEpochMs: Long = 0L,
         onProgress: ((sentBytes: Long, totalBytes: Long) -> Unit)?,
         sendRange: suspend (start: Long, end: Long, pathWithQuery: String, onSent: (Long) -> Unit) -> PeerBoundHttpResponse?
     ) {
@@ -279,6 +286,7 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
                             extra = buildMap {
                                 put(TransferResumeProtocol.TIMESTAMP_QUERY, transactionTimestamp.toString())
                                 if (sha256.isNotBlank()) put(TransferResumeProtocol.SHA256_QUERY, sha256)
+                                if (modifiedEpochMs > 0L) put(TransferResumeProtocol.MODIFIED_QUERY, modifiedEpochMs.toString())
                             }
                         ),
                         body = "",
@@ -440,7 +448,8 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
         totalSize: Long? = null,
         transactionId: String? = null,
         transactionTimestampEpochMs: Long? = null,
-        sha256: String = ""
+        sha256: String = "",
+        modifiedEpochMs: Long = 0L
     ) {
         PeerLanHttpPolicy.ensureRoute(host)
         val txId = transactionId.orEmpty()
@@ -458,7 +467,8 @@ class PeerUploadClient internal constructor(private val http: FileApexClient, pr
                     totalSize = totalSize ?: contentLength,
                     transactionId = txId,
                     transactionTimestamp = txTimestamp,
-                    sha256 = sha256
+                    sha256 = sha256,
+                    modifiedEpochMs = modifiedEpochMs
                 )
             ),
             contentType = "application/octet-stream",

@@ -167,6 +167,9 @@ object TransferResumeProtocol {
     const val SENDER_DEVICE_ID_QUERY = "senderId"
     const val SHA256_QUERY = "sha256"
 
+    /** When the file was last changed on the sending device, in epoch milliseconds. Older devices do not send or read it. */
+    const val MODIFIED_QUERY = "mtime"
+
     const val MAX_ATTEMPTS = 4
     const val RETRY_DELAY_MS = 750L
 

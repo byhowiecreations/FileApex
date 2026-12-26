@@ -8,6 +8,11 @@ import com.fileapex.i18n.UserFacingErrors
 import com.fileapex.domain.share.IncomingShareFile
 import com.fileapex.domain.share.IncomingSharePayload
 import com.fileapex.domain.share.hasResolvedPaths
+import com.fileapex.domain.share.BulletinSharePost
+import com.fileapex.domain.share.isReady
+import com.fileapex.domain.share.isText
+import com.fileapex.data.settings.ShareTargetOrder
+import com.fileapex.domain.clipboard.ClipboardShareCoordinator
 import com.fileapex.domain.transfer.MultiCopyDeviceOption
 import com.fileapex.domain.transfer.MultiCopySource
 import com.fileapex.domain.transfer.verifiedFromDisk
@@ -25,6 +30,7 @@ data class ShareSendUiState(
     val isPreparing: Boolean = true,
     val options: List<MultiCopyDeviceOption> = emptyList(),
     val selectedDeviceIds: Set<String> = emptySet(),
+    val bulletinSelected: Boolean = false,
     val onlineDeviceIds: Set<String> = emptySet(),
     val isSending: Boolean = false,
     val statusMessage: String? = null,
@@ -45,13 +51,14 @@ class ShareSendViewModel(
     private val transferManager = FileApexServices.transferManager
     private var payload: IncomingSharePayload = payload
     private var directSendStarted = false
+    private val bulletinPost = BulletinSharePost()
 
     private val _uiState = MutableStateFlow(
         ShareSendUiState(
             fileNames = payload.files.map { it.fileName },
             isPreparing = true,
             isDirectSend = !directTargetDeviceId.isNullOrBlank(),
-            filesReady = payload.hasResolvedPaths
+            filesReady = payload.isReady
         )
     )
     val uiState: StateFlow<ShareSendUiState> = _uiState.asStateFlow()
@@ -60,7 +67,7 @@ class ShareSendViewModel(
         val targetId = directTargetDeviceId?.trim().orEmpty()
         if (targetId.isEmpty()) {
             prepareDestinations()
-        } else if (payload.hasResolvedPaths) {
+        } else if (payload.isReady) {
             directSendStarted = true
             sendDirectToDevice(targetId)
         }
@@ -69,7 +76,7 @@ class ShareSendViewModel(
     /** Staging finishes after the sheet is already on screen. Paths arrive here. */
     fun updatePayload(next: IncomingSharePayload) {
         payload = next
-        val ready = next.hasResolvedPaths
+        val ready = next.isReady
         _uiState.update { it.copy(fileNames = next.files.map { file -> file.fileName }, filesReady = ready) }
         val targetId = directTargetDeviceId?.trim().orEmpty()
         if (ready && targetId.isNotEmpty() && !directSendStarted) {
@@ -100,13 +107,68 @@ class ShareSendViewModel(
         }
     }
 
+    fun toggleBulletin() {
+        _uiState.update { it.copy(bulletinSelected = !it.bulletinSelected) }
+    }
+
     fun send() {
         val state = _uiState.value
-        if (state.isSending || state.selectedDeviceIds.isEmpty()) return
+        if (state.isSending) return
         val selected = state.options.filter { it.deviceId in state.selectedDeviceIds }
-        if (selected.isEmpty()) return
+        if (selected.isEmpty() && !state.bulletinSelected) return
+        _uiState.update { it.copy(isSending = true, errorMessage = null, statusMessage = AppI18n.t("sending")) }
         viewModelScope.launch {
-            runSend(selected)
+            if (state.bulletinSelected && !postToBulletin(finishes = selected.isEmpty())) return@launch
+            when {
+                selected.isEmpty() -> Unit
+                payload.isText -> sendText(selected)
+                else -> runSend(selected)
+            }
+        }
+    }
+
+    private suspend fun postToBulletin(finishes: Boolean): Boolean =
+        cancellableCatching("ShareSendViewModel postToBulletin") { bulletinPost.post(payload) }.fold(
+            onSuccess = {
+                recordDirectShareTargetUsed(ShareTargetOrder.BULLETIN_BOARD)
+                _uiState.update {
+                    it.copy(
+                        bulletinSelected = false,
+                        isSending = !finishes,
+                        sendCompleted = finishes,
+                        statusMessage = AppI18n.t("posted_to_bulletin")
+                    )
+                }
+                true
+            },
+            onFailure = { error ->
+                _uiState.update {
+                    it.copy(isSending = false, statusMessage = null, errorMessage = UserFacingErrors.message(error, "could_not_post_bulletin"))
+                }
+                false
+            }
+        )
+
+    private suspend fun sendText(selected: List<MultiCopyDeviceOption>) {
+        var failure: String? = null
+        val failedIds = mutableSetOf<String>()
+        selected.forEach { option ->
+            cancellableCatching("ShareSendViewModel sendText") {
+                ClipboardShareCoordinator.sendPlaintextToDevice(option.deviceId, payload.text)
+            }.onFailure { error ->
+                failedIds += option.deviceId
+                failure = UserFacingErrors.message(error, "send_failed")
+            }
+        }
+        ShareSendUsageTracker.recordSuccessfulPeerSends(selected, failedIds)
+        _uiState.update {
+            it.copy(
+                isSending = false,
+                selectedDeviceIds = failedIds,
+                sendCompleted = failedIds.isEmpty(),
+                statusMessage = AppI18n.t("sent").takeIf { failedIds.isEmpty() },
+                errorMessage = failure
+            )
         }
     }
 
@@ -133,7 +195,10 @@ class ShareSendViewModel(
                             isPreparing = false,
                             options = options,
                             onlineDeviceIds = onlineIds,
-                            statusMessage = "${AppI18n.plural("file_count", payload.files.size, payload.files.size.toString())} · ${AppI18n.plural("n_paired_devices", options.size, options.size.toString())}"
+                            statusMessage = listOfNotNull(
+                                AppI18n.plural("file_count", payload.files.size, payload.files.size.toString()).takeUnless { payload.isText },
+                                AppI18n.plural("n_paired_devices", options.size, options.size.toString())
+                            ).joinToString(" · ")
                         )
                     }
                 },
@@ -165,11 +230,15 @@ class ShareSendViewModel(
                 transferManager.resolveRemoteDeviceOptionsForImmediateSend(listOf(deviceId))
             }.fold(
                 onSuccess = { selected ->
-                    runSend(
-                        selected,
-                        recordDirectShareOnSuccess = deviceId,
-                        skipTransferPrepare = true
-                    )
+                    if (payload.isText) {
+                        sendText(selected)
+                    } else {
+                        runSend(
+                            selected,
+                            recordDirectShareOnSuccess = deviceId,
+                            skipTransferPrepare = true
+                        )
+                    }
                 },
                 onFailure = { error ->
                     _uiState.update {
@@ -246,6 +315,7 @@ class ShareSendViewModel(
         )
 
     private fun cleanupStaging() {
+        if (bulletinPost.holdsFiles) return
         ShareStagingCleanup.deleteSessionRootsForPaths(
             payload.files.map { it.absolutePath }
         )

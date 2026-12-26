@@ -60,7 +60,6 @@ object FileApexAndroidBootstrap {
             initAndroidTransferReceiveNotifier(appContext)
             initAndroidDocumentThumbnails(appContext)
             initAndroidNoteReceiveNotifier(appContext)
-            initAndroidClipboardOptInNotifier(appContext)
             initAndroidDriveRelayNotifier(appContext)
             com.fileapex.friends.initAndroidFriendsNotifier(appContext)
             initAndroidBriefToast(appContext)

@@ -432,6 +432,12 @@ class SimpleHomeUpdatePolicyTest {
     }
 
     @Test
+    fun `the file views leave the Bulletin Board button out of the top bar`() {
+        val with = SimpleDestination.entries.filter(SimpleTopBarPolicy::showBulletinButton)
+        assertEquals(listOf(SimpleDestination.Home, SimpleDestination.Info, SimpleDestination.Settings), with)
+    }
+
+    @Test
     fun `Left hamburger hidden without deletion, CheckBox Select across themes, Device details above chip, and large device name`() {
         assertFalse(SimpleTopBarPolicy.showLeftMenuButton)
         val topBarSrc = java.io.File("src/commonMain/kotlin/com/fileapex/ui/adaptive/simple/SimpleTopBar.kt").readText()

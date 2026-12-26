@@ -47,6 +47,16 @@ class ShareOtherDrivesSettingTest {
     }
 
     @Test
+    fun aFolderPerFileTypeIsKeptAndCanBeTakenBack() {
+        val store = MemoryKvStore()
+        val images = com.fileapex.platform.StorageCategory.Images
+        BaseAppSettings(store).sharing.setReceiveTypeFolder(images, "/Volumes/Backup/Photos")
+        org.junit.Assert.assertEquals(mapOf(images to "/Volumes/Backup/Photos"), BaseAppSettings(store).sharing.receiveTypeFolders.value)
+        BaseAppSettings(store).sharing.setReceiveTypeFolder(images, "")
+        assertTrue(BaseAppSettings(store).sharing.receiveTypeFolders.value.isEmpty())
+    }
+
+    @Test
     fun saveMediaToDcimDefaultsOffAndPersists() {
         val store = MemoryKvStore()
         val settings = BaseAppSettings(store)

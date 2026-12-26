@@ -7,7 +7,9 @@ import com.fileapex.concurrent.withLock
 import com.fileapex.platform.MediaScanHooks
 import com.fileapex.platform.UniqueFileNames
 import com.fileapex.util.cancellableCatching
+import com.fileapex.util.TimeUtils
 import com.fileapex.util.deleteLogged
+import com.fileapex.util.logFailureOnce
 
 object SocketFileStreamer {
     const val BUFFER_BYTES = 256 * 1024
@@ -15,6 +17,7 @@ object SocketFileStreamer {
 
     /** Free space left on the receiving volume after an upload, so one transfer cannot fill the disk. */
     const val DISK_RESERVE_BYTES = 256L * 1024 * 1024
+    private const val CLOCK_LEEWAY_MS = 86_400_000L
 
     /** False when [incomingBytes] plus the reserve would not fit where [path] is going to be written. */
     fun hasRoomFor(path: String, incomingBytes: Long): Boolean {
@@ -121,7 +124,14 @@ object SocketFileStreamer {
 
     private val finalizeLock = Lock()
 
-    fun finalizePart(partPath: String, preferredFinalPath: String, overwrite: Boolean = false): String {
+    /** Gives [file] the date it had where it came from; one that is unknown or not possible is left out. */
+    fun keepDate(file: File, modifiedEpochMs: Long) {
+        // A clock that is a little ahead is fine; a date far in the future would keep the file on top of every list.
+        if (modifiedEpochMs !in 1..TimeUtils.now() + CLOCK_LEEWAY_MS) return
+        if (!file.setLastModified(modifiedEpochMs)) logFailureOnce("SocketFileStreamer: keeping a file's date", IOException("not possible here"))
+    }
+
+    fun finalizePart(partPath: String, preferredFinalPath: String, overwrite: Boolean = false, modifiedEpochMs: Long = 0L): String {
         // Picking the free name and moving onto it must be one step: two uploads of the same
         // name finishing together would otherwise both pick the same free name.
         finalizeLock.withLock {
@@ -132,10 +142,12 @@ object SocketFileStreamer {
             if (overwrite) {
                 // One step: when it fails, the earlier copy is still whole.
                 moveFile(part, dest, replaceExisting = true, atomic = false)
+                keepDate(dest, modifiedEpochMs)
                 MediaScanHooks.notifyWritten(destPath)
                 return destPath
             }
             if (part.renameTo(dest)) {
+                keepDate(dest, modifiedEpochMs)
                 MediaScanHooks.notifyWritten(destPath)
                 return destPath
             }
@@ -151,6 +163,7 @@ object SocketFileStreamer {
                 }
             }
             part.delete()
+            keepDate(dest, modifiedEpochMs)
             MediaScanHooks.notifyWritten(destPath)
             return destPath
         }

@@ -16,12 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -80,18 +74,22 @@ internal fun ExplorerScope.ExplorerBodyOverlays() {
             }
         }
         NameConflictDialog(viewModel.mutations.conflicts)
-        frame.renameRequest?.let { item ->
-            var name by remember(item.id) { mutableStateOf(TextFieldValue(item.name, TextRange(0, item.name.substringBeforeLast('.').length))) }
-            ItemNameDialog(
-                titleKey = "rename",
-                text = name,
-                onTextChange = { name = it },
-                onDismiss = { frame.renameRequest = null },
-                onConfirm = {
-                    frame.renameRequest = null
-                    viewModel.renameItem(item, name.text)
+        if (frame.renameRequest.size > 1) {
+            BulkRenameDialog(
+                items = frame.renameRequest,
+                taken = (state.contentDirectories + state.contentFiles).mapTo(HashSet()) { it.name },
+                onDismiss = { frame.renameRequest = emptyList() },
+                onConfirm = { wanted ->
+                    frame.renameRequest = emptyList()
+                    viewModel.mutations.renameItems(wanted)
                 }
             )
+        }
+        frame.renameRequest.singleOrNull()?.let { item ->
+            RenameItemDialog(item, onDismiss = { frame.renameRequest = emptyList() }) { name ->
+                frame.renameRequest = emptyList()
+                viewModel.renameItem(item, name)
+            }
         }
     } } }
 }

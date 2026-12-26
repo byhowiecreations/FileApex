@@ -250,7 +250,7 @@ func TestATransferCancelledDuringItsChecksumIsNotStored(t *testing.T) {
 	target := filepath.Join(node.inboxDir(), "a.bin")
 	part := writePart(t, target, "tx-1")
 	node.cancelledUploads.mark("host-1", "tx-1")
-	if _, err := node.storeUpload(part, target, false, "tx-1", "host-1", 1000); !errors.Is(err, errUploadCancelled) {
+	if _, err := node.storeUpload(part, target, false, "tx-1", "host-1", 1000, 0); !errors.Is(err, errUploadCancelled) {
 		t.Fatalf("err = %v", err)
 	}
 	if names := inboxNames(t, node); len(names) != 0 {

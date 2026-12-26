@@ -167,6 +167,22 @@ private class RawInflater : AutoCloseable {
     }
 }
 
+internal actual class EntryInflater : AutoCloseable {
+    private val inflater = RawInflater()
+    private var ended = false
+    actual val finished: Boolean get() = ended
+    actual val consumed: Int get() = inflater.consumed
+
+    actual fun inflate(input: ByteArray, offset: Int, length: Int, output: ByteArray): Int {
+        val status = inflater.run(input, offset, length, output)
+        if (status != Z_OK && status != Z_STREAM_END && status != Z_BUF_ERROR) throw refused("entry is damaged")
+        ended = status == Z_STREAM_END
+        return inflater.produced
+    }
+
+    actual override fun close() = inflater.close()
+}
+
 private class RawDeflater : AutoCloseable {
     private val stream = nativeHeap.alloc<z_stream>()
 

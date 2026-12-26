@@ -44,7 +44,9 @@ data class DriveLedgerEntry(
     val relativeDestPath: String = "",
     val noteId: String = "",
     /** Set when the Drive file is encrypted; [sizeBytes] is then the encrypted size. */
-    val encryption: DriveEntryEncryption? = null
+    val encryption: DriveEntryEncryption? = null,
+    /** When the sender's file was last changed; 0 when an older device sent it. */
+    val modifiedEpochMs: Long = 0L
 ) {
     fun isRetrievedBy(deviceId: String): Boolean {
         if (deviceId.isBlank()) return false

@@ -7,6 +7,8 @@ import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fileapex.cloud.currentPlatformLabel
@@ -138,7 +140,7 @@ internal fun SettingsPageScope.PagesGeneral() {
                         whyText = stringRes("install_packages_disclosure_why"),
                         layoutMode = layoutMode,
                         onBack = goUp,
-                        onAgree = { viewModel.setInstallPackagesDisclosureAcknowledged(true) }
+                        onAgree = { viewModel.clipboard.setInstallPackagesDisclosureAcknowledged(true) }
                     )
                 } else {
                     CheckForUpdatesSettingsPage(
@@ -232,26 +234,36 @@ internal fun SettingsPageScope.PagesClipboard() {
     with(this) {
         when (page) {
         SettingsPage.Clipboard -> {
-            if (!state.clipboardDisclosureAcknowledged) {
+            // Only sharing reads this clipboard, so only turning it on asks; receiving can be changed without agreeing.
+            var askingToShare by remember { mutableStateOf(false) }
+            val unacknowledgedSharing = state.clipboardSharingEnabled && !state.clipboardDisclosureAcknowledged
+            if (askingToShare || unacknowledgedSharing) {
                 DisclosureScreen(
                     title = stringRes("clipboard_disclosure_title"),
                     icon = Icons.Filled.ContentPaste,
                     whatText = stringRes("clipboard_disclosure_what"),
                     whyText = stringRes("clipboard_disclosure_why"),
                     layoutMode = layoutMode,
-                    onBack = goUp,
-                    onAgree = { viewModel.setClipboardDisclosureAcknowledged(true) }
+                    onBack = { if (askingToShare) askingToShare = false else goUp() },
+                    onAgree = {
+                        viewModel.clipboard.setClipboardDisclosureAcknowledged(true)
+                        if (askingToShare) viewModel.clipboard.setClipboardSharing(true)
+                        askingToShare = false
+                    }
                 )
             } else {
                 ClipboardSettingsPage(
                     state = state,
                     layoutMode = layoutMode,
                     onBack = goUp,
-                    onToggle = viewModel::setClipboardSharing,
-                    onToggleViaCellular = viewModel::setClipboardViaCellular,
-                    onToggleSendNotification = viewModel::setClipboardSendNotification,
-                    onToggleAutoSend = viewModel::setClipboardAutoSend,
-                    onToggleImages = viewModel::setClipboardImages,
+                    onToggleReceive = viewModel.clipboard::setClipboardReceive,
+                    onToggle = { enabled ->
+                        if (enabled && !state.clipboardDisclosureAcknowledged) askingToShare = true else viewModel.clipboard.setClipboardSharing(enabled)
+                    },
+                    onToggleViaCellular = viewModel.clipboard::setClipboardViaCellular,
+                    onToggleSendNotification = viewModel.clipboard::setClipboardSendNotification,
+                    onToggleAutoSend = viewModel.clipboard::setClipboardAutoSend,
+                    onToggleImages = viewModel.clipboard::setClipboardImages,
                     onOpenAccessibility = { page = SettingsPage.ClipboardAccessibility },
                     onOpenShareTargets = { page = SettingsPage.ClipboardShareTargets },
                     onOpenDiagnostics = { page = SettingsPage.ClipboardDiagnostics }
@@ -269,18 +281,18 @@ internal fun SettingsPageScope.PagesClipboard() {
                     whyText = stringRes("accessibility_disclosure_why"),
                     layoutMode = layoutMode,
                     onBack = goUp,
-                    onAgree = { viewModel.setAccessibilityDisclosureAcknowledged(true) }
+                    onAgree = { viewModel.clipboard.setAccessibilityDisclosureAcknowledged(true) }
                 )
             } else {
                 ClipboardAccessibilityPage(
                     state = state,
                     layoutMode = layoutMode,
                     onBack = goUp,
-                    onToggleAccessibility = viewModel::setClipboardAccessibility,
-                    onToggleShizuku = viewModel::setClipboardShizuku,
-                    onDismissRestrictedHelp = viewModel::dismissAccessibilityRestrictedHelp,
-                    onOpenAppInfo = viewModel::openAccessibilityAppInfo,
-                    onOpenAccessibilitySettings = viewModel::openAccessibilitySystemSettings
+                    onToggleAccessibility = viewModel.clipboard::setClipboardAccessibility,
+                    onToggleShizuku = viewModel.clipboard::setClipboardShizuku,
+                    onDismissRestrictedHelp = viewModel.clipboard::dismissAccessibilityRestrictedHelp,
+                    onOpenAppInfo = viewModel.clipboard::openAccessibilityAppInfo,
+                    onOpenAccessibilitySettings = viewModel.clipboard::openAccessibilitySystemSettings
                 )
             }
         }
@@ -298,16 +310,16 @@ internal fun SettingsPageScope.PagesClipboard() {
             state = state,
             layoutMode = layoutMode,
             onBack = goUp,
-            onShareModeChange = viewModel::setClipboardShareMode,
-            onTogglePeer = viewModel::setClipboardTargetDevice
+            onShareModeChange = viewModel.clipboard::setClipboardShareMode,
+            onTogglePeer = viewModel.clipboard::setClipboardTargetDevice
         )
         SettingsPage.ClipboardDiagnostics -> ClipboardDiagnosticsSettingsPage(
             state = state,
             layoutMode = layoutMode,
             onBack = goUp,
-            onOpenAccessibility = viewModel::openAccessibilitySystemSettings,
+            onOpenAccessibility = viewModel.clipboard::openAccessibilitySystemSettings,
             onRequestBatteryUnrestricted = onRequestBatteryUnrestricted,
-            onOpenAppInfo = viewModel::openAccessibilityAppInfo
+            onOpenAppInfo = viewModel.clipboard::openAccessibilityAppInfo
         )
             else -> Unit
         }

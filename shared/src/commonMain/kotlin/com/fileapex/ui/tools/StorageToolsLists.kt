@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.i18n.UserFacingErrors
 import com.fileapex.i18n.stringRes
+import com.fileapex.platform.folderScanner
 import com.fileapex.platform.CleanupKind
 import com.fileapex.platform.DuplicateGroup
 import com.fileapex.platform.FolderUsage
@@ -171,7 +172,7 @@ private fun TrashSelectionBar(
 private fun trashPaths(
     scope: CoroutineScope,
     paths: List<String>,
-    reload: () -> Unit,
+    onTrashed: (Set<String>) -> Unit,
     onError: (String?) -> Unit,
     onDone: () -> Unit,
 ) {
@@ -179,7 +180,7 @@ private fun trashPaths(
         val outcome = withContext(Dispatchers.IO) { cancellableCatching("StorageToolsLists trashPaths") { trashLocalEntries(paths) } }
         outcome.onSuccess { finished ->
             onError(null)
-            if (finished) reload()
+            if (finished) onTrashed(paths.toSet())
         }.onFailure { onError(UserFacingErrors.message(it, "trash_failed")) }
         onDone()
     }
@@ -189,7 +190,7 @@ private fun trashPaths(
 internal fun FileListPage(
     files: List<StorageFileEntry>,
     scope: CoroutineScope,
-    reload: () -> Unit,
+    onTrashed: (Set<String>) -> Unit,
     onError: (String?) -> Unit,
     header: @Composable () -> Unit = {},
 ) {
@@ -229,7 +230,7 @@ internal fun FileListPage(
             working = working
         ) {
             working = true
-            trashPaths(scope, selected.toList(), reload, onError) {
+            trashPaths(scope, selected.toList(), onTrashed, onError) {
                 selected = emptySet()
                 working = false
             }
@@ -242,12 +243,12 @@ internal fun CleanupPage(
     kind: CleanupKind,
     scan: StorageScan,
     scope: CoroutineScope,
-    reload: () -> Unit,
+    onTrashed: (Set<String>) -> Unit,
     onError: (String?) -> Unit,
 ) {
     var days by remember { mutableStateOf(DEFAULT_STALE_DAYS) }
     val files = remember(scan, kind, days) { staleFiles(scan.everything, kind, days, currentTimeMillis()) }
-    FileListPage(files, scope, reload, onError) {
+    FileListPage(files, scope, onTrashed, onError) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -269,7 +270,7 @@ internal fun CleanupPage(
 internal fun DuplicatesPage(
     groups: List<DuplicateGroup>?,
     scope: CoroutineScope,
-    reload: () -> Unit,
+    onTrashed: (Set<String>) -> Unit,
     onError: (String?) -> Unit,
 ) {
     if (groups == null) {
@@ -323,13 +324,20 @@ internal fun DuplicatesPage(
             working = working
         ) {
             working = true
-            trashPaths(scope, selected.toList(), reload, onError) {
+            trashPaths(scope, selected.toList(), onTrashed, onError) {
                 selected = emptySet()
                 working = false
             }
         }
     }
 }
+
+/** A drive is kept without its slash, but is only a folder with it. */
+internal fun folderWithDriveSlash(path: String): String = if (path.isEmpty() || path.endsWith(':')) "$path/" else path
+
+/** A phone has one storage, so the path inside it is enough; on a computer "/" would read as the whole disk. */
+internal fun folderSizesTitle(folderPath: String, root: String, wholePath: Boolean): String =
+    if (wholePath) folderWithDriveSlash(folderPath) else folderPath.removePrefix(root).ifBlank { "/" }
 
 @Composable
 internal fun FolderSizesPage(
@@ -348,7 +356,7 @@ internal fun FolderSizesPage(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    folderPath.removePrefix(root).ifBlank { "/" },
+                    folderSizesTitle(folderPath, root, wholePath = folderScanner != null),
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis

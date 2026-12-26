@@ -74,6 +74,7 @@ class ServerDefaultDenyTest {
         ).forEach { (method, path) -> assertEquals("$method $path", 401, call(method, path)) }
         listOf(
             "/api/v1/files/delete?targetPath=/tmp/x",
+            "/api/v1/files/restore?token=x",
             "/api/v1/files/rename?targetPath=/tmp/x&newName=y",
             "/api/v1/files/move?sourcePath=/tmp/x&targetDirectory=/tmp/y",
             "/api/v1/files/upload?targetPath=/tmp/x",

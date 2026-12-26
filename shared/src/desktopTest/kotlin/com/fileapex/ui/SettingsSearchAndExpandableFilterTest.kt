@@ -93,6 +93,12 @@ class SettingsSearchAndExpandableFilterTest {
 
         val receiveFolder = SettingsSearchEngine.search("receive folder", state, options)
         assertEquals(SettingsMenuIds.SHARED_DRIVES, receiveFolder.firstOrNull()?.id)
+        for (query in listOf("type", "file type", "documents", "music")) {
+            assertEquals(query, SettingsMenuIds.SHARED_DRIVES, SettingsSearchEngine.search(query, state, options).firstOrNull()?.id)
+        }
+        for (page in listOf(SettingsMenuIds.GROUPS, SettingsMenuIds.SHARE_LINK)) {
+            assertTrue(page, SettingsSearchEngine.search("remove photo details", state, options).any { it.id == page })
+        }
     }
 
     @Test

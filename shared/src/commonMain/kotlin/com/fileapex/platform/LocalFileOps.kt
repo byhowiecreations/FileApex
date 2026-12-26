@@ -38,7 +38,19 @@ data class LocalEntriesSize(val files: Int, val folders: Int, val bytes: Long)
 expect fun measureLocalEntries(absolutePaths: List<String>): LocalEntriesSize
 
 /** A single path segment: not blank, not "." or "..", and no separator that could reach another folder. */
-fun isValidEntryName(name: String): Boolean {
+fun isValidEntryName(name: String, folder: String = ""): Boolean {
     val trimmed = name.trim()
-    return trimmed.isNotEmpty() && trimmed != "." && trimmed != ".." && '/' !in trimmed && '\\' !in trimmed
+    if (trimmed.isEmpty() || trimmed == "." || trimmed == ".." || '/' in trimmed || '\\' in trimmed) return false
+    return !isWindowsPath(folder) || isWindowsName(trimmed)
 }
+
+private fun isWindowsPath(path: String) = path.length > 1 && path[1] == ':' && path[0].isLetter()
+
+/** Windows refuses these, or, for a dot at the end, quietly takes another name. */
+private fun isWindowsName(name: String): Boolean =
+    name.none { it in "<>:\"|?*" || it < ' ' } && !name.endsWith('.') && !WINDOWS_DEVICES.matches(name.substringBefore('.').trim())
+
+private val WINDOWS_DEVICES = Regex("(?i)con|prn|aux|nul|(com|lpt)[1-9]")
+
+/** [text] with every accent stored the short way, so a name written by a Mac tool equals the same name from elsewhere. */
+expect fun composedAccents(text: String): String

@@ -90,7 +90,7 @@ private fun ExplorerScope.run(command: ExplorerKeyCommand): Boolean = with(input
         ExplorerKeyCommand.Cut -> if (selected.isNotEmpty() && (local || remote) && !picking) viewModel.copySelected(cut = true) else return false
         ExplorerKeyCommand.Paste -> if (state.canPaste && !picking) viewModel.pasteHere() else return false
         ExplorerKeyCommand.Delete -> if (selected.isNotEmpty() && local && !picking) viewModel.mutations.deleteSelected() else return false
-        ExplorerKeyCommand.Rename -> renameRequest = selected.singleOrNull()?.takeIf { (local || remote) && !picking } ?: return false
+        ExplorerKeyCommand.Rename -> if (selected.isNotEmpty() && (local || remote) && !picking) renameRequest = selected else return false
         ExplorerKeyCommand.NewFolder -> if (onNewFolder != null && !picking) newFolderName = TextFieldValue() else return false
     }
     true

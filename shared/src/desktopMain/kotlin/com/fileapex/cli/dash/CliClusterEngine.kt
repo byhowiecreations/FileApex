@@ -282,7 +282,8 @@ object CliClusterEngine {
                     ?: "Transfer completed successfully."
                 CliIpcPacket.DashActionResult(true, msg)
             } else if (result.hadQueue) {
-                CliIpcPacket.DashActionResult(true, "Device offline. Transfer staged to persistent queue.")
+                val names = FileApexServices.deviceRepository.listDevices().associate { it.deviceId to it.deviceName }
+                CliIpcPacket.DashActionResult(true, com.fileapex.cli.queuedSendText(names, FileApexServices.presenceMonitor.onlineDeviceIds.value, deviceIds))
             } else {
                 CliIpcPacket.DashActionResult(false, result.message.ifBlank { "Failed to send." })
             }

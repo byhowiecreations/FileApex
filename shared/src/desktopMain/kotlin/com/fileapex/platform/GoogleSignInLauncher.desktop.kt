@@ -7,8 +7,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.fileapex.cloud.DesktopAuthCoordinator
 import com.fileapex.cloud.desktopOAuthClientId
 import com.fileapex.util.cancellableCatching
-import java.awt.Desktop
-import java.net.URI
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -74,12 +72,7 @@ actual fun rememberGoogleSignInLauncher(
                     cancellableCatching("GoogleSignInLauncher rememberGoogleSignInLauncher 2") {
                         DesktopAuthCoordinator.cancelPending()
                         val url = DesktopAuthCoordinator.beginAuthorizationUrl(clientId)
-                        if (!Desktop.isDesktopSupported() ||
-                            !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)
-                        ) {
-                            error("No browser available for Google sign-in")
-                        }
-                        Desktop.getDesktop().browse(URI(url))
+                        if (!DesktopOpen.page(url)) error("No browser available for Google sign-in")
                     }.onFailure { error ->
                         onResult(null, null, error.message ?: "Could not open browser")
                     }

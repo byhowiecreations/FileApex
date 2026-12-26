@@ -7,8 +7,6 @@ import com.fileapex.platform.DesktopDriveOAuthCallbacks
 import com.fileapex.platform.DriveRelayNotifier
 import com.fileapex.platform.OAuthCodeResult
 import com.fileapex.util.cancellableCatching
-import java.awt.Desktop
-import java.net.URI
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -46,12 +44,7 @@ object DesktopDriveGrantRuntime {
             DesktopAuthCoordinator.cancelPending()
             val hint = FileApexServices.settings.googleAccount.email.value
             val url = DesktopAuthCoordinator.beginDriveAuthorizationUrl(clientId, hint)
-            if (!Desktop.isDesktopSupported() ||
-                !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)
-            ) {
-                error("No browser available for Google Drive authorization")
-            }
-            Desktop.getDesktop().browse(URI(url))
+            if (!com.fileapex.platform.DesktopOpen.page(url)) error("No browser available for Google Drive authorization")
             driveLog("opened Drive grant browser for off-LAN send")
             true
         }.getOrElse { error ->

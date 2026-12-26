@@ -7,6 +7,7 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.UnsafeNumber
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
@@ -16,8 +17,8 @@ import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileSystemFreeSize
 import platform.Foundation.NSNumber
 import platform.Foundation.NSTemporaryDirectory
+import platform.posix.AT_FDCWD
 import platform.posix.EEXIST
-
 import platform.posix.EXDEV
 import platform.posix.F_OK
 import platform.posix.PATH_MAX
@@ -27,6 +28,7 @@ import platform.posix.S_IFDIR
 import platform.posix.S_IFLNK
 import platform.posix.S_IFMT
 import platform.posix.S_IFREG
+import platform.posix.UTIME_OMIT
 import platform.posix.access
 import platform.posix.closedir
 import platform.posix.errno
@@ -40,7 +42,9 @@ import platform.posix.rename
 import platform.posix.rmdir
 import platform.posix.stat
 import platform.posix.strerror
+import platform.posix.timespec
 import platform.posix.unlink
+import platform.posix.utimensat
 
 actual class File actual constructor(path: String) {
     internal val raw: String = normalize(path)
@@ -151,6 +155,17 @@ actual fun File.canRead(): Boolean = access(raw, R_OK) == 0
 actual fun File.canWrite(): Boolean = access(raw, W_OK) == 0
 actual fun File.length(): Long = withStat(raw) { if ((it.st_mode.toUInt() and S_IFMT.toUInt()) == S_IFREG.toUInt()) it.st_size else 0L } ?: 0L
 actual fun File.lastModified(): Long = withStat(raw) { it.st_mtimespec.tv_sec * 1000L + it.st_mtimespec.tv_nsec / 1_000_000L } ?: 0L
+
+actual fun File.arrivedAt(): Long = maxOf(lastModified(), withStat(raw) { it.st_ctimespec.tv_sec * 1000L + it.st_ctimespec.tv_nsec / 1_000_000L } ?: 0L)
+
+actual fun File.setLastModified(epochMs: Long): Boolean = memScoped {
+    val times = allocArray<timespec>(2)
+    times[0].tv_sec = 0
+    times[0].tv_nsec = UTIME_OMIT.toLong()
+    times[1].tv_sec = epochMs.floorDiv(1000L)
+    times[1].tv_nsec = epochMs.mod(1000L) * 1_000_000L
+    utimensat(AT_FDCWD, raw, times, 0) == 0
+}
 
 actual fun File.list(): Array<String>? {
     val dir = opendir(raw) ?: return null

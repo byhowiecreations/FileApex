@@ -26,10 +26,9 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
     get("/api/v1/clipboard/status") {
         cancellableCatching {
             val settings = FileApexServices.settings
-            val enabled = settings.clipboard.sharingEnabled.value
             val identity = server.identityProvider()
             val response = com.fileapex.domain.clipboard.ClipboardStatusResponse(
-                sharingEnabled = enabled,
+                sharingEnabled = settings.clipboard.receiveEnabled.value,
                 deviceId = identity.deviceId,
                 deviceName = identity.deviceName
             )
@@ -44,29 +43,9 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
         }
     }
 
+    // A sender asks only after the status said this device does not receive. That is the person's choice, so nobody is prompted.
     post("/api/v1/clipboard/opt-in-request") {
-        cancellableCatching {
-            val body = call.receiveBoundedText()
-            val request = server.json.decodeFromString(com.fileapex.domain.clipboard.ClipboardOptInRequest.serializer(), body)
-            val requester = FileApexServices.deviceRepository.getDevice(request.senderDeviceId.trim())
-            if (requester == null || requester.isRemoved) {
-                call.respond(HttpStatusCode.Forbidden, "clipboard_sender_unknown")
-                return@cancellableCatching
-            }
-            val settings = FileApexServices.settings
-            if (!settings.clipboard.sharingEnabled.value && !settings.clipboard.optInPromptShown.value) {
-                request.pendingPayload?.let {
-                    com.fileapex.domain.clipboard.ClipboardPendingOptInStore.setPending(it)
-                }
-                withContext(Dispatchers.Main) {
-                    com.fileapex.platform.notifyClipboardOptInRequested(request.senderDeviceName)
-                }
-            }
-            call.respond(HttpStatusCode.OK, "ok")
-        }.onFailure { error ->
-            server.onLog("POST /api/v1/clipboard/opt-in-request failed", error)
-            call.respond(HttpStatusCode.InternalServerError, "opt_in_request_failed")
-        }
+        call.respondText("clipboard_disabled", status = HttpStatusCode.Forbidden)
     }
 
     get("/api/v1/clipboard/current") {
@@ -119,7 +98,7 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
     post("/api/v1/clipboard/send") {
         cancellableCatching {
             val settings = FileApexServices.settings
-            if (!settings.clipboard.sharingEnabled.value) {
+            if (!settings.clipboard.receiveEnabled.value) {
                 call.respondText(
                     text = "clipboard_disabled",
                     status = HttpStatusCode.Forbidden
@@ -139,7 +118,8 @@ internal fun Route.registerClipboardRoutes(server: FileApexServer) {
                     senderDeviceName = request.senderDeviceName,
                     senderPublicKey = request.senderPublicKey,
                     ciphertext = request.ciphertext,
-                    capturedAtEpochMs = request.capturedAtEpochMs
+                    capturedAtEpochMs = request.capturedAtEpochMs,
+                    sharedOnPurpose = request.sharedOnPurpose
                 )
             }
             val response = ClipboardSendResponse(

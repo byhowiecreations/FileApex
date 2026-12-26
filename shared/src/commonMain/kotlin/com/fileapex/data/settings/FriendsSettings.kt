@@ -15,6 +15,16 @@ class FriendsSettings(private val store: SettingsKvStore) {
         guestConsentFlow.value = value
     }
 
+    private val removePhotoDataFlow = MutableStateFlow(store.getBoolean(BaseAppSettings.KEY_REMOVE_PHOTO_DATA, false))
+
+    /** Photos that go to a friend or a guest link leave without their location and camera details. */
+    val removePhotoData: StateFlow<Boolean> = removePhotoDataFlow.asStateFlow()
+
+    fun setRemovePhotoData(value: Boolean) {
+        store.putBoolean(BaseAppSettings.KEY_REMOVE_PHOTO_DATA, value)
+        removePhotoDataFlow.value = value
+    }
+
     fun secretKeyBase64(): String = store.getString(BaseAppSettings.KEY_FRIENDS_SECRET_KEY, "")
 
     fun setSecretKeyBase64(value: String) {
@@ -43,5 +53,6 @@ class FriendsSettings(private val store: SettingsKvStore) {
 
     fun forgetInMemory() {
         guestConsentFlow.value = 0
+        removePhotoDataFlow.value = false
     }
 }

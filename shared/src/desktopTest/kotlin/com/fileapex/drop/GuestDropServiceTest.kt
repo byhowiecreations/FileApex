@@ -1,5 +1,6 @@
 package com.fileapex.drop
 
+import com.fileapex.data.files.TestPhotos
 import com.fileapex.friends.transfer.FriendsWire
 import com.fileapex.iroh.IrohStream
 import java.io.File
@@ -67,8 +68,9 @@ class GuestDropServiceTest {
         maxLive: Int = 3,
         drops: GuestDrops = GuestDrops(now = { clock }, maxLive = maxLive),
         allowed: () -> Boolean = { true },
-        registrar: DropRelayRegistrar = DropRelayRegistrar.None
-    ) = GuestDropService({ engine }, scope, drops, { clock }, allowed, registrar, "https://drop-relay.example")
+        registrar: DropRelayRegistrar = DropRelayRegistrar.None,
+        cleanPhotos: Boolean = false
+    ) = GuestDropService({ engine }, scope, drops, { clock }, allowed, registrar, "https://drop-relay.example", { cleanPhotos })
 
     private class RecordingRegistrar(private val answers: MutableList<Boolean> = mutableListOf()) : DropRelayRegistrar {
         val calls = mutableListOf<Pair<List<String>, Long>>()
@@ -101,6 +103,30 @@ class GuestDropServiceTest {
         val svc = service(FakeEngine())
         val f = temp.newFile("CON.txt").apply { writeBytes(ByteArray(3)) }
         assertEquals("file_CON.txt", checkNotNull(GuestDropLink.parse(ready(svc.share(f, 60_000L)).url)).name)
+    }
+
+    @Test fun aPhotoIsSharedWithoutItsDetailsAndTheCopyGoesWithTheLink() = runBlocking {
+        val photo = temp.newFile("beach.jpg").apply { writeBytes(TestPhotos.jpegWithDetails()) }
+        val original = photo.readBytes()
+        val drops = GuestDrops(now = { clock })
+        val svc = service(FakeEngine(), drops = drops, cleanPhotos = true)
+        val link = checkNotNull(GuestDropLink.parse(ready(svc.share(photo, 60_000L)).url))
+        assertEquals("beach.jpg", link.name)
+        val lease = (drops.begin(link.dropId, link.secret) as DropBegin.Granted).lease
+        val served = File(lease.path)
+        assertEquals(link.sizeBytes, served.length())
+        assertFalse(TestPhotos.hasDetails(served.readBytes()))
+        lease.release()
+        svc.revokeAll()
+        assertFalse("the copy is gone", served.exists())
+        assertTrue("the photo is untouched", original.contentEquals(photo.readBytes()))
+    }
+
+    @Test fun aPhotoThatCannotBeCleanedGetsNoLink() = runBlocking {
+        val heic = temp.newFile("a.heic").apply { writeBytes(TestPhotos.heic()) }
+        assertEquals(ShareResult.Failed(ShareFailure.PhotoNotCleaned), service(FakeEngine(), cleanPhotos = true).share(heic, 60_000L))
+        ready(service(FakeEngine()).share(heic, 60_000L))
+        Unit
     }
 
     @Test fun eachRunOfTheEndpointGetsAFreshKey() = runBlocking {

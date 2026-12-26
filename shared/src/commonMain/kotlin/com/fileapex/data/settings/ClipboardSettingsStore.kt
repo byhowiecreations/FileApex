@@ -13,12 +13,12 @@ import kotlinx.coroutines.flow.asStateFlow
 class ClipboardSettingsStore(private val store: SettingsKvStore) {
     private val privateKeyStored = MutableStateFlow(store.getString(BaseAppSettings.KEY_CLIPBOARD_PRIVATE_KEY, ""))
     private val sharing = BooleanSetting(store, BaseAppSettings.KEY_CLIPBOARD_SHARING)
+    private val receive = BooleanSetting(store, BaseAppSettings.KEY_CLIPBOARD_RECEIVE, default = true).also(::carryOverOldRefusal)
     private val disclosure = BooleanSetting(store, BaseAppSettings.KEY_CLIPBOARD_DISCLOSURE_ACK)
     private val accessibilityDisclosure = BooleanSetting(store, BaseAppSettings.KEY_ACCESSIBILITY_DISCLOSURE_ACK)
     private val installPackagesDisclosure = BooleanSetting(store, BaseAppSettings.KEY_INSTALL_PACKAGES_DISCLOSURE_ACK)
     private val multiCopyIntro = BooleanSetting(store, BaseAppSettings.KEY_MULTI_COPY_INTRO)
     private val targetConfiguredFlag = BooleanSetting(store, BaseAppSettings.KEY_CLIPBOARD_TARGET_CONFIGURED)
-    private val optInPromptShownFlag = BooleanSetting(store, BaseAppSettings.KEY_CLIPBOARD_OPT_IN_PROMPT_SHOWN)
     private val viaCellular = BooleanSetting(store, BaseAppSettings.KEY_CLIPBOARD_VIA_CELLULAR)
     private val accessibility = BooleanSetting(store, BaseAppSettings.KEY_CLIPBOARD_ACCESSIBILITY)
     private val sendNotification = BooleanSetting(store, BaseAppSettings.KEY_CLIPBOARD_SEND_NOTIFICATION)
@@ -28,13 +28,15 @@ class ClipboardSettingsStore(private val store: SettingsKvStore) {
     private val shareModeFlow = MutableStateFlow(ClipboardShareMode.fromStorage(store.getString(BaseAppSettings.KEY_CLIPBOARD_SHARE_MODE, "")))
     private val targetDevicesFlow = MutableStateFlow(ClipboardSharePolicy.parseDeviceIdSet(store.getString(BaseAppSettings.KEY_CLIPBOARD_TARGET_DEVICES, "")))
 
+    /** This clipboard may be sent, and paired devices may read it. */
     val sharingEnabled: StateFlow<Boolean> = sharing.flow
+    /** Paired devices may put something on this clipboard. */
+    val receiveEnabled: StateFlow<Boolean> = receive.flow
     val disclosureAcknowledged: StateFlow<Boolean> = disclosure.flow
     val accessibilityDisclosureAcknowledged: StateFlow<Boolean> = accessibilityDisclosure.flow
     val installPackagesDisclosureAcknowledged: StateFlow<Boolean> = installPackagesDisclosure.flow
     val multiCopyIntroAcknowledged: StateFlow<Boolean> = multiCopyIntro.flow
     val targetConfigured: StateFlow<Boolean> = targetConfiguredFlag.flow
-    val optInPromptShown: StateFlow<Boolean> = optInPromptShownFlag.flow
     val viaCellularEnabled: StateFlow<Boolean> = viaCellular.flow
     val accessibilityEnabled: StateFlow<Boolean> = accessibility.flow
     val sendNotificationEnabled: StateFlow<Boolean> = sendNotification.flow
@@ -44,7 +46,19 @@ class ClipboardSettingsStore(private val store: SettingsKvStore) {
     val shareMode: StateFlow<ClipboardShareMode> = shareModeFlow.asStateFlow()
     val targetDeviceIds: StateFlow<Set<String>> = targetDevicesFlow.asStateFlow()
 
+    /** One switch covered both directions before 0.24.6. Whoever had it off, or said no to the prompt, does not start receiving. */
+    private fun carryOverOldRefusal(receive: BooleanSetting) {
+        if (store.contains(BaseAppSettings.KEY_CLIPBOARD_RECEIVE)) return
+        val answered = store.contains(BaseAppSettings.KEY_CLIPBOARD_SHARING) ||
+            store.getBoolean(BaseAppSettings.KEY_CLIPBOARD_OPT_IN_PROMPT_SHOWN, false)
+        receive.set(!answered || sharing.flow.value)
+    }
+
+    fun setReceiveEnabled(value: Boolean) = receive.set(value)
+
     fun setSharingEnabled(value: Boolean) {
+        // After a reset nothing is stored; without this the next start would take a later "off" here for the old refusal.
+        if (!store.contains(BaseAppSettings.KEY_CLIPBOARD_RECEIVE)) receive.set(receive.flow.value)
         sharing.set(value)
         com.fileapex.platform.ClipboardAccessibilityHealth.refresh()
         com.fileapex.platform.ClipboardShareChrome.fire()
@@ -54,7 +68,6 @@ class ClipboardSettingsStore(private val store: SettingsKvStore) {
     fun setInstallPackagesDisclosureAcknowledged(value: Boolean) = installPackagesDisclosure.set(value)
     fun setMultiCopyIntroAcknowledged(value: Boolean) = multiCopyIntro.set(value)
     fun setTargetConfigured(value: Boolean) = targetConfiguredFlag.set(value)
-    fun setOptInPromptShown(value: Boolean) = optInPromptShownFlag.set(value)
     fun setViaCellularEnabled(value: Boolean) = viaCellular.set(value)
     fun setAccessibilityEnabled(value: Boolean) {
         accessibility.set(value)
@@ -102,8 +115,8 @@ class ClipboardSettingsStore(private val store: SettingsKvStore) {
 
     fun forgetInMemory() {
         listOf(
-            sharing, disclosure, accessibilityDisclosure, installPackagesDisclosure, multiCopyIntro, targetConfiguredFlag,
-            optInPromptShownFlag, viaCellular, accessibility, sendNotification, shizuku, autoSend, images
+            sharing, receive, disclosure, accessibilityDisclosure, installPackagesDisclosure, multiCopyIntro, targetConfiguredFlag,
+            viaCellular, accessibility, sendNotification, shizuku, autoSend, images
         ).forEach { it.forget() }
         shareModeFlow.value = ClipboardShareMode.UNSET
         targetDevicesFlow.value = emptySet()

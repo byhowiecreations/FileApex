@@ -117,6 +117,7 @@ class FileApexServer(
         encodeDefaults = true
     }
     internal val localFiles = LocalFileRepository()
+    internal var remoteTrash = RemoteTrash()
     internal val abandonedParts = AbandonedParts()
     internal val uploads = InboundUploads(this)
 

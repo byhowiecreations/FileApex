@@ -50,6 +50,7 @@ import com.fileapex.ui.adaptive.simple.SimpleHomeSplitState
 import com.fileapex.ui.adaptive.simple.SimpleInspectedFile
 import com.fileapex.ui.adaptive.simple.SimpleNavPlacementPolicy
 import com.fileapex.ui.adaptive.simple.SimpleTopBar
+import com.fileapex.ui.adaptive.simple.SimpleTopBarPolicy
 import kotlinx.coroutines.launch
 
 enum class SimpleDestination { Home, LocalFiles, Browse, Info, Settings }
@@ -200,7 +201,7 @@ fun SimpleHome(
                     leftDrawerOpen = home.leftDrawerOpen,
                     onToggleLeftDrawer = { home.toggleLeftDrawer(useSidePanels) },
                     onCloseLeftDrawer = { home.leftDrawerOpen = false },
-                    bulletinUnreadCount = bulletinUnread,
+                    bulletinUnreadCount = bulletinUnread.takeIf { SimpleTopBarPolicy.showBulletinButton(destination) },
                     onOpenNotes = onOpenNotes,
                     showAlertTicker = destination == SimpleDestination.Home,
                     onOpenTransferQueue = onOpenTransferQueue,

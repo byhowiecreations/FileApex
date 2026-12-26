@@ -2,6 +2,7 @@ package com.fileapex.widget
 
 import android.content.Context
 import com.fileapex.domain.widget.WidgetActionTarget
+import com.fileapex.io.arrivedAt
 import com.fileapex.platform.AndroidStorageAccess
 import com.fileapex.platform.defaultStorageRoot
 import java.io.File
@@ -18,7 +19,8 @@ sealed interface LatestMediaResult {
  */
 class LatestMediaResolver(
     private val hasFullAccess: () -> Boolean,
-    private val storageRootsProvider: () -> List<File>
+    private val storageRootsProvider: () -> List<File>,
+    private val arrivedAt: (File) -> Long = { it.arrivedAt() }
 ) {
     constructor(context: Context) : this(
         hasFullAccess = { AndroidStorageAccess.hasFullAccess(context) },
@@ -45,7 +47,9 @@ class LatestMediaResolver(
                 }
             }
         }
-        val newest = candidates.maxWithOrNull(compareBy<File> { it.lastModified() }.thenBy { it.name })
+        // A photo or video counts by when it was taken, a download by when it came.
+        val dateOf: (File) -> Long = if (target == WidgetActionTarget.SEND_LAST_DOWNLOAD) arrivedAt else File::lastModified
+        val newest = candidates.maxWithOrNull(compareBy(dateOf).thenBy { it.name })
             ?: return LatestMediaResult.NotFound
         return LatestMediaResult.Found(newest)
     }

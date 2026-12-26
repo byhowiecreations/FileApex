@@ -48,7 +48,8 @@ internal class ExplorerFrame(
     /** The New folder dialog's text while it is open, null when closed; the menu and the keyboard both open it. */
     val newFolderNameState: MutableState<TextFieldValue?>,
     /** The item F2 asked to rename, null when no rename dialog is open. */
-    val renameRequestState: MutableState<RemoteFileItem?>,
+    /** The items a rename dialog is open for; empty when none is. */
+    val renameRequestState: MutableState<List<RemoteFileItem>>,
     /** The open search pill, so a press outside it can close it. */
     val searchHost: com.fileapex.ui.SearchHost
 ) {

@@ -38,6 +38,7 @@ internal fun ClipboardSettingsPage(
     state: SettingsUiState,
     layoutMode: SettingsScreenLayoutMode,
     onBack: () -> Unit,
+    onToggleReceive: (Boolean) -> Unit,
     onToggle: (Boolean) -> Unit,
     onToggleViaCellular: (Boolean) -> Unit,
     onToggleSendNotification: (Boolean) -> Unit,
@@ -73,6 +74,16 @@ internal fun ClipboardSettingsPage(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
         ) {
+            ListItem(
+                headlineContent = { Text(stringRes("clipboard_receive"), softWrap = true) },
+                supportingContent = { Text(stringRes("clipboard_receive_subtitle"), softWrap = true) },
+                trailingContent = {
+                    Switch(
+                        checked = state.clipboardReceiveEnabled,
+                        onCheckedChange = onToggleReceive
+                    )
+                }
+            )
             ListItem(
                 headlineContent = { Text(stringRes("clipboard_sharing"), softWrap = true) },
                 supportingContent = {
@@ -125,21 +136,6 @@ internal fun ClipboardSettingsPage(
                         }
                     )
                 }
-                if (com.fileapex.platform.PlatformFeatures.sendsClipboardThroughGoogle(currentPlatformLabel())) {
-                    ViaCellularItem(state, onToggleViaCellular)
-                }
-                ListItem(
-                    headlineContent = { Text(stringRes("clipboard_images_sync"), softWrap = true) },
-                    supportingContent = {
-                        Text(stringRes("clipboard_images_sync_subtitle"), softWrap = true)
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = state.clipboardImagesEnabled,
-                            onCheckedChange = onToggleImages
-                        )
-                    }
-                )
                 if (!assumedSingleTarget) {
                     SettingsNavItem(
                         title = stringRes("share_clipboard_with"),
@@ -159,6 +155,23 @@ internal fun ClipboardSettingsPage(
                         onOpenDiagnostics = onOpenDiagnostics
                     )
                 }
+            }
+            if (state.clipboardReceiveEnabled || state.clipboardSharingEnabled) {
+                if (com.fileapex.platform.PlatformFeatures.sendsClipboardThroughGoogle(currentPlatformLabel())) {
+                    ViaCellularItem(state, onToggleViaCellular)
+                }
+                ListItem(
+                    headlineContent = { Text(stringRes("clipboard_images_sync"), softWrap = true) },
+                    supportingContent = {
+                        Text(stringRes("clipboard_images_sync_subtitle"), softWrap = true)
+                    },
+                    trailingContent = {
+                        Switch(
+                            checked = state.clipboardImagesEnabled,
+                            onCheckedChange = onToggleImages
+                        )
+                    }
+                )
             }
         }
     }

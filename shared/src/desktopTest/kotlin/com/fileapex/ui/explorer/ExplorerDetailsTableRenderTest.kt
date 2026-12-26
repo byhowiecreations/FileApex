@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.unit.Density
 import com.fileapex.data.settings.AppTheme
 import com.fileapex.domain.model.RemoteFileItem
@@ -18,6 +20,7 @@ import java.io.File
 import java.nio.file.Files
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.EncodedImageFormat
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -83,5 +86,44 @@ class ExplorerDetailsTableRenderTest {
         val withTable = render(AppTheme.FREESTYLE, ExplorerSortMode.Date)
         val without = render(AppTheme.FREESTYLE, null)
         assertTrue("Freestyle must not change", differing(withTable, without, 0, 1600, 0, 900) == 0)
+    }
+
+    @Test
+    fun `rows that scroll away do not show through the column header`() {
+        val files = (10..60).map { RemoteFileItem("file $it.txt", "/home/file $it.txt", 5_000L * it, 1_700_000_000_000L, false, "text/plain") }
+        val scene = ImageComposeScene(width = 1600, height = 900, density = Density(2f)) {
+            FileApexTheme(appTheme = AppTheme.DEFAULT) {
+                Box(Modifier.fillMaxSize().background(Color(0xFF0E1A1C))) {
+                    AdaptiveExplorerView(
+                        isWideDisplay = true,
+                        viewMode = ExplorerViewMode.List,
+                        panePath = "/home",
+                        paneDirectories = emptyList(),
+                        contentDirectories = emptyList(),
+                        contentFiles = files,
+                        selectedFolderPath = "/home",
+                        canNavigateUp = false,
+                        isSelectionMode = false,
+                        selectedFileIds = emptySet(),
+                        onNavigateUp = {}, onPaneFolderClick = {}, onContentDirectoryClick = {},
+                        onFileOpen = {}, onFileLongPress = {},
+                        sortMode = ExplorerSortMode.Name
+                    )
+                }
+            }
+        }
+        var time = 0L
+        fun shot(): Bitmap {
+            repeat(60) { time += 16_000_000L; scene.render(time).close() }
+            return Bitmap.makeFromImage(scene.render(time))
+        }
+        val top = shot()
+        scene.sendPointerEvent(PointerEventType.Move, Offset(1200f, 500f))
+        val before = shot()
+        scene.sendPointerEvent(PointerEventType.Scroll, Offset(1200f, 500f), scrollDelta = Offset(0f, 3.3f))
+        val after = shot()
+        scene.close()
+        assertTrue("the list has scrolled", differing(before, after, 700, 1600, 200, 900) > 500)
+        assertEquals("the header stays clean", 0, differing(top, after, 700, 1600, 0, 60))
     }
 }

@@ -32,13 +32,14 @@ actual fun Modifier.deviceFileDragSource(
     sourceDeviceId: String?,
     fileName: String?,
     fileSize: Long,
+    modifiedEpochMs: Long,
     enabled: Boolean
 ): Modifier = composed {
     if (!enabled || absolutePath.isNullOrBlank()) return@composed this
     val view = LocalView.current
     val safeName = fileName?.ifBlank { null }
         ?: absolutePath.substringAfterLast('/').ifBlank { absolutePath }
-    val payload = TransferDropUri.build(sourceDeviceId, absolutePath, safeName, fileSize)
+    val payload = TransferDropUri.build(sourceDeviceId, absolutePath, safeName, fileSize, modifiedEpochMs)
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val effects = FileApexServices.settings.transferEffects
     val flickable = sourceDeviceId == null && effects.flickToSendEnabled.value

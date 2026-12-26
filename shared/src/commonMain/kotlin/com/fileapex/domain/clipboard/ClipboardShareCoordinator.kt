@@ -116,7 +116,7 @@ object ClipboardShareCoordinator {
                 return@launch
             }
             showClipboardToast(com.fileapex.i18n.AppI18n.t("sending_clipboard"))
-            captureAndBroadcast(trimmed, desktopPeersOnly = currentPlatformLabel() == "Android")
+            captureAndBroadcast(trimmed, desktopPeersOnly = currentPlatformLabel() == "Android", sharedOnPurpose = false)
         }
     }
 
@@ -176,7 +176,8 @@ object ClipboardShareCoordinator {
             if (!ClipboardPushDeduper.shouldAllowAutomaticPush(text, clipTs)) return@launch
             captureAndBroadcast(
                 text,
-                desktopPeersOnly = currentPlatformLabel() == "Android"
+                desktopPeersOnly = currentPlatformLabel() == "Android",
+                sharedOnPurpose = false
             )
         }
     }
@@ -208,7 +209,8 @@ object ClipboardShareCoordinator {
         }
         val (started, initialError) = captureAndBroadcast(
             payload,
-            desktopPeersOnly = currentPlatformLabel() == "Android"
+            desktopPeersOnly = currentPlatformLabel() == "Android",
+            sharedOnPurpose = true
         )
         if (!started) {
             ClipboardPushDeduper.forget(dedupe)
@@ -250,7 +252,7 @@ object ClipboardShareCoordinator {
         val capturedAt = TimeUtils.now()
         val ack = ClipboardAckTracker.expect(deviceId, capturedAt)
         val route = DeliveryRoute()
-        val (delivered, deliveryError) = deliverToDeviceWithDetail(device, text, capturedAt, route)
+        val (delivered, deliveryError) = deliverToDeviceWithDetail(device, text, capturedAt, sharedOnPurpose = true, route)
         val dedupe = ClipboardImageEnvelope.dedupeKeyForPayload(text)
         if (!delivered) {
             ack.cancel()
@@ -265,17 +267,14 @@ object ClipboardShareCoordinator {
         return ClipboardSendOutcome(ClipboardSendResponse(status = "ok", recipientDeviceName = name), route.viaCloud, ack.takeIf { confirmable })
     }
 
+    /** Sends text the person picked for this device. The clipboard is not read, so the sharing switch does not apply. */
     suspend fun sendPlaintextToDevice(deviceId: String, text: String): ClipboardSendResponse {
         val trimmed = ClipboardImageEnvelope.preparedManualText(text)
             ?: error(ClipboardImageEnvelope.preparedManualError(text))
-        val settings = FileApexServices.settings
-        if (!settings.clipboard.sharingEnabled.value) {
-            error(com.fileapex.i18n.AppI18n.t("clipboard_sharing_disabled_settings"))
-        }
         val device = FileApexServices.deviceRepository.getDevice(deviceId)
             ?: error(com.fileapex.i18n.AppI18n.t("device_not_found"))
         val capturedAt = TimeUtils.now()
-        val (delivered, deliveryError) = deliverToDeviceWithDetail(device, trimmed, capturedAt)
+        val (delivered, deliveryError) = deliverToDeviceWithDetail(device, trimmed, capturedAt, sharedOnPurpose = true)
         if (!delivered) {
             ClipboardPushDeduper.forget(trimmed)
             val msg = deliveryError?.message ?: com.fileapex.i18n.AppI18n.t("clipboard_send_failed", device.deviceName)
@@ -291,10 +290,11 @@ object ClipboardShareCoordinator {
         senderDeviceName: String,
         senderPublicKey: String,
         ciphertext: String,
-        capturedAtEpochMs: Long
+        capturedAtEpochMs: Long,
+        sharedOnPurpose: Boolean? = null
     ) {
         val settings = FileApexServices.settings
-        if (!settings.clipboard.sharingEnabled.value) {
+        if (!settings.clipboard.receiveEnabled.value) {
             throw ClipboardRejectedException(ClipboardRejection.Disabled)
         }
         if (ciphertext.isBlank() || senderPublicKey.isBlank() || senderDeviceId.isBlank()) {
@@ -330,7 +330,9 @@ object ClipboardShareCoordinator {
         ClipboardPushDeduper.remember(prepared.text)
         withContext(Dispatchers.Main) {
             PlatformClipboard.applyRemoteText(prepared.text, senderDeviceName)
-            if (isWebUrl(prepared.text)) {
+            if (isWebUrl(prepared.text) &&
+                ClipboardSharePolicy.opensReceivedLink(sharedOnPurpose, sharesOwnClipboard = settings.clipboard.sharingEnabled.value)
+            ) {
                 PlatformClipboard.openUrlInDefaultBrowser(prepared.text)
             }
         }
@@ -344,7 +346,7 @@ object ClipboardShareCoordinator {
         capturedAtEpochMs: String?
     ) {
         val settings = FileApexServices.settings
-        if (!settings.clipboard.sharingEnabled.value) return
+        if (!settings.clipboard.receiveEnabled.value) return
         if (!settings.clipboard.viaCellularEnabled.value) return
         if (currentPlatformLabel() != "Android") return
         val capturedAt = capturedAtEpochMs?.toLongOrNull() ?: 0L
@@ -363,7 +365,7 @@ object ClipboardShareCoordinator {
         }
     }
 
-    private suspend fun captureAndBroadcast(text: String, desktopPeersOnly: Boolean): Pair<Boolean, String?> {
+    private suspend fun captureAndBroadcast(text: String, desktopPeersOnly: Boolean, sharedOnPurpose: Boolean): Pair<Boolean, String?> {
         val hasTargets = mutex.withLock {
             val settings = FileApexServices.settings
             // Docker backup nodes hold a pairing key for pin exchange only; they have no clipboard.
@@ -388,6 +390,7 @@ object ClipboardShareCoordinator {
                 pending = PendingShare(
                     text = text,
                     capturedAtEpochMs = TimeUtils.now(),
+                    sharedOnPurpose = sharedOnPurpose,
                     remainingIds = targets.toMutableSet()
                 )
                 true
@@ -431,7 +434,7 @@ object ClipboardShareCoordinator {
         for (deviceId in remaining) {
             val device = FileApexServices.deviceRepository.getDevice(deviceId) ?: continue
             val (delivered, error) = cancellableCatching("delivering a clip to a device") {
-                deliverToDeviceWithDetail(device, snapshot.text, snapshot.capturedAtEpochMs)
+                deliverToDeviceWithDetail(device, snapshot.text, snapshot.capturedAtEpochMs, snapshot.sharedOnPurpose)
             }.getOrElse { Pair(false, it) }
             if (delivered) {
                 mutex.withLock {
@@ -475,6 +478,7 @@ object ClipboardShareCoordinator {
         device: PairedDeviceEntity,
         text: String,
         capturedAtEpochMs: Long,
+        sharedOnPurpose: Boolean,
         route: DeliveryRoute = DeliveryRoute()
     ): Pair<Boolean, Throwable?> {
         if (ClipboardSharePolicy.isExpired(capturedAtEpochMs, TimeUtils.now())) {
@@ -503,31 +507,6 @@ object ClipboardShareCoordinator {
         val presence = FileApexServices.presenceMonitor
         val peerName = device.deviceName.ifBlank { com.fileapex.i18n.AppI18n.t("paired_device") }
 
-        suspend fun askPeerToOptIn(host: String, port: Int): Throwable {
-            cancellableCatching("ClipboardShareCoordinator: FileApexServices.client.clipboard.requestCl") {
-                FileApexServices.client.clipboard.requestClipboardOptIn(
-                    host = host,
-                    port = port,
-                    senderDeviceId = identity.deviceId,
-                    senderDeviceName = identity.deviceName,
-                    pendingPayload = pendingPayload
-                )
-            }
-            val settings = FileApexServices.settings
-            if (PeerPlatform.isAndroid(device.os, device.platform) && settings.googleAccount.linked.value) {
-                cancellableCatching("ClipboardShareCoordinator: FcmWakeCoordinator.dispatchClipboardOptIn") {
-                    FcmWakeCoordinator.dispatchClipboardOptIn(
-                        targetDeviceId = device.deviceId,
-                        senderDeviceName = identity.deviceName,
-                        pendingPayload = pendingPayload
-                    )
-                }
-            }
-            return IllegalStateException(
-                com.fileapex.i18n.AppI18n.t("peer_clipboard_disabled_opt_in_sent", peerName)
-            )
-        }
-
         for (attempt in 0 until 2) {
             val route = presence.endpointIfOnline(device) ?: break
             val host = route.host
@@ -540,7 +519,7 @@ object ClipboardShareCoordinator {
             if (!usable) break
             val status = cancellableCatching("ClipboardShareCoordinator: FileApexServices.client.clipboard.getClipbo") { FileApexServices.client.clipboard.getClipboardStatus(host, port) }.getOrNull()
             if (status != null && !status.sharingEnabled) {
-                return Pair(false, askPeerToOptIn(host, port))
+                return Pair(false, PeerReceivesNoClipboard.explain(device, host, port, pendingPayload))
             }
             val sent = cancellableCatching("ClipboardShareCoordinator: FileApexServices.client.clipboard.sendClipb") {
                 FileApexServices.client.clipboard.sendClipboard(
@@ -550,13 +529,14 @@ object ClipboardShareCoordinator {
                     senderDeviceName = identity.deviceName,
                     senderPublicKey = ClipboardE2ee.publicKeyBase64(),
                     ciphertext = ciphertext,
-                    capturedAtEpochMs = capturedAtEpochMs
+                    capturedAtEpochMs = capturedAtEpochMs,
+                    sharedOnPurpose = sharedOnPurpose
                 )
             }
             if (sent.isSuccess) return Pair(true, null)
             val error = sent.exceptionOrNull()
             if (error?.message?.contains("clipboard_disabled") == true) {
-                return Pair(false, askPeerToOptIn(host, port))
+                return Pair(false, PeerReceivesNoClipboard.explain(device, host, port, pendingPayload))
             }
             lastError = error
             println("ClipboardShareCoordinator: send to ${device.deviceId} failed - ${com.fileapex.util.AddressRedaction.redact(error?.message.orEmpty())}")
@@ -643,6 +623,7 @@ object ClipboardShareCoordinator {
     private data class PendingShare(
         val text: String,
         val capturedAtEpochMs: Long,
+        val sharedOnPurpose: Boolean,
         val remainingIds: MutableSet<String>
     )
 }

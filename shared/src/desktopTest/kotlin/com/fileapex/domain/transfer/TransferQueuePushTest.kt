@@ -53,7 +53,8 @@ class TransferQueuePushTest {
     )
     private val queue = TransferQueueCoordinator(
         database.pendingTransferDao(), repository, transfers, presence, scope,
-        FileWaitingPush({ if (it == "iphone") address else null }, { told += it; PushResult.Sent }, { _, _ -> })
+        FileWaitingPush({ if (it == "iphone") address else null }, { told += it; PushResult.Sent }, { _, _ -> }),
+        com.fileapex.domain.share.StagedShareFiles(database)
     )
 
     @After fun stop() {

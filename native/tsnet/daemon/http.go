@@ -402,7 +402,7 @@ func (n *Node) handleResume(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusOK, map[string]any{"offset": int64(0), "complete": false})
 			return
 		}
-		if _, err := n.storeUpload(part, finalPath, backup, tx, sender, onDisk); errors.Is(err, errUploadCancelled) {
+		if _, err := n.storeUpload(part, finalPath, backup, tx, sender, onDisk, queryInt64(r, "mtime")); errors.Is(err, errUploadCancelled) {
 			http.Error(w, cancelledUploadBody, http.StatusGone)
 			return
 		} else if err != nil {
@@ -563,7 +563,7 @@ func (n *Node) handleUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "checksum_mismatch", http.StatusBadRequest)
 		return
 	}
-	dest, renameErr := n.storeUpload(part, finalPath, backup, tx, sender, total)
+	dest, renameErr := n.storeUpload(part, finalPath, backup, tx, sender, total, queryInt64(r, "mtime"))
 	if errors.Is(renameErr, errUploadCancelled) {
 		http.Error(w, cancelledUploadBody, http.StatusGone)
 		return

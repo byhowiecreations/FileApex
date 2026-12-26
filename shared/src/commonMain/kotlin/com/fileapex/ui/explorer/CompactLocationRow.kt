@@ -100,6 +100,7 @@ internal fun CompactLocationRow(
                     onValueChange = { draft = it },
                     singleLine = true,
                     placeholder = { Text(stringRes("filter")) },
+                    supportingText = { Text(stringRes("filter_words_tip")) },
                     modifier = Modifier.fillMaxWidth()
                 )
             },

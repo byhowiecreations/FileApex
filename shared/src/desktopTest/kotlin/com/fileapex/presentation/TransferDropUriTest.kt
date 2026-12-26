@@ -44,4 +44,10 @@ class TransferDropUriTest {
     fun aStrayPercentIsKept() {
         assertEquals("/a/50%", TransferDropUri.parse("fileapex-transfer://d//a/50%?name=50%&size=1")!!.path)
     }
+
+    @Test
+    fun theDateOfTheFileTravelsAlong() {
+        assertEquals(1_500_000_000_000L, TransferDropUri.parse(TransferDropUri.build("d", "/a/b.jpg", "b.jpg", 7L, 1_500_000_000_000L))!!.modifiedEpochMs)
+        assertEquals(0L, TransferDropUri.parse("fileapex-transfer://d//a/b.jpg?name=b.jpg&size=7")!!.modifiedEpochMs)
+    }
 }

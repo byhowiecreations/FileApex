@@ -26,6 +26,7 @@ import java.io.File
 /** Moves ask about clashing names, Replace never loses the old item before the new one is in, and a move can be undone. */
 class ExplorerMoveConflictTest {
     @get:Rule val tmp = TemporaryFolder()
+    private var cannotPutBack = false
 
     private fun item(file: File) = RemoteFileItem(file.name, file.path, file.length(), 0, file.isDirectory, "text/plain")
 
@@ -37,6 +38,10 @@ class ExplorerMoveConflictTest {
             { refreshed += Unit },
             { (state.value.contentDirectories + state.value.contentFiles).filter { it.id in state.value.selectedFileIds } },
             trashLocal = { paths -> paths.forEach { trashed += it; File(it).deleteRecursively() }; true },
+            trashUndo = { paths ->
+                val content = paths.associateWith { File(it).readText() };
+                { com.fileapex.platform.TrashUndo { content.forEach { (path, text) -> File(path).writeText(text) } }.takeUnless { cannotPutBack } }
+            },
             replaceTrash = { paths -> paths.forEach { trashed += it; File(it).deleteRecursively() } }
         )
     }
@@ -85,7 +90,7 @@ class ExplorerMoveConflictTest {
         assertEquals("new", src.readText())
         assertEquals("old", File(dest, "a.txt").readText())
         assertTrue(trashed.isEmpty())
-        assertNull(state.value.undoableMove)
+        assertNull(state.value.undo)
     }
 
     @Test fun aMoveCanBeUndone() {
@@ -98,15 +103,76 @@ class ExplorerMoveConflictTest {
 
         actions.moveItem(item(src), dest.path)
         waitFor { refreshed.isNotEmpty() }
-        val undo = state.value.undoableMove
+        val undo = state.value.undo
         assertNotNull(undo)
         assertTrue(File(dest, "a.txt").exists())
 
-        actions.undoMove(undo!!)
+        actions.undo(undo!!)
         waitFor { refreshed.size == 2 }
         assertEquals("x", src.readText())
         assertFalse(File(dest, "a.txt").exists())
-        assertNull(state.value.undoableMove)
+        assertNull(state.value.undo)
+    }
+
+    @Test fun aDeleteCanBeUndoneWhereTheTrashGivesBack() {
+        val root = tmp.newFolder("root")
+        val a = File(root, "a.txt").apply { writeText("a") }
+        val state = MutableStateFlow(ExplorerUiState(currentPath = root.path))
+        val refreshed = mutableListOf<Unit>()
+        val actions = mutations(root, state, mutableListOf(), refreshed)
+
+        actions.deleteItem(item(a))
+        waitFor { refreshed.size == 1 }
+        assertFalse(a.exists())
+        actions.undo(state.value.undo!!)
+        waitFor { refreshed.size == 2 }
+        assertEquals("a", a.readText())
+
+        cannotPutBack = true
+        actions.deleteItem(item(a))
+        waitFor { refreshed.size == 3 }
+        assertNull(state.value.undo)
+    }
+
+    @Test fun anUndoneMoveGetsItsOwnNameBackAndOneThatIsGoneDoesNotStopTheRest() {
+        val root = tmp.newFolder("root")
+        val a = File(root, "a.txt").apply { writeText("a") }
+        val b = File(root, "b.txt").apply { writeText("b") }
+        val dest = File(root, "Dest").apply { mkdirs() }
+        File(dest, "b.txt").writeText("other")
+        val state = MutableStateFlow(ExplorerUiState(currentPath = root.path, contentFiles = listOf(item(a), item(b)), selectedFileIds = setOf(item(a).id, item(b).id)))
+        val refreshed = mutableListOf<Unit>()
+        val actions = mutations(root, state, mutableListOf(), refreshed)
+
+        actions.moveSelected(dest.path)
+        waitFor { actions.conflicts.ask.value != null }
+        actions.conflicts.answer(NameConflictChoice.KeepBoth, applyToAll = false)
+        waitFor { refreshed.size == 1 }
+        a.writeText("someone else")
+        actions.undo(state.value.undo!!)
+        waitFor { refreshed.size == 2 }
+        assertEquals("someone else", a.readText())
+        assertEquals("a", File(dest, "a.txt").readText())
+        assertEquals("b", b.readText())
+        assertNotNull(state.value.errorMessage)
+    }
+
+    @Test fun aRenameCanBeUndone() {
+        val root = tmp.newFolder("root")
+        val a = File(root, "a.txt").apply { writeText("a") }
+        val b = File(root, "b.txt").apply { writeText("b") }
+        val state = MutableStateFlow(ExplorerUiState(currentPath = root.path))
+        val refreshed = mutableListOf<Unit>()
+        val actions = mutations(root, state, mutableListOf(), refreshed)
+
+        actions.renameItems(listOf(item(a) to "b.txt", item(b) to "a.txt"))
+        waitFor { refreshed.size == 1 }
+        assertEquals("b", a.readText())
+        assertNotNull(state.value.statusMessage)
+        actions.undo(state.value.undo!!)
+        waitFor { refreshed.size == 2 }
+        assertEquals("a", a.readText())
+        assertNull(state.value.undo)
     }
 
     @Test fun aNewFolderAppearsAndClashingNamesAreReported() {
@@ -141,6 +207,6 @@ class ExplorerMoveConflictTest {
         assertFalse(src.exists())
         assertEquals("a", File(root, "a.txt").readText())
         assertFalse(com.fileapex.data.clipboard.TransferClipboard.hasContent())
-        assertNotNull(state.value.undoableMove)
+        assertNotNull(state.value.undo)
     }
 }

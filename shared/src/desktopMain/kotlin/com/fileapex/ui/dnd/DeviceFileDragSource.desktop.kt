@@ -61,6 +61,7 @@ actual fun Modifier.deviceFileDragSource(
     sourceDeviceId: String?,
     fileName: String?,
     fileSize: Long,
+    modifiedEpochMs: Long,
     enabled: Boolean
 ): Modifier {
     if (!enabled || absolutePath.isNullOrBlank()) return this
@@ -76,7 +77,8 @@ actual fun Modifier.deviceFileDragSource(
         sourceDeviceId = sourceDeviceId,
         absolutePath = if (isLocal) localFile!!.absolutePath else absolutePath,
         name = safeName,
-        size = safeSize
+        size = safeSize,
+        modifiedEpochMs = modifiedEpochMs
     )
 
     val transferable = FileApexTransferable(

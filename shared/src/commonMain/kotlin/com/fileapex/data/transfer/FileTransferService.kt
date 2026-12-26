@@ -9,6 +9,7 @@ import com.fileapex.data.identity.LocalIdentity
 import com.fileapex.domain.model.ClipboardPayload
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.domain.transfer.LocalTransferTree
+import com.fileapex.domain.transfer.modifiedOnSource
 import com.fileapex.domain.transfer.MultiCopyBroadcastEngine
 import com.fileapex.domain.transfer.MultiCopyDestinations
 import com.fileapex.domain.transfer.MultiCopyDeviceOption
@@ -35,6 +36,8 @@ import com.fileapex.util.TimeUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
+import com.fileapex.io.File
+import com.fileapex.io.lastModified
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 
@@ -85,7 +88,8 @@ class FileTransferService(
                 sizeBytes = item.sizeBytes,
                 mimeType = item.mimeType,
                 isLocalSource = true,
-                isDirectory = item.isDirectory
+                isDirectory = item.isDirectory,
+                modifiedEpochMs = item.lastModified
             )
         }
         if (cut) TransferClipboard.cutAll(payloads) else TransferClipboard.copyAll(payloads)
@@ -111,7 +115,8 @@ class FileTransferService(
                 sizeBytes = item.sizeBytes,
                 mimeType = item.mimeType,
                 isLocalSource = false,
-                isDirectory = item.isDirectory
+                isDirectory = item.isDirectory,
+                modifiedEpochMs = item.lastModified
             )
         }
         if (cut) TransferClipboard.cutAll(payloads) else TransferClipboard.copyAll(payloads)
@@ -177,6 +182,7 @@ class FileTransferService(
     ): List<MultiCopySource.Remote> = withContext(Dispatchers.IO) {
         val out = mutableListOf<MultiCopySource.Remote>()
         val name = baseRemotePath.substringAfterLast('/').substringAfterLast('\\')
+        val listed = transferCatching("FileTransferService: client.listFiles") { client.listFiles(host, port, baseRemotePath) }
         out += MultiCopySource.Remote(
             fileName = name,
             sizeBytes = 0L,
@@ -184,10 +190,10 @@ class FileTransferService(
             host = host,
             port = port,
             isDirectory = true,
-            relativeDestPath = relativePrefix
+            relativeDestPath = relativePrefix,
+            listingError = listed.exceptionOrNull()
         )
-        val children = transferCatching("FileTransferService: client.listFiles") { client.listFiles(host, port, baseRemotePath) }.getOrDefault(emptyList())
-        for (child in children) {
+        for (child in listed.getOrDefault(emptyList())) {
             if (LocalTransferTree.isIgnoredTransferFile(child.name)) continue
             val relative = "$relativePrefix/${child.name}"
             if (child.isDirectory) {
@@ -200,7 +206,8 @@ class FileTransferService(
                     host = host,
                     port = port,
                     isDirectory = false,
-                    relativeDestPath = relative
+                    relativeDestPath = relative,
+                    modifiedEpochMs = child.lastModified
                 )
             }
         }
@@ -225,7 +232,7 @@ class FileTransferService(
             if (choice == NameConflictChoice.Replace) replacing += targetPath to PathUtils.join(targetDirectory, payload.fileName)
             if (!payload.isDirectory) {
                 jobs += fileJob(payload.fileName, payload.sizeBytes, payload.fileName, isReceive = !payload.isLocalSource) { progress ->
-                    copyIntoLocal(payload, payload.remoteAbsolutePath, targetPath, payload.sizeBytes, progress)
+                    copyIntoLocal(payload, payload.remoteAbsolutePath, targetPath, payload.sizeBytes, payload.modifiedEpochMs, progress)
                 }
                 continue
             }
@@ -236,7 +243,7 @@ class FileTransferService(
                     directoryJob(entry) { SystemFileSystem.createDirectories(Path(dest)) }
                 } else {
                     fileJob(entry.fileName, entry.sizeBytes, entry.relativeDestPath, isReceive = !payload.isLocalSource) { progress ->
-                        copyIntoLocal(payload, entry.absolutePath, dest, entry.sizeBytes, progress)
+                        copyIntoLocal(payload, entry.absolutePath, dest, entry.sizeBytes, entry.modifiedOnSource, progress)
                     }
                 }
             }
@@ -260,7 +267,7 @@ class FileTransferService(
             targetPaths += remoteTarget
             if (!payload.isDirectory) {
                 jobs += fileJob(payload.fileName, payload.sizeBytes, payload.fileName) { progress ->
-                    copyIntoRemote(payload, payload.remoteAbsolutePath, payload.sizeBytes, host, port, remoteTarget, progress)
+                    copyIntoRemote(payload, payload.remoteAbsolutePath, payload.sizeBytes, payload.modifiedEpochMs, host, port, remoteTarget, progress)
                 }
                 continue
             }
@@ -270,7 +277,7 @@ class FileTransferService(
                     directoryJob(entry) { client.createDirectory(host, port, dest) }
                 } else {
                     fileJob(entry.fileName, entry.sizeBytes, entry.relativeDestPath) { progress ->
-                        copyIntoRemote(payload, entry.absolutePath, entry.sizeBytes, host, port, dest, progress)
+                        copyIntoRemote(payload, entry.absolutePath, entry.sizeBytes, entry.modifiedOnSource, host, port, dest, progress)
                     }
                 }
             }
@@ -303,7 +310,7 @@ class FileTransferService(
             downloadedPaths += targetPath
             if (!item.isDirectory) {
                 jobs += fileJob(item.name, item.sizeBytes, item.name, isReceive = true) { progress ->
-                    download(host, port, item.absolutePath, targetPath, item.sizeBytes) { received, total ->
+                    download(host, port, item.absolutePath, targetPath, item.sizeBytes, item.lastModified) { received, total ->
                         progress(received, total)
                         onProgress?.invoke(received, total)
                     }
@@ -317,7 +324,7 @@ class FileTransferService(
                     directoryJob(entry) { SystemFileSystem.createDirectories(Path(dest)) }
                 } else {
                     fileJob(entry.fileName, entry.sizeBytes, entry.relativeDestPath, isReceive = true) { progress ->
-                        download(host, port, entry.absolutePath, dest, entry.sizeBytes, progress)
+                        download(host, port, entry.absolutePath, dest, entry.sizeBytes, entry.modifiedEpochMs, progress)
                     }
                 }
             }
@@ -339,12 +346,13 @@ class FileTransferService(
         sourcePath: String,
         target: String,
         sizeBytes: Long,
+        modifiedEpochMs: Long,
         onProgress: (Long, Long) -> Unit
     ) {
         if (payload.isLocalSource) {
             copyLocalToLocal(sourcePath, target, onProgress)
         } else {
-            download(payload.sourceHost, payload.sourcePort, sourcePath, target, sizeBytes, onProgress)
+            download(payload.sourceHost, payload.sourcePort, sourcePath, target, sizeBytes, modifiedEpochMs, onProgress)
         }
     }
 
@@ -352,6 +360,7 @@ class FileTransferService(
         payload: ClipboardPayload,
         sourcePath: String,
         sizeBytes: Long,
+        modifiedEpochMs: Long,
         host: String,
         port: Int,
         remoteTarget: String,
@@ -378,6 +387,7 @@ class FileTransferService(
                 remoteTargetPath = remoteTarget,
                 transactionId = generateDeviceId(),
                 transactionTimestampEpochMs = TimeUtils.now(),
+                modifiedEpochMs = modifiedEpochMs,
                 onProgress = onProgress
             )
         }
@@ -389,6 +399,7 @@ class FileTransferService(
         remotePath: String,
         target: String,
         sizeBytes: Long,
+        modifiedEpochMs: Long,
         onProgress: ((Long, Long) -> Unit)? = null
     ) {
         Path(target).parent?.let { SystemFileSystem.createDirectories(it) }
@@ -398,6 +409,7 @@ class FileTransferService(
             remotePath = remotePath,
             localTargetPath = target,
             expectedSizeBytes = sizeBytes.takeIf { it > 0L },
+            modifiedEpochMs = modifiedEpochMs,
             onProgress = onProgress
         )
     }
@@ -429,6 +441,7 @@ class FileTransferService(
     private fun directoryJob(entry: MultiCopySource, action: suspend () -> Unit) =
         TransferJob(entry.fileName, 0L, isDirectory = true, relativePath = entry.relativeDestPath) {
             action()
+            entry.listingError?.let { throw it }
             JobOutcome(entry.fileName)
         }
 
@@ -458,7 +471,7 @@ class FileTransferService(
                 onProgress(copied, sourceSize)
             }
         }
-        SocketFileStreamer.finalizePart(partPath, target)
+        SocketFileStreamer.finalizePart(partPath, target, modifiedEpochMs = File(source).lastModified())
     }
 
     private class JobOutcome(val label: String, val failure: Throwable? = null)

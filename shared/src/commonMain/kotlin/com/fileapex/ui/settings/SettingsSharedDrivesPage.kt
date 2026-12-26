@@ -133,6 +133,7 @@ internal fun SharedDrivesSettingsPage(layoutMode: SettingsScreenLayoutMode, onBa
                     trailingContent = { Switch(checked = mediaToDcim, onCheckedChange = settings.sharing::setSaveMediaToDcim) }
                 )
             }
+            if (PlatformFeatures.choosesReceiveFolder(platform)) ReceiveTypeFolders(settings.sharing)
         }
     }
     if (picking) {

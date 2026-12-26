@@ -10,6 +10,7 @@ import android.content.ContentUris
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
+import com.fileapex.network.SocketFileStreamer
 import com.fileapex.domain.share.IncomingShareFile
 import com.fileapex.domain.share.IncomingSharePayload
 import com.fileapex.util.cancellableCatching
@@ -34,6 +35,16 @@ object AndroidShareIntake {
     fun isShareAction(intent: Intent?): Boolean {
         val action = intent?.action ?: return false
         return action == Intent.ACTION_SEND || action == Intent.ACTION_SEND_MULTIPLE || action == Intent.ACTION_PROCESS_TEXT
+    }
+
+    /**
+     * True for a share that has just arrived. Android hands the last share back when the app is reopened from Recents or
+     * restored after its process ended ([restored]), and after an app update without its content; taking it again would send it twice.
+     */
+    fun isNewShare(intent: Intent?, restored: Boolean): Boolean {
+        if (restored || intent == null || !isShareAction(intent)) return false
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return false
+        return intent.extras?.isEmpty == false || intent.clipData != null
     }
 
     fun extractSharedText(intent: Intent?): String? {
@@ -113,7 +124,7 @@ object AndroidShareIntake {
                             }
                             val dir = synchronized(stagingLock) {
                                 stagingDir ?: run {
-                                    val root = File(context.filesDir, "share-staging")
+                                    val root = shareStagingDirectory(context)
                                     if (!root.isDirectory && !root.mkdirs()) throw IOException("Could not create share staging root")
                                     File(root, sessionId).also {
                                         if (!it.mkdir()) throw IOException("Could not create owned share session")
@@ -266,12 +277,22 @@ object AndroidShareIntake {
                 total
             }
         } ?: error("${com.fileapex.i18n.AppI18n.t("could_not_read_shared_files")}: $displayName")
+        SocketFileStreamer.keepDate(dest, queryModifiedAt(resolver, uri))
         return IncomingShareFile(
             fileName = dest.name,
             absolutePath = dest.absolutePath,
             sizeBytes = copiedBytes
         )
     }
+
+    /** Apps that share documents say it in milliseconds, the media library in seconds; 0 when neither is there. */
+    private fun queryModifiedAt(resolver: ContentResolver, uri: Uri): Long = cancellableCatching("AndroidShareIntake queryModifiedAt") {
+        resolver.query(uri, null, null, null, null)?.use { cursor ->
+            fun column(name: String) = cursor.getColumnIndex(name).takeIf { it >= 0 }?.let(cursor::getLong) ?: 0L
+            if (!cursor.moveToFirst()) 0L
+            else column(android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED).takeIf { it > 0L } ?: (column(MediaStore.MediaColumns.DATE_MODIFIED) * 1000L)
+        }
+    }.getOrNull() ?: 0L
 
     private fun queryDisplayName(resolver: ContentResolver, uri: Uri): String? {
         if (uri.scheme == ContentResolver.SCHEME_FILE) {

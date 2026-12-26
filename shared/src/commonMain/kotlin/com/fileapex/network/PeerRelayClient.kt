@@ -30,6 +30,7 @@ class PeerRelayClient internal constructor(
         remoteTargetPath: String,
         transactionId: String,
         transactionTimestampEpochMs: Long,
+        modifiedEpochMs: Long = 0L,
         onProgress: ((sentBytes: Long, totalBytes: Long) -> Unit)? = null
     ) {
         val sha256 = downloads.remoteDigest(sourceHost, sourcePort, sourcePath).orEmpty()
@@ -47,6 +48,7 @@ class PeerRelayClient internal constructor(
                 transactionId = transactionId,
                 transactionTimestamp = transactionTimestampEpochMs,
                 sha256 = sha256,
+                modifiedEpochMs = modifiedEpochMs,
                 onProgress = onProgress
             ) { start, end, pathWithQuery, onSent ->
                 relayRange(sourceHost, sourcePort, sourcePath, host, port, pathWithQuery, start, end, onSent)
@@ -64,6 +66,7 @@ class PeerRelayClient internal constructor(
             transactionId = transactionId,
             transactionTimestampEpochMs = transactionTimestampEpochMs,
             sha256 = sha256,
+            modifiedEpochMs = modifiedEpochMs,
             onProgress = onProgress
         )
     }
@@ -124,6 +127,7 @@ class PeerRelayClient internal constructor(
         transactionId: String,
         transactionTimestampEpochMs: Long,
         sha256: String,
+        modifiedEpochMs: Long,
         onProgress: ((sentBytes: Long, totalBytes: Long) -> Unit)?
     ) {
         var lastError: Throwable? = null
@@ -132,7 +136,7 @@ class PeerRelayClient internal constructor(
                 delay(TransferResumeProtocol.RETRY_DELAY_MS * attempt)
             }
             val offset = if (sizeBytes > 0L) {
-                uploads.queryUploadResumeOffset(host, port, remoteTargetPath, sizeBytes, transactionId, sha256 = sha256).coerceAtMost(sizeBytes)
+                uploads.queryUploadResumeOffset(host, port, remoteTargetPath, sizeBytes, transactionId, sha256 = sha256, modifiedEpochMs = modifiedEpochMs).coerceAtMost(sizeBytes)
             } else {
                 0L
             }
@@ -169,7 +173,8 @@ class PeerRelayClient internal constructor(
                                 totalSize = sizeBytes.takeIf { it > 0L },
                                 transactionId = transactionId,
                                 transactionTimestampEpochMs = transactionTimestampEpochMs,
-                                sha256 = sha256
+                                sha256 = sha256,
+                                modifiedEpochMs = modifiedEpochMs
                             )
                         } catch (error: Throwable) {
                             producer.cancel()

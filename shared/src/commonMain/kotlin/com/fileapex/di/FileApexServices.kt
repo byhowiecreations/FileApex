@@ -122,6 +122,7 @@ object FileApexServices {
             transferManager = transferManager,
             presenceMonitor = presenceMonitor,
             scope = bootstrapScope,
+            stagedFiles = com.fileapex.domain.share.StagedShareFiles(database!!),
             filePush = PushWiring.waiting
         )
     }
@@ -310,6 +311,7 @@ object FileApexServices {
             }.onFailure { error ->
                 println("FileApexServices: bulletin merge skipped - ${error.message}")
             }
+            cancellableCatching("FileApexServices sweepStagedShares") { repository.sweepStagedShares() }
             // The engine starts only after the copy so it never syncs from a half-filled table.
             cancellableCatching("BulletinRefetch") { BulletinRefetch.whenPostsAreBlank(database.messageDao(), settings.bulletin) }
             syncEngine.ensureStarted()

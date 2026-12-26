@@ -6,7 +6,9 @@ package com.fileapex.domain.share
  */
 data class IncomingSharePayload(
     val sessionId: String,
-    val files: List<IncomingShareFile>
+    val files: List<IncomingShareFile>,
+    /** Without files: the shared text or link itself. With files: the caption the other app sent along. */
+    val text: String = ""
 )
 
 data class IncomingShareFile(
@@ -14,6 +16,12 @@ data class IncomingShareFile(
     val absolutePath: String,
     val sizeBytes: Long
 )
+
+val IncomingSharePayload.isText: Boolean
+    get() = files.isEmpty() && text.isNotBlank()
+
+val IncomingSharePayload.isReady: Boolean
+    get() = isText || hasResolvedPaths
 
 /** Path resolution is complete; send-time validation still checks that each source exists and is readable. */
 val IncomingSharePayload.hasResolvedPaths: Boolean

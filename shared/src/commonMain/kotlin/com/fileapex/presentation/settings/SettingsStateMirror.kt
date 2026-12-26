@@ -22,6 +22,11 @@ internal class SettingsStateMirror(
             }
         }
         viewModelScope.launch {
+            settings.clipboard.receiveEnabled.collect { enabled ->
+                _uiState.update { it.copy(clipboardReceiveEnabled = enabled) }
+            }
+        }
+        viewModelScope.launch {
             settings.clipboard.disclosureAcknowledged.collect { ack ->
                 _uiState.update { it.copy(clipboardDisclosureAcknowledged = ack) }
             }

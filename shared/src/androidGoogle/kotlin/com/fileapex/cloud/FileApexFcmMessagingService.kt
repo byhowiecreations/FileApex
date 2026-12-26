@@ -86,29 +86,6 @@ class FileApexFcmMessagingService : FirebaseMessagingService() {
                 Log.i(TAG, "Clipboard ack from $receiver")
                 com.fileapex.domain.clipboard.ClipboardAckTracker.onAck(receiver, capturedAt)
             }
-            FcmWakeCoordinator.isClipboardOptInRequest(type) -> {
-                val senderName = data[FcmWakeProtocol.Keys.SENDER_DEVICE_NAME]
-                    ?: data[FcmWakeProtocol.KEY_SENDER_DEVICE_NAME]
-                    ?: com.fileapex.i18n.AppI18n.t("paired_device")
-                val senderDeviceId = data[FcmWakeProtocol.Keys.SOURCE_DEVICE_ID]
-                    ?: data[FcmWakeProtocol.KEY_SOURCE_DEVICE_ID]
-                    ?: ""
-                val cipher = data[FcmWakeProtocol.Keys.CIPHERTEXT]
-                val pubKey = data[FcmWakeProtocol.Keys.SENDER_PUBLIC_KEY]
-                if (!cipher.isNullOrBlank() && !pubKey.isNullOrBlank()) {
-                    val epoch = (data[FcmWakeProtocol.Keys.CAPTURED_AT] ?: "0").toLongOrNull() ?: 0L
-                    com.fileapex.domain.clipboard.ClipboardPendingOptInStore.setPending(
-                        com.fileapex.domain.clipboard.ClipboardSendRequest(
-                            senderDeviceId = senderDeviceId,
-                            senderDeviceName = senderName,
-                            senderPublicKey = pubKey,
-                            ciphertext = cipher,
-                            capturedAtEpochMs = epoch
-                        )
-                    )
-                }
-                com.fileapex.platform.notifyClipboardOptInRequested(senderName)
-            }
             else -> Log.w(TAG, "FCM ignored unknown type=$type")
         }
     }

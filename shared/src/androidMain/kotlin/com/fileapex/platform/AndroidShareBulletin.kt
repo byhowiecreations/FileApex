@@ -2,7 +2,8 @@ package com.fileapex.platform
 
 import android.content.Context
 import android.content.Intent
-import com.fileapex.di.FileApexServices
+import com.fileapex.domain.share.BulletinSharePost
+import com.fileapex.domain.share.IncomingSharePayload
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -10,27 +11,16 @@ object AndroidShareBulletin {
     suspend fun ingestShareIntent(context: Context, intent: Intent) = withContext(Dispatchers.IO) {
         val sharedText = AndroidShareIntake.extractSharedText(intent)?.trim().orEmpty()
         val uris = AndroidShareIntake.extractStreamUris(intent)
-        when {
+        val payload = when {
             sharedText.isNotBlank() && (
                 AndroidShareIntake.isWebPageLinkShare(intent) ||
                     intent.type?.trim().orEmpty().startsWith("text/")
                 ) -> {
-                FileApexServices.bulletinSyncEngine.ingestSharedText(sharedText)
+                IncomingSharePayload(sessionId = "", files = emptyList(), text = sharedText)
             }
-            uris.isNotEmpty() -> {
-                val payload = AndroidShareIntake.stageShareUris(context, uris)
-                val file = payload.files.first()
-                FileApexServices.bulletinSyncEngine.ingestSharedFile(
-                    absolutePath = file.absolutePath,
-                    fileName = file.fileName,
-                    sizeBytes = file.sizeBytes,
-                    caption = sharedText
-                )
-            }
-            sharedText.isNotBlank() -> {
-                FileApexServices.bulletinSyncEngine.ingestSharedText(sharedText)
-            }
-            else -> error(com.fileapex.i18n.AppI18n.t("nothing_to_post_bulletin"))
+            uris.isNotEmpty() -> AndroidShareIntake.stageShareUris(context, uris).copy(text = sharedText)
+            else -> IncomingSharePayload(sessionId = "", files = emptyList(), text = sharedText)
         }
+        BulletinSharePost().post(payload)
     }
 }

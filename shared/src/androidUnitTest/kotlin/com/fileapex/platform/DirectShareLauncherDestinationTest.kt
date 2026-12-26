@@ -100,4 +100,11 @@ class DirectShareLauncherDestinationTest {
         assertTrue(xml.contains("android:data=\"${DirectShareShortcutIds.localFilesOpenUri()}\""))
         assertTrue(xml.contains("android:targetClass=\"com.fileapex.MainActivity\""))
     }
+
+    @Test
+    fun aFriendTargetIsPreselectedForFilesOnly() {
+        assertEquals("k1", DirectShareShortcutIds.friendForShare("share-friend-k1", hasFiles = true))
+        assertEquals(null, DirectShareShortcutIds.friendForShare("share-friend-k1", hasFiles = false))
+        assertEquals(null, DirectShareShortcutIds.friendForShare("share-device-k1", hasFiles = true))
+    }
 }

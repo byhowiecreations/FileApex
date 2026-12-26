@@ -115,7 +115,7 @@ class FriendsSendQueue {
 
     fun add(item: Item) { monitor.withLock { items.addLast(item) } }
 
-    fun enqueue(friendKey: String, label: String, files: List<File>, owned: Boolean, board: FriendsTransferBoard, scope: CoroutineScope, openBatch: suspend () -> IrohStream) {
+    fun enqueue(friendKey: String, label: String, files: List<File>, owned: (File) -> Boolean, board: FriendsTransferBoard, scope: CoroutineScope, openBatch: suspend () -> IrohStream) {
         monitor.withLock {
             val prepared = files.chunked(FriendsBatchWire.MAX_FILES).flatMap { chunk ->
                 val measured = chunk.map { it to it.length() }
@@ -123,7 +123,7 @@ class FriendsSendQueue {
                 val batch = if (chunk.size > 1) FriendSendBatch(
                     FriendBatch(randomUuidString().replace("-", ""), chunk.size, total, chunk.take(FriendsBatchWire.MAX_NAMES).map { it.name }), scope, openBatch
                 ) else null
-                measured.map { (file, size) -> Item("s${randomUuidString()}", friendKey, file, owned, batch) to size }
+                measured.map { (file, size) -> Item("s${randomUuidString()}", friendKey, file, owned(file), batch) to size }
             }
             prepared.forEach { (item, size) ->
                 board.put(FriendTransfer(item.id, friendKey, label, FriendTransferDirection.SEND, item.file.name, size, status = FriendTransferStatus.QUEUED))

@@ -11,11 +11,11 @@ import android.os.Environment
 import android.os.StatFs
 import android.provider.MediaStore
 import com.fileapex.i18n.AppI18n
+import com.fileapex.io.arrivedAt
 import com.fileapex.util.cancellableCatching
 import java.io.File
 
 private const val TRASH_INDEX_NAME = ".fileapex-trash-index"
-private const val LARGEST_LIMIT = 500
 private const val MEDIA_PREFIX = "media:"
 private const val FILE_PREFIX = "file:"
 
@@ -45,18 +45,7 @@ actual fun scanStorage(): StorageScan {
         everything.clear()
         walkStorage(File(defaultStorageRoot()), everything)
     }
-    val grouped = HashMap<StorageCategory, MutableList<StorageFileEntry>>()
-    for (entry in everything) {
-        val category = StorageCategory.of(entry.name, entry.mimeType) ?: continue
-        grouped.getOrPut(category) { ArrayList() } += entry
-    }
-    val bySize = compareByDescending<StorageFileEntry> { it.sizeBytes }
-    return StorageScan(
-        usage = usage,
-        byCategory = StorageCategory.entries.associateWith { (grouped[it] ?: emptyList<StorageFileEntry>()).sortedWith(bySize) },
-        largest = everything.sortedWith(bySize).take(LARGEST_LIMIT),
-        everything = everything
-    )
+    return storageScanOf(usage, everything)
 }
 
 private fun skipped(path: String): Boolean = skippedPathParts.any { path.contains(it) }
@@ -67,6 +56,7 @@ private fun scanMediaStore(context: Context, out: MutableList<StorageFileEntry>)
         MediaStore.MediaColumns.SIZE,
         MediaStore.MediaColumns.MIME_TYPE,
         MediaStore.MediaColumns.DATE_MODIFIED,
+        MediaStore.MediaColumns.DATE_ADDED,
     )
     context.contentResolver.query(
         MediaStore.Files.getContentUri("external"),
@@ -85,7 +75,8 @@ private fun scanMediaStore(context: Context, out: MutableList<StorageFileEntry>)
                 name = file.name,
                 sizeBytes = cursor.getLong(1),
                 modifiedMillis = cursor.getLong(3) * 1000L,
-                mimeType = cursor.getString(2).orEmpty()
+                mimeType = cursor.getString(2).orEmpty(),
+                arrivedMillis = maxOf(cursor.getLong(3), cursor.getLong(4)) * 1000L
             )
         }
     }
@@ -101,7 +92,8 @@ private fun walkStorage(root: File, out: MutableList<StorageFileEntry>) {
                 name = file.name,
                 sizeBytes = file.length(),
                 modifiedMillis = file.lastModified(),
-                mimeType = java.net.URLConnection.guessContentTypeFromName(file.name).orEmpty()
+                mimeType = java.net.URLConnection.guessContentTypeFromName(file.name).orEmpty(),
+                arrivedMillis = file.arrivedAt()
             )
         }
 }

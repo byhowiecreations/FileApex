@@ -253,7 +253,8 @@ object DriveRelaySender {
                 ),
                 pinned = false,
                 relativeDestPath = file.relativeDestPath,
-                encryption = file.encryption
+                encryption = file.encryption,
+                modifiedEpochMs = File(source.absolutePath).lastModified()
             )
         }
         if (!file.ledgerAppended) {

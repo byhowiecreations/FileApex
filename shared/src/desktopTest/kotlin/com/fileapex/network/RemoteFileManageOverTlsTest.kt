@@ -3,6 +3,7 @@ package com.fileapex.network
 import com.fileapex.data.files.NameConflictChoice
 import com.fileapex.data.identity.LocalIdentity
 import com.fileapex.iroh.IrohBridgePorts
+import com.fileapex.platform.TrashUndo
 import com.fileapex.util.TestPorts
 import java.io.File
 import java.nio.file.Files
@@ -19,6 +20,7 @@ import org.junit.Test
 class RemoteFileManageOverTlsTest {
     private lateinit var peer: PinnedPeerFixture
     private lateinit var home: File
+    private val trash = Files.createTempDirectory("fileapex-trash").toFile()
     private val client = FileApexClient(localDeviceId = { "self-test" })
     private val loopbackRoutePort = TestPorts.next()
 
@@ -32,7 +34,7 @@ class RemoteFileManageOverTlsTest {
                 bridgePort = bridgePort,
                 identityProvider = { LocalIdentity(deviceId = "fx-server", deviceName = "Server", rootPath = home.absolutePath, sharePort = port) },
                 isRosterMember = { it == "self-test" }
-            )
+            ).apply { remoteTrash = RemoteTrash(trash = { paths -> paths.forEach { File(it).renameTo(File(trash, File(it).name)) } }, prepareUndo = ::undoFromTrash) }
         }.also { it.start() }
         IrohBridgePorts.add(loopbackRoutePort)
     }
@@ -42,7 +44,10 @@ class RemoteFileManageOverTlsTest {
         IrohBridgePorts.remove(loopbackRoutePort)
         peer.stop()
         home.deleteRecursively()
+        trash.deleteRecursively()
     }
+
+    private fun undoFromTrash(paths: List<String>): () -> TrashUndo? = { TrashUndo { paths.forEach { File(trash, File(it).name).renameTo(File(it)) } } }
 
     private fun names(folder: File) = runBlocking { client.listFiles("127.0.0.1", peer.httpPort, folder.absolutePath).map { it.name }.sorted() }
 
@@ -77,6 +82,17 @@ class RemoteFileManageOverTlsTest {
         runBlocking { client.moveRemote("127.0.0.1", peer.httpPort, File(home, "from/a.txt").absolutePath, File(home, "to").absolutePath) }
         assertEquals(emptyList<String>(), names(File(home, "from")))
         assertEquals(listOf("a.txt"), names(File(home, "to")))
+    }
+
+    @Test fun aDeletedFileComesBackOnceAndOnlyWithItsToken() {
+        val file = File(home, "a.txt").apply { writeText("mine") }
+        val token = runBlocking { client.deleteRemote("127.0.0.1", peer.httpPort, file.absolutePath) }
+        assertEquals(emptyList<String>(), names(home))
+        failsWith { client.restoreRemote("127.0.0.1", peer.httpPort, "guess") }
+        runBlocking { client.restoreRemote("127.0.0.1", peer.httpPort, token!!) }
+        assertEquals("mine", file.readText())
+        assertEquals("the listing is fresh", listOf("a.txt"), names(home))
+        failsWith { client.restoreRemote("127.0.0.1", peer.httpPort, token!!) }
     }
 
     @Test fun aNameThatIsTakenIsRefusedAndNothingIsOverwritten() {

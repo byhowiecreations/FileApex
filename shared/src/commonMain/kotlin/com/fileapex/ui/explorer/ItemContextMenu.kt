@@ -20,8 +20,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.fileapex.data.settings.KineticStyle
 import com.fileapex.data.settings.LocalAppTheme
@@ -33,6 +31,7 @@ import com.fileapex.drop.ui.guestLinkOffered
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.BrowseTarget
+import com.fileapex.presentation.explorer.ZipBrowse
 import com.fileapex.platform.installLocalPackage
 import com.fileapex.platform.isDesktopHost
 import com.fileapex.update.ApkInstallPolicy
@@ -67,11 +66,11 @@ internal fun ItemContextMenu(
     val browseTarget = LocalExplorerBrowseTarget.current
     var infoOpen by remember { mutableStateOf(false) }
     var checksumOpen by remember { mutableStateOf(false) }
+    var zipOpen by remember { mutableStateOf(false) }
     var renameOpen by remember { mutableStateOf(false) }
     var moveOpen by remember { mutableStateOf(false) }
     var shareLinkOpen by remember { mutableStateOf(false) }
     var remoteDeleteOpen by remember { mutableStateOf(false) }
-    var renameText by remember(item?.id) { mutableStateOf(TextFieldValue(item?.name.orEmpty())) }
     val traits = LocalAppTheme.current.traits
     val menuShape = themedMenuShape()
     val family = explorerIconFamily()
@@ -100,6 +99,16 @@ internal fun ItemContextMenu(
                 onClick = {
                     onDismissRequest()
                     onOpen()
+                }
+            )
+        }
+        if (item != null && ZipBrowse.offers(item, browseTarget)) {
+            DropdownMenuItem(
+                text = { Text(stringRes("zip_look_inside")) },
+                leadingIcon = { MenuGlyph(ExplorerIcon.Compress) },
+                onClick = {
+                    onDismissRequest()
+                    zipOpen = true
                 }
             )
         }
@@ -167,9 +176,6 @@ internal fun ItemContextMenu(
                 leadingIcon = { MenuGlyph(ExplorerIcon.Rename) },
                 onClick = {
                     onDismissRequest()
-                    // Pre-select the name without its extension so typing replaces just the stem.
-                    val stem = item.name.substringBeforeLast('.', item.name).length
-                    renameText = TextFieldValue(item.name, TextRange(0, stem))
                     renameOpen = true
                 }
             )
@@ -233,15 +239,10 @@ internal fun ItemContextMenu(
         MoveToFolderDialog(item, item.name, onDismiss = { moveOpen = false }) { mutations.move(item, it) }
     }
     if (infoOpen && item != null) ItemInfoDialog(item, local, photosAlbum, (browseTarget as? BrowseTarget.Remote)?.displayName) { infoOpen = false }
+    if (zipOpen && item != null) ZipBrowseDialog(item, browseTarget) { zipOpen = false }
     if (checksumOpen && item != null) ItemChecksumDialog(item) { checksumOpen = false }
     if (renameOpen && item != null && mutations != null) {
-        ItemNameDialog(
-            titleKey = "rename",
-            text = renameText,
-            onTextChange = { renameText = it },
-            onDismiss = { renameOpen = false },
-            onConfirm = { renameOpen = false; mutations.rename(item, renameText.text) }
-        )
+        RenameItemDialog(item, onDismiss = { renameOpen = false }) { name -> renameOpen = false; mutations.rename(item, name) }
     }
 }
 

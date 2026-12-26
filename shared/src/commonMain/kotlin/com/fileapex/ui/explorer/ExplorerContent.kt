@@ -151,7 +151,6 @@ internal fun ExplorerContentPane(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ExplorerListContent(
     canNavigateUp: Boolean,
@@ -182,70 +181,69 @@ private fun ExplorerListContent(
     onDownloadItem: (RemoteFileItem) -> Unit,
     details: ExplorerDetails? = null
 ) {
-    LazyColumn(
-        modifier = modifier.listingDropChrome(),
-        state = rememberFolderListState(scrollMemory),
-        contentPadding = listPadding
-    ) {
-        if (details != null) {
-            stickyHeader(key = "details-header") {
-                ExplorerDetailsHeader(details, leadingInset = if (isSelectionMode) 108.dp else 68.dp)
+    Column(modifier.listingDropChrome()) {
+        // Above the list, not sticky in it: panes are see-through, so rows would show behind the labels.
+        if (details != null) ExplorerDetailsHeader(details, leadingInset = if (isSelectionMode) 108.dp else 68.dp)
+        LazyColumn(
+            modifier = Modifier.weight(1f, fill = false),
+            state = rememberFolderListState(scrollMemory),
+            contentPadding = listPadding
+        ) {
+            if (canNavigateUp) {
+                item(key = "parent") {
+                    ParentRow(
+                        onClick = onNavigateUp,
+                        isLoading = isLoading && loadingFolderPath != null && !directories.any { pathsEqual(it.absolutePath, loadingFolderPath) }
+                    )
+                }
             }
-        }
-        if (canNavigateUp) {
-            item(key = "parent") {
-                ParentRow(
-                    onClick = onNavigateUp,
-                    isLoading = isLoading && loadingFolderPath != null && !directories.any { pathsEqual(it.absolutePath, loadingFolderPath) }
+            if (isEmpty) {
+                item(key = "content-empty") {
+                    EmptyHint(emptyHint)
+                }
+            }
+            items(directories, key = { "dir-${it.id}" }) { dir ->
+                DirectoryListRow(
+                    dir = dir,
+                    isLoading = isLoading,
+                    loadingFolderPath = loadingFolderPath,
+                    isSelectionMode = isSelectionMode,
+                    isSelected = dir.id in selectedFileIds,
+                    desktopSelection = desktopSelection,
+                    isRemoteTarget = isRemoteTarget,
+                    sourceDeviceId = sourceDeviceId,
+                    onClick = { onDirectoryClick(dir) },
+                    onLongClick = { onFileLongPress(dir) },
+                    onSelectExclusive = { onFileSelectExclusive(dir) },
+                    onToggleSelect = { onFileToggleSelect(dir) },
+                    onExtendSelect = { onFileExtendSelect(dir) },
+                    onActivate = { onDirectoryClick(dir) },
+                    onCopy = { onCopyItem(dir) },
+                    onSendToDevice = { onSendItemToDevice(dir) },
+                    onDownload = { onDownloadItem(dir) },
+                    details = details
                 )
             }
-        }
-        if (isEmpty) {
-            item(key = "content-empty") {
-                EmptyHint(emptyHint)
+            items(files, key = { "file-${it.id}" }) { file ->
+                FileListRow(
+                    file = file,
+                    isSelectionMode = isSelectionMode,
+                    isSelected = file.id in selectedFileIds,
+                    desktopSelection = desktopSelection,
+                    isRemoteTarget = isRemoteTarget,
+                    sourceDeviceId = sourceDeviceId,
+                    onClick = { onFileOpen(file) },
+                    onLongClick = { onFileLongPress(file) },
+                    onSelectExclusive = { onFileSelectExclusive(file) },
+                    onToggleSelect = { onFileToggleSelect(file) },
+                    onExtendSelect = { onFileExtendSelect(file) },
+                    onActivate = { onFileActivate(file) },
+                    onCopy = { onCopyItem(file) },
+                    onSendToDevice = { onSendItemToDevice(file) },
+                    onDownload = { onDownloadItem(file) },
+                    details = details
+                )
             }
-        }
-        items(directories, key = { "dir-${it.id}" }) { dir ->
-            DirectoryListRow(
-                dir = dir,
-                isLoading = isLoading,
-                loadingFolderPath = loadingFolderPath,
-                isSelectionMode = isSelectionMode,
-                isSelected = dir.id in selectedFileIds,
-                desktopSelection = desktopSelection,
-                isRemoteTarget = isRemoteTarget,
-                sourceDeviceId = sourceDeviceId,
-                onClick = { onDirectoryClick(dir) },
-                onLongClick = { onFileLongPress(dir) },
-                onSelectExclusive = { onFileSelectExclusive(dir) },
-                onToggleSelect = { onFileToggleSelect(dir) },
-                onExtendSelect = { onFileExtendSelect(dir) },
-                onActivate = { onDirectoryClick(dir) },
-                onCopy = { onCopyItem(dir) },
-                onSendToDevice = { onSendItemToDevice(dir) },
-                onDownload = { onDownloadItem(dir) },
-                details = details
-            )
-        }
-        items(files, key = { "file-${it.id}" }) { file ->
-            FileListRow(
-                file = file,
-                isSelectionMode = isSelectionMode,
-                isSelected = file.id in selectedFileIds,
-                desktopSelection = desktopSelection,
-                isRemoteTarget = isRemoteTarget,
-                sourceDeviceId = sourceDeviceId,
-                onClick = { onFileOpen(file) },
-                onLongClick = { onFileLongPress(file) },
-                onSelectExclusive = { onFileSelectExclusive(file) },
-                onToggleSelect = { onFileToggleSelect(file) },
-                onExtendSelect = { onFileExtendSelect(file) },
-                onActivate = { onFileActivate(file) },
-                onCopy = { onCopyItem(file) },
-                onSendToDevice = { onSendItemToDevice(file) },
-                onDownload = { onDownloadItem(file) },
-                details = details
-            )
         }
     }
 }

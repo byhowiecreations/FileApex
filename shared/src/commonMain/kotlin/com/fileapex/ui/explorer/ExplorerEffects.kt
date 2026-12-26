@@ -67,11 +67,11 @@ internal fun ExplorerScope.ExplorerEffects() {
     LaunchedEffect(state.statusMessage, state.errorMessage) {
         state.statusMessage?.let { message ->
             val downloaded = state.lastDownloadedPaths
-            val undo = state.undoableMove
+            val undo = state.undo
             if (undo != null) {
                 val result = snackbarHostState.showSnackbar(message, actionLabel = undoLabel, duration = SnackbarDuration.Long)
                 viewModel.dismissMessages()
-                if (result == SnackbarResult.ActionPerformed) viewModel.mutations.undoMove(undo)
+                if (result == SnackbarResult.ActionPerformed) viewModel.mutations.undo(undo)
                 return@let
             }
             if (downloaded.isEmpty()) {

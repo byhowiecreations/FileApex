@@ -16,9 +16,9 @@ object ExplorerListOrdering {
         reversed: Boolean = false,
         category: StorageCategory? = null
     ): List<RemoteFileItem> {
-        val needle = query.trim()
+        val wanted = SearchQuery.parse(query)
         val filtered = items.filter { item ->
-            (needle.isEmpty() || item.name.contains(needle, ignoreCase = true)) &&
+            wanted.matches(item) &&
                 (category == null || (!item.isDirectory && StorageCategory.of(item.name, item.mimeType) == category))
         }
         val byName = compareBy<RemoteFileItem, String>(String.CASE_INSENSITIVE_ORDER) { it.name }
@@ -45,6 +45,9 @@ object ExplorerListOrdering {
             (present.size == 1 && items.any { it.isDirectory || StorageCategory.of(it.name, it.mimeType) == null })
         return if (narrows) StorageCategory.entries.filter { it in present || it == active } else emptyList()
     }
+
+    internal fun SearchQuery.matches(item: RemoteFileItem): Boolean =
+        matches(listOf(item.name), item.name.takeUnless { item.isDirectory }, item.sizeBytes.takeUnless { item.isDirectory })
 
     private fun extensionOf(item: RemoteFileItem): String =
         if (item.isDirectory) "" else item.name.substringAfterLast('.', "")

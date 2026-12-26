@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.TextFieldValue
 import com.fileapex.i18n.stringRes
 import com.fileapex.ui.label
@@ -93,6 +94,14 @@ internal fun ExplorerFilterBarWithSubfolders(
                     val count = frame.visibleDirectories.size + frame.visibleFiles.size
                     Text(
                         text = stringRes("search_subfolders_count", count),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        text = stringRes("filter_words_tip"),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

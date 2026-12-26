@@ -54,12 +54,14 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
         remotePath: String,
         localTargetPath: String,
         expectedSizeBytes: Long? = null,
+        /** The date the listing gave for the file; the copy gets it. 0 leaves the time of arrival. */
+        modifiedEpochMs: Long = 0L,
         onProgress: ((receivedBytes: Long, totalBytes: Long) -> Unit)? = null
     ) {
         val expected = expectedSizeBytes?.takeIf { it > 0L } ?: 0L
         val segments = TransferRuntime.segmentsFor(expected)
         if (segments > 1 && capabilities.of(host, port).rangedStream) {
-            downloadSegmented(host, port, remotePath, localTargetPath, expected, segments, onProgress)
+            downloadSegmented(host, port, remotePath, localTargetPath, expected, segments, modifiedEpochMs, onProgress)
             return
         }
         val partPath = SocketFileStreamer.partPathFor(localTargetPath)
@@ -72,7 +74,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
             if (expected > 0L && requestedOffset >= expected) {
                 val failure = transferCatching {
                     verifyPart(host, port, remotePath, partPath)
-                    SocketFileStreamer.finalizePart(partPath, localTargetPath)
+                    SocketFileStreamer.finalizePart(partPath, localTargetPath, modifiedEpochMs = modifiedEpochMs)
                 }.exceptionOrNull() ?: return
                 if (failure is PeerUnreachableException || failure is TransferCancelledException ||
                     failure is RemoteFileUnavailableException
@@ -85,7 +87,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
             val failure = transferCatching {
                 TransferRuntime.streamBudget(host).withPermit {
                     downloadSingleStreamAttempt(
-                        host, port, remotePath, localTargetPath, partPath, requestedOffset, expected, onProgress
+                        host, port, remotePath, localTargetPath, partPath, requestedOffset, expected, modifiedEpochMs, onProgress
                     )
                 }
             }.exceptionOrNull() ?: return
@@ -107,6 +109,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
         partPath: String,
         requestedOffset: Long,
         expectedSizeBytes: Long,
+        modifiedEpochMs: Long,
         onProgress: ((Long, Long) -> Unit)?
     ) {
         var appender: RandomAccessFile? = null
@@ -142,7 +145,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
             }
             appender = null
             verifyPart(host, port, remotePath, partPath)
-            SocketFileStreamer.finalizePart(partPath, localTargetPath)
+            SocketFileStreamer.finalizePart(partPath, localTargetPath, modifiedEpochMs = modifiedEpochMs)
         } finally {
             try {
                 appender?.close()
@@ -158,6 +161,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
         localTargetPath: String,
         totalSize: Long,
         segments: Int,
+        modifiedEpochMs: Long,
         onProgress: ((Long, Long) -> Unit)?
     ) {
         val partPath = SocketFileStreamer.segmentPartPathFor(localTargetPath)
@@ -190,7 +194,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
                 "(got ${TransferRanges.coveredBytes(ranges)} bytes, expected $totalSize)"
         }
         verifyPart(host, port, remotePath, partPath)
-        SocketFileStreamer.finalizePart(partPath, localTargetPath)
+        SocketFileStreamer.finalizePart(partPath, localTargetPath, modifiedEpochMs = modifiedEpochMs)
         RangeLedger.delete(partPath)
     }
 

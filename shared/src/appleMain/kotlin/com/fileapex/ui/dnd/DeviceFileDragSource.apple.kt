@@ -7,4 +7,5 @@ actual fun Modifier.deviceFileDragSource(
     sourceDeviceId: String?,
     fileName: String?,
     fileSize: Long,
+    modifiedEpochMs: Long,
     enabled: Boolean): Modifier = this

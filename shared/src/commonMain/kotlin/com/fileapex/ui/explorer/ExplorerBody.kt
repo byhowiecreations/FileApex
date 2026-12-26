@@ -41,6 +41,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.viewModelScope
+import com.fileapex.presentation.ExplorerViewModel
+import com.fileapex.presentation.explorer.FolderSide
 import com.fileapex.domain.demo.DemoModeState
 import com.fileapex.i18n.stringRes
 import com.fileapex.domain.browse.LocationView
@@ -350,11 +355,22 @@ internal fun ColumnScope.ExplorerPanes(
                             }
                         }
                 ) {
+                    val rightViewModel: ExplorerViewModel = viewModel(key = rightKey) { ExplorerViewModel(rightTarget) }
+                    val rightState by rightViewModel.uiState.collectAsState()
                     SecondarySourcePicker(
                         secondaryTarget = secondaryTarget,
                         readyDevices = readyDevices,
                         onSelectLocal = onSelectSecondaryLocal,
-                        onSelectDevice = onSelectSecondaryDevice
+                        onSelectDevice = onSelectSecondaryDevice,
+                        trailing = {
+                            CompareFoldersButton(
+                                folders = ExplorerSplitPolicy.asShown(
+                                    FolderSide(target, state.currentPath),
+                                    FolderSide(rightTarget, rightState.currentPath)
+                                ),
+                                copyScope = viewModel.viewModelScope
+                            )
+                        }
                     )
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         FileExplorerScreen(
@@ -366,7 +382,8 @@ internal fun ColumnScope.ExplorerPanes(
                             layoutExpanded = false,
                             showTopBar = false,
                             paneLabel = null,
-                            viewModelKey = rightKey
+                            viewModelKey = rightKey,
+                            viewModel = rightViewModel
                         )
                     }
                 }

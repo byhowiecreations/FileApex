@@ -1,5 +1,7 @@
 package com.fileapex.platform
 
+import com.fileapex.util.PathUtils
+
 /** User-facing short label for where received files land on this platform. */
 expect fun downloadsFolderDisplayLabel(): String
 
@@ -30,8 +32,29 @@ object DownloadsPaths {
     fun mediaInbox(): String? =
         if (com.fileapex.di.FileApexServices.settings.sharing.saveMediaToDcim.value) defaultMediaReceiveDir() else null
 
-    /** Where a received file goes when nobody named a folder: [defaultDir], or [mediaInbox] for a photo or video. */
-    fun landingFolder(fileName: String, defaultDir: String): String {
+    /** The folder the owner chose for [type], while it is there. */
+    fun typeFolder(type: StorageCategory): String? =
+        com.fileapex.di.FileApexServices.settings.sharing.receiveTypeFolders.value[type]?.takeIf { ReceiveFolder.usable(it) }
+
+    /**
+     * True for a file that lies directly in the folder chosen for its type, or inside [mediaInbox]: the places received
+     * files go by themselves besides the receive folder. The rest of a type folder is not opened to other devices.
+     */
+    fun isTypeLanding(absolutePath: String): Boolean {
+        val media = mediaInbox()
+        if (media != null && PathUtils.normalize(media) != "/" && PathUtils.isConfinedOnDisk(absolutePath, media)) return true
+        val name = absolutePath.substringAfterLast('/').substringAfterLast('\\')
+        val folder = StorageCategory.of(name, mimeType = null)?.let(::typeFolder) ?: return false
+        return PathUtils.normalize(PathUtils.join(folder, name)) == PathUtils.normalize(absolutePath) &&
+            PathUtils.isConfinedOnDisk(absolutePath, folder)
+    }
+
+    /**
+     * Where a received file goes when nobody named a folder: the folder chosen for its type, else [mediaInbox] for a photo
+     * or video, else [defaultDir]. A file [insideFolder] arrives as part of a folder, which is not taken apart by type.
+     */
+    fun landingFolder(fileName: String, defaultDir: String, insideFolder: Boolean = false): String {
+        if (!insideFolder) StorageCategory.of(fileName, mimeType = null)?.let(::typeFolder)?.let { return it }
         val media = mediaInbox()
         return route(fileName, defaultDir, media, enabled = media != null)
     }

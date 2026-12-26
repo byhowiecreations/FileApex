@@ -310,14 +310,17 @@ class SettingsDomainStoresTest {
         settings.friends.setSecretKeyBase64("  key  ")
         settings.friends.setGuestLinkConsent(2)
         settings.friends.setIntroSeen(true)
+        settings.friends.setRemovePhotoData(true)
         val restarted = BaseAppSettings(kv).friends
         assertTrue(restarted.hideIp())
         assertEquals(0, restarted.maxFileMb())
         assertEquals("key", restarted.secretKeyBase64())
         assertEquals(2, restarted.guestLinkConsent.value)
         assertTrue(restarted.introSeen())
+        assertTrue(restarted.removePhotoData.value)
         settings.resetToDefaults()
         assertFalse(settings.friends.hideIp())
+        assertFalse(settings.friends.removePhotoData.value)
         assertEquals("", settings.friends.secretKeyBase64())
         assertEquals(0, settings.friends.guestLinkConsent.value)
     }

@@ -28,7 +28,7 @@ class PeerRouteEntryGuardTest {
     @Test
     fun probeNowIsOnlyUsedByUserStartedActions() {
         val allowed = listOf(
-            "AndroidWidgetActionDispatcher.kt", "BulletinBoardSyncEngine.kt", "DevicesConnectActions.kt", "DevicesDetailsActions.kt", "DevicesDropActions.kt", "DevicesViewModel.kt", "ExplorerMutationActions.kt", "ExplorerViewModel.kt", "PeerBatteryFetch.kt", "PeerPresenceMonitor.kt",
+            "AndroidWidgetActionDispatcher.kt", "BulletinBoardSyncEngine.kt", "DevicesConnectActions.kt", "DevicesDetailsActions.kt", "DevicesDropActions.kt", "DevicesViewModel.kt", "DroppedFiles.kt", "ExplorerViewModel.kt", "PeerBatteryFetch.kt", "PeerPresenceMonitor.kt",
             "PhoneLocator.kt", "QueueTargets.kt", "TransferManager.kt"
         )
         assertEquals(emptyList<String>(), hits("probeNow(").filter { it !in allowed })

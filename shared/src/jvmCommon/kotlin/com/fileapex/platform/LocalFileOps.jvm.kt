@@ -118,3 +118,5 @@ actual fun measureLocalEntries(absolutePaths: List<String>): LocalEntriesSize {
 internal fun localCreatedEpochMs(file: File): Long? =
     java.nio.file.Files.readAttributes(file.toPath(), java.nio.file.attribute.BasicFileAttributes::class.java)
         .creationTime().toMillis().takeIf { it > 0L }
+
+actual fun composedAccents(text: String): String = java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFC)

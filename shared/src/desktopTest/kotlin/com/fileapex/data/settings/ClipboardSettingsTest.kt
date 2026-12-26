@@ -12,15 +12,15 @@ class ClipboardSettingsTest {
     private fun settings() = BaseAppSettings(kv)
 
     @Test
-    fun everythingStartsOffExceptImagesAndTheModeIsUnset() {
+    fun everythingStartsOffExceptReceivingAndImagesAndTheModeIsUnset() {
         val s = settings()
         assertFalse(s.clipboard.sharingEnabled.value)
+        assertTrue(s.clipboard.receiveEnabled.value)
         assertFalse(s.clipboard.disclosureAcknowledged.value)
         assertFalse(s.clipboard.accessibilityDisclosureAcknowledged.value)
         assertFalse(s.clipboard.installPackagesDisclosureAcknowledged.value)
         assertFalse(s.clipboard.multiCopyIntroAcknowledged.value)
         assertFalse(s.clipboard.targetConfigured.value)
-        assertFalse(s.clipboard.optInPromptShown.value)
         assertFalse(s.clipboard.viaCellularEnabled.value)
         assertFalse(s.clipboard.accessibilityEnabled.value)
         assertFalse(s.clipboard.sendNotificationEnabled.value)
@@ -40,7 +40,6 @@ class ClipboardSettingsTest {
         first.clipboard.setInstallPackagesDisclosureAcknowledged(true)
         first.clipboard.setMultiCopyIntroAcknowledged(true)
         first.clipboard.setTargetConfigured(true)
-        first.clipboard.setOptInPromptShown(true)
         first.clipboard.setViaCellularEnabled(true)
         first.clipboard.setAccessibilityEnabled(true)
         first.clipboard.setSendNotificationEnabled(true)
@@ -55,7 +54,6 @@ class ClipboardSettingsTest {
         assertTrue(second.clipboard.installPackagesDisclosureAcknowledged.value)
         assertTrue(second.clipboard.multiCopyIntroAcknowledged.value)
         assertTrue(second.clipboard.targetConfigured.value)
-        assertTrue(second.clipboard.optInPromptShown.value)
         assertTrue(second.clipboard.viaCellularEnabled.value)
         assertTrue(second.clipboard.accessibilityEnabled.value)
         assertTrue(second.clipboard.sendNotificationEnabled.value)

@@ -56,6 +56,7 @@ internal fun ExplorerScope.ExplorerOpenPage(): Boolean = with(inputs) { with(fra
             StorageToolsScreen(
                 onCopyItem = viewModel::copyItem,
                 onSendItem = viewModel::sendItemToDevices,
+                startFolder = state.currentPath,
                 onClose = { toolsOpen = false },
                 onOpenFolder = { path ->
                     toolsOpen = false

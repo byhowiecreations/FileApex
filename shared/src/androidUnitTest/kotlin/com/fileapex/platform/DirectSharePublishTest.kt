@@ -3,6 +3,7 @@ package com.fileapex.platform
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import com.fileapex.data.db.PairedDeviceEntity
+import com.fileapex.data.settings.ShareTargetOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -257,5 +258,68 @@ class DirectSharePublishTest {
             usageCountFor = { if (it == "a") 9 else 0 }
         )
         assertEquals(listOf("a", "b", "c"), automatic.dynamicPeers.map { it.deviceId })
+    }
+
+    private fun peer(id: String, name: String) = PairedDeviceEntity(
+        deviceId = id, deviceName = name, lastKnownIp = "192.168.1.10", port = 17420,
+        publicKeyHash = "hash-$id", rootPath = "/", platform = "desktop", os = "macos"
+    )
+
+    private fun plan(chosen: List<String>?, max: Int = 15, usage: Map<String, Int> = emptyMap()) =
+        DirectShareShortcutCoordinator.planPublishShortcuts(
+            peers = listOf(peer("a", "Alpha"), peer("b", "Bravo"), peer("c", "Charlie")),
+            friendCount = 0,
+            maxDynamicCount = max,
+            usageCountFor = { usage[it] ?: 0 },
+            chosenOrder = chosen
+        )
+
+    @Test
+    fun theBoardIsPublishedAtItsChosenPlace() {
+        assertEquals(0, plan(listOf(ShareTargetOrder.BULLETIN_BOARD, "c", "a")).bulletinRank)
+        assertEquals(1, plan(listOf("c", ShareTargetOrder.BULLETIN_BOARD, "a")).bulletinRank)
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val entries = DirectShareShortcutCoordinator.buildPublishShortcutsForTest(
+            context = context,
+            peers = listOf(peer("c", "Charlie"), peer("a", "Alpha")),
+            friends = emptyList(),
+            bulletinRank = 1
+        )
+        assertEquals(
+            listOf(DirectShareShortcutIds.shortcutId("c"), DirectShareShortcutIds.BULLETIN_SHORTCUT_ID, DirectShareShortcutIds.shortcutId("a")),
+            entries.map { it.id }
+        )
+        assertEquals(listOf(0, 1, 2), entries.map { it.rank })
+    }
+
+    @Test
+    fun aHiddenBoardIsNotPublishedGivesUpItsSlotAndCountsAsComplete() {
+        val hidden = plan(listOf("a", "b", "c"), max = 3)
+        assertEquals(null, hidden.bulletinRank)
+        assertEquals(listOf("a", "b", "c"), hidden.dynamicPeers.map { it.deviceId })
+        val shown = plan(listOf("a", "b", "c", ShareTargetOrder.BULLETIN_BOARD), max = 3)
+        assertEquals(listOf("a", "b"), shown.dynamicPeers.map { it.deviceId })
+        assertEquals(2, shown.bulletinRank)
+
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val entries = DirectShareShortcutCoordinator.buildPublishShortcutsForTest(context, listOf(peer("a", "Alpha")), emptyList(), bulletinRank = null)
+        assertEquals(listOf(DirectShareShortcutIds.shortcutId("a")), entries.map { it.id })
+        assertTrue(DirectShareShortcutCoordinator.isPublishComplete(ok = true, publishedIds = entries.map { it.id }, expectedPeerCount = 1, expectBulletin = false))
+        assertTrue(DirectShareShortcutCoordinator.isPublishComplete(ok = true, publishedIds = emptyList(), expectedPeerCount = 0, expectBulletin = false))
+    }
+
+    @Test
+    fun automaticRanksTheBoardByUseWithTheDevices() {
+        assertEquals(3, plan(null).bulletinRank)
+        assertEquals(0, plan(null, usage = mapOf(ShareTargetOrder.BULLETIN_BOARD to 5, "a" to 2)).bulletinRank)
+        assertEquals(1, plan(null, usage = mapOf(ShareTargetOrder.BULLETIN_BOARD to 2, "a" to 5)).bulletinRank)
+    }
+
+    @Test
+    fun targetsAreLabelledWithThePlainName() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val entries = DirectShareShortcutCoordinator.buildPublishShortcutsForTest(context, listOf(peer("a", "MacBook Pro")), emptyList())
+        assertEquals("MacBook Pro", entries[0].longLabel.toString())
+        assertEquals(entries[1].shortLabel.toString(), entries[1].longLabel.toString())
     }
 }

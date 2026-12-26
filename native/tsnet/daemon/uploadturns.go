@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"os"
 	"strings"
@@ -152,8 +153,20 @@ func uploadTurnKey(sender, tx, part string) string {
 	return strings.ToLower(sender) + "|" + tx
 }
 
+// keepDate gives a received file the date it had on the sending device, in epoch milliseconds. A date that is missing or
+// far in the future is left out.
+func keepDate(path string, modified int64) {
+	if modified <= 0 || modified > time.Now().Add(24*time.Hour).UnixMilli() {
+		return
+	}
+	when := time.UnixMilli(modified)
+	if err := os.Chtimes(path, when, when); err != nil {
+		log.Printf("Could not keep the date of a received file: %v", errors.Unwrap(err))
+	}
+}
+
 // storeUpload puts a checked part in place and remembers its transfer.
-func (n *Node) storeUpload(part, finalPath string, backup bool, tx, sender string, size int64) (string, error) {
+func (n *Node) storeUpload(part, finalPath string, backup bool, tx, sender string, size, modified int64) (string, error) {
 	n.uploadMu.Lock()
 	if n.cancelledUploads.has(sender, tx) {
 		_ = os.Remove(part)
@@ -168,6 +181,7 @@ func (n *Node) storeUpload(part, finalPath string, backup bool, tx, sender strin
 	if err != nil {
 		return "", err
 	}
+	keepDate(finalPath, modified)
 	if tx != "" {
 		n.rememberCompleted(diskTx{TransactionID: tx, SenderID: sender, FinalPath: finalPath, Size: size})
 	}

@@ -53,13 +53,23 @@ class LatestMediaResolverTest {
 
         val resolver = LatestMediaResolver(
             hasFullAccess = { true },
-            storageRootsProvider = { listOf(root) }
+            storageRootsProvider = { listOf(root) },
+            arrivedAt = { it.lastModified() }
         )
 
         assertEquals(newestPhoto.absolutePath, (resolver.resolve(WidgetActionTarget.SEND_LAST_PHOTO) as LatestMediaResult.Found).file.absolutePath)
         assertEquals(newestShot.absolutePath, (resolver.resolve(WidgetActionTarget.SEND_LAST_SCREENSHOT) as LatestMediaResult.Found).file.absolutePath)
         assertEquals(newestVideo.absolutePath, (resolver.resolve(WidgetActionTarget.SEND_LAST_VIDEO) as LatestMediaResult.Found).file.absolutePath)
         assertEquals(newestDownload.absolutePath, (resolver.resolve(WidgetActionTarget.SEND_LAST_DOWNLOAD) as LatestMediaResult.Found).file.absolutePath)
+    }
+
+    @Test
+    fun aJustReceivedDownloadIsTheLastOneAlthoughItsDateIsOld() {
+        val downloads = File(tempFolder.root, "Download").apply { mkdirs() }
+        createTimedFile(downloads, "earlier.pdf", 7_000L)
+        val received = createTimedFile(downloads, "received.pdf", 1_000L)
+        val resolver = LatestMediaResolver({ true }, { listOf(tempFolder.root) }, arrivedAt = { if (it.name == "received.pdf") 9_000L else 8_000L })
+        assertEquals(received.absolutePath, (resolver.resolve(WidgetActionTarget.SEND_LAST_DOWNLOAD) as LatestMediaResult.Found).file.absolutePath)
     }
 
     @Test

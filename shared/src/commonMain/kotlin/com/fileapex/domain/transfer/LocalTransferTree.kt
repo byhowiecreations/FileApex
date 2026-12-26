@@ -1,7 +1,9 @@
 package com.fileapex.domain.transfer
 
 import com.fileapex.domain.model.RemoteFileItem
+import com.fileapex.i18n.AppI18n
 import com.fileapex.io.*
+import kotlinx.io.IOException
 import com.fileapex.platform.scanVirtualFolder
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -58,6 +60,13 @@ object LocalTransferTree {
         return out
     }
 
+    /** Lists [folder] again, for one whose content could not be read before. */
+    fun relist(folder: MultiCopySource.Local): List<MultiCopySource.Local> {
+        val out = arrayListOf(folder.copy(listingError = null))
+        expandDirectory(Path(folder.absolutePath), folder.relativeDestPath, HashSet(), out, ::scanVirtualFolder)
+        return out
+    }
+
     private fun expandDirectory(
         dir: Path,
         relativePrefix: String,
@@ -79,8 +88,14 @@ object LocalTransferTree {
         val canonical = cancellableCatching("LocalTransferTree: File") { File(dir.toString()).canonicalPath }.getOrDefault(dir.toString())
         if (!visitedPaths.add(canonical)) return
 
-        val children = cancellableCatching("LocalTransferTree: SystemFileSystem.list") { SystemFileSystem.list(dir).toList() }.getOrDefault(emptyList())
-        for (child in children) {
+        // SystemFileSystem.list answers an unreadable folder with an empty list; this one says null.
+        val children = File(dir.toString()).listFiles()
+        if (children == null) {
+            // The entry for this folder was added last, right before the walk went into it.
+            out[out.lastIndex] = out.last().copy(listingError = IOException(AppI18n.t("unable_to_open_folder")))
+            return
+        }
+        for (child in children.map { Path(it.path) }) {
             if (isIgnoredTransferFile(child.name)) continue
             val metadata = SystemFileSystem.metadataOrNull(child) ?: continue
             val relative = "$relativePrefix/${child.name}"

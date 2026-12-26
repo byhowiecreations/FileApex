@@ -29,6 +29,20 @@ actual fun File.canRead(): Boolean = canRead()
 actual fun File.canWrite(): Boolean = canWrite()
 actual fun File.list(): Array<String>? = list()
 actual fun File.lastModified(): Long = lastModified()
+actual fun File.setLastModified(epochMs: Long): Boolean = setLastModified(epochMs)
+actual fun File.arrivedAt(): Long = maxOf(lastModified(), statusChangedAt(toPath()))
+
+/** Windows has no such time; there it is when the file was made in its folder. 0 when it cannot be read. */
+private fun statusChangedAt(path: java.nio.file.Path): Long = try {
+    val time = if ("unix" in path.fileSystem.supportedFileAttributeViews()) {
+        java.nio.file.Files.getAttribute(path, "unix:ctime") as java.nio.file.attribute.FileTime
+    } else {
+        java.nio.file.Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes::class.java).creationTime()
+    }
+    time.toMillis()
+} catch (_: java.io.IOException) {
+    0L
+}
 actual fun File.delete(): Boolean = delete()
 actual fun File.mkdirs(): Boolean = mkdirs()
 actual fun File.renameTo(dest: File): Boolean = renameTo(dest)

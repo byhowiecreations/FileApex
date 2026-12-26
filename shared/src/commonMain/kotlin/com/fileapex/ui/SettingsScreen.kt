@@ -177,9 +177,9 @@ fun SettingsScreen(
             initialTargetIds = state.clipboardTargetDeviceIds,
             peers = state.clipboardConfigPeers,
             onConfirm = { mode, targets ->
-                viewModel.confirmClipboardConfig(mode, targets)
+                viewModel.clipboard.confirmClipboardConfig(mode, targets)
             },
-            onDismiss = viewModel::dismissClipboardConfigDialog
+            onDismiss = viewModel.clipboard::dismissClipboardConfigDialog
         )
     }
 }

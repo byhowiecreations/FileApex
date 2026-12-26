@@ -16,6 +16,7 @@ import com.fileapex.platform.DirectShareShortcutIds.EXTRA_OPEN_BULLETIN
 import com.fileapex.platform.DirectShareShortcutIds.EXTRA_SHORTCUT_ID
 import com.fileapex.platform.DirectShareShortcutIds.BULLETIN_SHORTCUT_ID
 import com.fileapex.platform.DirectShareShortcutIds.shortcutId
+import com.fileapex.platform.DirectShareShortcutIds.shortcutIdForTarget
 import com.fileapex.platform.DirectShareShortcutIds.bulletinOpenUri
 import com.fileapex.platform.DirectShareShortcutIds.deviceOpenUri
 import com.fileapex.platform.DirectShareShortcutIds.SHORTCUT_PREFIX
@@ -100,17 +101,22 @@ object DirectShareShortcutCoordinator {
         }
     }
 
-    fun recordTargetUsed(deviceId: String) {
-        if (!::appContext.isInitialized || deviceId.isBlank()) return
-        DirectShareUsageStore.recordShare(appContext, deviceId)
-        ShortcutManagerCompat.reportShortcutUsed(appContext, shortcutId(deviceId))
+    /** [targetId] is a device id or [ShareTargetOrder.BULLETIN_BOARD]. */
+    fun recordTargetUsed(targetId: String) {
+        if (!::appContext.isInitialized || targetId.isBlank()) return
+        DirectShareUsageStore.recordShare(appContext, targetId)
+        ShortcutManagerCompat.reportShortcutUsed(appContext, shortcutIdForTarget(targetId))
         scope.launch {
             val peers = rankPeersForShare(FileApexServices.deviceRepository.listDevices())
             publishShortcuts(peers)
             if (FileApexServices.settings.sharing.shareTargetOrder.value != null) return@launch
-            val peer = peers.firstOrNull { it.deviceId == deviceId } ?: return@launch
+            val shortcut = if (targetId == ShareTargetOrder.BULLETIN_BOARD) {
+                buildBulletinBoardShortcut(appContext, rank = 0)
+            } else {
+                buildShortcut(appContext, peers.firstOrNull { it.deviceId == targetId } ?: return@launch, rank = 0)
+            }
             cancellableCatching {
-                ShortcutManagerCompat.pushDynamicShortcut(appContext, buildShortcut(appContext, peer, rank = 0))
+                ShortcutManagerCompat.pushDynamicShortcut(appContext, shortcut)
             }.onFailure { error ->
                 println("DirectShareShortcutCoordinator: pushDynamicShortcut failed - ${error.message}")
             }
@@ -137,7 +143,7 @@ object DirectShareShortcutCoordinator {
         val person = Person.Builder().setName(friend.label).setKey(FRIEND_PREFIX + friend.key).setIcon(icon).setBot(false).setImportant(true).build()
         return ShortcutInfoCompat.Builder(context, FRIEND_PREFIX + friend.key)
             .setShortLabel(ShortcutLabel.of(friend.label, com.fileapex.i18n.AppI18n.t("paired_device"), SHORT_LABEL_MAX))
-            .setLongLabel(com.fileapex.i18n.AppI18n.t("send_to_device", friend.label).take(LONG_LABEL_MAX))
+            .setLongLabel(ShortcutLabel.of(friend.label, com.fileapex.i18n.AppI18n.t("paired_device"), LONG_LABEL_MAX))
             .setIcon(icon)
             .setActivity(ComponentName(context.packageName, MAIN_ACTIVITY_CLASS))
             .setIntent(Intent(Intent.ACTION_MAIN).setClassName(context, MAIN_ACTIVITY_CLASS))
@@ -207,18 +213,19 @@ object DirectShareShortcutCoordinator {
         val pushSignature = plan.pushPeers.joinToString(separator = "|") { peer ->
             "${peer.deviceId}\u0000${peer.deviceName}\u0000${DirectShareUsageStore.shareCount(appContext, peer.deviceId)}"
         }
-        val signature = "$pushSignature#$friendSignature"
+        val signature = "$pushSignature#$friendSignature#${plan.bulletinRank}"
         val currentDynamic = ShortcutManagerCompat.getDynamicShortcuts(appContext)
         val hasDynamicPeers = peersToPublish.isEmpty() || currentDynamic.any { it.id.startsWith(SHORTCUT_PREFIX) }
-        if (signature == lastPublishedSignature && hasDynamicPeers) {
+        val bulletinAsPlanned = (plan.bulletinRank != null) == currentDynamic.any { it.id == BULLETIN_SHORTCUT_ID }
+        if (signature == lastPublishedSignature && hasDynamicPeers && bulletinAsPlanned) {
             return
         }
         val membership = plan.pushPeers
             .map { "${it.deviceId}\u0000${it.deviceName}" }
             .sorted()
-            .joinToString(separator = "|") + "#" + friendSignature
+            .joinToString(separator = "|") + "#" + friendSignature + "#" + (plan.bulletinRank != null)
         val sinceLastPublishMs = System.currentTimeMillis() - lastPublishedAtMs
-        if (membership == lastPublishedMembership && sinceLastPublishMs < REORDER_MIN_INTERVAL_MS && hasDynamicPeers) {
+        if (membership == lastPublishedMembership && sinceLastPublishMs < REORDER_MIN_INTERVAL_MS && hasDynamicPeers && bulletinAsPlanned) {
             pendingPublishPeers = peers
             scheduleRateLimitRetry(REORDER_MIN_INTERVAL_MS - sinceLastPublishMs)
             return
@@ -226,7 +233,8 @@ object DirectShareShortcutCoordinator {
         val shortcuts = buildShortcutsForPublish(
             context = appContext,
             peersToPublish = peersToPublish,
-            friendsToPublish = friendsToPublish
+            friendsToPublish = friendsToPublish,
+            bulletinRank = plan.bulletinRank
         )
         val expectedPeerCount = peersToPublish.size
         val activePeerShortcutIds = plan.pushPeers.map { shortcutId(it.deviceId) }.toSet()
@@ -236,7 +244,8 @@ object DirectShareShortcutCoordinator {
             .map { it.id }
             .filter {
                 (it.startsWith(SHORTCUT_PREFIX) && it !in activePeerShortcutIds) ||
-                    (it.startsWith(FRIEND_PREFIX) && it !in activeFriendShortcutIds)
+                    (it.startsWith(FRIEND_PREFIX) && it !in activeFriendShortcutIds) ||
+                    (it == BULLETIN_SHORTCUT_ID && plan.bulletinRank == null)
             }
         if (staleIds.isNotEmpty()) {
             ShortcutManagerCompat.removeDynamicShortcuts(appContext, staleIds)
@@ -251,7 +260,7 @@ object DirectShareShortcutCoordinator {
         val publishedIds = ShortcutManagerCompat.getDynamicShortcuts(appContext).map { it.id }
         val hasBulletin = BULLETIN_SHORTCUT_ID in publishedIds
         val deviceCount = publishedIds.count { it.startsWith(SHORTCUT_PREFIX) }
-        if (!isPublishComplete(ok = ok, publishedIds = publishedIds, expectedPeerCount = expectedPeerCount)) {
+        if (!isPublishComplete(ok, publishedIds, expectedPeerCount, expectBulletin = plan.bulletinRank != null)) {
             println(
                 "DirectShareShortcutCoordinator: publish failed " +
                     "(ok=$ok, bulletin=$hasBulletin, devices=$deviceCount/$expectedPeerCount) - retry later"
@@ -266,8 +275,8 @@ object DirectShareShortcutCoordinator {
         markPublished(signature, membership)
 
         println(
-            "DirectShareShortcutCoordinator: published dynamic=$deviceCount + Bulletin Board " +
-                "(system bulletin=$hasBulletin, max=$maxCount): " +
+            "DirectShareShortcutCoordinator: published dynamic=$deviceCount " +
+                "(bulletin=$hasBulletin, rank=${plan.bulletinRank}, max=$maxCount): " +
                 peersToPublish.joinToString { it.deviceName }
         )
     }
@@ -275,7 +284,9 @@ object DirectShareShortcutCoordinator {
     internal data class DirectSharePublishPlan(
         val dynamicPeers: List<PairedDeviceEntity>,
         val pushPeers: List<PairedDeviceEntity>,
-        val friendSlots: Int
+        val friendSlots: Int,
+        /** The Bulletin Board's place among [dynamicPeers]; null when the owner hid it. */
+        val bulletinRank: Int?
     )
 
     internal fun planPublishShortcuts(
@@ -288,17 +299,22 @@ object DirectShareShortcutCoordinator {
         },
         chosenOrder: List<String>? = null
     ): DirectSharePublishPlan {
-        val rankedPeers = ShareTargetOrder.arrange(
-            chosenOrder,
-            peers.sortedWith(
-                compareByDescending<PairedDeviceEntity> { usageCountFor(it.deviceId) }
-                    .thenByDescending { isMacLike(it.deviceName) }
-                    .thenBy { it.deviceName.lowercase() }
-                    .thenBy { it.deviceId }
-            )
-        ) { it.deviceId }
-        // The per-activity limit counts manifest shortcuts (Local Files) too; the Bulletin Board takes one more slot.
-        val peerBudget = (maxDynamicCount - manifestShortcutCount - 1).coerceAtLeast(0)
+        val byUse = peers.sortedWith(
+            compareByDescending<PairedDeviceEntity> { usageCountFor(it.deviceId) }
+                .thenByDescending { isMacLike(it.deviceName) }
+                .thenBy { it.deviceName.lowercase() }
+                .thenBy { it.deviceId }
+        )
+        val bulletinUses = usageCountFor(ShareTargetOrder.BULLETIN_BOARD)
+        val (aheadOfBulletin, behindBulletin) = byUse.partition { usageCountFor(it.deviceId) >= bulletinUses }
+        val rankedIds = aheadOfBulletin.map { it.deviceId } + ShareTargetOrder.BULLETIN_BOARD + behindBulletin.map { it.deviceId }
+        val ranked = ShareTargetOrder.arrange(chosenOrder, rankedIds) { it }
+        val bulletinIndex = ranked.indexOf(ShareTargetOrder.BULLETIN_BOARD).takeIf { it >= 0 }
+        val peersById = byUse.associateBy { it.deviceId }
+        val rankedPeers = ranked.mapNotNull { peersById[it] }
+        // The per-activity limit counts manifest shortcuts (Local Files) too; a shown Bulletin Board always keeps a slot.
+        val bulletinSlots = if (bulletinIndex == null) 0 else 1
+        val peerBudget = (maxDynamicCount - manifestShortcutCount - bulletinSlots).coerceAtLeast(0)
         val dynamicPeers = rankedPeers.take(peerBudget)
         val remainingForFriends = (peerBudget - dynamicPeers.size)
             .coerceAtLeast(0)
@@ -307,18 +323,21 @@ object DirectShareShortcutCoordinator {
         return DirectSharePublishPlan(
             dynamicPeers = dynamicPeers,
             pushPeers = pushPeers,
-            friendSlots = remainingForFriends
+            friendSlots = remainingForFriends,
+            bulletinRank = bulletinIndex?.coerceAtMost(dynamicPeers.size)
         )
     }
 
     internal fun buildPublishShortcutsForTest(
         context: Context,
         peers: List<PairedDeviceEntity>,
-        friends: List<com.fileapex.friends.FriendShareTarget>
+        friends: List<com.fileapex.friends.FriendShareTarget>,
+        bulletinRank: Int? = peers.size
     ): List<ShortcutInfoCompat> = buildShortcutsForPublish(
         context = context.applicationContext,
         peersToPublish = peers,
-        friendsToPublish = friends
+        friendsToPublish = friends,
+        bulletinRank = bulletinRank
     )
 
     internal fun buildShortcutForTest(
@@ -335,9 +354,10 @@ object DirectShareShortcutCoordinator {
     internal fun isPublishComplete(
         ok: Boolean,
         publishedIds: List<String>,
-        expectedPeerCount: Int
+        expectedPeerCount: Int,
+        expectBulletin: Boolean = true
     ): Boolean {
-        if (!ok || BULLETIN_SHORTCUT_ID !in publishedIds) return false
+        if (!ok || (expectBulletin && BULLETIN_SHORTCUT_ID !in publishedIds)) return false
         return expectedPeerCount == 0 || publishedIds.any { it.startsWith(SHORTCUT_PREFIX) }
     }
 
@@ -361,20 +381,26 @@ object DirectShareShortcutCoordinator {
     private fun buildShortcutsForPublish(
         context: Context,
         peersToPublish: List<PairedDeviceEntity>,
-        friendsToPublish: List<com.fileapex.friends.FriendShareTarget>
+        friendsToPublish: List<com.fileapex.friends.FriendShareTarget>,
+        bulletinRank: Int?
     ): List<ShortcutInfoCompat> {
-        val peerShortcuts = buildPeerShortcutsSafely(peersToPublish) { peer, rank ->
-            buildShortcut(context, peer, rank)
+        val peerShortcuts = buildPeerShortcutsSafely(peersToPublish) { peer, index ->
+            buildShortcut(context, peer, rank = if (bulletinRank != null && index >= bulletinRank) index + 1 else index)
         }
-        val bulletinShortcut = buildBulletinBoardShortcut(context, rank = peerShortcuts.size)
+        val ownShortcuts = if (bulletinRank == null) {
+            peerShortcuts
+        } else {
+            val place = bulletinRank.coerceAtMost(peerShortcuts.size)
+            peerShortcuts.take(place) + buildBulletinBoardShortcut(context, rank = place) + peerShortcuts.drop(place)
+        }
         val friendShortcuts = friendsToPublish.mapIndexedNotNull { index, friend ->
             cancellableCatching {
-                buildFriendShortcut(context, friend, rank = peerShortcuts.size + 1 + index)
+                buildFriendShortcut(context, friend, rank = ownShortcuts.size + index)
             }.onFailure { error ->
                 println("DirectShareShortcutCoordinator: skipped friend shortcut - ${error.message}")
             }.getOrNull()
         }
-        return peerShortcuts + bulletinShortcut + friendShortcuts
+        return ownShortcuts + friendShortcuts
     }
 
     private fun buildBulletinBoardShortcut(context: Context, rank: Int): ShortcutInfoCompat {
@@ -391,7 +417,7 @@ object DirectShareShortcutCoordinator {
             .build()
         return ShortcutInfoCompat.Builder(context, BULLETIN_SHORTCUT_ID)
             .setShortLabel(com.fileapex.i18n.AppI18n.t("bulletin_board"))
-            .setLongLabel(com.fileapex.i18n.AppI18n.t("post_to_bulletin_board"))
+            .setLongLabel(com.fileapex.i18n.AppI18n.t("bulletin_board"))
             .setIcon(icon)
             .setActivity(ComponentName(context.packageName, MAIN_ACTIVITY_CLASS))
             .setIntent(launchIntent)
@@ -450,7 +476,7 @@ object DirectShareShortcutCoordinator {
         // so the platform stores nothing (share sheet then shows only "FileApex").
         return ShortcutInfoCompat.Builder(context, shortcutId(peer.deviceId))
             .setShortLabel(ShortcutLabel.of(peer.deviceName, com.fileapex.i18n.AppI18n.t("paired_device"), SHORT_LABEL_MAX))
-            .setLongLabel(com.fileapex.i18n.AppI18n.t("send_to_device", peer.deviceName).take(LONG_LABEL_MAX))
+            .setLongLabel(ShortcutLabel.of(peer.deviceName, com.fileapex.i18n.AppI18n.t("paired_device"), LONG_LABEL_MAX))
             .setIcon(icon)
             .setActivity(ComponentName(context.packageName, MAIN_ACTIVITY_CLASS))
             .setIntent(launchIntent)

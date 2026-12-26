@@ -169,17 +169,17 @@ internal fun ExplorerNavigationAction(
 
 internal const val LOCAL_SECONDARY_VM_KEY = "explorer-local-secondary"
 
+/** Takes the same room in both states, so nothing moves under the finger that makes a pane active. */
 internal fun Modifier.activePaneGlow(active: Boolean, color: Color): Modifier {
-    if (!active) return this
     val shape = RoundedCornerShape(12.dp)
     return this
         .padding(3.dp)
         .shadow(
-            elevation = 8.dp,
+            elevation = if (active) 8.dp else 0.dp,
             shape = shape,
             clip = false,
             ambientColor = color.copy(alpha = 0.5f),
             spotColor = color.copy(alpha = 0.35f),
         )
-        .border(1.5.dp, color.copy(alpha = 0.9f), shape)
+        .border(1.5.dp, if (active) color.copy(alpha = 0.9f) else Color.Transparent, shape)
 }

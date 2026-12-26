@@ -32,6 +32,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
@@ -49,6 +50,7 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.fileapex.di.FileApexServices
@@ -309,6 +311,7 @@ fun AdaptiveExplorerView(
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+@Composable
 internal fun explorerItemRowModifier(
     desktopSelection: Boolean,
     isSelectionMode: Boolean,
@@ -337,14 +340,14 @@ internal fun explorerItemRowModifier(
 
 private val holdWithoutOpening: () -> Unit = {}
 
+@Composable
 internal fun Modifier.androidPressThenRelease(
     onClick: () -> Unit,
     onLongPressRelease: () -> Unit
-): Modifier = this
-
-    .combinedClickable(onClick = onClick, onLongClick = holdWithoutOpening)
-
-    .pointerInput(onClick, onLongPressRelease) {
+): Modifier {
+    // Never a key of pointerInput: the press that makes a pane active also renews the callbacks, and a restart would lose it.
+    val release by rememberUpdatedState(onLongPressRelease)
+    return combinedClickable(onClick = onClick, onLongClick = holdWithoutOpening).pointerInput(Unit) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             // Moving past the slop before the hold is over is a scroll; a motionless hold sends no events at all, so
@@ -359,17 +362,19 @@ internal fun Modifier.androidPressThenRelease(
                 if (!change.pressed) {
                     if (!dragged && !change.isConsumed) {
                         change.consume()
-                        onLongPressRelease()
+                        release()
                     }
                     return@awaitEachGesture
                 }
             }
         }
     }
+}
 
 /** A finger that rolls while it holds still opens the menu on release; only a real drag cancels it. */
 private const val RELEASE_TOLERANCE_FACTOR = 6f
 
+@Composable
 internal fun Modifier.desktopItemClicks(
     isSelectionMode: Boolean,
     onClick: () -> Unit,
@@ -377,13 +382,26 @@ internal fun Modifier.desktopItemClicks(
     onExtendSelect: () -> Unit,
     onActivate: () -> Unit,
     onSecondaryClick: () -> Unit
-): Modifier = pointerInput(
-    isSelectionMode,
-    onClick,
-    onToggleSelect,
-    onExtendSelect,
-    onActivate,
-    onSecondaryClick
+): Modifier {
+    // Kept current without restarting the gesture, as in androidPressThenRelease.
+    val selecting by rememberUpdatedState(isSelectionMode)
+    val click by rememberUpdatedState(onClick)
+    val toggle by rememberUpdatedState(onToggleSelect)
+    val extend by rememberUpdatedState(onExtendSelect)
+    val activate by rememberUpdatedState(onActivate)
+    val secondary by rememberUpdatedState(onSecondaryClick)
+    return pointerInput(Unit) {
+        desktopItemGestures({ selecting }, { click() }, { toggle() }, { extend() }, { activate() }, { secondary() })
+    }
+}
+
+private suspend fun PointerInputScope.desktopItemGestures(
+    isSelectionMode: () -> Boolean,
+    onClick: () -> Unit,
+    onToggleSelect: () -> Unit,
+    onExtendSelect: () -> Unit,
+    onActivate: () -> Unit,
+    onSecondaryClick: () -> Unit
 ) {
     awaitEachGesture {
         var downEvent = awaitPointerEvent(PointerEventPass.Main)
@@ -411,7 +429,7 @@ internal fun Modifier.desktopItemClicks(
         when {
             toggleMulti -> onToggleSelect()
             extendRange -> onExtendSelect()
-            isSelectionMode -> onToggleSelect()
+            isSelectionMode() -> onToggleSelect()
             else -> onClick()
         }
 

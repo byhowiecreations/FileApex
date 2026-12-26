@@ -39,5 +39,6 @@ data class ClipboardPayload(
     val sizeBytes: Long,
     val mimeType: String,
     val isLocalSource: Boolean,
-    val isDirectory: Boolean = false
+    val isDirectory: Boolean = false,
+    val modifiedEpochMs: Long = 0L
 )

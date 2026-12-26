@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val TAG = "MainActivity"
+        private const val STATE_PROCESS_ENDED = "process_ended"
     }
 
     private var hasStoragePermission by mutableStateOf(false)
@@ -94,7 +95,6 @@ class MainActivity : ComponentActivity() {
     private var pendingOpenDeviceId by mutableStateOf<String?>(null)
     private var isPreparingShare by mutableStateOf(false)
     private var sharePrepareError by mutableStateOf<String?>(null)
-    private var pendingClipboardOptInSender by mutableStateOf<String?>(null)
     private var pendingOpenSettingsPage by mutableStateOf<String?>(null)
     private var pendingOpenFriends by mutableStateOf(false)
 
@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
         refreshPermissions()
         refreshUnusedAppRestrictionsAsync()
 
-        handleIncomingIntent(intent)
+        handleIncomingIntent(intent, restored = savedInstanceState?.getBoolean(STATE_PROCESS_ENDED) == true)
         if (openedFromShareSheet) {
             // Roster lookup and the foreground service start on the main thread were
             // holding the first frame of the share sheet.
@@ -220,8 +220,6 @@ class MainActivity : ComponentActivity() {
                     onOpenBulletinBoardConsumed = { pendingOpenBulletinBoard = false },
                     pendingOpenDeviceId = pendingOpenDeviceId,
                     onOpenDeviceRequestConsumed = { pendingOpenDeviceId = null },
-                    pendingClipboardOptInSender = pendingClipboardOptInSender,
-                    onClipboardOptInConsumed = { pendingClipboardOptInSender = null },
                     pendingOpenSettingsPage = pendingOpenSettingsPage,
                     onOpenSettingsPageConsumed = { pendingOpenSettingsPage = null },
                     pendingOpenFriends = pendingOpenFriends,
@@ -235,7 +233,13 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        handleIncomingIntent(intent)
+        handleIncomingIntent(intent, restored = false)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        // A theme or language change recreates the screen with the share still open; that one goes on.
+        outState.putBoolean(STATE_PROCESS_ENDED, !isChangingConfigurations)
     }
 
     override fun onResume() {
@@ -322,7 +326,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun handleIncomingIntent(intent: Intent?) {
+    private fun handleIncomingIntent(intent: Intent?, restored: Boolean) {
         if (intent?.getBooleanExtra(
                 com.fileapex.platform.EXTRA_DOWNLOAD_UPDATE,
                 false
@@ -347,16 +351,6 @@ class MainActivity : ComponentActivity() {
             com.fileapex.update.AppUpdateCoordinator.restorePendingOfferIfStored()
             requestShowUpdateSheet = true
             intent.removeExtra(com.fileapex.platform.EXTRA_SHOW_UPDATE_SHEET)
-        }
-        if (intent?.getBooleanExtra(
-                com.fileapex.platform.EXTRA_SHOW_CLIPBOARD_OPT_IN,
-                false
-            ) == true
-        ) {
-            val sender = intent.getStringExtra(com.fileapex.platform.EXTRA_CLIPBOARD_OPT_IN_SENDER).orEmpty()
-            pendingClipboardOptInSender = sender
-            intent.removeExtra(com.fileapex.platform.EXTRA_SHOW_CLIPBOARD_OPT_IN)
-            intent.removeExtra(com.fileapex.platform.EXTRA_CLIPBOARD_OPT_IN_SENDER)
         }
         intent?.getStringExtra(com.fileapex.platform.EXTRA_OPEN_SETTINGS_PAGE)?.let { page ->
             pendingOpenSettingsPage = page
@@ -393,7 +387,7 @@ class MainActivity : ComponentActivity() {
 
         if (applyLauncherShortcutIntent(intent)) return
 
-        if (!AndroidShareIntake.isShareAction(intent)) return
+        if (!AndroidShareIntake.isNewShare(intent, restored)) return
         val shareIntent = intent ?: return
 
         val shortcutId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -408,10 +402,11 @@ class MainActivity : ComponentActivity() {
             lifecycleScope.launch {
                 cancellableCatching {
                     com.fileapex.platform.AndroidShareBulletin.ingestShareIntent(this@MainActivity, shareIntent)
+                    com.fileapex.platform.recordDirectShareTargetUsed(com.fileapex.data.settings.ShareTargetOrder.BULLETIN_BOARD)
                     com.fileapex.platform.BriefToast.show(com.fileapex.i18n.AppI18n.t("posted_to_bulletin"))
                 }.onFailure { error ->
                     com.fileapex.platform.BriefToast.show(
-                        error.message ?: "Could not post to Bulletin Board"
+                        error.message ?: com.fileapex.i18n.AppI18n.t("could_not_post_bulletin")
                     )
                 }
                 if (openedFromShareSheet) {
@@ -420,11 +415,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
             return
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            DirectShareShortcutIds.friendKeyFromShortcutId(shareIntent.getStringExtra(DirectShareShortcutIds.EXTRA_SHORTCUT_ID))
-                ?.let { com.fileapex.friends.FriendsHub.preselectShare(it) }
         }
 
         val targetDeviceId = shareIntent.getStringExtra(
@@ -439,15 +429,17 @@ class MainActivity : ComponentActivity() {
             }
 
         val uris = AndroidShareIntake.extractStreamUris(shareIntent)
+        DirectShareShortcutIds.friendForShare(shortcutId, hasFiles = uris.isNotEmpty())
+            ?.let { com.fileapex.friends.FriendsHub.preselectShare(it) }
         if (uris.isEmpty()) {
             val sharedText = AndroidShareIntake.extractSharedText(shareIntent)
             if (!sharedText.isNullOrBlank()) {
-                com.fileapex.platform.PlatformClipboard.setSystemClipboardText(sharedText)
-                if (targetDeviceId != null) {
-                    com.fileapex.platform.BriefToast.show(com.fileapex.i18n.AppI18n.t("sending_shared_clipboard"))
-                } else {
-                    com.fileapex.platform.BriefToast.show(com.fileapex.i18n.AppI18n.t("text_copied_select_device"))
+                if (DirectShareShortcutIds.friendKeyFromShortcutId(shortcutId) != null) {
+                    com.fileapex.platform.BriefToast.show(com.fileapex.i18n.AppI18n.t("friends_files_only"))
                 }
+                stageJob?.cancel()
+                directShareDeviceId = targetDeviceId
+                incomingShare = IncomingSharePayload(UUID.randomUUID().toString(), files = emptyList(), text = sharedText)
                 openedFromShareSheet = true
                 isPreparingShare = false
                 sharePrepareError = null
@@ -480,6 +472,7 @@ class MainActivity : ComponentActivity() {
             isPreparingShare = false
             cancellableCatching {
                 AndroidShareIntake.stageShareUris(this@MainActivity, uris, sessionId)
+                    .copy(text = AndroidShareIntake.extractSharedText(shareIntent).orEmpty())
             }.fold(
                 onSuccess = { payload ->
                     incomingShare = payload

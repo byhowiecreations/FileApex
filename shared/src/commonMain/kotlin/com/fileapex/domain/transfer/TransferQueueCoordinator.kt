@@ -40,6 +40,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import com.fileapex.platform.generateDeviceId
+import com.fileapex.domain.share.StagedShareFiles
 import com.fileapex.domain.transfer.QueuedTransferSources.absolutePathsFromEntity
 import com.fileapex.domain.transfer.QueuedTransferSources.buildDisplayLabel
 import com.fileapex.domain.transfer.QueuedTransferSources.changedSourceName
@@ -63,7 +64,8 @@ class TransferQueueCoordinator(
     private val transferManager: TransferManager,
     private val presenceMonitor: PeerPresenceMonitor,
     private val scope: CoroutineScope,
-    private val filePush: FileWaitingPush
+    private val filePush: FileWaitingPush,
+    private val stagedFiles: StagedShareFiles
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val drainMutex = Mutex()
@@ -78,6 +80,9 @@ class TransferQueueCoordinator(
         reachable = { ids -> targets.resolve(ids, userStarted = false).map { it.second } },
         discard = transferManager::discardPartialSend
     )
+
+    private val refusals = QueueRefusals()
+    private val settlement = QueueRowSettlement(dao, refusals, ::deviceNames)
 
     val pendingItems: Flow<List<PendingTransferItem>> =
         dao.observeAll().map { rows -> rows.mapNotNull { it.toUiItem() } }
@@ -270,6 +275,7 @@ class TransferQueueCoordinator(
         dao.upsert(entity.copy(status = PendingTransferStatus.Paused.name, lastError = reason, lastAttemptEpochMs = now))
 
     private suspend fun drainOne(entity: PendingTransferEntity) {
+        if (refusals.mustWait(entity.id, entity.lastAttemptEpochMs)) return
         val now = TimeUtils.now()
         val pendingIds = decodeDeviceIds(entity.pendingDeviceIdsJson)
         if (pendingIds.isEmpty()) {
@@ -340,11 +346,11 @@ class TransferQueueCoordinator(
         )
 
         val delivered = mutableSetOf<String>()
+        val left = mutableListOf<QueueRemainder>()
         val unreachable = mutableSetOf<String>()
         var lastError: String? = null
 
         var userCancelled = false
-        var receiverCancelled = false
         if (offLanIds.isNotEmpty()) {
             driveLog("queue drain via Drive for ${offLanIds.size} off-LAN destination(s)")
             val outcome = try {
@@ -365,87 +371,87 @@ class TransferQueueCoordinator(
         }
 
         if (!userCancelled && routableTargets.isNotEmpty()) {
-            val batch = try {
-                sendTracked(entity.id) {
-                    transferManager.sendToDevices(
-                        sources,
-                        routableTargets.map { it.second },
-                        skipTransferPrepare = false,
-                        transferKey = entity.id
-                    )
-                }
+            val attempt = try {
+                sendTracked(entity.id) { attemptDirect(entity, sources, routableTargets) }
             } catch (cancelled: TransferCancelledException) {
                 userCancelled = true
                 null
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                logFailureOnce("TransferQueueCoordinator: sending a queued item", error)
-                lastError = error.message
-                null
             }
-            if (batch != null) {
-                val succeeded = batch.results.flatMap { it.succeededDeviceIds }.toSet()
-                delivered += routableIds.filter { it in succeeded }
-                val failedIds = routableIds.filter { id ->
-                    id !in succeeded && batch.results.any { id in it.failures }
+            if (attempt != null) {
+                delivered += attempt.delivered
+                left += attempt.remainders.filterNot { it.justWaits }
+                lastError = attempt.remainders.firstOrNull { it.justWaits }?.reason ?: lastError
+                for (remainder in attempt.remainders.filter { it.ending == QueueRemainder.Ending.Unreachable }) {
+                    val host = routableTargets.first { it.first == remainder.deviceId }.second.host
+                    deviceRepository.getDevice(remainder.deviceId)?.let { presenceMonitor.reportRouteFailure(it, host) }
                 }
-                if (failedIds.isNotEmpty()) {
-                    lastError = batch.summaryMessage
-                }
-                if (routableIds.any { it in batch.cancelledByReceiverDeviceIds && it !in succeeded }) {
-                    userCancelled = true
-                    receiverCancelled = true
-                }
-                for ((id, option) in routableTargets) {
-                    if (id in succeeded || batch.results.none { id in it.unreachableDeviceIds }) continue
-                    unreachable += id
-                    deviceRepository.getDevice(id)?.let { presenceMonitor.reportRouteFailure(it, option.host) }
-                }
+                unreachable += attempt.remainders.filter { it.ending == QueueRemainder.Ending.Unreachable }.map { it.deviceId }
             }
         }
 
-        filePush.reached(delivered)
+        filePush.reached(delivered + left.filter { it.someArrived }.map { it.deviceId })
         val stillPending = pendingIds.filter { it !in delivered }
         val removed = removalRequested.remove(entity.id)
         if (stillPending.isEmpty()) {
             deleteQueueItem(entity)
             return
         }
-        if (removed || (userCancelled && !receiverCancelled && TransferActivityGuard.consumeRemoveFromDrive())) {
+        if (removed || (userCancelled && TransferActivityGuard.consumeRemoveFromDrive())) {
             abandon(entity.copy(attemptCount = entity.attemptCount + 1), stillPending)
             return
         }
-        val names = deviceNames(stillPending)
         if (userCancelled) {
             dao.upsert(
                 entity.copy(
                     status = PendingTransferStatus.Paused.name,
                     pendingDeviceIdsJson = json.encodeToString(stillPending),
-                    displayLabel = buildDisplayLabel(sourceSummaryFromEntity(entity), names),
-                    lastError = if (receiverCancelled) QueueErrors.RECEIVER_CANCELLED else QueueErrors.USER_CANCELLED,
+                    displayLabel = buildDisplayLabel(sourceSummaryFromEntity(entity), deviceNames(stillPending)),
+                    lastError = QueueErrors.USER_CANCELLED,
                     lastAttemptEpochMs = now,
                     attemptCount = entity.attemptCount + 1
                 )
             )
             return
         }
-        dao.upsert(
-            entity.copy(
-                status = PendingTransferStatus.Queued.name,
-                pendingDeviceIdsJson = json.encodeToString(stillPending),
-                displayLabel = buildDisplayLabel(sourceSummaryFromEntity(entity), names),
-                lastError = lastError,
-                lastAttemptEpochMs = now,
-                attemptCount = entity.attemptCount + 1
-            )
-        )
+        val moved = settlement.settle(entity, now, stillPending - left.map { it.deviceId }.toSet(), lastError, left)
+        stagedFiles.release(absolutePathsFromEntity(entity))
+        discardOldParts(entity.id, moved, routableTargets.toMap())
         announceWaiting(entity.id, stillPending.filter { it in unreachable })
-        TransferQueueRoutePolicy.retryDelayMs(stillPending, unreachable, offLanIds, QueueErrors.isWaitingDriveGrant(lastError))?.let { wait ->
-            scope.launch {
-                delay(wait)
-                scheduleDrain()
-            }
+        TransferQueueRoutePolicy.retryDelayMs(stillPending, unreachable, offLanIds, QueueErrors.isWaitingDriveGrant(lastError))?.let(::drainAfter)
+        if (left.any { it.ending == QueueRemainder.Ending.Refused }) drainAfter(QueueRefusals.RETRY_MS)
+    }
+
+    private suspend fun attemptDirect(
+        entity: PendingTransferEntity,
+        queued: List<MultiCopySource>,
+        targets: List<Pair<String, MultiCopyDeviceOption>>
+    ): QueueAttempt {
+        val ids = targets.map { it.first }
+        return try {
+            val sources = transferManager.relistFolders(queued)
+            val batch = transferManager.sendToDevices(sources, targets.map { it.second }, skipTransferPrepare = false, transferKey = entity.id)
+            QueueAttempt.of(sources, batch.results, ids)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (error is TransferCancelledException) throw error
+            logFailureOnce("TransferQueueCoordinator: sending a queued item", error)
+            QueueAttempt.failed(queued, ids, error.message ?: AppI18n.t("send_failed_all_destinations"))
+        }
+    }
+
+    /** What a device refused now belongs to another row, so the receiver may drop the parts of the old one. */
+    private fun discardOldParts(oldRowId: String, moved: List<QueueRemainder>, options: Map<String, MultiCopyDeviceOption>) {
+        for (remainder in moved.filter { it.ending == QueueRemainder.Ending.Refused }) {
+            val option = options[remainder.deviceId] ?: continue
+            scope.launch { transferManager.discardPartialSend(remainder.missing, listOf(option), oldRowId) }
+        }
+    }
+
+    private fun drainAfter(waitMs: Long) {
+        scope.launch {
+            delay(waitMs)
+            scheduleDrain()
         }
     }
 
@@ -554,8 +560,9 @@ class TransferQueueCoordinator(
         if (refusal != null) {
             return queuedFor("relay_refused", refusal)
         }
+        // Drive takes files of this device only. Relaying just those would count the rest as delivered.
         val localSources = sources.filter { it is MultiCopySource.Local && it.absolutePath.isNotBlank() }
-        if (localSources.isEmpty()) {
+        if (localSources.size < sources.size || sources.any { it.listingError != null }) {
             return OffLanRelayOutcome(emptyList(), emptyList(), deviceIds, emptyList())
         }
         return cancellableCatching {
@@ -616,9 +623,10 @@ class TransferQueueCoordinator(
 
     private suspend fun deleteQueueItem(entity: PendingTransferEntity) {
         val paths = absolutePathsFromEntity(entity)
-        ShareStagingCleanup.deleteSessionRootsForPaths(paths)
         DriveRelaySender.discardUploadsFor(paths)
         dao.deleteById(entity.id)
+        refusals.forget(entity.id)
+        stagedFiles.release(paths)
     }
 
     companion object {

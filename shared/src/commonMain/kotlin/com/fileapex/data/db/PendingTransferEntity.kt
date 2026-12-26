@@ -49,6 +49,9 @@ data class QueuedSourceSnapshot(
     val relativeDestPath: String,
     val remoteHost: String? = null,
     val remotePort: Int? = null,
-    /** Local file's last-modified time when queued; 0 when unknown. A later change means a different file. */
-    val modifiedEpochMs: Long = 0L
+    /** Last-modified time when queued; 0 when unknown. For a local file a later change means a different file. */
+    val modifiedEpochMs: Long = 0L,
+    val isDirectory: Boolean = false,
+    /** The folder's content could not be listed when this was queued; it is listed again before each send. */
+    val unlisted: Boolean = false
 )

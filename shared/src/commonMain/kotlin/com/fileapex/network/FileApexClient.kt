@@ -412,7 +412,8 @@ class FileApexClient(
         transactionId: String = "",
         transactionTimestamp: Long = 0L,
         backup: Boolean = false,
-        sha256: String = ""
+        sha256: String = "",
+        modifiedEpochMs: Long = 0L
     ): String {
         val params = buildMap {
             put("targetPath", remoteTargetPath)
@@ -432,6 +433,7 @@ class FileApexClient(
             if (sha256.isNotBlank()) {
                 put(TransferResumeProtocol.SHA256_QUERY, sha256)
             }
+            if (modifiedEpochMs > 0L) put(TransferResumeProtocol.MODIFIED_QUERY, modifiedEpochMs.toString())
         }
         return queryPath(
             basePath = "/api/v1/files/upload",

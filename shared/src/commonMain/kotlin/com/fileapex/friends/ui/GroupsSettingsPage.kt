@@ -45,6 +45,7 @@ import com.fileapex.di.FileApexServices
 import com.fileapex.friends.FriendsHub
 import com.fileapex.friends.FriendsLimits
 import com.fileapex.friends.data.FriendLinkEntity
+import com.fileapex.ui.settings.RemovePhotoDataSwitch
 import com.fileapex.ui.settings.SettingsPageShell
 import com.fileapex.i18n.stringRes
 import com.fileapex.ui.SettingsScreenLayoutMode
@@ -98,6 +99,9 @@ fun GroupsSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Unit)
                         FriendsHub.hideIpChanged()
                     })
                 }
+            }
+            Card(Modifier.fillMaxWidth(), shape = shape, colors = settingsCardColors()) {
+                RemovePhotoDataSwitch(Modifier.padding(16.dp))
             }
             Card(Modifier.fillMaxWidth(), shape = shape, colors = settingsCardColors()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

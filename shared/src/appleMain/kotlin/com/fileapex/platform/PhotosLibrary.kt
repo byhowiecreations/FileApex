@@ -9,17 +9,18 @@ import com.fileapex.data.files.guessMimeType
 import com.fileapex.domain.model.MediaFacts
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.io.File
+import com.fileapex.io.arrivedAt
 import com.fileapex.io.deleteIfExists
 import com.fileapex.io.delete
 import com.fileapex.io.exists
 import com.fileapex.io.isDirectory
-import com.fileapex.io.lastModified
 import com.fileapex.io.length
 import com.fileapex.io.listFiles
 import com.fileapex.io.mkdirs
 import com.fileapex.io.parentFile
 import com.fileapex.io.path
 import com.fileapex.io.renameTo
+import com.fileapex.network.SocketFileStreamer
 import com.fileapex.security.crypto.toByteArray
 import com.fileapex.util.PushedChunks
 import kotlinx.cinterop.BetaInteropApi
@@ -204,7 +205,7 @@ internal object PhotosLibrary {
                         name = entry.name,
                         absolutePath = PhotosLibraryPath.Asset(parsed.folder, entry.asset.localIdentifier, entry.name).pathIn(root),
                         sizeBytes = fileSizeOf(entry.resource),
-                        lastModified = ((entry.asset.creationDate?.timeIntervalSince1970 ?: 0.0) * 1000.0).toLong(),
+                        lastModified = takenAt(entry.asset),
                         isDirectory = false,
                         mimeType = guessMimeType(entry.name),
                         media = MediaFacts(
@@ -226,12 +227,14 @@ internal object PhotosLibrary {
         val target = File(path)
         if (isExported(target)) return
         val entry = findAsset(parsed) ?: throw PhotosAssetUnavailableException("The picture is no longer in the library")
-        exportOnce(entry.resource, target)
+        exportOnce(entry.resource, target, takenAt(entry.asset))
     }
+
+    private fun takenAt(asset: PHAsset): Long = ((asset.creationDate?.timeIntervalSince1970 ?: 0.0) * 1000.0).toLong()
 
     private fun isExported(target: File): Boolean = target.exists() && target.length() > 0L
 
-    private suspend fun exportOnce(resource: PHAssetResource, target: File) = exportMutex.withMutex {
+    private suspend fun exportOnce(resource: PHAssetResource, target: File, takenAtMs: Long) = exportMutex.withMutex {
         leases.hold(target.path)
         try {
             if (isExported(target)) return@withMutex
@@ -239,6 +242,7 @@ internal object PhotosLibrary {
             val part = File(target.path + PART)
             part.deleteIfExists()
             export(resource, part.path)
+            SocketFileStreamer.keepDate(part, takenAtMs)
             if (!part.renameTo(target)) throw PhotosAssetUnavailableException("The exported picture could not be kept")
             evictOldest()
         } finally {
@@ -293,9 +297,9 @@ internal object PhotosLibrary {
 
     /** Exports the original for opening here, keyed by id so a later photo with the same camera name never takes its place. */
     suspend fun exportForViewing(id: String): String? {
-        val (_, resource) = originalOf(id) ?: return null
+        val (asset, resource) = originalOf(id) ?: return null
         val target = File("$itemsRoot/${PhotosLibraryPath.segmentOf(id)}/${PhotoAssetNames.clean(resource.originalFilename)}")
-        if (!isExported(target)) exportOnce(resource, target)
+        if (!isExported(target)) exportOnce(resource, target, takenAt(asset))
         return target.path
     }
 
@@ -392,7 +396,7 @@ internal object PhotosLibrary {
     private fun evictOldest() {
         val cached = cachedFiles()
             .filter { file -> !leases.isHeld(file.path) && !file.path.endsWith(PART) }
-            .map { file -> CachedPhoto(file.path, file.length(), file.lastModified()) }
+            .map { file -> CachedPhoto(file.path, file.length(), file.arrivedAt()) }
         PhotosCachePolicy.evictions(cached).forEach { path -> leases.ifFree(path) { drop(path) } }
     }
 }

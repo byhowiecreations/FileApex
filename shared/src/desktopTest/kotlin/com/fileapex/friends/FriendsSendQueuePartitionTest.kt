@@ -18,7 +18,7 @@ class FriendsSendQueuePartitionTest {
         try {
             val board = FriendsTransferBoard(scope)
             val queue = FriendsSendQueue()
-            queue.enqueue("friend", "Alex", files, false, board, scope) { throw IOException("Enqueue must not connect") }
+            queue.enqueue("friend", "Alex", files, { false }, board, scope) { throw IOException("Enqueue must not connect") }
             val items = generateSequence { queue.take("friend") }.toList()
             assertEquals(files, items.map { it.file })
             assertEquals(501, board.transfers.value.size)
@@ -39,7 +39,7 @@ class FriendsSendQueuePartitionTest {
         try {
             val board = FriendsTransferBoard(scope)
             val queue = FriendsSendQueue()
-            val failure = runCatching { queue.enqueue("friend", "Alex", List(500) { small } + huge, false, board, scope) { throw IOException("Must not connect") } }.exceptionOrNull()
+            val failure = runCatching { queue.enqueue("friend", "Alex", List(500) { small } + huge, { false }, board, scope) { throw IOException("Must not connect") } }.exceptionOrNull()
             assertTrue(failure is IOException)
             assertTrue(queue.idsFor("friend").isEmpty())
             assertTrue(board.transfers.value.isEmpty())

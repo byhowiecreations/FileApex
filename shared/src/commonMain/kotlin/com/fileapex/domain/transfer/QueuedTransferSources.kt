@@ -4,7 +4,9 @@ import com.fileapex.io.*
 import com.fileapex.data.db.PendingTransferEntity
 import com.fileapex.data.db.QueuedSourceSnapshot
 import com.fileapex.data.db.QueuedTransferSourceKind
+import com.fileapex.i18n.AppI18n
 import com.fileapex.platform.PhotosAssets
+import kotlinx.io.IOException
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.serialization.builtins.ListSerializer
@@ -214,7 +216,9 @@ internal object QueuedTransferSources {
                 sizeBytes = sizeBytes,
                 absolutePath = absolutePath,
                 relativeDestPath = relativeDestPath,
-                modifiedEpochMs = File(absolutePath).lastModified().coerceAtLeast(0L)
+                modifiedEpochMs = File(absolutePath).lastModified().coerceAtLeast(0L),
+                isDirectory = isDirectory,
+                unlisted = listingError != null
             )
             is MultiCopySource.Remote -> QueuedSourceSnapshot(
                 fileName = fileName,
@@ -222,12 +226,16 @@ internal object QueuedTransferSources {
                 absolutePath = absolutePath,
                 relativeDestPath = relativeDestPath,
                 remoteHost = host,
-                remotePort = port
+                remotePort = port,
+                modifiedEpochMs = modifiedEpochMs,
+                isDirectory = isDirectory,
+                unlisted = listingError != null
             )
         }
 
     fun QueuedSourceSnapshot.toSource(): MultiCopySource {
         val host = remoteHost?.trim().orEmpty()
+        val notListed = if (unlisted) IOException(AppI18n.t("unable_to_open_folder")) else null
         return if (host.isNotEmpty() && remotePort != null) {
             MultiCopySource.Remote(
                 fileName = fileName,
@@ -235,14 +243,19 @@ internal object QueuedTransferSources {
                 absolutePath = absolutePath,
                 host = host,
                 port = remotePort,
-                relativeDestPath = relativeDestPath
+                isDirectory = isDirectory,
+                relativeDestPath = relativeDestPath,
+                listingError = notListed,
+                modifiedEpochMs = modifiedEpochMs
             )
         } else {
             MultiCopySource.Local(
                 fileName = fileName,
                 sizeBytes = sizeBytes,
                 absolutePath = absolutePath,
-                relativeDestPath = relativeDestPath
+                isDirectory = isDirectory,
+                relativeDestPath = relativeDestPath,
+                listingError = notListed
             )
         }
     }

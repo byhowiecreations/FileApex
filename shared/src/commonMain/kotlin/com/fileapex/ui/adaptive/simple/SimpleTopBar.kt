@@ -66,7 +66,8 @@ internal fun SimpleTopBar(
     leftDrawerOpen: Boolean,
     onToggleLeftDrawer: () -> Unit,
     onCloseLeftDrawer: () -> Unit,
-    bulletinUnreadCount: Int,
+    /** Null leaves the Bulletin Board button out. */
+    bulletinUnreadCount: Int?,
     onOpenNotes: () -> Unit,
     showAlertTicker: Boolean,
     onOpenTransferQueue: () -> Unit,
@@ -190,11 +191,13 @@ internal fun SimpleTopBar(
                 onClick = onRefreshExplorer
             )
         }
-        TopBarBulletinButton(
-            unreadCount = bulletinUnreadCount,
-            tint = tint,
-            onClick = onOpenNotes
-        )
+        if (bulletinUnreadCount != null) {
+            TopBarBulletinButton(
+                unreadCount = bulletinUnreadCount,
+                tint = tint,
+                onClick = onOpenNotes
+            )
+        }
         if (isDesktopHost()) {
             NavDockPositionToggle(
                 modifier = Modifier.size(40.dp),

@@ -57,4 +57,19 @@ class ShareTargetOrderTest {
         assertNull(first.sharing.shareTargetOrder.value)
         assertNull(BaseAppSettings(kv).sharing.shareTargetOrder.value)
     }
+
+    @Test
+    fun anOrderSavedBeforeTheBoardCouldBeChosenGetsItOnceAtTheEnd() {
+        val kv = MapKvStore()
+        kv.putString("share_target_order", "fx-1\nfx-2")
+        val upgraded = BaseAppSettings(kv)
+        assertEquals(listOf("fx-1", "fx-2", ShareTargetOrder.BULLETIN_BOARD), upgraded.sharing.shareTargetOrder.value)
+        upgraded.sharing.setShareTargetOrder(listOf("fx-1", "fx-2"))
+        assertEquals(listOf("fx-1", "fx-2"), BaseAppSettings(kv).sharing.shareTargetOrder.value)
+    }
+
+    @Test
+    fun anUpgradeKeepsAutomaticAsItIs() {
+        assertNull(BaseAppSettings(MapKvStore()).sharing.shareTargetOrder.value)
+    }
 }

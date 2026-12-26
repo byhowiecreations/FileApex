@@ -57,6 +57,7 @@ fun FriendReceivedHost() {
                             FriendSendIntake.Drop.NOTHING_CHOSEN -> "friends_send_dropped_nothing"
                             FriendSendIntake.Drop.NOT_A_FILE -> "friends_send_dropped_not_file"
                             FriendSendIntake.Drop.UNAVAILABLE -> "friends_unavailable"
+                            FriendSendIntake.Drop.PHOTO_NOT_CLEANED -> "friends_send_dropped_photo"
                         }),
                         style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f)
                     )

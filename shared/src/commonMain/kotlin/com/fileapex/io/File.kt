@@ -29,6 +29,11 @@ expect fun File.canRead(): Boolean
 expect fun File.canWrite(): Boolean
 expect fun File.list(): Array<String>?
 expect fun File.lastModified(): Long
+expect fun File.setLastModified(epochMs: Long): Boolean
+
+/** When the file came to this device, as far as the system knows. Its [lastModified] can be much older, because a received file keeps its date. */
+expect fun File.arrivedAt(): Long
+
 expect fun File.delete(): Boolean
 expect fun File.mkdirs(): Boolean
 expect fun File.renameTo(dest: File): Boolean

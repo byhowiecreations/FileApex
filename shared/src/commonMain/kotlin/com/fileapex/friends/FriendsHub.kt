@@ -396,12 +396,12 @@ object FriendsHub {
     fun queueSend(friendKey: String, paths: List<String>) { scope.launch { sendPaths(friendKey, paths) } }
     fun queueFiles(friendKey: String, files: List<File>) { scope.launch { enqueueSend(friendKey, files) } }
     suspend fun enqueueSend(friendKey: String, files: List<File>, owned: Boolean = false) = withContext(Dispatchers.IO) {
+        val copies = FriendPhotoCopies.of(files, owned, clean = settingsProvider().friends.removePhotoData.value)
         friendChanges.withLock {
             val link = db().link(friendKey)
-            val accepted = FriendSendIntake.acceptFiles(link != null, files, available = available)
-            if (owned) files.filterNot { it in accepted }.forEach(::deleteOwnedFriendFile)
+            val accepted = copies.keeping(FriendSendIntake.acceptFiles(link != null, copies.files, available, copies.notCleaned))
             if (link == null) return@withLock false
-            sendQueue.enqueue(friendKey, link.label, accepted, owned, board, scope) { openKind(friendKey, KIND_BATCH) }
+            sendQueue.enqueue(friendKey, link.label, accepted, copies::isOwned, board, scope) { openKind(friendKey, KIND_BATCH) }
             repeat(lanes.lanesToStart(friendKey)) { scope.launch { runSendWorker(friendKey) } }
             accepted.isNotEmpty()
         }

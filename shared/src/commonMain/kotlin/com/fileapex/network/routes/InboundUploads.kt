@@ -33,7 +33,9 @@ internal data class InboundFile(
     val sha256: String,
     val sentAtEpochMs: Long,
     /** A folder backup replaces the earlier copy and, arriving in bulk, is not announced per file. */
-    val backup: Boolean = false
+    val backup: Boolean = false,
+    /** When the sender's file was last changed; 0 when it did not say. */
+    val modifiedEpochMs: Long = 0L
 ) {
     val fileName: String get() = logName(targetPath)
     /** One part per transaction: a retry resumes its own bytes, another upload of the same name never writes into it. */
@@ -199,7 +201,7 @@ internal class InboundUploads(private val server: FileApexServer) {
     }
 
     private fun store(file: InboundFile, part: String, byteSize: Long): UploadResult.Stored {
-        val finalPath = SocketFileStreamer.finalizePart(part, file.targetPath, overwrite = file.backup)
+        val finalPath = SocketFileStreamer.finalizePart(part, file.targetPath, overwrite = file.backup, modifiedEpochMs = file.modifiedEpochMs)
         File(finalPath).parent?.let(server.localFiles::invalidateCache)
         if (file.txId.isNotBlank()) {
             TransferTransactionJournal.recordCompleted(

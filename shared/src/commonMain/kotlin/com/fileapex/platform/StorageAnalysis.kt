@@ -34,7 +34,7 @@ fun findDuplicateGroups(
             }
             for ((full, identical) in byFull) {
                 if (full == null || identical.size < 2) continue
-                groups += DuplicateGroup(size, identical.sortedBy { it.modifiedMillis })
+                groups += DuplicateGroup(size, identical.sortedWith(compareBy({ it.modifiedMillis }, { it.arrivedMillis })))
             }
         }
     }
@@ -67,8 +67,7 @@ fun childFolders(usages: Map<String, FolderUsage>, parent: String): List<FolderU
 
 enum class CleanupKind { Screenshots, Downloads }
 
-/** Files of [kind] last modified more than [olderThanDays] ago, largest first. */
-/** Files changed in the last [withinDays] days, newest first: the Tools Recent page, built from the scan Tools already ran. */
+/** Files that came or changed in the last [withinDays] days, newest first: the Tools Recent page, built from the scan Tools already ran. */
 fun recentFiles(
     files: List<StorageFileEntry>,
     nowMillis: Long,
@@ -76,11 +75,12 @@ fun recentFiles(
     limit: Int = 200,
 ): List<StorageFileEntry> {
     val cutoff = nowMillis - withinDays * 86_400_000L
-    return files.filter { it.modifiedMillis >= cutoff && it.modifiedMillis > 0L }
-        .sortedByDescending { it.modifiedMillis }
+    return files.filter { it.arrivedMillis >= cutoff && it.arrivedMillis > 0L }
+        .sortedByDescending { it.arrivedMillis }
         .take(limit)
 }
 
+/** Files of [kind] neither changed nor received for more than [olderThanDays] days, largest first. */
 fun staleFiles(
     files: List<StorageFileEntry>,
     kind: CleanupKind,
@@ -89,7 +89,7 @@ fun staleFiles(
 ): List<StorageFileEntry> {
     val cutoff = nowMillis - olderThanDays * 86_400_000L
     return files.filter { file ->
-        file.modifiedMillis in 1 until cutoff && when (kind) {
+        file.arrivedMillis in 1 until cutoff && when (kind) {
             CleanupKind.Screenshots ->
                 file.path.contains("/Screenshots/", ignoreCase = true) ||
                     (file.name.startsWith("Screenshot", ignoreCase = true) &&

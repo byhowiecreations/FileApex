@@ -72,6 +72,7 @@ fun SecondarySourcePicker(
     readyDevices: List<DeviceListRow>,
     onSelectLocal: () -> Unit,
     onSelectDevice: (String) -> Unit,
+    trailing: @Composable () -> Unit = {},
 ) {
     val shape = themedMenuShape()
     var open by remember { mutableStateOf(false) }
@@ -109,6 +110,7 @@ fun SecondarySourcePicker(
                 modifier = Modifier.size(18.dp),
             )
         }
+        Box(modifier = Modifier.align(Alignment.CenterEnd)) { trailing() }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = shape) {
             DropdownMenuItem(
                 text = { Text(stringRes("pane_local")) },

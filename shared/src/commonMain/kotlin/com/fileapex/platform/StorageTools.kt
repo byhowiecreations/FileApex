@@ -39,6 +39,8 @@ data class StorageFileEntry(
     val sizeBytes: Long,
     val modifiedMillis: Long,
     val mimeType: String,
+    /** When it came to this device; a received file keeps its older date. */
+    val arrivedMillis: Long = modifiedMillis,
 )
 
 /** [totalBytes] is the advertised capacity (128, 256, 512 GB…), not the smaller usable figure. */
@@ -55,7 +57,42 @@ class StorageScan(
     val largest: List<StorageFileEntry>,
     /** Every indexed file, unsorted. Feeds folder sizes, duplicates and the cleanup views. */
     val everything: List<StorageFileEntry> = emptyList(),
+    /** Folder sizes, when the scan counted files it does not list; otherwise they are worked out from [everything]. */
+    val folders: Map<String, FolderUsage>? = null,
+    /** Folders the scan was not allowed to read. */
+    val unreadableFolders: Int = 0,
 )
+
+private const val LARGEST_LISTED = 500
+
+internal fun storageScanOf(
+    usage: StorageUsage,
+    everything: List<StorageFileEntry>,
+    folders: Map<String, FolderUsage>? = null,
+    unreadableFolders: Int = 0
+): StorageScan {
+    val bySize = everything.sortedByDescending { it.sizeBytes }
+    val grouped = bySize.groupBy { StorageCategory.of(it.name, it.mimeType) }
+    return StorageScan(usage, StorageCategory.entries.associateWith { grouped[it].orEmpty() }, bySize.take(LARGEST_LISTED), everything, folders, unreadableFolders)
+}
+
+/** The scan after [paths] went to the trash, without reading the folder again. */
+internal fun StorageScan.without(paths: Set<String>): StorageScan {
+    val (gone, left) = everything.partition { it.path in paths }
+    val sizes = folders?.toMutableMap()
+    if (sizes != null) for (file in gone) {
+        // A Mac package is one item here and a folder in the sizes.
+        val count = sizes[file.path]?.fileCount ?: 1
+        sizes.keys.removeAll { it == file.path || it.startsWith(file.path + "/") }
+        var dir = file.path.substringBeforeLast('/', "")
+        while (true) {
+            sizes[dir]?.let { sizes[dir] = it.copy(bytes = it.bytes - file.sizeBytes, fileCount = it.fileCount - count) }
+            if ('/' !in dir) break
+            dir = dir.substringBeforeLast('/')
+        }
+    }
+    return storageScanOf(usage, left, sizes, unreadableFolders)
+}
 
 data class TrashedEntry(
     /** Opaque to callers; handed back to [restoreTrashed] and [purgeTrashed]. */

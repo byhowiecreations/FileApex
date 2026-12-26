@@ -1,5 +1,6 @@
 package com.fileapex.ui.explorer
 
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -94,6 +96,7 @@ internal fun ItemNameDialog(
                 onValueChange = onTextChange,
                 singleLine = false,
                 maxLines = 5,
+                keyboardOptions = FileNameKeyboard,
                 modifier = Modifier.fillMaxWidth().focusRequester(focus)
             )
         },
@@ -102,6 +105,16 @@ internal fun ItemNameDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringRes("cancel")) } }
     )
+}
+
+/** File names are not words: a keyboard that corrects them would change the name without being asked. */
+internal val FileNameKeyboard = KeyboardOptions(autoCorrectEnabled = false)
+
+/** Rename with the name selected up to its ending, so typing keeps the extension. */
+@Composable
+internal fun RenameItemDialog(item: RemoteFileItem, onDismiss: () -> Unit, onRename: (String) -> Unit) {
+    var name by remember(item.id) { mutableStateOf(TextFieldValue(item.name, TextRange(0, item.name.substringBeforeLast('.').length))) }
+    ItemNameDialog(titleKey = "rename", text = name, onTextChange = { name = it }, onDismiss = onDismiss, onConfirm = { onRename(name.text) })
 }
 
 /** One clashing name at a time: Replace, Keep both or Skip, optionally for every clash left. Dismissing cancels the whole operation. */

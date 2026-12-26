@@ -59,6 +59,11 @@ internal class SettingsClipboardActions(
         }
     }
 
+    fun setClipboardReceive(enabled: Boolean) {
+        settings.clipboard.setReceiveEnabled(enabled)
+        _uiState.update { it.copy(clipboardReceiveEnabled = enabled) }
+    }
+
     fun dismissClipboardConfigDialog() {
         _uiState.update { it.copy(showClipboardConfigDialog = false) }
     }
@@ -161,13 +166,5 @@ internal class SettingsClipboardActions(
 
     fun openAccessibilitySystemSettings() {
         com.fileapex.platform.ClipboardAccessibilitySettings.openSystemPrompt()
-    }
-
-    fun sendClipboardNow() {
-        viewModelScope.launch {
-            com.fileapex.platform.BriefToast.show(
-                com.fileapex.domain.clipboard.ClipboardShareCoordinator.pushCurrentClipboardNow()
-            )
-        }
     }
 }

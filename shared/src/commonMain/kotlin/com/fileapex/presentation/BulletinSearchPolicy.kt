@@ -13,14 +13,13 @@ object BulletinSearchPolicy {
         !searchOpen && query.isNotBlank()
 
     /** Returns true when [note] matches [query] across body text, attachments, device name, or checklist lines. */
-    fun matches(note: NoteRecord, query: String): Boolean {
-        val needle = query.trim().lowercase()
-        if (needle.isEmpty()) return true
-        if (note.content.lowercase().contains(needle)) return true
-        if (note.attachmentFileName?.lowercase()?.contains(needle) == true) return true
-        if (note.sourceDeviceName.lowercase().contains(needle)) return true
-        return note.checklist.any { it.text.lowercase().contains(needle) }
-    }
+    fun matches(note: NoteRecord, query: String): Boolean = matches(note, SearchQuery.parse(query))
+
+    private fun matches(note: NoteRecord, query: SearchQuery): Boolean = query.isEmpty || query.matches(
+        texts = listOfNotNull(note.content, note.attachmentFileName, note.sourceDeviceName) + note.checklist.map { it.text },
+        fileName = note.attachmentFileName,
+        sizeBytes = note.attachmentSizeBytes.takeIf { note.attachmentFileName != null }
+    )
 
     /** Applies the active [BulletinFilter] category and optional text [query] together. */
     fun filterNotes(
@@ -42,6 +41,7 @@ object BulletinSearchPolicy {
                 notes.filter { target in extractBulletinHashtags(it.content) }
             }
         }
-        return if (query.isBlank()) byCategory else byCategory.filter { matches(it, query) }
+        val wanted = SearchQuery.parse(query)
+        return if (wanted.isEmpty) byCategory else byCategory.filter { matches(it, wanted) }
     }
 }

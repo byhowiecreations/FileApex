@@ -1,12 +1,27 @@
 package com.fileapex.presentation
 
+import com.fileapex.data.files.BulkRename
+import com.fileapex.data.files.RenameStep
 import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.ui.graphics.ImageBitmap
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.domain.transfer.MultiCopyDeviceOption
+import com.fileapex.platform.TrashUndo
 
-/** Each moved entry's new path and the folder it came from. */
-data class ExplorerUndoMove(val moved: List<Pair<String, String>>)
+/** What the snackbar Undo takes back. */
+sealed interface ExplorerUndo {
+    /** Each moved entry's new path and the one it had before. */
+    data class Move(val moved: List<Pair<String, String>>) : ExplorerUndo
+
+    /** The items are in the trash of this device. */
+    data class Trash(val undo: TrashUndo) : ExplorerUndo
+
+    /** The items are in the trash of the other device, which gave these tokens. */
+    data class RemoteTrash(val tokens: List<String>) : ExplorerUndo
+
+    /** What [BulkRename.run] returned. */
+    data class Rename(val back: List<RenameStep>) : ExplorerUndo
+}
 
 /** Items the trash could not take; the user decides whether to delete them for good. [reason] says why the trash failed. */
 data class PermanentDeleteOffer(val paths: List<String>, val names: List<String>, val reason: String)
@@ -37,8 +52,8 @@ data class ExplorerUiState(
     val sendingMessage: String? = null,
     /** Local paths from the last completed download, for the snackbar Open / Show-in-folder action. */
     val lastDownloadedPaths: List<String> = emptyList(),
-    /** The last local move, for the snackbar Undo action. */
-    val undoableMove: ExplorerUndoMove? = null,
+    /** The last move or rename, for the snackbar Undo action. */
+    val undo: ExplorerUndo? = null,
     val clipboardLabel: String? = null,
     val canPaste: Boolean = false,
     val isSelectionMode: Boolean = false,

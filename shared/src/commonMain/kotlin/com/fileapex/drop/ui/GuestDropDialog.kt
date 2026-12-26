@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.fileapex.data.files.PhotoStripper
 import com.fileapex.di.FileApexServices
 import com.fileapex.drop.DropInfo
 import com.fileapex.drop.GuestLinkConsent
@@ -46,6 +47,7 @@ import com.fileapex.drop.timeLeftText
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.PlatformClipboard
 import com.fileapex.platform.isDesktopHost
+import com.fileapex.ui.settings.RemovePhotoDataSwitch
 import com.fileapex.util.TimeUtils
 import io.github.alexzhirkevich.qrose.options.QrErrorCorrectionLevel
 import io.github.alexzhirkevich.qrose.rememberQrCodePainter
@@ -112,10 +114,14 @@ private fun GuestDropShareDialog(file: File, onDismiss: () -> Unit) {
                                 FilterChip(selected = limit == c, onClick = { limit = c }, label = { Text(stringRes(c.labelKey)) })
                             }
                         }
+                        if (PhotoStripper.isPhotoName(file.name)) RemovePhotoDataSwitch(Modifier.fillMaxWidth(), short = true)
                         Text(stringRes("share_link_note"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Phase.Working -> Text(stringRes("share_link_creating"))
-                    is Phase.Failed -> Text(stringRes(p.messageKey), color = MaterialTheme.colorScheme.error)
+                    is Phase.Failed -> {
+                        Text(stringRes(p.messageKey), color = MaterialTheme.colorScheme.error)
+                        if (p.messageKey == "share_link_fail_photo") RemovePhotoDataSwitch(Modifier.fillMaxWidth(), short = true)
+                    }
                     is Phase.Ready -> {
                         if (live) {
                             val painter = rememberQrCodePainter(p.url) { errorCorrectionLevel = QrErrorCorrectionLevel.Low }

@@ -49,6 +49,7 @@ import com.fileapex.platform.StorageFileEntry
 import com.fileapex.platform.StorageScan
 import com.fileapex.platform.TrashedEntry
 import com.fileapex.platform.currentTimeMillis
+import com.fileapex.platform.folderScanner
 import com.fileapex.platform.formatHostFileSize
 import com.fileapex.platform.staleFiles
 import com.fileapex.ui.DEFAULT_STALE_DAYS
@@ -119,9 +120,10 @@ private fun homeTiles(scan: StorageScan, trash: List<TrashedEntry>): List<Tile> 
         )
     }
     val recent = remember(scan) { recentFiles(scan.everything, now) }
-    return listOf(Tile(ExplorerIcon.Recent, stringRes("recent_files"), summary(recent), ToolsPage.Recent)) + categories + Tile(
-        ExplorerIcon.Trash, stringRes("storage_cat_trash"),
-        "${trash.size} · ${formatHostFileSize(trash.sumOf { it.sizeBytes })}", ToolsPage.Trash
+    return listOf(Tile(ExplorerIcon.Recent, stringRes("recent_files"), summary(recent), ToolsPage.Recent)) + categories + listOfNotNull(
+        // A computer's trash belongs to its own file manager.
+        Tile(ExplorerIcon.Trash, stringRes("storage_cat_trash"), "${trash.size} · ${formatHostFileSize(trash.sumOf { it.sizeBytes })}", ToolsPage.Trash)
+            .takeIf { folderScanner == null }
     ) + Tile(
         ExplorerIcon.Duplicates, stringRes("storage_duplicates"), stringRes("storage_tap_to_scan"), ToolsPage.Duplicates
     ) + Tile(

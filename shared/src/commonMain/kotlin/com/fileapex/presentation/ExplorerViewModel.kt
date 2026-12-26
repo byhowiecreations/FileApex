@@ -485,7 +485,7 @@ class ExplorerViewModel(
     }
 
     fun dismissMessages() {
-        _uiState.update { it.copy(statusMessage = null, errorMessage = null, lastDownloadedPaths = emptyList(), undoableMove = null) }
+        _uiState.update { it.copy(statusMessage = null, errorMessage = null, lastDownloadedPaths = emptyList(), undo = null) }
     }
 
     override fun onCleared() {

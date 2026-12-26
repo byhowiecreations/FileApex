@@ -1,5 +1,7 @@
 package com.fileapex.friends
 
+import com.fileapex.friends.transfer.FriendSendIntake
+import com.fileapex.data.files.TestPhotos
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.fileapex.data.db.FileApexDatabase
@@ -241,6 +243,23 @@ class FriendsHubLifecycleTest {
         assertFalse(FriendsHub.enqueueSend(key, listOf(source)))
         assertTrue(FriendsHub.transfers.value.none { it.friendKey == key })
         assertEquals("keep", source.readText())
+    }
+
+    @Test fun photosGoToAFriendWithoutTheirDetailsAndOthersAreNotSent() = runBlocking {
+        startFakeEndpoint { awaitCancellation() }
+        seed()
+        settings.friends.setRemovePhotoData(true)
+        val photo = temp.newFile("beach.jpg").apply { writeBytes(TestPhotos.jpegWithDetails()) }
+        val heic = temp.newFile("a.heic").apply { writeBytes(TestPhotos.heic()) }
+        val text = temp.newFile("notes.txt").apply { writeText("notes") }
+        val reason = async(start = CoroutineStart.UNDISPATCHED) { FriendSendIntake.dropped.first() }
+        assertTrue(FriendsHub.enqueueSend(key, listOf(photo, heic, text)))
+        assertEquals(FriendSendIntake.Drop.PHOTO_NOT_CLEANED, withTimeout(2_000) { reason.await() })
+        val queued = FriendsHub.transfers.value.filter { it.friendKey == key }.associate { it.fileName to it.totalBytes }
+        assertEquals(setOf("beach.jpg", "notes.txt"), queued.keys)
+        assertTrue("sent ${queued["beach.jpg"]} of ${photo.length()}", queued.getValue("beach.jpg") < photo.length())
+        assertFalse("only a photo that cannot be cleaned: nothing to send", FriendsHub.enqueueSend(key, listOf(heic)))
+        assertTrue(TestPhotos.hasDetails(photo.readBytes()))
     }
 
     @Test fun queueingFilesDoesNoFileSystemWorkOnTheCallingThread() = runBlocking {

@@ -241,7 +241,8 @@ class CliCommandHandler(
                 out("\nTransfer complete: ${file.name} sent to ${device.deviceName}.")
                 0
             } else if (result.hadQueue) {
-                out("\nTarget device is currently offline. Transfer staged into persistent queue.")
+                val online = FileApexServices.presenceMonitor.onlineDeviceIds.value
+                out("\n" + com.fileapex.cli.queuedSendText(mapOf(device.deviceId to device.deviceName), online, listOf(device.deviceId)))
                 0
             } else {
                 err("\nSend failed: ${result.message}")

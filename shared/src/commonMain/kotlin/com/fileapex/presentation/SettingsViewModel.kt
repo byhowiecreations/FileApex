@@ -47,6 +47,7 @@ data class SettingsUiState(
     val googleAccountLinkEnabled: Boolean = false,
     val googleAccountEmail: String = "",
     val clipboardSharingEnabled: Boolean = false,
+    val clipboardReceiveEnabled: Boolean = true,
     val clipboardDisclosureAcknowledged: Boolean = false,
     val accessibilityDisclosureAcknowledged: Boolean = false,
     val installPackagesDisclosureAcknowledged: Boolean = false,
@@ -124,6 +125,7 @@ class SettingsViewModel : ViewModel() {
             googleAccountLinkEnabled = settings.googleAccount.linked.value,
             googleAccountEmail = settings.googleAccount.email.value,
             clipboardSharingEnabled = settings.clipboard.sharingEnabled.value,
+            clipboardReceiveEnabled = settings.clipboard.receiveEnabled.value,
             clipboardDisclosureAcknowledged = settings.clipboard.disclosureAcknowledged.value,
             accessibilityDisclosureAcknowledged = settings.clipboard.accessibilityDisclosureAcknowledged.value,
             installPackagesDisclosureAcknowledged = settings.clipboard.installPackagesDisclosureAcknowledged.value,
@@ -179,7 +181,7 @@ class SettingsViewModel : ViewModel() {
         )
     )
     val uiState: StateFlow<SettingsUiState> = _uiState.asStateFlow()
-    private val clipboard = SettingsClipboardActions(_uiState, viewModelScope)
+    internal val clipboard = SettingsClipboardActions(_uiState, viewModelScope)
     private val updates = SettingsUpdateActions(_uiState)
     private val drive = SettingsDriveActions(_uiState, viewModelScope)
     private val deviceName = SettingsDeviceNameActions(_uiState, viewModelScope)
@@ -463,37 +465,7 @@ class SettingsViewModel : ViewModel() {
         _uiState.update { it.copy(allowRemoteFileDeletion = enabled) }
     }
 
-    fun setClipboardSharing(enabled: Boolean) = clipboard.setClipboardSharing(enabled)
-
-    fun dismissClipboardConfigDialog() = clipboard.dismissClipboardConfigDialog()
-
-    fun confirmClipboardConfig(mode: ClipboardShareMode, targetIds: Set<String>) = clipboard.confirmClipboardConfig(mode, targetIds)
-
-    fun setClipboardDisclosureAcknowledged(acknowledged: Boolean) = clipboard.setClipboardDisclosureAcknowledged(acknowledged)
-
-    fun setAccessibilityDisclosureAcknowledged(acknowledged: Boolean) = clipboard.setAccessibilityDisclosureAcknowledged(acknowledged)
-
-    fun setInstallPackagesDisclosureAcknowledged(acknowledged: Boolean) = clipboard.setInstallPackagesDisclosureAcknowledged(acknowledged)
-
-    fun setClipboardShareMode(mode: ClipboardShareMode) = clipboard.setClipboardShareMode(mode)
-
     fun setCompanionDevice(deviceId: String) = settings.companion.setDeviceId(deviceId)
-
-    fun setClipboardTargetDevice(deviceId: String, selected: Boolean) = clipboard.setClipboardTargetDevice(deviceId, selected)
-
-    fun setClipboardViaCellular(enabled: Boolean) = clipboard.setClipboardViaCellular(enabled)
-    fun setClipboardAutoSend(enabled: Boolean) = clipboard.setClipboardAutoSend(enabled)
-    fun setClipboardImages(enabled: Boolean) = clipboard.setClipboardImages(enabled)
-    fun setClipboardAccessibility(enabled: Boolean) = clipboard.setClipboardAccessibility(enabled)
-    fun setClipboardSendNotification(enabled: Boolean) = clipboard.setClipboardSendNotification(enabled)
-    fun setClipboardShizuku(enabled: Boolean) = clipboard.setClipboardShizuku(enabled)
-    fun dismissAccessibilityRestrictedHelp() = clipboard.dismissAccessibilityRestrictedHelp()
-
-    fun openAccessibilityAppInfo() = clipboard.openAccessibilityAppInfo()
-
-    fun openAccessibilitySystemSettings() = clipboard.openAccessibilitySystemSettings()
-
-    fun sendClipboardNow() = clipboard.sendClipboardNow()
 
     fun setCheckForUpdates(enabled: Boolean) = updates.setCheckForUpdates(enabled)
 

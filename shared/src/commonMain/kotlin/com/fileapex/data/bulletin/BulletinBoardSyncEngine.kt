@@ -515,6 +515,7 @@ class BulletinBoardSyncEngine(
         cancellableCatching("BulletinBoardSyncEngine runMaintenance") {
             repository.pruneStaleOutbox()
             repository.pruneOldMessages()
+            repository.sweepStagedShares()
         }
     }
 

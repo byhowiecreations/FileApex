@@ -12,14 +12,16 @@ class PeerClipboardClient internal constructor(private val http: FileApexClient)
         senderDeviceName: String,
         senderPublicKey: String,
         ciphertext: String,
-        capturedAtEpochMs: Long
+        capturedAtEpochMs: Long,
+        sharedOnPurpose: Boolean
     ): com.fileapex.domain.clipboard.ClipboardSendResponse {
         val request = com.fileapex.domain.clipboard.ClipboardSendRequest(
             senderDeviceId = senderDeviceId,
             senderDeviceName = senderDeviceName,
             senderPublicKey = senderPublicKey,
             ciphertext = ciphertext,
-            capturedAtEpochMs = capturedAtEpochMs
+            capturedAtEpochMs = capturedAtEpochMs,
+            sharedOnPurpose = sharedOnPurpose
         )
         val bodyStr = http.json.encodeToString(com.fileapex.domain.clipboard.ClipboardSendRequest.serializer(), request)
         val response = http.boundPost(
@@ -66,13 +68,14 @@ class PeerClipboardClient internal constructor(private val http: FileApexClient)
         return http.json.decodeFromString(com.fileapex.domain.clipboard.ClipboardStatusResponse.serializer(), response.body)
     }
 
+    /** False when the peer has receiving turned off and does not ask its user (0.24.6 and later). */
     suspend fun requestClipboardOptIn(
         host: String,
         port: Int,
         senderDeviceId: String,
         senderDeviceName: String,
         pendingPayload: com.fileapex.domain.clipboard.ClipboardSendRequest? = null
-    ) {
+    ): Boolean {
         val request = com.fileapex.domain.clipboard.ClipboardOptInRequest(
             senderDeviceId = senderDeviceId,
             senderDeviceName = senderDeviceName,
@@ -91,7 +94,9 @@ class PeerClipboardClient internal constructor(private val http: FileApexClient)
             contentType = "application/json",
             timeoutMs = 3_000
         )
+        if (response.statusCode == 403 && response.body.contains("clipboard_disabled")) return false
         http.requireSuccess(response, "Clipboard opt-in request failed (${response.statusCode})")
+        return true
     }
 
     suspend fun pullRemoteClipboard(host: String, port: Int): String? {

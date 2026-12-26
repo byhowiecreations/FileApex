@@ -5,7 +5,9 @@ import com.fileapex.data.identity.LocalDeviceNameStore
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.data.note.NoteChecklistItem
 import com.fileapex.data.note.NoteRecord
+import com.fileapex.domain.share.StagedShareFiles
 import com.fileapex.platform.PhotosAssetInfo
+import com.fileapex.platform.shareStagingDirectory
 import com.fileapex.util.cancellableCatching
 import com.fileapex.util.sha256HexFile
 import com.fileapex.util.TimeUtils
@@ -30,6 +32,7 @@ class BulletinBoardRepository(
     private val checklistDao = database.checklistItemDao()
     private val outboxDao = database.outboxDao()
     private val transactionDao = database.transactionDao()
+    private val stagedFiles = StagedShareFiles(database)
 
     val messages: Flow<List<MessageEntity>> = messageDao.observeActive()
 
@@ -243,6 +246,8 @@ class BulletinBoardRepository(
     }
 
     suspend fun applyTombstone(payload: BulletinTombstonePayload) {
+        val servedPath = messageDao.getById(payload.id)?.takeIf { BulletinFileContent.isFile(it.contentType) }
+            ?.let { decodeFileMetadata(it)?.localPath }
         transactionDao.applyTombstone(
             TombstoneEntity(
                 id = payload.id,
@@ -251,6 +256,11 @@ class BulletinBoardRepository(
                 remotePurge = payload.remotePurge
             )
         )
+        if (!servedPath.isNullOrBlank()) stagedFiles.release(listOf(servedPath))
+    }
+
+    suspend fun sweepStagedShares(nowMs: Long = TimeUtils.now()) {
+        stagedFiles.sweep(shareStagingDirectory() ?: return, nowMs)
     }
 
     suspend fun deleteMessageLocalOnly(id: String) {

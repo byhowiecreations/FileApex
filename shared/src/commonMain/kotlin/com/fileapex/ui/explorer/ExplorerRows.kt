@@ -36,7 +36,7 @@ import com.fileapex.i18n.stringRes
 import com.fileapex.ui.ExplorerEntryIcon
 import com.fileapex.ui.ExplorerIcon
 import com.fileapex.ui.JadedFolderGlyph
-import com.fileapex.ui.dnd.deviceFileDragSource
+import com.fileapex.ui.dnd.dragSourceOf
 import com.fileapex.ui.dnd.reportDropSpot
 import com.fileapex.ui.dropDestinationFrame
 import com.fileapex.ui.dropTargetHot
@@ -210,14 +210,7 @@ internal fun DirectoryListRow(
         onSecondaryClick = { menuExpanded = true }
     )
 
-    val dragModifier = if (dir.absolutePath.isNotBlank()) {
-        Modifier.deviceFileDragSource(
-            absolutePath = dir.absolutePath,
-            sourceDeviceId = if (isRemoteTarget) sourceDeviceId else null,
-            fileName = dir.name,
-            fileSize = 0L
-        )
-    } else Modifier
+    val dragModifier = Modifier.dragSourceOf(dir, if (isRemoteTarget) sourceDeviceId else null)
 
     val folderHot = dropTargetHot(dir.absolutePath)
     Box(
@@ -336,14 +329,7 @@ internal fun FileListRow(
         onSecondaryClick = { menuExpanded = true }
     )
 
-    val dragModifier = if (file.absolutePath.isNotBlank()) {
-        Modifier.deviceFileDragSource(
-            absolutePath = file.absolutePath,
-            sourceDeviceId = if (isRemoteTarget) sourceDeviceId else null,
-            fileName = file.name,
-            fileSize = file.sizeBytes
-        )
-    } else Modifier
+    val dragModifier = Modifier.dragSourceOf(file, if (isRemoteTarget) sourceDeviceId else null)
 
     Box(
         modifier = Modifier

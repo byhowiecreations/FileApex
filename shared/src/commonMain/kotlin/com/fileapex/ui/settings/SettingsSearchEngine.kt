@@ -205,6 +205,7 @@ object SettingsSearchEngine {
             fallbackTitle = "Clipboard",
             docKeywords = listOf("clipboard", "copy", "paste", "image", "images", "screenshot", "screenshots", "sync", "save", "computer"),
             subFeatures = listOf(
+                SubFeatureIndex("clipboard_receive", "Receive Clipboard", listOf("receive", "incoming", "copy", "paste")),
                 SubFeatureIndex("clipboard_images_sync", "Sync clipboard images", listOf("image", "images", "screenshot", "screenshots", "copy", "paste")),
                 SubFeatureIndex("clipboard", "Auto share clipboard target", listOf("copy", "paste", "device", "save"))
             )
@@ -212,9 +213,10 @@ object SettingsSearchEngine {
         SettingsMenuIds.GROUPS to SearchEntrySpec(
             titleKey = "groups_title",
             fallbackTitle = "Groups",
-            docKeywords = listOf("groups", "friends", "contacts", "share", "circles"),
+            docKeywords = listOf("groups", "friends", "contacts", "share", "circles", "photo", "exif", "camera", "remove", "details", "location"),
             subFeatures = listOf(
-                SubFeatureIndex("groups_title", "Friends and groups", listOf("friends", "contacts", "groups"))
+                SubFeatureIndex("groups_title", "Friends and groups", listOf("friends", "contacts", "groups")),
+                removePhotoDataEntry
             )
         ),
         SettingsMenuIds.DEVICE_DETAILS to SearchEntrySpec(

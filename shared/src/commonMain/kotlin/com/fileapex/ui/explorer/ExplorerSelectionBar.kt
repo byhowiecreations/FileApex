@@ -34,6 +34,10 @@ internal object ExplorerSelectionBarPolicy {
     fun showCut(selectedCount: Int, isRemote: Boolean, isPicker: Boolean, readOnly: Boolean = false): Boolean =
         selectedCount > 0 && isRemote && !isPicker && !readOnly
 
+    /** One item is renamed from its own menu. */
+    fun showRename(selectedCount: Int, isPicker: Boolean, isDemo: Boolean, readOnly: Boolean): Boolean =
+        selectedCount > 1 && !isPicker && !isDemo && !readOnly
+
     fun showInvert(isDesktop: Boolean): Boolean = isDesktop
 
     fun title(selectedCount: Int): String = AppI18n.plural("selected_count", selectedCount)
@@ -126,8 +130,12 @@ internal fun ExplorerScope.ExplorerSelectionStrip() {
                     Text(stringRes("invert_selection"))
                 }
             }
+            val selected = shown.filter { it.id in state.selectedFileIds }
+            if (ExplorerSelectionBarPolicy.showRename(selected.size, isPicker = onPickFiles != null, isDemo = target is BrowseTarget.Demo, readOnly = selected.any { viewModel.browser.isInPhotos(it.absolutePath) })) {
+                TextButton(onClick = { renameRequest = selected }) { Text(stringRes("rename")) }
+            }
             if (target is BrowseTarget.Local) {
-                ExplorerSelectionMoreMenu(shown.filter { it.id in state.selectedFileIds }, viewModel.mutations)
+                ExplorerSelectionMoreMenu(selected, viewModel.mutations)
             }
         }
     } }

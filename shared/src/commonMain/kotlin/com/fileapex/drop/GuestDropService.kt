@@ -1,5 +1,7 @@
 package com.fileapex.drop
 
+import com.fileapex.data.files.PhotoCopies
+import com.fileapex.data.files.PhotoNotCleanedException
 import com.fileapex.io.*
 import kotlinx.io.IOException
 import com.fileapex.security.crypto.secureRandomBytes
@@ -21,7 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 
-enum class ShareFailure { NotAvailable, NotAFile, NoRelay, TooMany, CouldNotStart, NotAccepted }
+enum class ShareFailure { NotAvailable, NotAFile, NoRelay, TooMany, CouldNotStart, NotAccepted, PhotoNotCleaned }
 
 sealed interface ShareResult {
     class Ready(val url: String, val info: DropInfo) : ShareResult
@@ -41,7 +43,9 @@ class GuestDropService(
     private val allowed: () -> Boolean = { true },
     /** Lists the ids the drop relay lets in. Without it, or when it cannot be reached, links use the ordinary relay. */
     private val registrar: DropRelayRegistrar = DropRelayRegistrar.None,
-    private val dropRelayUrl: String = DROP_RELAY_URL
+    private val dropRelayUrl: String = DROP_RELAY_URL,
+    /** The owner wants photos to leave without their location and camera details. */
+    private val cleanPhotos: () -> Boolean = { false }
 ) {
     private val lock = Mutex()
     private var endpoint: GuestDropEndpoint? = null
@@ -52,6 +56,9 @@ class GuestDropService(
     private var senderId = ""
     private val activeInternal = MutableStateFlow<List<DropInfo>>(emptyList())
     private val serveSlots = Semaphore(MAX_SERVES)
+
+    /** Cleaned photos that links serve instead of the originals, by link. Guarded by [lock]. */
+    private val photoCopies = mutableMapOf<String, File>()
 
     private class FileFacts(val sizeBytes: Long, val lastModifiedMs: Long)
 
@@ -64,10 +71,23 @@ class GuestDropService(
     suspend fun share(file: File, ttlMs: Long): ShareResult = lock.withLock {
         if (!allowed()) return ShareResult.Failed(ShareFailure.NotAccepted)
         val started = engine() ?: return ShareResult.Failed(ShareFailure.NotAvailable)
-        val facts = withContext(Dispatchers.IO) { if (file.isFile) FileFacts(file.length(), file.lastModified()) else null }
+        val copy = try {
+            withContext(Dispatchers.IO) { if (cleanPhotos() && file.isFile) PhotoCopies.cleaned(file) else null }
+        } catch (_: PhotoNotCleanedException) {
+            return ShareResult.Failed(ShareFailure.PhotoNotCleaned)
+        } catch (_: IOException) {
+            return ShareResult.Failed(ShareFailure.CouldNotStart)
+        }
+        val served = copy ?: file
+        val facts = withContext(Dispatchers.IO) { if (served.isFile) FileFacts(served.length(), served.lastModified()) else null }
             ?: return ShareResult.Failed(ShareFailure.NotAFile)
         val name = FriendsWire.safeName(file.name)
-        val created = drops.create(file.path, name, facts.sizeBytes, ttlMs, facts.lastModifiedMs) ?: return ShareResult.Failed(ShareFailure.TooMany)
+        val created = drops.create(served.path, name, facts.sizeBytes, ttlMs, facts.lastModifiedMs)
+        if (created == null) {
+            copy?.let { withContext(Dispatchers.IO) { PhotoCopies.discard(it) } }
+            return ShareResult.Failed(ShareFailure.TooMany)
+        }
+        if (copy != null) photoCopies[created.id] = copy
         try {
             val guestIds = GuestDropKeys.guestIds(created.secret)
             val running = endpoint?.takeIf { it.isAlive }
@@ -124,6 +144,7 @@ class GuestDropService(
     /** Takes a link back that never reached its owner, and stops the endpoint if nothing else uses it. */
     private suspend fun abandon(id: String) {
         drops.revoke(id)
+        discardUnusedCopies()
         closeIfIdle()
         activeInternal.value = drops.list()
     }
@@ -141,7 +162,16 @@ class GuestDropService(
     /** Re-reads the live links and stops the endpoint when none is left. */
     suspend fun refresh() {
         activeInternal.value = drops.list()
-        lock.withLock { closeIfIdle() }
+        lock.withLock {
+            discardUnusedCopies()
+            closeIfIdle()
+        }
+    }
+
+    private suspend fun discardUnusedCopies() {
+        if (photoCopies.isEmpty()) return
+        val live = drops.list().mapTo(mutableSetOf()) { it.id }
+        withContext(Dispatchers.IO) { photoCopies.entries.removeAll { (id, copy) -> id !in live && PhotoCopies.discard(copy) } }
     }
 
     private suspend fun start(engine: GuestDropEngine, key: ByteArray, relayUrl: String?): GuestDropEndpoint {

@@ -2,13 +2,11 @@ package com.fileapex.presentation.explorer
 
 import com.fileapex.presentation.PermanentDeleteOffer
 import com.fileapex.util.PermanentDelete
-import com.fileapex.presentation.TransferDropUri
 import androidx.lifecycle.viewModelScope
 import com.fileapex.data.clipboard.TransferClipboard
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.browse.BrowserCoordinator
 import com.fileapex.domain.model.RemoteFileItem
-import com.fileapex.domain.presence.RouteUse
 import com.fileapex.domain.transfer.MultiCopyDeviceOption
 import com.fileapex.domain.transfer.MultiCopySource
 import com.fileapex.domain.transfer.TransferBatchResult
@@ -19,16 +17,20 @@ import com.fileapex.platform.moveLocalEntryInto
 import com.fileapex.platform.renameLocalEntry
 import com.fileapex.network.RemoteTrashUnavailableException
 import com.fileapex.platform.isValidEntryName
+import com.fileapex.platform.TrashUndo
+import com.fileapex.platform.prepareTrashUndo
 import com.fileapex.platform.trashLocalEntries
 import com.fileapex.platform.trashLocalEntriesQuietly
 import com.fileapex.platform.unzipLocalEntry
 import com.fileapex.platform.zipLocalEntries
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.ExplorerUiState
-import com.fileapex.presentation.ExplorerUndoMove
+import com.fileapex.presentation.ExplorerUndo
 import com.fileapex.util.PathUtils
+import com.fileapex.data.files.BulkRename
 import com.fileapex.data.files.NameConflictChoice
 import com.fileapex.data.files.NameConflicts
+import com.fileapex.data.files.RenameStep
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,6 +50,7 @@ internal class ExplorerMutationActions(
     private val refresh: () -> Unit,
     private val selectedItems: () -> List<RemoteFileItem>,
     private val trashLocal: (List<String>) -> Boolean = ::trashLocalEntries,
+    private val trashUndo: (List<String>) -> () -> TrashUndo? = ::prepareTrashUndo,
     private val replaceTrash: (List<String>) -> Unit = ::trashLocalEntriesQuietly,
     private val permanentDelete: (List<String>) -> Unit = PermanentDelete::run,
     private val remoteCalls: RemoteFileCalls = RemoteFileCalls(),
@@ -56,24 +59,40 @@ internal class ExplorerMutationActions(
 ) {
     val conflicts = NameConflictPrompt()
 
-    fun renameItem(item: RemoteFileItem, newName: String) {
-        if (changeable(listOf(item)).isEmpty()) return
-        when (target) {
-            is BrowseTarget.Local -> viewModelScope.launch {
-                val renamed = withContext(Dispatchers.IO) {
-                    cancellableCatching("ExplorerMutationActions renameItem") { renameLocalEntry(item.absolutePath, newName) }
+    fun renameItem(item: RemoteFileItem, newName: String) = renameItems(listOf(item to newName))
+
+    /** Renames all of [wanted] or, when one of them fails, none. */
+    fun renameItems(wanted: List<Pair<RemoteFileItem, String>>) {
+        val allowed = changeable(wanted.map { it.first }).mapTo(HashSet()) { it.id }
+        val steps = wanted.filter { it.first.id in allowed }.map { (item, name) -> RenameStep(item.absolutePath, name.trim()) }
+        if (steps.isEmpty() || target is BrowseTarget.Demo) return
+        if (steps.any { !isValidEntryName(it.newName, it.path) }) return refuseName()
+        viewModelScope.launch {
+            val renamed = withContext(Dispatchers.IO) {
+                cancellableCatching("ExplorerMutationActions renameItems") {
+                    if (target is BrowseTarget.Remote) browser.ensureBrowseAccess()
+                    BulkRename.run(steps, ::renameOnTarget)
                 }
-                renamed.onSuccess { afterMutation() }
-                    .onFailure { error ->
-                        _uiState.update { it.copy(errorMessage = UserFacingErrors.message(error, "unable_to_open_folder")) }
-                    }
             }
-            is BrowseTarget.Remote -> {
-                if (!isValidEntryName(newName)) return refuseName()
-                runRemote(target, "renameRemote") { remoteCalls.rename(target, item.absolutePath, newName.trim()) }
+            renamed.onSuccess { back ->
+                _uiState.update {
+                    it.copy(
+                        isSelectionMode = false,
+                        selectedFileIds = emptySet(),
+                        canDownloadSelection = false,
+                        undo = ExplorerUndo.Rename(back).takeIf { back.isNotEmpty() },
+                        statusMessage = if (back.isEmpty()) null else AppI18n.t("renamed_ok")
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update { it.copy(errorMessage = UserFacingErrors.message(error, "unable_to_open_folder")) }
             }
-            is BrowseTarget.Demo -> Unit
+            afterMutation()
         }
+    }
+
+    private suspend fun renameOnTarget(path: String, newName: String) {
+        if (target is BrowseTarget.Remote) remoteCalls.rename(target, path, newName) else renameLocalEntry(path, newName)
     }
 
     private fun refuseName() = _uiState.update { it.copy(errorMessage = AppI18n.t("remote_invalid_name")) }
@@ -186,7 +205,17 @@ internal class ExplorerMutationActions(
             val choices = if (clashes.isEmpty()) emptyMap() else conflicts.choose(clashes) ?: return@launch
             runRemote(remote, "pasteCutRemote", onSuccess = {
                 TransferClipboard.clear()
-                _uiState.update { it.copy(canPaste = false, clipboardLabel = null, statusMessage = AppI18n.t("moved_ok")) }
+                // Another name over there is not known here, and a replaced item is in that device's trash.
+                val plain = choices.values.all { it == NameConflictChoice.Skip }
+                val moved = moving.filter { choices[it.substringAfterLast('/')] == null }.map { PathUtils.join(folder, it.substringAfterLast('/')) to it }
+                _uiState.update {
+                    it.copy(
+                        canPaste = false,
+                        clipboardLabel = null,
+                        statusMessage = AppI18n.t("moved_ok"),
+                        undo = ExplorerUndo.Move(moved).takeIf { plain && moved.isNotEmpty() }
+                    )
+                }
             }) {
                 for (path in moving) {
                     val choice = choices[path.substringAfterLast('/')]
@@ -217,7 +246,7 @@ internal class ExplorerMutationActions(
                         landed
                     }
                     replaced = replaced || choice == NameConflictChoice.Replace
-                    moved += finalPath to parentOf(path)
+                    moved += finalPath to path
                 }
                 moved.toList() to replaced
             }
@@ -229,7 +258,7 @@ internal class ExplorerMutationActions(
                     selectedFileIds = emptySet(),
                     canDownloadSelection = false,
                     // Undo would leave the replaced item in the trash, so only a plain move offers it.
-                    undoableMove = ExplorerUndoMove(moved).takeIf { moved.isNotEmpty() && !replaced },
+                    undo = ExplorerUndo.Move(moved).takeIf { moved.isNotEmpty() && !replaced },
                     statusMessage = if (moved.isEmpty()) null else AppI18n.t("moved_ok")
                 )
             }
@@ -241,14 +270,19 @@ internal class ExplorerMutationActions(
         return true
     }
 
-    /** The snackbar Undo after a move: each entry goes back to the folder it came from. */
-    fun undoMove(undo: ExplorerUndoMove) {
-        if (target !is BrowseTarget.Local) return
-        _uiState.update { if (it.undoableMove == undo) it.copy(undoableMove = null) else it }
+    /** The snackbar Undo: moved entries go back to their folder, renamed ones get their old name. */
+    fun undo(undo: ExplorerUndo) {
+        _uiState.update { if (it.undo == undo) it.copy(undo = null) else it }
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) {
-                cancellableCatching("ExplorerMutationActions undoMove") {
-                    undo.moved.forEach { (movedPath, origin) -> moveLocalEntryInto(movedPath, origin) }
+                cancellableCatching("ExplorerMutationActions undo") {
+                    if (target is BrowseTarget.Remote) browser.ensureBrowseAccess()
+                    when (undo) {
+                        is ExplorerUndo.Move -> undoMove(undo.moved)
+                        is ExplorerUndo.Trash -> undo.undo.putBack()
+                        is ExplorerUndo.RemoteTrash -> if (target is BrowseTarget.Remote) eachOnItsOwn(undo.tokens) { remoteCalls.restore(target, it) }
+                        is ExplorerUndo.Rename -> BulkRename.undo(undo.back, ::renameOnTarget)
+                    }
                 }
             }
             outcome.onFailure { error ->
@@ -258,10 +292,21 @@ internal class ExplorerMutationActions(
         }
     }
 
+    private suspend fun undoMove(moved: List<Pair<String, String>>) = eachOnItsOwn(moved.asReversed()) { (now, before) ->
+        if (target is BrowseTarget.Remote) remoteCalls.move(target, now, parentOf(before), null)
+        else moveLocalEntryInto(now, parentOf(before), before.substringAfterLast('/').substringAfterLast('\\'))
+    }
+
+    /** One that cannot go back does not keep the others away; the first reason is thrown at the end. */
+    private suspend fun <T> eachOnItsOwn(items: List<T>, putBack: suspend (T) -> Unit) {
+        val failures = items.mapNotNull { cancellableCatching("ExplorerMutationActions undo one") { putBack(it) }.exceptionOrNull() }
+        failures.firstOrNull()?.let { throw it }
+    }
+
     fun createFolder(name: String) {
         val parent = _uiState.value.currentPath.ifBlank { browseRoot }
         if (target is BrowseTarget.Remote) {
-            if (!isValidEntryName(name)) return refuseName()
+            if (!isValidEntryName(name, parent)) return refuseName()
             return runRemote(target, "createFolderRemote") { remoteCalls.createFolder(target, PathUtils.join(parent, name.trim())) }
         }
         if (target !is BrowseTarget.Local) return
@@ -285,16 +330,17 @@ internal class ExplorerMutationActions(
     private fun deleteRemoteItems(remote: BrowseTarget.Remote, items: List<RemoteFileItem>) {
         viewModelScope.launch {
             var done = 0
+            val tokens = mutableListOf<String?>()
             val outcome = withContext(Dispatchers.IO) {
                 cancellableCatching("ExplorerMutationActions deleteRemoteItems") {
                     browser.ensureBrowseAccess()
                     items.forEach {
-                        remoteCalls.delete(remote, it.absolutePath, false)
+                        tokens += remoteCalls.delete(remote, it.absolutePath, false)
                         done++
                     }
                 }
             }
-            outcome.onSuccess { finishRemoteDelete(items) }.onFailure { error ->
+            outcome.onSuccess { finishRemoteDelete(items, tokens.filterNotNull()) }.onFailure { error ->
                 if (error is RemoteTrashUnavailableException) {
                     val left = items.drop(done)
                     _uiState.update {
@@ -311,12 +357,14 @@ internal class ExplorerMutationActions(
         }
     }
 
-    private fun finishRemoteDelete(items: List<RemoteFileItem>) {
+    /** [undoTokens] has one for each item only when all of them can come back. */
+    private fun finishRemoteDelete(items: List<RemoteFileItem>, undoTokens: List<String>) {
         _uiState.update {
             it.afterDeleting(items.map { gone -> gone.absolutePath }).copy(
                 isSelectionMode = false,
                 selectedFileIds = emptySet(),
                 canDownloadSelection = false,
+                undo = ExplorerUndo.RemoteTrash(undoTokens).takeIf { undoTokens.size == items.size },
                 statusMessage = AppI18n.t("remote_deleted")
             )
         }
@@ -338,9 +386,14 @@ internal class ExplorerMutationActions(
         if (target !is BrowseTarget.Local) return
         viewModelScope.launch {
             val outcome = withContext(Dispatchers.IO) {
-                cancellableCatching("ExplorerMutationActions deleteItems") { trashLocal(items.map { it.absolutePath }) }
+                cancellableCatching("ExplorerMutationActions deleteItems") {
+                    val paths = items.map { it.absolutePath }
+                    val undoAfter = trashUndo(paths)
+                    val finished = trashLocal(paths)
+                    finished to if (finished) undoAfter() else null
+                }
             }
-            outcome.onSuccess { finished ->
+            outcome.onSuccess { (finished, undo) ->
                 TransferClipboard.dropPaths(items.map { it.absolutePath }.toSet())
                 _uiState.update {
                     it.copy(
@@ -348,6 +401,7 @@ internal class ExplorerMutationActions(
                         selectedFileIds = emptySet(),
                         canDownloadSelection = false,
                         statusMessage = if (finished) AppI18n.t("moved_to_trash") else null,
+                        undo = undo?.let(ExplorerUndo::Trash),
                         clipboardLabel = TransferClipboard.label(),
                         canPaste = TransferClipboard.hasContent()
                     )
@@ -401,81 +455,11 @@ internal class ExplorerMutationActions(
         val destination = destinationDirectory?.takeIf { it.isNotBlank() }
             ?: _uiState.value.currentPath.ifBlank { browseRoot }
         viewModelScope.launch {
-            val failed = withContext(Dispatchers.IO) {
-                when (val browseTarget = target) {
-                    is BrowseTarget.Local -> paths.filter { localPathOfDrop(it) == null }.mapNotNull { payload ->
-                        cancellableCatching("ExplorerMutationActions importDropped") { downloadDrop(payload, destination) }.exceptionOrNull()
-                    }
-                    is BrowseTarget.Remote -> {
-                        val localPaths = paths.mapNotNull { localPathOfDrop(it) }
-                        if (localPaths.isEmpty()) emptyList()
-                        else cancellableCatching("ExplorerMutationActions importDropped 2") {
-                            val sources = com.fileapex.domain.transfer.LocalTransferTree.expandAbsolutePaths(localPaths)
-                            val batch = sendToDevices(
-                                sources,
-                                listOf(
-                                    MultiCopyDeviceOption(
-                                        deviceId = browseTarget.deviceId,
-                                        deviceName = browseTarget.displayName,
-                                        isLocal = false,
-                                        host = browseTarget.host,
-                                        port = browseTarget.port,
-                                        destinationRoot = destination
-                                    )
-                                )
-                            )
-                            check(!batch.allFailed && !batch.partialFailure) { batch.summaryMessage }
-                        }.exceptionOrNull()?.let { listOf(it) }.orEmpty()
-                    }
-                    is BrowseTarget.Demo -> emptyList()
-                }
+            val dropped = withContext(Dispatchers.IO) { DroppedFiles(target, sendToDevices).bringIn(paths, destination) }
+            dropped.failure?.let { error ->
+                _uiState.update { it.copy(errorMessage = UserFacingErrors.message(error, "unable_to_open_folder")) }
             }
-            if (failed.isNotEmpty()) {
-                _uiState.update {
-                    it.copy(errorMessage = UserFacingErrors.message(failed.first(), "unable_to_open_folder"))
-                }
-            }
-            val localMoves = if (target is BrowseTarget.Local) paths.mapNotNull { localPathOfDrop(it) } else emptyList()
-            if (localMoves.isNotEmpty()) moveIntoFolder(localMoves, destination) else refresh()
+            if (dropped.localPaths.isNotEmpty()) moveIntoFolder(dropped.localPaths, destination) else refresh()
         }
-    }
-
-    private suspend fun downloadDrop(payload: String, destination: String) {
-        val parsed = parseDropPayload(payload)
-        val device = FileApexServices.deviceRepository.getDevice(checkNotNull(parsed.remoteDeviceId)) ?: error("device missing")
-        val endpoint = FileApexServices.presenceMonitor.probeNow(device, RouteUse.Bulk)
-        FileApexServices.transferService.downloadRemoteToDownloads(
-            host = endpoint?.host ?: device.lastKnownIp,
-            port = endpoint?.port ?: device.port,
-            items = listOf(
-                RemoteFileItem(
-                    name = parsed.name,
-                    absolutePath = parsed.path,
-                    sizeBytes = parsed.size,
-                    lastModified = 0L,
-                    isDirectory = false,
-                    mimeType = "application/octet-stream"
-                )
-            ),
-            destinationDirectory = destination
-        )
-    }
-
-    private data class DropPayload(
-        val path: String,
-        val name: String,
-        val size: Long,
-        val remoteDeviceId: String?
-    )
-
-    private fun parseDropPayload(payload: String): DropPayload {
-        val parsed = TransferDropUri.parse(payload)
-            ?: return DropPayload(payload, payload.substringAfterLast('/'), 0L, null)
-        return DropPayload(parsed.path, parsed.name, parsed.size, parsed.sourceDeviceId.takeUnless { parsed.isLocal })
-    }
-
-    private fun localPathOfDrop(payload: String): String? {
-        val parsed = parseDropPayload(payload)
-        return if (parsed.remoteDeviceId == null) parsed.path else null
     }
 }

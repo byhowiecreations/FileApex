@@ -18,6 +18,9 @@ import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSDate
 import platform.Foundation.NSFileCreationDate
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSString
+import platform.Foundation.create
+import platform.Foundation.precomposedStringWithCanonicalMapping
 import platform.Foundation.timeIntervalSince1970
 
 private fun validEntryName(name: String): String {
@@ -103,3 +106,5 @@ actual fun readLocalFileDetails(absolutePath: String): LocalFileDetails? {
     val created = (attributes?.get(NSFileCreationDate) as? NSDate)?.timeIntervalSince1970?.let { (it * 1000.0).toLong() }
     return LocalFileDetails(createdEpochMs = created?.takeIf { it > 0L }, widthPx = null, heightPx = null, durationMs = null)
 }
+
+actual fun composedAccents(text: String): String = NSString.create(string = text).precomposedStringWithCanonicalMapping

@@ -58,6 +58,9 @@ object TimeUtils {
     const val DEFAULT_ZONE_ID: String = "America/New_York"
 
     /** Notes list: `MM/dd` group header and `h:mm a` on the bubble. */
+    /** `yyyy-MM-dd` of [epochMs] on this device's calendar. */
+    fun localDay(epochMs: Long): String = formatEpochMsToLocal(epochMs, systemZoneId()).substringBefore('T')
+
     fun noteListStamp(epochMs: Long, zoneId: String = DEFAULT_ZONE_ID): NoteListStamp =
         localizeNoteListStamp(epochMs, zoneId)
 }

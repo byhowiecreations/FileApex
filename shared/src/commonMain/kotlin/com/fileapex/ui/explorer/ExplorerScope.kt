@@ -29,6 +29,7 @@ import com.fileapex.platform.storageToolsSupported
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.platform.StorageCategory
 import com.fileapex.presentation.ExplorerListOrdering
+import com.fileapex.presentation.explorer.FolderSide
 import com.fileapex.ui.ExplorerPaneFocus
 import com.fileapex.ui.ExplorerPaneId
 import com.fileapex.ui.LocalExplorerPaneFocus
@@ -128,7 +129,7 @@ internal fun rememberExplorerScope(inputs: ExplorerInputs): ExplorerScope {
             gridSize = gridSize.takeIf { state.viewMode == ExplorerViewMode.Grid },
             onGridSizeChange = FileApexServices.settings.explorer::setGridSize,
             newFolderNameState = remember { mutableStateOf(null) },
-            renameRequestState = remember { mutableStateOf(null) },
+            renameRequestState = remember { mutableStateOf(emptyList()) },
             searchHost = remember { com.fileapex.ui.SearchHost() }
         )
         return ExplorerScope(inputs, live, frame)
@@ -167,6 +168,10 @@ internal object ExplorerSplitPolicy {
     /** This device's files sit on the left and the remote device on the right, whichever pane was opened first. */
     fun primaryPaneFirst(primary: BrowseTarget, secondary: BrowseTarget): Boolean =
         !(primary is BrowseTarget.Remote && secondary is BrowseTarget.Local)
+
+    /** The two folders in the order they are on screen: upper or left first. */
+    fun asShown(primary: FolderSide, secondary: FolderSide): Pair<FolderSide, FolderSide> =
+        if (primaryPaneFirst(primary.target, secondary.target)) primary to secondary else secondary to primary
 
     fun defaultSecondaryLocalTarget(): BrowseTarget.Local {
         val identity = FileApexServices.localIdentity

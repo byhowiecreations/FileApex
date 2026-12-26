@@ -457,8 +457,13 @@ object DriveRelayCoordinator {
             bindRetrievedNote(entry, already)
             return RetrieveResult.OK
         }
-        val destRoot = defaultDownloadsDir()
         val relative = entry.relativeDestPath.ifBlank { entry.fileName }
+        val destRoot = if (entry.kind == DriveLedgerKinds.NOTE_ATTACHMENT) {
+            defaultDownloadsDir()
+        } else {
+            val inFolder = relative.trim('/', '\\').any { it == '/' || it == '\\' }
+            com.fileapex.platform.DownloadsPaths.landingFolder(entry.fileName, defaultDownloadsDir(), insideFolder = inFolder)
+        }
         val preferred = "${destRoot.trimEnd('/', '\\')}/${relative.trimStart('/', '\\')}"
         val preferredPath = Path(preferred).takeIf { com.fileapex.util.PathUtils.isConfinedOnDisk(preferred, destRoot) } ?: return RetrieveResult.FAILED
         val existingSize = SystemFileSystem.metadataOrNull(preferredPath)?.size
@@ -528,6 +533,7 @@ object DriveRelayCoordinator {
             SystemFileSystem.delete(dest)
         }
         SystemFileSystem.atomicMove(readyPart, dest)
+        com.fileapex.network.SocketFileStreamer.keepDate(File(destPath), entry.modifiedEpochMs)
         bindRetrievedNote(entry, destPath)
         return if (SystemFileSystem.exists(Path(destPath))) RetrieveResult.OK else RetrieveResult.FAILED
     }

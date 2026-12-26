@@ -121,7 +121,8 @@ private fun ApplicationCall.inboundFile(preferredPath: String, totalSize: Long?,
     senderId = request.queryParameters["from"] ?: request.queryParameters[TransferResumeProtocol.SENDER_DEVICE_ID_QUERY] ?: "",
     sha256 = request.queryParameters[TransferResumeProtocol.SHA256_QUERY]?.trim().orEmpty(),
     sentAtEpochMs = request.queryParameters[TransferResumeProtocol.TIMESTAMP_QUERY]?.toLongOrNull() ?: TimeUtils.now(),
-    backup = backup
+    backup = backup,
+    modifiedEpochMs = request.queryParameters[TransferResumeProtocol.MODIFIED_QUERY]?.toLongOrNull() ?: 0L
 )
 
 /** Null when the request was already refused. */

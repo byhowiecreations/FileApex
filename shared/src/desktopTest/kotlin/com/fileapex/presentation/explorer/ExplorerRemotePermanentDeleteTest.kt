@@ -42,6 +42,7 @@ class ExplorerRemotePermanentDeleteTest {
                 delete = { _, path, permanent ->
                     calls += path to permanent
                     if (!permanent && path in noTrashFor) throw RemoteTrashUnavailableException("no trash on the other device")
+                    null
                 }
             )
         )

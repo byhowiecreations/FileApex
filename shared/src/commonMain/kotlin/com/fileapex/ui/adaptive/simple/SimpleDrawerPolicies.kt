@@ -76,6 +76,10 @@ internal object SimpleNavDockToggleHelper {
 
 internal object SimpleTopBarPolicy {
     const val showLeftMenuButton: Boolean = false
+
+    /** The file views need the room for their own buttons. */
+    fun showBulletinButton(destination: SimpleDestination): Boolean =
+        destination != SimpleDestination.LocalFiles && destination != SimpleDestination.Browse
 }
 
 internal object SimpleShellFadePolicy {

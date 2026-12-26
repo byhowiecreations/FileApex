@@ -219,6 +219,16 @@ class TransferManager(
         }
     }
 
+    /** Folders that could not be listed are listed again; whatever is still unreadable keeps its error and fails the send. */
+    internal suspend fun relistFolders(sources: List<MultiCopySource>): List<MultiCopySource> = sources.flatMap { source ->
+        when {
+            source.listingError == null -> listOf(source)
+            source is MultiCopySource.Remote ->
+                transferService.listRemoteRecursively(source.host, source.port, source.absolutePath, source.relativeDestPath)
+            else -> LocalTransferTree.relist(source as MultiCopySource.Local)
+        }
+    }
+
     internal suspend fun discardPartialSend(sources: List<MultiCopySource>, devices: List<MultiCopyDeviceOption>, transferKey: String) =
         transferService.discardPartialCopies(sources, devices, transferKey)
 

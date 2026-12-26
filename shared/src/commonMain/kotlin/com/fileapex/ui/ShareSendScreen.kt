@@ -47,9 +47,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.fileapex.data.settings.ShareTargetOrder
 import com.fileapex.domain.share.IncomingSharePayload
+import com.fileapex.domain.share.isText
 import com.fileapex.friends.ui.friendShareItems
 import com.fileapex.platform.DownloadsPaths
 import com.fileapex.platform.FileApexBackHandler
@@ -124,12 +127,15 @@ fun ShareSendScreen(
         ) {
             Text(
                 text = when {
+                    payload.isText -> payload.text
                     state.fileNames.size == 1 -> state.fileNames.first()
                     state.fileNames.isEmpty() -> stringRes("shared_files")
                     else -> AppI18n.plural("files_count", state.fileNames.size)
                 },
                 style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.SemiBold,
+                maxLines = if (payload.isText) 4 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis
             )
             if (state.fileNames.size > 1) {
                 Text(
@@ -176,7 +182,8 @@ fun ShareSendScreen(
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        // A failed send shows its reason above; nothing is moving any more.
+                        if (state.errorMessage == null) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             if (state.isSending && !state.isPreparing) {
                                 LiveTransferRow(TransferRowDensity.Inline)
                             } else {
@@ -187,14 +194,6 @@ fun ShareSendScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.padding(top = 12.dp)
                             )
-                            state.errorMessage?.let { error ->
-                                Text(
-                                    text = error,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.padding(top = 8.dp)
-                                )
-                            }
                         }
                     }
                 }
@@ -221,40 +220,30 @@ fun ShareSendScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         userScrollEnabled = userScrollEnabled
                     ) {
-                        friendShareItems(friendShare.friends, friendShare.selected, friendShare::toggle)
+                        item(key = ShareTargetOrder.BULLETIN_BOARD) {
+                            ShareDestinationRow(
+                                title = stringRes("bulletin_board"),
+                                subtitle = stringRes("post_to_bulletin_board"),
+                                checked = state.bulletinSelected,
+                                onToggle = viewModel::toggleBulletin
+                            )
+                        }
+                        // Friends receive files only.
+                        if (!payload.isText) friendShareItems(friendShare.friends, friendShare.selected, friendShare::toggle)
                         items(
                             items = state.options,
                             key = { it.deviceId }
                         ) { option ->
-                            val checked = option.deviceId in state.selectedDeviceIds
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .toggleable(
-                                        value = checked,
-                                        role = Role.Checkbox,
-                                        onValueChange = { viewModel.toggleDevice(option.deviceId) }
-                                    )
-                                    .padding(vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Checkbox(checked = checked, onCheckedChange = null)
-                                Column(modifier = Modifier.padding(start = 8.dp)) {
-                                    Text(
-                                        option.deviceName,
-                                        style = MaterialTheme.typography.bodyLarge
-                                    )
-                                    Text(
-                                        text = if (option.isLocal) {
-                                            stringRes("save_to", DownloadsPaths.displayLabel())
-                                        } else {
-                                            NetworkUtils.formatEndpointDisplay(option.host, option.port)
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
+                            ShareDestinationRow(
+                                title = option.deviceName,
+                                subtitle = if (option.isLocal) {
+                                    stringRes("save_to", DownloadsPaths.displayLabel())
+                                } else {
+                                    NetworkUtils.formatEndpointDisplay(option.host, option.port)
+                                },
+                                checked = option.deviceId in state.selectedDeviceIds,
+                                onToggle = { viewModel.toggleDevice(option.deviceId) }
+                            )
                         }
                     }
                 }
@@ -268,11 +257,32 @@ fun ShareSendScreen(
 
             com.fileapex.friends.ui.ShareSendButton(
                 ready = state.filesReady && !state.isDirectSend && !state.isSending && !state.isPreparing,
-                devicesSelected = state.selectedDeviceIds.isNotEmpty(),
+                devicesSelected = state.selectedDeviceIds.isNotEmpty() || state.bulletinSelected,
                 share = friendShare,
                 files = { payload.files.map { File(it.absolutePath) } },
                 sendToDevices = viewModel::send,
                 finishWithoutDevices = { viewModel.cancelCleanup(); onFinished() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun ShareDestinationRow(title: String, subtitle: String, checked: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onToggle() })
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Column(modifier = Modifier.padding(start = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
