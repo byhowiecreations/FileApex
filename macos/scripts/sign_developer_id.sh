@@ -118,6 +118,7 @@ MOUNTED=""
 hdiutil convert "$WORK/rw.dmg" -format UDZO -imagekey zlib-level=9 -o "$WORK/$NAME" -quiet
 "${SIGN[@]}" "$WORK/$NAME"
 /usr/bin/codesign --verify --strict "$WORK/$NAME"
+mkdir -p "$OUT_DIR"
 mv -f "$WORK/$NAME" "$OUT_DIR/$NAME"
 if [[ -n "$APP_COPY" ]]; then
     mkdir -p "$(dirname "$APP_COPY")"

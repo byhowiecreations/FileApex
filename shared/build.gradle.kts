@@ -551,7 +551,7 @@ tasks.matching { it.name.startsWith("ksp") && it.name.contains("Desktop", ignore
 val themeGoldenDir = layout.projectDirectory.dir("src/desktopTest/resources/theme-goldens")
 val recordThemeGoldens = providers.gradleProperty("recordThemeGoldens").getOrElse("false")
 
-val hybridTlsTestClasses = listOf("com.fileapex.security.tls.HybridTlsHandshakeTest", "com.fileapex.network.OlderIphoneLifecycleTest")
+val runtimeJdkTestClasses = listOf("com.fileapex.security.tls.HybridTlsHandshakeTest", "com.fileapex.network.OlderIphoneLifecycleTest", "com.fileapex.platform.DesktopJvmFlagsTest")
 
 // Desktop tests never see the settings or files of the FileApex installed on this machine. On macOS Preferences ignore
 // user.home, so they need their own store as well.
@@ -566,7 +566,7 @@ val runtimeJdkHome = rootProject.extra["fileapex.runtime.jdk.home"] as String
 val runtimeJdkExpected = rootProject.extra["fileapex.runtime.jdk.expected"] as String
 
 tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
-    hybridTlsTestClasses.forEach { filter.excludeTestsMatching(it) }
+    runtimeJdkTestClasses.forEach { filter.excludeTestsMatching(it) }
     // Test classes run in up to four JVMs at once; each JVM has its own singletons, so they do not share state.
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
     // No Dock icon, no window and no focus change on the Mac while tests run.
@@ -579,16 +579,16 @@ tasks.withType<Test>().matching { it.name == "desktopTest" }.configureEach {
     inputs.files(fileTree(themeGoldenDir)).withPropertyName("themeGoldens")
 }
 
-// The hybrid X25519MLKEM768 handshake needs the JDK the app bundles, so these classes run on the runtime JDK launcher.
+// The hybrid X25519MLKEM768 handshake and the launcher options depend on the JDK the app bundles, so these classes run on it.
 val desktopTestTask = tasks.named<Test>("desktopTest")
 tasks.register<Test>("desktopHybridTlsTest") {
     group = "verification"
-    description = "Runs the hybrid TLS handshake test on the runtime JDK from toolchain.properties."
+    description = "Runs the hybrid TLS and launcher option tests on the runtime JDK from toolchain.properties."
     testClassesDirs = files(desktopTestTask.map { it.testClassesDirs })
     classpath = files(desktopTestTask.map { it.classpath })
     doFirst { check(runtimeJdkHome.isNotEmpty()) { "Runtime JDK not found: install it at $runtimeJdkExpected or set FILEAPEX_RUNTIME_JDK" } }
     if (runtimeJdkHome.isNotEmpty()) executable = "$runtimeJdkHome/bin/java"
-    hybridTlsTestClasses.forEach { filter.includeTestsMatching(it) }
+    runtimeJdkTestClasses.forEach { filter.includeTestsMatching(it) }
     systemProperty("java.awt.headless", "true")
 }
 

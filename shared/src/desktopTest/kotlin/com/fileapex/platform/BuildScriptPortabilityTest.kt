@@ -6,6 +6,7 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
@@ -307,12 +308,13 @@ case "${'$'}*" in
     case " ${'$'}only " in *" appimage "*) printf x > "${'$'}dest/FileApex-v1.0-x86_64.AppImage"
       [ -n "${'$'}FAKE_SCP_SKIP_ZSYNC" ] || printf x > "${'$'}dest/FileApex-v1.0-x86_64.AppImage.zsync";; esac
     ;;
-  *current/FileApex-v1.0*) src="${'$'}{@: -2:1}"; printf x > "${'$'}dest/${'$'}(basename "${'$'}{src#*:}")" ;;
+  *current/FileApex-v1.0*|*current/notarize/FileApex-v1.0*) src="${'$'}{@: -2:1}"; printf x > "${'$'}dest/${'$'}(basename "${'$'}{src#*:}")" ;;
 esac
 exit 0
 """)
             setExecutable(true)
         }
+        fakeArch(b)
         return bin
     }
 
@@ -395,11 +397,94 @@ exit 0
         assertFalse(File(b.root, "calls.log").exists() && File(b.root, "calls.log").readText().contains("build_full_linux"))
     }
 
-    @Test fun theLinuxFlagsCollectPartsAndLinuxMeansAllThree() {
+    @Test fun theLinuxFlagsCollectPartsAndLinuxMeansAllFour() {
         val b = box()
         assertEquals("deb,appimage", call(b, "add_linux_part -deb; add_linux_part appimage; echo \"\$LINUX_PARTS\"").out.trim())
-        assertEquals("deb,rpm,appimage", call(b, "add_linux_part -linux; echo \"\$LINUX_PARTS\"").out.trim())
+        assertEquals("deb,rpm,appimage,arch", call(b, "add_linux_part -linux; echo \"\$LINUX_PARTS\"").out.trim())
         assertEquals("deb", call(b, "add_linux_part -deb; add_linux_part -deb; echo \"\$LINUX_PARTS\"").out.trim())
+    }
+
+    /** A stand-in for linux/arch/build.sh that records what it was given and writes the package. */
+    private fun fakeArch(b: Box) {
+        File(b.project, "linux/arch").mkdirs()
+        File(b.project, "linux/arch/build.sh").apply {
+            writeText("""#!/bin/bash
+echo "arch ${'$'}(basename "${'$'}1") on [${'$'}FILEAPEX_ARCH_HOST] key [${'$'}FILEAPEX_ARCH_KEY]" >> '${File(b.root, "calls.log").absolutePath}'
+[ -f "${'$'}1" ] || exit 1
+[ -z "${'$'}FAKE_ARCH_FAILS" ] || exit 1
+printf x > "${'$'}2/FileApex-v1.0-x86_64.pkg.tar.zst"
+""")
+            setExecutable(true)
+        }
+    }
+
+    private fun archBox(): Pair<Box, String> {
+        val (b, _, path) = linuxBox()
+        b.config.appendText("ARCH_HOST=dev@archbox\nARCH_KEY=/k/arch\n")
+        return b to path
+    }
+
+    @Test fun theArchPackageIsMadeOnTheArchMachineFromTheDebTheLinuxMachineBuilt() {
+        val (b, path) = archBox()
+        val r = call(b, "run_linux_target 1.0 work", mapOf("PATH" to path))
+        assertEquals(r.out, 0, r.code)
+        val calls = File(b.root, "calls.log").readText()
+        assertTrue("the Linux machine is not asked for it\n$calls", calls.contains(" 'deb,rpm,appimage'"))
+        assertTrue(calls, calls.contains("arch FileApex-v1.0-amd64.deb on [dev@archbox] key [/k/arch]"))
+        assertTrue(File(b.project, "current/FileApex-v1.0-x86_64.pkg.tar.zst").isFile)
+    }
+
+    @Test fun archAloneBringsItsDebAndNothingElse() {
+        val (b, path) = archBox()
+        val r = call(b, "run_linux_target 1.0 work", mapOf("PATH" to path, "LINUX_PARTS" to "arch", "FAKE_SCP_ONLY" to "deb"))
+        assertEquals(r.out, 0, r.code)
+        assertTrue(File(b.root, "calls.log").readText().contains(" 'deb'"))
+        assertTrue(File(b.project, "current/FileApex-v1.0-x86_64.pkg.tar.zst").isFile)
+    }
+
+    @Test fun otherPartsMakeNoArchPackageAndAFailedOneFailsTheBuild() {
+        val (b, path) = archBox()
+        val deb = call(b, "run_linux_target 1.0 work", mapOf("PATH" to path, "LINUX_PARTS" to "deb"))
+        assertEquals(deb.out, 0, deb.code)
+        assertFalse(File(b.root, "calls.log").readText().contains("arch FileApex"))
+        val failed = call(b, "run_linux_target 1.0 work", mapOf("PATH" to path, "LINUX_PARTS" to "arch", "FAKE_ARCH_FAILS" to "1"))
+        assertTrue(failed.out, failed.code != 0 && failed.out.contains("Arch"))
+    }
+
+    @Test fun withoutAnArchMachineTheFullLinuxBuildSkipsItButArchAloneSaysWhatIsMissing() {
+        val (b, _, path) = linuxBox()
+        val hide = "arch_builds_here() { return 1; }; "
+        val all = call(b, hide + "run_linux_target 1.0 work", mapOf("PATH" to path))
+        assertEquals(all.out, 0, all.code)
+        assertTrue(all.out, all.out.contains("ARCH_HOST"))
+        assertFalse(File(b.root, "calls.log").readText().contains("arch FileApex"))
+        File(b.root, "calls.log").delete()
+        val alone = call(b, hide + "run_linux_target 1.0 work", mapOf("PATH" to path, "LINUX_PARTS" to "arch"))
+        assertTrue(alone.out, alone.code != 0 && alone.out.contains("ARCH_HOST"))
+        assertFalse("nothing is built first", File(b.root, "calls.log").exists())
+    }
+
+    @Test fun theDoctorChecksAnArchMachineOnlyWhenOneIsSet() {
+        val (b, _, path) = linuxBox()
+        assertFalse(call(b, "doctor", mapOf("FILEAPEX_UNAME" to "Linux", "PATH" to path)).out.contains("makepkg"))
+        b.config.appendText("ARCH_HOST=dev@archbox\n")
+        val out = call(b, "doctor", mapOf("FILEAPEX_UNAME" to "Linux", "PATH" to path)).out
+        assertTrue(out, out.contains("makepkg and fakeroot on dev@archbox"))
+    }
+
+    @Test fun anUnsafeArchHostIsRefused() {
+        val (b, _, path) = linuxBox()
+        b.config.appendText("ARCH_HOST=\"dev@arch;rm\"\n")
+        val r = call(b, "run_linux_target 1.0 work", mapOf("PATH" to path, "LINUX_PARTS" to "arch"))
+        assertTrue(r.out, r.code != 0)
+        assertFalse(File(b.root, "calls.log").exists())
+    }
+
+    @Test fun archIsAFlagOfItsOwnAndInTheHelp() {
+        val b = box()
+        assertEquals("arch,deb", call(b, "add_linux_part -arch; add_linux_part -deb; echo \"\$LINUX_PARTS\"").out.trim())
+        assertTrue(scriptFile.readText().contains("-arch|arch)"))
+        assertTrue(sh("bash '$script' -h", b.env()).out.contains("-arch"))
     }
 
     @Test fun linuxDoctorChecksZsyncmakeLocallyAndOverSsh() {
@@ -626,6 +711,42 @@ exit 0
         assertTrue(calls, calls.contains("bash build_remote_signed.sh 'work' '$head' 'mirror' 'src/FileApex' '-mac' 'FileApex-v1.0-Silicon.dmg' 'FileApex-v1.0-Intel.dmg'"))
         listOf("FileApex-v1.0-Silicon.dmg", "FileApex-v1.0-Intel.dmg").forEach { assertTrue("$it missing", File(b.project, "current/$it").isFile) }
         assertFalse(File(b.project, "current/FileApex-v1.0.apk").exists())
+        listOf("FileApex-v1.0-Mac-M-series.dmg", "FileApex-v1.0-Mac-x86.dmg").forEach {
+            assertTrue(calls, calls.contains("'notarize/$it'"))
+            assertTrue("$it belongs in the folder for Apple", File(b.project, "current/notarize/$it").isFile)
+            assertFalse(File(b.project, "current/$it").exists())
+        }
+    }
+
+    /** Stand-ins for Apple's tools: every file is accepted, and what was sent is in calls.log. */
+    private fun fakeApple(b: Box): Map<String, String> {
+        val bin = fakeBin(b)
+        for (name in listOf("xcrun", "spctl", "ditto")) File(bin, name).apply {
+            writeText("#!/bin/bash\necho \"$name $*\" >> '${b.root.absolutePath}/calls.log'\n[[ \"$*\" == *submit* ]] && echo '{\"status\":\"Accepted\",\"id\":\"1\"}'\nexit 0\n")
+            setExecutable(true)
+        }
+        return mapOf("PATH" to "${bin.absolutePath}:${System.getenv("PATH")}")
+    }
+
+    @Test fun everythingAppleChecksLiesInTheNotarizeFolder() {
+        assumeTrue(DesktopPlatformPaths.isMacOs())
+        val b = box(); val env = fakeApple(b)
+        val folder = File(b.project, "current/notarize").also { File(it, "FileApex.app").mkdirs() }
+        val missing = call(b, "notarize_mac", env)
+        assertTrue(missing.out, missing.code != 0 && missing.out.contains("current/notarize/FileApex-v1.0-Mac-M-series.dmg"))
+        val dmgs = listOf("FileApex-v1.0-Mac-M-series.dmg", "FileApex-v1.0-Mac-x86.dmg").map { File(folder, it).apply { writeText("x") } }
+        val r = call(b, "notarize_mac", env)
+        assertEquals(r.out, 0, r.code)
+        val calls = File(b.root, "calls.log").readText()
+        (dmgs + File(folder, "FileApex.app")).forEach { assertTrue(calls, calls.contains("stapler staple ${it.absolutePath}")) }
+        assertEquals(3, Regex("notarytool submit").findAll(calls).count())
+    }
+
+    @Test fun theListOfFinishedFilesShowsWhatIsInTheNotarizeFolder() {
+        val b = box()
+        File(b.project, "current/notarize").also { it.mkdirs(); File(it, "FileApex-v1.0-Mac-x86.dmg").writeText("x") }
+        val r = call(b, "show_current")
+        assertTrue(r.out, r.out.contains("notarize/FileApex-v1.0-Mac-x86.dmg"))
     }
 
     @Test fun theAndroidBuildMakesTheApksAndTheBundleAndEveryFileIsVerified() {

@@ -122,4 +122,27 @@ class LinuxUpdateInstallTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun anArchInstallPicksThePacmanPackageAndNothingElse() {
+        val arch = asset("FileApex-v0.24.5-x86_64.pkg.tar.zst")
+        assertEquals(arch.name, linuxAssetFor(release + arch, LinuxInstallKind.Arch, "amd64")?.name)
+        assertNull("a release without it is not an update", linuxAssetFor(release, LinuxInstallKind.Arch, "amd64"))
+        assertNull(linuxAssetFor(release + arch, LinuxInstallKind.Arch, "aarch64"))
+        LinuxInstallKind.entries.filter { it != LinuxInstallKind.Arch }.forEach { assertNull(linuxAssetFor(listOf(arch), it, "amd64")) }
+    }
+
+    @Test
+    fun pacmansOwnListSaysWhetherFileApexIsInstalled() {
+        val db = Files.createTempDirectory("fileapex-pacman-test").toFile()
+        try {
+            assertFalse(pacmanKnowsFileApex(File(db, "missing")))
+            File(db, "fileapex-theme-1.0-1").mkdirs()
+            assertFalse("another package that starts the same", pacmanKnowsFileApex(db))
+            File(db, "fileapex-bin-0.24.5-1").mkdirs()
+            assertTrue(pacmanKnowsFileApex(db))
+        } finally {
+            db.deleteRecursively()
+        }
+    }
 }

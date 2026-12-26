@@ -97,8 +97,9 @@ actual object PlatformUpdateInstaller {
         val downloads = DesktopPlatformPaths.xdgUserDirectory("DOWNLOAD")?.takeIf { it.isDirectory }
             ?: File(System.getProperty("user.home") ?: ".", "Downloads")
         val saved = saveUpdateToFolder(downloaded, downloads, fileName)
-        // A package opens in the system installer, which asks for the password itself; an AppImage is only shown.
-        val toOpen = if (LinuxInstall.kind == LinuxInstallKind.AppImage) downloads else saved
+        // A package opens in the system installer, which asks for the password itself; an AppImage is only shown, and so is
+        // an Arch package, because Arch has no such installer and would open it as an archive.
+        val toOpen = if (LinuxInstall.kind == LinuxInstallKind.AppImage || LinuxInstall.kind == LinuxInstallKind.Arch) downloads else saved
         ProcessBuilder("xdg-open", toOpen.absolutePath)
             .redirectOutput(ProcessBuilder.Redirect.DISCARD)
             .redirectError(ProcessBuilder.Redirect.DISCARD)

@@ -6,7 +6,7 @@ import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 import com.fileapex.util.cancellableCatching
 
-internal enum class LinuxInstallKind { AppImage, Deb, Rpm, Other }
+internal enum class LinuxInstallKind { AppImage, Deb, Rpm, Arch, Other }
 
 internal object LinuxInstall {
     val kind: LinuxInstallKind by lazy { detect() }
@@ -20,6 +20,7 @@ internal object LinuxInstall {
     private fun detect(): LinuxInstallKind {
         if (appImageFile() != null) return LinuxInstallKind.AppImage
         if (File("/var/lib/dpkg/info/fileapex.list").isFile) return LinuxInstallKind.Deb
+        if (pacmanKnowsFileApex(File("/var/lib/pacman/local"))) return LinuxInstallKind.Arch
         if (rpmKnowsFileApex()) return LinuxInstallKind.Rpm
         val family = (osRelease("ID_LIKE") + " " + osRelease("ID")).lowercase()
         return when {
@@ -43,6 +44,11 @@ internal object LinuxInstall {
             ?.substringAfter('=')?.trim()?.trim('"', '\'').orEmpty()
 }
 
+private val pacmanEntry = Regex("fileapex(-bin)?-[0-9][^-]*-[0-9.]+")
+
+/** pacman keeps one folder per installed package, named package-version-release. */
+internal fun pacmanKnowsFileApex(localDb: File): Boolean = localDb.list().orEmpty().any(pacmanEntry::matches)
+
 /** The release file for this install type and CPU, or null when the release does not carry one. */
 internal fun linuxAssetFor(assets: List<GitHubReleaseAsset>, kind: LinuxInstallKind, arch: String): GitHubReleaseAsset? {
     val arm = arch == "aarch64" || arch == "arm64"
@@ -50,6 +56,7 @@ internal fun linuxAssetFor(assets: List<GitHubReleaseAsset>, kind: LinuxInstallK
         LinuxInstallKind.AppImage -> ".appimage" to if (arm) "aarch64" else "x86_64"
         LinuxInstallKind.Deb -> ".deb" to if (arm) "arm64" else "amd64"
         LinuxInstallKind.Rpm -> ".rpm" to if (arm) "aarch64" else "x86_64"
+        LinuxInstallKind.Arch -> ".pkg.tar.zst" to if (arm) "aarch64" else "x86_64"
         LinuxInstallKind.Other -> return null
     }
     return assets.firstOrNull { it.name.lowercase().let { name -> name.endsWith(suffix) && "-$cpu" in name } }

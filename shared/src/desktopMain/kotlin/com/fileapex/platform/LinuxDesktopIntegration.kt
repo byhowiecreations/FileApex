@@ -11,6 +11,8 @@ object LinuxDesktopIntegration {
     private const val ICON_NAME = "fileapex"
     private const val ICON_RESOURCE = "FileApex.png"
     private const val DESKTOP_FILE = "fileapex.desktop"
+    private const val SHORTCUT_FILE = "FileApex.desktop"
+    private const val PACKAGED_MENU_ENTRY = "/usr/share/applications/fileapex-FileApex.desktop"
 
     fun ensureInstalled() {
         if (!DesktopPlatformPaths.isLinux()) return
@@ -19,19 +21,30 @@ object LinuxDesktopIntegration {
     }
 
     /** Where the integration writes; the real values come from the user's session, tests pass temporary folders. */
-    internal class Layout(val home: File, val dataHome: File, val desktop: File?, val supportDirectory: File, val icon: File?)
+    internal class Layout(
+        val home: File, val dataHome: File, val desktop: File?, val supportDirectory: File, val icon: File?, val packagedMenuEntry: File
+    )
 
     private fun install() {
         val appImage = System.getenv("APPIMAGE")?.trim().orEmpty().takeIf { File(it).isFile }
         val launcher = appImage ?: ProcessHandle.current().info().command().orElse(null) ?: return
         val home = File(System.getProperty("user.home") ?: return)
         install(
-            Layout(home, dataHome(home), userDesktopDir(home), DesktopPlatformPaths.applicationSupportDirectory(), bundledIcon()),
+            Layout(home, dataHome(home), userDesktopDir(home), DesktopPlatformPaths.applicationSupportDirectory(), bundledIcon(), File(PACKAGED_MENU_ENTRY)),
             launcher, appImage != null
         )
     }
 
     internal fun install(layout: Layout, launcher: String, appImage: Boolean) {
+        val menuFile = File(layout.dataHome, "applications/$DESKTOP_FILE")
+        // The package has its own menu entry; the one an AppImage left would go on opening the old AppImage.
+        if (!appImage && layout.packagedMenuEntry.isFile && removeOwnEntry(menuFile)) {
+            runQuietly("update-desktop-database", menuFile.parentFile.absolutePath)
+        }
+        // Without a Desktop folder the system names the home folder.
+        val desktop = layout.desktop?.takeIf { it.canonicalFile != layout.home.canonicalFile }
+        if (desktop == null) removeOwnEntry(File(layout.home, SHORTCUT_FILE))
+
         val marker = File(layout.supportDirectory, ".desktop-integration")
         val stamp = desktopEntry(launcher, ICON_NAME)
         if (marker.isFile && marker.readText() == stamp) return
@@ -45,16 +58,14 @@ object LinuxDesktopIntegration {
         val entry = desktopEntry(execPath = launcher, icon = iconRef)
 
         if (appImage) {
-            val menuFile = File(layout.dataHome, "applications/$DESKTOP_FILE")
             menuFile.parentFile.mkdirs()
             menuFile.writeText(entry)
             menuFile.setExecutable(true)
             runQuietly("update-desktop-database", menuFile.parentFile.absolutePath)
         }
 
-        val desktop = layout.desktop
         if (desktop != null && desktop.isDirectory) {
-            val shortcut = File(desktop, "FileApex.desktop")
+            val shortcut = File(desktop, SHORTCUT_FILE)
             shortcut.writeText(entry)
             cancellableCatching("LinuxDesktopIntegration install") {
                 Files.setPosixFilePermissions(shortcut.toPath(), PosixFilePermissions.fromString("rwxr-xr-x"))
@@ -63,6 +74,14 @@ object LinuxDesktopIntegration {
             runQuietly("gio", "set", shortcut.absolutePath, "metadata::trusted", "true")
         }
         marker.writeText(stamp)
+    }
+
+    /** Deletes [file] only when FileApex wrote it: every line but the program and the icon is the one [desktopEntry] writes. */
+    private fun removeOwnEntry(file: File): Boolean {
+        if (!file.isFile) return false
+        val varying = listOf("Exec=", "Icon=", "MimeType=")
+        fun fixed(text: String) = text.trim().lines().filter { line -> varying.none(line::startsWith) }
+        return fixed(file.readText()) == fixed(desktopEntry("", "")) && file.delete()
     }
 
     internal fun desktopEntry(execPath: String, icon: String): String =

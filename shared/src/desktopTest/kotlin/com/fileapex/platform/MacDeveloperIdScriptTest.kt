@@ -94,7 +94,7 @@ class MacDeveloperIdScriptTest {
         sh("hdiutil create -quiet -volname FileApexDevIdTest -srcfolder '$work/image' -format UDZO '${dmg.path}'")
         val before = sh("shasum -a 256 '${dmg.path}'")
 
-        val out = File(work, "out").also { it.mkdirs() }
+        val out = File(work, "current/notarize")
         val copy = File(work, "copy/FileApex.app")
         sh(
             "'$script' '${dmg.path}' '${out.path}' '${copy.path}'",
@@ -141,5 +141,7 @@ class MacDeveloperIdScriptTest {
             val shipped = body.indexOf("destName = \"FileApex-v\$fileapexVersionName-$name.dmg\"")
             assertTrue(task, shipped >= 0 && body.indexOf("makeDeveloperIdDmg(") > shipped)
         }
+        val maker = build.substringAfter("fun Project.makeDeveloperIdDmg(").substringBefore("\n}")
+        assertTrue("the Apple-signed DMG goes beside the app for Apple", maker.contains("resolve(\"notarize\")"))
     }
 }

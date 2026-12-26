@@ -1,0 +1,22 @@
+# Maintainer: ByHowieCreations
+# build.sh fills in the version and the hash; the filled-in file is also what the AUR takes.
+pkgname=fileapex-bin
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Local-first file explorer for your own devices'
+arch=('x86_64')
+url='https://getfileapex.com'
+license=('MIT')
+depends=('alsa-lib' 'brotli' 'bzip2' 'expat' 'fontconfig' 'freetype2' 'glibc' 'libgcc' 'libglvnd' 'libpng' 'libstdc++'
+         'libx11' 'libxext' 'libxi' 'libxrender' 'libxtst' 'ttf-font' 'xdg-utils' 'zlib')
+provides=('fileapex')
+conflicts=('fileapex')
+options=('!strip' '!debug')
+source=("https://github.com/byhowiecreations/FileApex/releases/download/v$pkgver/FileApex-v$pkgver-amd64.deb")
+sha256sums=('@SHA256@')
+
+package() {
+  bsdtar -xf data.tar.* -C "$pkgdir"
+  install -Dm644 "$pkgdir/opt/fileapex/lib/fileapex-FileApex.desktop" "$pkgdir/usr/share/applications/fileapex-FileApex.desktop"
+  install -Dm644 "$pkgdir/opt/fileapex/share/doc/copyright" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

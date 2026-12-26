@@ -590,9 +590,11 @@ compose.desktop {
             "--add-opens=java.desktop/sun.awt=ALL-UNNAMED",
             "--add-opens=java.desktop/javax.swing=ALL-UNNAMED",
             "-Djava.awt.headless=false",
-            // Heap ceiling of 2 GB on big machines and 25 percent of RAM on small ones, a 128 MB first heap, and a
-            // collector with 3 helper threads instead of 12. A 300 000 file folder listing needs about 100 MB.
-            "-XX:MaxRAM=8g",
+            // JNA and the bundled SQLite load native code; Java prints a warning at every start without this.
+            "--enable-native-access=ALL-UNNAMED",
+            // Under load Java fills whatever it may use, so the ceiling is what a 4 GB computer can spare. A 300 000 file
+            // folder needs about 100 MB, a 200 megapixel photo about 600 MB. The collector gets 3 helper threads, not 12.
+            "-Xmx1g",
             "-XX:ParallelGCThreads=2",
             "-XX:ConcGCThreads=1",
         )
@@ -691,7 +693,7 @@ compose.desktop {
                 menuGroup = "Utility"
                 appCategory = "Utility"
                 shortcut = true
-                rpmLicenseType = "Proprietary"
+                rpmLicenseType = "MIT"
             }
 
             windows {
@@ -854,6 +856,7 @@ tasks.register("buildLinuxTsnet") {
 
 /** The one launcher file of every Linux package; jpackage fills in the APPLICATION_* fields and the AppImage task does the same. */
 val linuxLauncher: File = project.file("linux/FileApex.desktop")
+val linuxSummary = "Local-first file explorer for your own devices"
 
 tasks.register<Copy>("stageLinuxJpackageResources") {
     group = "distribution"
@@ -1200,7 +1203,7 @@ private fun Project.verifyDmgSignature(dmg: File) {
 private fun Project.makeDeveloperIdDmg(dmg: File, appCopy: File? = null) {
     if (System.getenv("FILEAPEX_MAC_UNSIGNED") == "1") return
     val script = rootProject.layout.projectDirectory.file("macos/scripts/sign_developer_id.sh").asFile
-    runOrFail(*listOfNotNull(script.absolutePath, dmg.absolutePath, dmg.parentFile.absolutePath, appCopy?.absolutePath).toTypedArray())
+    runOrFail(*listOfNotNull(script.absolutePath, dmg.absolutePath, dmg.parentFile.resolve("notarize").absolutePath, appCopy?.absolutePath).toTypedArray())
     logger.lifecycle("Made the Apple-signed copy of ${dmg.name}")
 }
 
@@ -2022,7 +2025,7 @@ tasks.register("packageLinuxAppImage") {
         appDir.resolve("fileapex.desktop").writeText(
             linuxLauncher.readText()
                 .replace("APPLICATION_NAME", "FileApex")
-                .replace("APPLICATION_DESCRIPTION", "Local-first file explorer for your own devices")
+                .replace("APPLICATION_DESCRIPTION", linuxSummary)
                 .replace("APPLICATION_LAUNCHER", "fileapex")
                 .replace("APPLICATION_ICON", "fileapex")
                 .replace("DEPLOY_BUNDLE_CATEGORY", "Utility;FileTools;Network;")
@@ -2132,9 +2135,13 @@ fun registerLinuxPackage(name: String, type: String) {
             // jpackage 27 overwrites lib/FileApex.png with its 32x32 Duke icon and ignores --icon and the resource directory,
             // so the launcher names a copy of the icon that lives with the app files, which it copies untouched.
             project.file("icons/FileApex-1024.png").copyTo(appImage.resolve("lib/app/FileApex.png"), overwrite = true)
+            // jpackage fills DESKTOP_MIMES with an empty MimeType line, and a second one makes the launcher invalid.
             resources.resolve("FileApex.desktop").writeText(
-                linuxLauncher.readText().replace("APPLICATION_ICON", "/opt/fileapex/lib/app/FileApex.png")
+                linuxLauncher.readText()
+                    .replace("APPLICATION_ICON", "/opt/fileapex/lib/app/FileApex.png")
+                    .replace("DESKTOP_MIMES\n", "")
             )
+            if (type == "deb") project.file("linux/control").copyTo(resources.resolve("control"), overwrite = true)
             val dest = layout.buildDirectory.dir("compose/binaries/main-release/$type").get().asFile
             dest.mkdirs()
             dest.listFiles().orEmpty().filter { it.extension == type }.forEach { it.delete() }
@@ -2145,14 +2152,16 @@ fun registerLinuxPackage(name: String, type: String) {
                 "--resource-dir", resources.absolutePath,
                 "--dest", dest.absolutePath,
                 "--name", "FileApex",
-                "--description", "FileApex",
+                "--description", linuxSummary,
+                "--about-url", "https://getfileapex.com",
+                "--license-file", rootProject.file("LICENSE").absolutePath,
                 "--vendor", "ByHowieCreations",
                 "--app-version", "1.0.$fileapexVersionCode",
                 "--linux-package-name", "fileapex",
                 "--linux-shortcut",
                 "--linux-app-category", "Utility",
                 "--linux-menu-group", "Utility"
-            ) + if (type == "rpm") listOf("--linux-rpm-license-type", "Proprietary") else listOf("--linux-deb-maintainer", "ByHowieCreations")
+            ) + if (type == "rpm") listOf("--linux-rpm-license-type", "MIT") else listOf("--linux-deb-maintainer", "ByHowieCreations")
             val process = ProcessBuilder(command).directory(layout.buildDirectory.get().asFile).redirectErrorStream(true).start()
             val output = process.inputStream.bufferedReader().readText()
             check(process.waitFor() == 0) { "jpackage for the $type failed: $output" }

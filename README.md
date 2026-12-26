@@ -75,7 +75,7 @@ Pair your phone, Mac and PC once, then move files, share the clipboard, send mes
 | **Android** | Get the `.apk` from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) or [Google Play](https://play.google.com/store/apps/details?id=com.fileapex) |
 | **macOS** (Apple Silicon / Intel) | Installer from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
 | **Windows** | Installer from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
-| **Linux** | `.deb`, `.rpm`, or AppImage from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
+| **Linux** | `.deb`, `.rpm`, Arch package (`.pkg.tar.zst`), or AppImage from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
 | **iPhone and iPad** | In testing. Join the beta at [getfileapex.com/ios-beta](https://getfileapex.com/ios-beta/) |
 | **Firefox Extension** | Installer from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
 
@@ -105,6 +105,12 @@ sudo dnf install ./FileApex-v<version>-x86_64.rpm
 sudo zypper install --allow-unsigned-rpm ./FileApex-v<version>-x86_64.rpm
 ```
 
+**Arch (`.pkg.tar.zst`):**
+
+```bash
+sudo pacman -U ./FileApex-v<version>-x86_64.pkg.tar.zst
+```
+
 **Any distribution (AppImage):**
 
 ```bash
@@ -118,7 +124,7 @@ If the AppImage does not start and mentions FUSE, install the FUSE 2 library (`s
 
 Received files go to the Downloads folder under `FileApex`.
 
-Updating: when the app finds a new version, an AppImage replaces its own file, and a `.deb` or `.rpm` install downloads the new package to your Downloads folder and opens it in your system installer. To update by hand, quit FileApex, then replace the AppImage or install the new package over the old one.
+Updating: when the app finds a new version, an AppImage replaces its own file, and a `.deb` or `.rpm` install downloads the new package to your Downloads folder and opens it in your system installer. On Arch it opens the folder, and you run the `pacman -U` command again. To update by hand, quit FileApex, then replace the AppImage or install the new package over the old one.
 
 The AppImage also carries update information, so AppImageUpdate and AppImage catalogs can update it from the GitHub release.
 

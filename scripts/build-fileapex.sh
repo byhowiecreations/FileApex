@@ -387,10 +387,10 @@ show_current() {
     echo ""
     echo "  ${BOLD}Shipped files in current/${RESET}"
     local f any=0
-    for f in "$CURRENT_DIR"/*; do
-        [[ -e "$f" ]] || continue
+    for f in "$CURRENT_DIR"/* "$CURRENT_DIR"/notarize/*; do
+        [[ -e "$f" && "$f" != "$CURRENT_DIR/notarize" ]] || continue
         any=1
-        printf "   • %-44s %s\n" "${f##*/}" "$(du -sh "$f" 2>/dev/null | cut -f1 | tr -d ' ')"
+        printf "   • %-44s %s\n" "${f#"$CURRENT_DIR/"}" "$(du -sh "$f" 2>/dev/null | cut -f1 | tr -d ' ')"
     done
     ((any)) || echo "   ${DIM}(empty)${RESET}"
 }
@@ -697,31 +697,67 @@ run_windows_target() {
 }
 
 # Remote Linux build over SSH (LIN_HOST, LIN_DIR, LIN_KEY, LIN_GO, LIN_JDK from the settings file).
-# Linux packages asked for with -deb, -rpm and -appimage (the AppImage brings its .zsync); -linux and an empty choice mean all three.
+# Linux packages asked for with -deb, -rpm, -appimage (brings its .zsync) and -arch (brings its .deb); -linux and an empty choice mean all four.
 LINUX_PARTS="${LINUX_PARTS:-}"
 add_linux_part() {
     case "${1#-}" in
-        linux) LINUX_PARTS="deb,rpm,appimage" ;;
-        deb|rpm|appimage) case ",$LINUX_PARTS," in *",${1#-},"*) ;; *) LINUX_PARTS="${LINUX_PARTS:+$LINUX_PARTS,}${1#-}" ;; esac ;;
+        linux) LINUX_PARTS="deb,rpm,appimage,arch" ;;
+        deb|rpm|appimage|arch) case ",$LINUX_PARTS," in *",${1#-},"*) ;; *) LINUX_PARTS="${LINUX_PARTS:+$LINUX_PARTS,}${1#-}" ;; esac ;;
     esac
 }
 
-# The parts to build as one comma list in a fixed order; anything but deb, rpm and appimage is refused.
+# The parts to build as one comma list in a fixed order; anything but deb, rpm, appimage and arch is refused.
 linux_parts_checked() {
-    local want="${LINUX_PARTS:-deb,rpm,appimage}" part out=""
+    local want="${LINUX_PARTS:-deb,rpm,appimage,arch}" part out=""
     for part in ${want//,/ }; do
-        case "$part" in deb|rpm|appimage) ;; *) echo "[Linux] Unknown part '$part': use deb, rpm or appimage." >&2; return 1 ;; esac
+        case "$part" in deb|rpm|appimage|arch) ;; *) echo "[Linux] Unknown part '$part': use deb, rpm, appimage or arch." >&2; return 1 ;; esac
     done
-    for part in deb rpm appimage; do
+    for part in deb rpm appimage arch; do
         case ",$want," in *",$part,"*) out="${out:+$out,}$part" ;; esac
     done
     echo "$out"
 }
 
+# What the Linux machine builds of those: all but arch, which is made here from the .deb, so arch asks for the .deb.
+linux_machine_parts() {
+    local parts
+    parts="$(linux_parts_checked)" || return 1
+    case ",$parts," in *,arch,*) ;; *) echo "$parts"; return 0 ;; esac
+    parts="${parts%arch}"; parts="${parts%,}"
+    case ",$parts," in *,deb,*) echo "$parts" ;; *) echo "deb${parts:+,$parts}" ;; esac
+}
+
+# The Arch package needs an Arch machine: ARCH_HOST in the settings file (ARCH_KEY for its SSH key), or this computer.
+arch_builds_here() { command -v makepkg >/dev/null 2>&1; }
+
+# 0 when it can be built. Without a machine a full Linux build leaves it out (SKIPPED), and asking for -arch itself is an error.
+arch_ready() {
+    local host key
+    host="$(config_get ARCH_HOST)"; key="$(key_path ARCH)"
+    if [[ -n "$host" ]]; then
+        check_remote_value ARCH_HOST "$host" || return 1
+        [[ -z "$key" ]] || check_remote_value ARCH_KEY "$key" || return 1
+        return 0
+    fi
+    arch_builds_here && return 0
+    echo "[Linux] No Arch machine is set up: run $(basename "$0") -machines (ARCH_HOST)."
+    case "${LINUX_PARTS:-deb,rpm,appimage,arch}" in deb,rpm,appimage,arch) return "$SKIPPED" ;; esac
+    return 1
+}
+
+# The Arch package holds the hash of the .deb, so it is always made from the one just built.
+build_arch_package() {
+    local version="$1"
+    FILEAPEX_ARCH_HOST="$(config_get ARCH_HOST)" FILEAPEX_ARCH_KEY="$(key_path ARCH)" \
+        "$PROJECT_DIR/linux/arch/build.sh" "$CURRENT_DIR/FileApex-v$version-amd64.deb" "$CURRENT_DIR" ||
+        { echo "[Linux] The Arch package failed; the other packages are in current/."; return 1; }
+    echo "[Linux] Finished .pkg.tar.zst"
+}
+
 run_remote_linux() {
     local version="$1" branch="$2" remote_tmp
     local host dir dir_rel key go jdk remote expected parts
-    parts="$(linux_parts_checked)" || return 1
+    parts="$(linux_machine_parts)" || return 1
     host="$(config_get LIN_HOST)"; dir="$(config_get LIN_DIR)"; dir="${dir:-FileApex}"
     key="$(key_path LIN)"; go="$(config_get LIN_GO)"; jdk="$(config_get LIN_JDK)"
     remote="$(git_remote_name)"
@@ -784,7 +820,7 @@ EOF
         remote_sha="$(ssh_target "$key" "$host" "sha256sum '$dir_rel/current/$(basename "$f")'" | cut -d' ' -f1)"
         [[ "$local_sha" == "$remote_sha" ]] || { echo "[Linux] SHA-256 mismatch for $(basename "$f")"; return 1; }
     done
-    echo "[Linux] Finished and verified .deb, .rpm, .AppImage, and .AppImage.zsync"
+    echo "[Linux] Finished and verified: $parts"
 }
 
 # Mac apps (MAC_*) or Android release files (ANDROID_*) built on another computer over SSH. That computer runs this same
@@ -793,7 +829,7 @@ run_remote_signed() { # MAC|ANDROID version branch
     local t="$1" version="$2" branch="$3" remote_tmp label flag
     local host dir dir_rel key remote expected files=() fargs="" f n local_sha remote_sha
     case "$t" in
-        MAC) label=Mac; flag=-mac; files=("FileApex-v$version-Silicon.dmg" "FileApex-v$version-Intel.dmg" "FileApex-v$version-Mac-M-series.dmg" "FileApex-v$version-Mac-x86.dmg") ;;
+        MAC) label=Mac; flag=-mac; files=("FileApex-v$version-Silicon.dmg" "FileApex-v$version-Intel.dmg" "notarize/FileApex-v$version-Mac-M-series.dmg" "notarize/FileApex-v$version-Mac-x86.dmg") ;;
         *) label=Android; flag=-android; files=("FileApex-v$version.apk" "FileApex-v$version-armeabi-v7a.apk" "FileApex-v$version-release.aab") ;;
     esac
     host="$(config_get "${t}_HOST")"; dir="$(config_get "${t}_DIR")"; key="$(key_path "$t")"
@@ -841,7 +877,8 @@ EOF
     ssh_target "$key" "$host" "bash build_remote_signed.sh '$branch' '$expected' '$remote' '$dir' '$flag'$fargs" || {
         echo "[$label] The remote build failed; nothing was copied."; return 1; }
     for n in "${files[@]}"; do
-        scp_target "$key" "$host:$dir_rel/current/$n" "$CURRENT_DIR/" || { echo "[$label] Copying $n failed."; return 1; }
+        mkdir -p "$(dirname "$CURRENT_DIR/$n")"
+        scp_target "$key" "$host:$dir_rel/current/$n" "$(dirname "$CURRENT_DIR/$n")" || { echo "[$label] Copying $n failed."; return 1; }
         local_sha="$(sha256_of "$CURRENT_DIR/$n")"
         remote_sha="$(ssh_target "$key" "$host" "shasum -a 256 '$dir_rel/current/$n'" | cut -d' ' -f1)"
         [[ "$local_sha" == "$remote_sha" ]] || { echo "[$label] SHA-256 mismatch for $n"; return 1; }
@@ -850,19 +887,28 @@ EOF
 }
 
 run_linux_target() {
-    local version="$1" branch="$2"
+    local version="$1" branch="$2" parts arch=0
+    parts="$(linux_parts_checked)" || return 1
+    case ",$parts," in
+        *,arch,*)
+            arch_ready || arch=$?
+            [[ $arch == 0 || $arch == "$SKIPPED" ]] || return 1
+            ;;
+        *) arch="$SKIPPED" ;;
+    esac
     case "$(config_get LIN_MODE)" in
-        ssh) run_remote_linux "$version" "$branch" ;;
+        ssh) run_remote_linux "$version" "$branch" || return $? ;;
         local)
             if [[ "$HOST_OS" != linux ]]; then
                 echo "[Linux] LIN_MODE=local needs a Linux machine."
                 return 1
             fi
             note_working_tree
-            FILEAPEX_LINUX_PARTS="$(linux_parts_checked)" bash "$PROJECT_DIR/scripts/build_linux.sh"
+            FILEAPEX_LINUX_PARTS="$(linux_machine_parts)" bash "$PROJECT_DIR/scripts/build_linux.sh" || return $?
             ;;
         *) echo "[Linux] Not configured, skipped (run $(basename "$0") -machines)."; return "$SKIPPED" ;;
     esac
+    [[ $arch != 0 ]] || build_arch_package "$version"
 }
 
 # Changed tracked files that can change a build, one per line. The document-only files in the project root (README.md and the
@@ -1044,7 +1090,7 @@ execute_linux_build() {
     prepare_build || return 1
     mode="$(config_get LIN_MODE)"
     banner
-    echo "  ${BOLD}Building:${RESET} ${MAGENTA}Linux (.deb, .rpm, AppImage)${RESET}"
+    echo "  ${BOLD}Building:${RESET} ${MAGENTA}Linux (.deb, .rpm, AppImage, Arch)${RESET}"
     rule
     if [[ "$mode" != ssh && "$mode" != local ]]; then
         fail "Linux builds are not set up. Run: $(basename "$0") -machines"
@@ -1165,17 +1211,18 @@ ios_xcode_profiles() {
 
 # Apple's check of the Apple-signed Mac files. The login for it is the notarytool profile "fileapex-notary" in the keychain.
 notarize_mac() (
-    local version file upload work answer
+    local version file upload work answer files folder="$CURRENT_DIR/notarize"
     version="$(get_version)"
     [[ -n "$version" ]] || { fail "no version in version.md"; return 1; }
+    files=("$folder/FileApex-v$version-Mac-M-series.dmg" "$folder/FileApex-v$version-Mac-x86.dmg" "$folder/FileApex.app")
     xcrun notarytool history --keychain-profile fileapex-notary >/dev/null 2>&1 || {
         fail "Apple did not accept the saved login. Save it once with: xcrun notarytool store-credentials fileapex-notary"; return 1; }
     work="$(mktemp -d "${TMPDIR:-/tmp}/fileapex-notarize.XXXXXX")"
     trap 'rm -rf "$work"' EXIT
-    for file in "$CURRENT_DIR/FileApex-v$version-Mac-M-series.dmg" "$CURRENT_DIR/FileApex-v$version-Mac-x86.dmg" "$CURRENT_DIR/notarize/FileApex.app"; do
+    for file in "${files[@]}"; do
         [[ -e "$file" ]] || { fail "Missing ${file#"$PROJECT_DIR/"}: build it with -mac first"; return 1; }
     done
-    for file in "$CURRENT_DIR/FileApex-v$version-Mac-M-series.dmg" "$CURRENT_DIR/FileApex-v$version-Mac-x86.dmg" "$CURRENT_DIR/notarize/FileApex.app"; do
+    for file in "${files[@]}"; do
         step "Sending $(basename "$file") to Apple and waiting for the answer"
         upload="$file"
         if [[ -d "$file" ]]; then upload="$work/FileApex.zip"; ditto -c -k --keepParent "$file" "$upload" || return 1; fi
@@ -1239,7 +1286,7 @@ With no arguments, launches the interactive build menu.
 With one or more flags, runs the requested build(s) directly and exits:
 
   -mac              Build the Mac DMGs (Silicon + Intel), each also as an Apple-signed copy
-  -notarize         Send the Apple-signed DMGs and app in current/ to Apple, wait, and attach the approval
+  -notarize         Send the Apple-signed DMGs and app in current/notarize/ to Apple, wait, and attach the approval
   -mac-app          Build Mac Silicon .app bundle only
   -silicon          Build Mac Silicon DMG
   -intel            Build Mac Intel DMG
@@ -1251,8 +1298,9 @@ With one or more flags, runs the requested build(s) directly and exits:
   -full             Build Full Mac + Android release (DMGs + GitHub APKs + Play AAB)
   -complete, -all   Build every platform this setup can reach (Mac and Android here or on a Mac over SSH, Windows, Linux)
   -windows, -win    Build Windows .exe (on this machine or over SSH, as set up)
-  -linux            Build Linux .deb, .rpm, and .AppImage (on this machine or over SSH, as set up)
+  -linux            Build Linux .deb, .rpm, .AppImage and the Arch package (on this machine or over SSH, as set up)
   -deb, -rpm, -appimage  Build only those Linux packages (combine them freely; -appimage includes its .zsync)
+  -arch             Build the Arch package (.pkg.tar.zst) and the .deb it is made from (needs an Arch machine, see -machines)
   -xpi, -firefox    Build Firefox extension (.xpi)
   -ios, -ipa        Build the iPhone app for your own devices: current/FileApex-v<version>.ipa
   -ios-store        Build the iPhone app for TestFlight and the App Store: current/FileApex-v<version>-store.ipa
@@ -1517,6 +1565,18 @@ remote_flag() { # key host command
     [[ "$(ssh_target "$1" "$2" "$3" 2>/dev/null | tr -d '\r\n ')" == True ]] && echo 1 || echo 0
 }
 
+# Only for a setup that names an Arch machine: the Arch package is optional.
+doctor_arch() {
+    local host key
+    host="$(config_get ARCH_HOST)"; key="$(key_path ARCH)"
+    [[ -n "$host" ]] || return 0
+    if ! check_remote_value ARCH_HOST "$host" 2>/dev/null; then
+        doctor_check "Arch settings" 0 "host unsafe" "run build-fileapex.sh -machines"; return 0
+    fi
+    doctor_check "Arch makepkg" "$(remote_flag "$key" "$host" "command -v makepkg fakeroot >/dev/null 2>&1 && echo True || echo False")" \
+        "makepkg and fakeroot on $host" "check that the machine is on; there: sudo pacman -S --needed base-devel"
+}
+
 doctor_remote_target() { # WIN|LIN
     local t="$1" label host key dir dir_rel go msys
     [[ "$(config_get "${t}_MODE")" == ssh ]] || return 0
@@ -1593,6 +1653,7 @@ doctor() {
     fi
     doctor_remote_target WIN
     doctor_remote_target LIN
+    doctor_arch
     doctor_remote_target MAC
     doctor_remote_target ANDROID
     return "$DOCTOR_MISSING"
@@ -1738,7 +1799,7 @@ machine_wizard() { # WIN|LIN|MAC
         WIN) title="Windows installer (.exe)"; os=windows; example="C:/Users/you/FileApex" ;;
         MAC) title="Mac apps (DMGs)"; os=mac; example="src/FileApex" ;;
         ANDROID) title="Android apps (GitHub APKs and the Play bundle)"; os=any; example="src/FileApex" ;;
-        *) title="Linux packages (.deb, .rpm, AppImage)"; os=linux; example="FileApex" ;;
+        *) title="Linux packages (.deb, .rpm, AppImage, Arch)"; os=linux; example="FileApex" ;;
     esac
     echo ""
     echo "  ${BOLD}$title${RESET}"
@@ -1771,6 +1832,23 @@ machine_wizard() { # WIN|LIN|MAC
     fi
     [[ -n "$WIZ_MSYS" ]] && config_set WIN_MSYS "$WIZ_MSYS"
     [[ -n "$WIZ_GO" ]] && config_set LIN_GO "$WIZ_GO"
+    ok "Saved."
+}
+
+# The Arch package is packed on an Arch machine; it needs no copy of the project there.
+arch_wizard() {
+    local host key
+    echo ""
+    echo "  ${BOLD}Arch package (.pkg.tar.zst)${RESET}"
+    arch_builds_here && { ok "This computer has makepkg and builds it itself."; return 0; }
+    ask "Address of an Arch computer, for example name@192.168.1.20 (press Enter to skip)" "$(config_get ARCH_HOST)"; host="$ASK_REPLY"
+    [[ -n "$host" ]] || { ok "Not built."; return 0; }
+    ask "SSH key file (press Enter to use your default key)" "$(config_get ARCH_KEY)"; key="$ASK_REPLY"
+    check_remote_value ARCH_HOST "$host" || return 1
+    [[ -z "$key" ]] || check_remote_value ARCH_KEY "$key" || return 1
+    ssh_target "$(expand_home_text "$key")" "$host" "command -v makepkg fakeroot" >/dev/null 2>&1 ||
+        { fail "No answer, or makepkg and fakeroot are missing there (sudo pacman -S --needed base-devel)."; return 1; }
+    config_set ARCH_HOST "$host"; config_set ARCH_KEY "$key"
     ok "Saved."
 }
 
@@ -1817,6 +1895,7 @@ machines() {
     echo "  Other computers can build the other kinds of files. Skip any you do not need: a build that is not set up is just skipped."
     machine_wizard WIN
     machine_wizard LIN
+    arch_wizard
     [[ "$HOST_OS" != mac ]] && machine_wizard MAC
     machine_wizard ANDROID
     choose_git_remote
@@ -1846,7 +1925,7 @@ main_menu() {
             "📦  Full Build (All Mac/Android)" \
             "🌐  Complete Build (inc. Windows/Linux)" \
             "🪟  Windows (.exe)" \
-            "🐧  Linux (.deb, .rpm, AppImage)" \
+            "🐧  Linux (.deb, .rpm, AppImage, Arch)" \
             "🦊  Firefox Extension" \
             "I:🐳  Docker image (daemon)" \
             "T:🧪  Tests (no packaging)" \
@@ -2045,7 +2124,7 @@ if (($# > 0)); then
             -windows|windows|-win|win)
                 execute_windows_build || exit $?
                 ;;
-            -linux|linux|-deb|deb|-rpm|rpm|-appimage|appimage)
+            -linux|linux|-deb|deb|-rpm|rpm|-appimage|appimage|-arch|arch)
                 add_linux_part "$arg"
                 ;;
             -ios|ios|-ipa|ipa)
