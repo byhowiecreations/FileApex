@@ -121,7 +121,7 @@ internal fun ExpandableSearchPillRow(
     compactHeight: Boolean = false
 ) {
     val rowHeight = if (chipsLeading != null || compactHeight) ChipSearchRowHeight else ExpandableSearchRowHeight
-    var open by remember { mutableStateOf(false) }
+    var open by rememberKept("search-open") { mutableStateOf(false) }
     var wasFocused by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val showField = open || query.isNotEmpty()
@@ -231,9 +231,10 @@ internal fun ExpandableSearchPillRow(
                 )
                 if (showField) {
                     Spacer(modifier = Modifier.width(8.dp))
+                    val searchField = rememberKeptField("search", query, onQueryChange)
                     BasicTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
+                        value = searchField.value,
+                        onValueChange = searchField::change,
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyMedium.copy(color = ink),
                         cursorBrush = SolidColor(if (useJadedStyle || useLightChrome) ink else MaterialTheme.colorScheme.primary),
@@ -248,6 +249,7 @@ internal fun ExpandableSearchPillRow(
                                     open = false
                                 }
                             }
+                            .keepFocusAcrossLayouts("search")
                             .onPreviewKeyEvent { event ->
                                 if (event.key == Key.Escape && event.type == KeyEventType.KeyUp) {
                                     onQueryChange("")

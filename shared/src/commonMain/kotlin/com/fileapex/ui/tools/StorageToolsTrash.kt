@@ -30,7 +30,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +46,8 @@ import com.fileapex.ui.ExplorerEntryIcons
 import com.fileapex.ui.ExplorerIcon
 import com.fileapex.ui.RingUsed
 import com.fileapex.ui.explorerIcon
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptList
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -61,9 +62,9 @@ internal fun TrashPage(
     reload: () -> Unit,
     onError: (String?) -> Unit,
 ) {
-    var selected by remember(trash) { mutableStateOf(emptySet<String>()) }
-    var working by remember { mutableStateOf(false) }
-    var confirmPurge by remember { mutableStateOf<List<TrashedEntry>?>(null) }
+    var selected by rememberKept("selected", trash) { mutableStateOf(emptySet<String>()) }
+    var working by rememberKept("working") { mutableStateOf(false) }
+    var confirmPurge by rememberKept("confirm-purge") { mutableStateOf<List<TrashedEntry>?>(null) }
     if (trash.isEmpty()) {
         EmptyState(icon = Icons.Filled.Delete, title = stringRes("trash_empty_state"), modifier = Modifier.fillMaxSize())
         return
@@ -98,7 +99,7 @@ internal fun TrashPage(
                 Text(stringRes("trash_empty"), color = MaterialTheme.colorScheme.error)
             }
         }
-        LazyColumn(Modifier.weight(1f)) {
+        LazyColumn(Modifier.weight(1f), rememberKeptList("list")) {
             items(trash, key = { it.id }) { entry ->
                 val checked = entry.id in selected
                 val toggle = { selected = if (checked) selected - entry.id else selected + entry.id }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -20,6 +19,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -34,9 +34,11 @@ import com.fileapex.i18n.stringRes
 import com.fileapex.platform.localPathInfo
 import com.fileapex.platform.openLocalFile
 import com.fileapex.ui.ExplorerIcon
+import com.fileapex.ui.LocalKeptState
 import com.fileapex.ui.explorerIcon
 import com.fileapex.ui.RingUsed
 import com.fileapex.ui.StorageToolsScreen
+import com.fileapex.ui.rememberKeptScroll
 
 /** Shows the Favorites or Tools page when one is open and returns true; false means the folder view shows. */
 @Composable
@@ -53,16 +55,18 @@ internal fun ExplorerScope.ExplorerOpenPage(): Boolean = with(inputs) { with(fra
             true
         }
         toolsOpen && toolsAvailable -> {
-            StorageToolsScreen(
-                onCopyItem = viewModel::copyItem,
-                onSendItem = viewModel::sendItemToDevices,
-                startFolder = state.currentPath,
-                onClose = { toolsOpen = false },
-                onOpenFolder = { path ->
-                    toolsOpen = false
-                    viewModel.openPath(path)
-                }
-            )
+            CompositionLocalProvider(LocalKeptState provides toolsKept) {
+                StorageToolsScreen(
+                    onCopyItem = viewModel::copyItem,
+                    onSendItem = viewModel::sendItemToDevices,
+                    startFolder = state.currentPath,
+                    onClose = { toolsOpen = false },
+                    onOpenFolder = { path ->
+                        toolsOpen = false
+                        viewModel.openPath(path)
+                    }
+                )
+            }
             true
         }
         else -> false
@@ -77,7 +81,7 @@ internal fun ExplorerFavoritesScreen(onClose: () -> Unit, onOpenFolder: (String)
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringRes("back"))
             }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberKeptScroll("favorites")).padding(horizontal = 16.dp)) {
             FavoritesList(onOpenFolder)
         }
     }

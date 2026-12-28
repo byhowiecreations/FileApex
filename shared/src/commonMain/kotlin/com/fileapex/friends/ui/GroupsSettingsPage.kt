@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
@@ -45,6 +44,8 @@ import com.fileapex.di.FileApexServices
 import com.fileapex.friends.FriendsHub
 import com.fileapex.friends.FriendsLimits
 import com.fileapex.friends.data.FriendLinkEntity
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptScroll
 import com.fileapex.ui.settings.RemovePhotoDataSwitch
 import com.fileapex.ui.settings.SettingsPageShell
 import com.fileapex.i18n.stringRes
@@ -68,12 +69,12 @@ fun GroupsSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Unit)
     val shape = settingsCardShape()
     val friends by FriendsHub.friends.collectAsState()
     var hideIp by remember { mutableStateOf(FileApexServices.settings.friends.hideIp()) }
-    var removeOf by remember { mutableStateOf<FriendLinkEntity?>(null) }
+    var removeOf by rememberKept("remove-friend") { mutableStateOf<FriendLinkEntity?>(null) }
     var maxMb by remember { mutableStateOf(FileApexServices.settings.friends.maxFileMb()) }
 
     SettingsPageShell(title = stringRes("groups_title"), layoutMode = layoutMode, onBack = onBack) { contentModifier ->
         Column(
-            modifier = contentModifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = contentModifier.fillMaxSize().verticalScroll(rememberKeptScroll()).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Card(Modifier.fillMaxWidth(), shape = shape, colors = settingsCardColors()) {

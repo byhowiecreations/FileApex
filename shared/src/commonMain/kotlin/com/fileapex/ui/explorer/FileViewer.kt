@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -80,6 +79,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.usesDesktopFileSelection
 import com.fileapex.presentation.PreviewDownload
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptList
+import com.fileapex.ui.rememberKeptScroll
 import com.fileapex.ui.theme.FileApexMonoStyle
 import com.fileapex.ui.transfer.TransferProgressBar
 
@@ -113,7 +115,7 @@ internal fun FileViewer(
 ) {
     val focus = remember { FocusRequester() }
     var zoomCommand by remember { mutableStateOf<ZoomCommand?>(null) }
-    var wrap by remember { mutableStateOf(true) }
+    var wrap by rememberKept("viewer-wrap") { mutableStateOf(true) }
     LaunchedEffect(Unit) { focus.requestFocus() }
     Dialog(
         onDismissRequest = onClose,
@@ -305,8 +307,8 @@ private fun ZoomableImage(
     onNext: (() -> Unit)?,
     onCommandHandled: () -> Unit
 ) {
-    var scale by remember(bitmap) { mutableFloatStateOf(1f) }
-    var offset by remember(bitmap) { mutableStateOf(Offset.Zero) }
+    var scale by rememberKept("viewer-scale", bitmap) { mutableFloatStateOf(1f) }
+    var offset by rememberKept("viewer-offset", bitmap) { mutableStateOf(Offset.Zero) }
     var viewport by remember { mutableStateOf(Size.Zero) }
     fun zoomTo(next: Float) {
         scale = FileViewerLogic.clampScale(next)
@@ -390,6 +392,7 @@ private fun ZoomableImage(
 @Composable
 private fun PageList(pages: List<ImageBitmap>, name: String, modifier: Modifier) {
     LazyColumn(
+        state = rememberKeptList("viewer-pages", pages),
         modifier = modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -410,9 +413,11 @@ private fun PageList(pages: List<ImageBitmap>, name: String, modifier: Modifier)
 private fun NumberedText(text: String, wrap: Boolean, modifier: Modifier) {
     val lines = remember(text) { FileViewerLogic.lines(text) }
     val digits = FileViewerLogic.gutterDigits(lines.size)
-    val sideScroll = rememberScrollState()
+    val sideScroll = rememberKeptScroll("viewer-side")
+    val lineScroll = rememberKeptList("viewer-lines", text)
     SelectionContainer(modifier = modifier.fillMaxSize()) {
         LazyColumn(
+            state = lineScroll,
             modifier = Modifier.fillMaxSize().then(if (wrap) Modifier else Modifier.horizontalScroll(sideScroll)),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
         ) {

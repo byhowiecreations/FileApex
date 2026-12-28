@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -55,6 +54,7 @@ import com.fileapex.friends.ui.FriendsUi
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.ui.adaptive.SimpleDestination
+import com.fileapex.ui.rememberKeptScroll
 
 @Composable
 internal fun SimpleLeftDrawerContent(
@@ -149,7 +149,7 @@ internal fun SimpleLeftDrawerContent(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberKeptScroll("drawer")),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             rows.forEach { row ->

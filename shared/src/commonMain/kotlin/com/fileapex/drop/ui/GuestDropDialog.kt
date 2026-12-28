@@ -27,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,6 +46,8 @@ import com.fileapex.drop.timeLeftText
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.PlatformClipboard
 import com.fileapex.platform.isDesktopHost
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptScope
 import com.fileapex.ui.settings.RemovePhotoDataSwitch
 import com.fileapex.util.TimeUtils
 import io.github.alexzhirkevich.qrose.options.QrErrorCorrectionLevel
@@ -83,10 +84,10 @@ fun GuestDropDialog(file: File, onDismiss: () -> Unit) {
 
 @Composable
 private fun GuestDropShareDialog(file: File, onDismiss: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    var limit by remember { mutableStateOf(GuestDropLimits.default) }
-    var phase by remember { mutableStateOf<Phase>(Phase.Choose) }
-    var copied by remember { mutableStateOf(false) }
+    val scope = rememberKeptScope()
+    var limit by rememberKept("link-limit") { mutableStateOf(GuestDropLimits.default) }
+    var phase by rememberKept("link-phase") { mutableStateOf<Phase>(Phase.Choose) }
+    var copied by rememberKept("link-copied") { mutableStateOf(false) }
     var now by remember { mutableLongStateOf(TimeUtils.now()) }
     val active by GuestDropHub.service.active.collectAsState()
     LaunchedEffect(phase, active.isNotEmpty()) {

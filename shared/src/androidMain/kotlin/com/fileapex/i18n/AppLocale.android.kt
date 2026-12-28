@@ -65,12 +65,11 @@ actual fun formatFileModified(epochMs: Long, nowMs: Long, zoneId: String, compac
 actual fun formatLocalizedNumber(value: Number): String =
     JvmLocaleSupport.number(value, AppI18n.locale)
 
-fun Context.withAppLocale(locale: AppLocale): Context {
-    val javaLocale = JvmLocaleSupport.javaLocale(locale)
-    val config = Configuration(resources.configuration)
-    config.setLocale(javaLocale)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-        config.setLocales(LocaleList(javaLocale))
-    }
-    return createConfigurationContext(config)
+fun Context.withAppLocale(locale: AppLocale): Context =
+    createConfigurationContext(localeOverride(locale))
+
+/** Only the language. A copy of the whole configuration would freeze density and size on the screen the app started on. */
+internal fun localeOverride(locale: AppLocale): Configuration = Configuration().apply {
+    fontScale = 0f
+    setLocales(LocaleList(JvmLocaleSupport.javaLocale(locale)))
 }

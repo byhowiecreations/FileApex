@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fileapex.cloud.currentPlatformLabel
@@ -235,7 +234,7 @@ internal fun SettingsPageScope.PagesClipboard() {
         when (page) {
         SettingsPage.Clipboard -> {
             // Only sharing reads this clipboard, so only turning it on asks; receiving can be changed without agreeing.
-            var askingToShare by remember { mutableStateOf(false) }
+            var askingToShare by rememberKept("ask-share") { mutableStateOf(false) }
             val unacknowledgedSharing = state.clipboardSharingEnabled && !state.clipboardDisclosureAcknowledged
             if (askingToShare || unacknowledgedSharing) {
                 DisclosureScreen(

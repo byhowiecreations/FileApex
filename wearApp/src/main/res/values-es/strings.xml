@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="board">Tablón</string>
+    <string name="new_note">Nota nueva</string>
+    <string name="note_hint">Habla o escribe</string>
+    <string name="ring_device">Hacer sonar</string>
+    <string name="no_posts">Aún no hay publicaciones</string>
+    <string name="phone_away">El teléfono está fuera de alcance o hay que actualizar FileApex en él.</string>
+    <string name="try_again">Reintentar</string>
+    <string name="not_sent">Sin enviar: %1$s</string>
+    <string name="send_again">Enviar de nuevo</string>
+    <string name="posted">Publicado</string>
+    <string name="not_saved">No se guardó. Inténtalo de nuevo.</string>
+    <string name="ringing">%1$s está sonando</string>
+    <string name="ring_failed">No se pudo contactar con %1$s</string>
+    <string name="no_devices">No hay teléfono ni tableta vinculados</string>
+    <string name="offline">Sin conexión</string>
+    <string name="unread_none">Nada nuevo</string>
+    <string name="unread_count">Sin leer: %1$d</string>
+    <string name="unread">Sin leer</string>
+    <string name="list_progress">%1$d de %2$d hechos</string>
+    <string name="tile_description">Publicaciones sin leer y nota nueva</string>
+</resources>

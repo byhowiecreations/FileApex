@@ -28,6 +28,8 @@ import com.fileapex.friends.ui.FriendSendTarget
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.ui.FRIEND_ROW_PREFIX
+import com.fileapex.ui.KeptWhile
+import com.fileapex.ui.rememberKept
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -95,18 +97,20 @@ class FriendDeviceActions internal constructor(
 @Composable
 fun rememberFriendDeviceActions(showLocalFiles: () -> Unit): FriendDeviceActions {
     val scope = rememberCoroutineScope()
-    var renaming by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var renaming by rememberKept("friend-rename") { mutableStateOf<Pair<String, String>?>(null) }
     val showLocal by rememberUpdatedState(showLocalFiles)
-    renaming?.let { (key, current) ->
-        var text by remember(key) { mutableStateOf(current) }
-        var failed by remember(key) { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { renaming = null },
-            title = { Text(stringRes("friends_rename")) },
-            text = { Column { OutlinedTextField(value = text, onValueChange = { text = it; failed = false }, singleLine = true); if (failed) Text(stringRes("friends_rename_failed")) } },
-            confirmButton = { Button(onClick = { scope.launch { com.fileapex.util.cancellableCatching("FriendDeviceRows rememberFriendDeviceActions") { FriendsHub.rename(key, text) }.onSuccess { renaming = null }.onFailure { failed = true } } }) { Text(stringRes("save")) } },
-            dismissButton = { TextButton(onClick = { renaming = null }) { Text(stringRes("cancel")) } }
-        )
+    KeptWhile("friend-rename-dialog", renaming) {
+        renaming?.let { (key, current) ->
+            var text by rememberKept("friend-rename-text", key) { mutableStateOf(current) }
+            var failed by remember(key) { mutableStateOf(false) }
+            AlertDialog(
+                onDismissRequest = { renaming = null },
+                title = { Text(stringRes("friends_rename")) },
+                text = { Column { OutlinedTextField(value = text, onValueChange = { text = it; failed = false }, singleLine = true); if (failed) Text(stringRes("friends_rename_failed")) } },
+                confirmButton = { Button(onClick = { scope.launch { com.fileapex.util.cancellableCatching("FriendDeviceRows rememberFriendDeviceActions") { FriendsHub.rename(key, text) }.onSuccess { renaming = null }.onFailure { failed = true } } }) { Text(stringRes("save")) } },
+                dismissButton = { TextButton(onClick = { renaming = null }) { Text(stringRes("cancel")) } }
+            )
+        }
     }
     return remember(scope) { FriendDeviceActions(scope, { showLocal() }, { key, name -> renaming = key to name }) }
 }

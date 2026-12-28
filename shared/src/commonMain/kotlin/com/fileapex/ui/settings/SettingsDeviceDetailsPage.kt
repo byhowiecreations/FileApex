@@ -2,7 +2,6 @@ package com.fileapex.ui.settings
 
 import com.fileapex.ui.DeviceOrderDragState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Column
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -36,6 +34,8 @@ import com.fileapex.ui.DeviceOrderEdgeAutoScrollEffect
 import com.fileapex.ui.SettingsScreenLayoutMode
 import com.fileapex.ui.deviceOrderItemVisualOffsetPx
 import com.fileapex.ui.rememberDeviceOrderDragState
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptScroll
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,12 +63,12 @@ internal fun DeviceDetailsSettingsPage(
     val basicPositions = fieldEntries.indices.filter { fieldEntries[it].first.isBasic }
     val advancedPositions = fieldEntries.indices.filterNot { fieldEntries[it].first.isBasic }
     // Anything the user already turned on stays editable: the advanced list starts open when one of its rows is on.
-    var showAdvanced by remember { mutableStateOf(advancedEntries.any { it.second }) }
+    var showAdvanced by rememberKept("advanced") { mutableStateOf(advancedEntries.any { it.second }) }
     val basicDragState = rememberDeviceOrderDragState()
     val advancedDragState = rememberDeviceOrderDragState()
     val density = LocalDensity.current
     val itemStridePx = with(density) { 72.dp.toPx() }
-    val scrollState = rememberScrollState()
+    val scrollState = rememberKeptScroll()
 
     DeviceOrderEdgeAutoScrollEffect(
         dragState = basicDragState,

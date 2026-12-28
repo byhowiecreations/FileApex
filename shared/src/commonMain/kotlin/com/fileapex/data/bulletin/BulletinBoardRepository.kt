@@ -98,14 +98,14 @@ class BulletinBoardRepository(
 
     suspend fun isTombstoned(id: String): Boolean = tombstoneDao.countById(id) > 0
 
-    suspend fun ingestLocalText(content: String, link: Boolean = false): MessageEntity {
+    suspend fun ingestLocalText(content: String, link: Boolean = false, assignedId: String? = null, senderName: String? = null): MessageEntity {
         val identity = loadLocalIdentity()
         val selfName = LocalDeviceNameStore.current().ifBlank { identity.deviceName }
         val trimmed = content.trim()
         val message = MessageEntity(
-            id = "msg-" + TimeUtils.now() + "-" + (1000..9999).random(),
+            id = assignedId ?: ("msg-" + TimeUtils.now() + "-" + (1000..9999).random()),
             originDeviceId = identity.deviceId,
-            senderName = selfName,
+            senderName = senderName ?: selfName,
             content = trimmed,
             contentType = if (link) BulletinContentType.LINK else BulletinContentType.TEXT,
             timestamp = TimeUtils.now(),

@@ -19,7 +19,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +27,8 @@ import com.fileapex.domain.browse.BrowsePlace
 import com.fileapex.domain.browse.LocationView
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.BrowseTarget
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptField
 
 internal val LocalCompactStackedSplit = compositionLocalOf { false }
 
@@ -56,8 +57,8 @@ internal fun CompactLocationRow(
         )
         return
     }
-    var filterOpen by remember { mutableStateOf(false) }
-    var draft by remember { mutableStateOf(frame.filterQuery) }
+    var filterOpen by rememberKept("filter-open") { mutableStateOf(false) }
+    var draft by rememberKept("filter-draft") { mutableStateOf(frame.filterQuery) }
     val hasFilter = frame.filterQuery.isNotBlank()
     Row(
         modifier = Modifier
@@ -95,9 +96,10 @@ internal fun CompactLocationRow(
             onDismissRequest = { filterOpen = false },
             title = { Text(stringRes("filter")) },
             text = {
+                val filterWordsField = rememberKeptField("filter-words", draft) { draft = it }
                 OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
+                    value = filterWordsField.value,
+                    onValueChange = filterWordsField::change,
                     singleLine = true,
                     placeholder = { Text(stringRes("filter")) },
                     supportingText = { Text(stringRes("filter_words_tip")) },

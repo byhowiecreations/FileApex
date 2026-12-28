@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,6 +43,10 @@ import com.fileapex.platform.PlatformClipboard
 import androidx.compose.ui.text.font.FontFamily
 import com.fileapex.iroh.IrohProbeResult
 import com.fileapex.iroh.IrohRuntime
+import com.fileapex.ui.keepFocusAcrossLayouts
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptField
+import com.fileapex.ui.rememberKeptScroll
 import com.fileapex.ui.theme.settingsCardShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -122,7 +125,7 @@ internal fun IrohSettingsPage(
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Card(
@@ -346,9 +349,9 @@ private fun IrohRelayCard(shape: androidx.compose.ui.graphics.Shape) {
     val tokenReview by settings.irohRelay.tokenReviewDue.collectAsState()
     val onFallback = IrohRuntime.state.collectAsState().value.relayFallback
     // A change that arrives from another device of the cluster must show here, not only a save made on this screen.
-    var wantsOn by remember(relayOn) { mutableStateOf(relayOn) }
-    var url by remember(savedUrl) { mutableStateOf(savedUrl) }
-    var token by remember(savedUrl, relayOn) { mutableStateOf(settings.irohRelay.token()) }
+    var wantsOn by rememberKept("relay-on", relayOn) { mutableStateOf(relayOn) }
+    var url by rememberKept("relay-url", savedUrl) { mutableStateOf(savedUrl) }
+    var token by rememberKept("relay-token", savedUrl, relayOn) { mutableStateOf(settings.irohRelay.token()) }
     val check = IrohRelayUrl.check(url)
     val savedToken = settings.irohRelay.token()
     val changed = !relayOn || (check as? IrohRelayUrlCheck.Valid)?.url != savedUrl || token.trim() != savedToken
@@ -386,9 +389,10 @@ private fun IrohRelayCard(shape: androidx.compose.ui.graphics.Shape) {
             }
             if (wantsOn) {
                 Spacer(modifier = Modifier.height(8.dp))
+                val relayUrlField = rememberKeptField("relay-url", url) { url = it }
                 OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
+                    value = relayUrlField.value,
+                    onValueChange = relayUrlField::change,
                     label = { Text(stringRes("iroh_relay_url_label")) },
                     placeholder = { Text("https://relay.example.com") },
                     singleLine = true,
@@ -397,15 +401,16 @@ private fun IrohRelayCard(shape: androidx.compose.ui.graphics.Shape) {
                         val invalid = (check as? IrohRelayUrlCheck.Invalid)?.takeIf { url.isNotBlank() }
                         Text(invalid?.let { relayProblemText(it.problem) } ?: stringRes("iroh_relay_url_hint"))
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().keepFocusAcrossLayouts("relay-url")
                 )
+                val relayTokenField = rememberKeptField("relay-token", token) { token = it }
                 OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it },
+                    value = relayTokenField.value,
+                    onValueChange = relayTokenField::change,
                     label = { Text(stringRes("iroh_relay_token_label")) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().keepFocusAcrossLayouts("relay-token")
                 )
                 TextButton(
                     enabled = check is IrohRelayUrlCheck.Valid && changed,

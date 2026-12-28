@@ -29,7 +29,6 @@ import kotlinx.cinterop.useContents
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock as withMutex
-import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSCachesDirectory
 import platform.Foundation.NSNumber
 import platform.Foundation.NSPredicate
@@ -62,14 +61,10 @@ import platform.Photos.PHAuthorizationStatusNotDetermined
 import platform.Photos.PHChange
 import platform.Photos.PHFetchOptions
 import platform.Photos.PHFetchResult
-import platform.Photos.PHImageContentModeAspectFill
-import platform.Photos.PHImageManager
 import platform.Photos.PHImageRequestOptions
 import platform.Photos.PHImageRequestOptionsDeliveryModeHighQualityFormat
 import platform.Photos.PHPhotoLibrary
 import platform.Photos.PHPhotoLibraryChangeObserverProtocol
-import platform.UIKit.UIImage
-import platform.UIKit.UIImageJPEGRepresentation
 import platform.darwin.NSObject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -320,17 +315,12 @@ internal object PhotosLibrary {
     }
 
     private fun thumbnailJpeg(asset: PHAsset, edge: Int, quality: Double = 0.8): ByteArray? {
-        var image: UIImage? = null
         val options = PHImageRequestOptions().apply {
             synchronous = true
             networkAccessAllowed = true
             deliveryMode = PHImageRequestOptionsDeliveryModeHighQualityFormat
         }
-        PHImageManager.defaultManager().requestImageForAsset(
-            asset, CGSizeMake(edge.toDouble(), edge.toDouble()), PHImageContentModeAspectFill, options
-        ) { result, _ -> image = result }
-        val data = image?.let { UIImageJPEGRepresentation(it, quality) } ?: return null
-        return data.toByteArray()
+        return photoJpegData(asset, edge, options, quality)?.toByteArray()
     }
 
     private fun loadAlbums(): List<AlbumEntry> {

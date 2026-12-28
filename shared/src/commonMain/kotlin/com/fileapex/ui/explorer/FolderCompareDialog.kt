@@ -18,7 +18,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,20 +34,31 @@ import com.fileapex.presentation.explorer.FolderCompareSession
 import com.fileapex.presentation.explorer.FolderCompareWork
 import com.fileapex.presentation.explorer.FolderSide
 import com.fileapex.ui.formatBytes
+import com.fileapex.ui.rememberKept
 import kotlinx.coroutines.CoroutineScope
 
 /** Split view's Compare: opens the comparison of the two folders shown. [copyScope] outlives the dialog, so a copy goes on. */
 @Composable
 internal fun CompareFoldersButton(folders: Pair<FolderSide, FolderSide>, copyScope: CoroutineScope) {
     val (first, second) = folders
-    var open by remember { mutableStateOf<FolderCompareSession?>(null) }
+    val shown = rememberKept("compare") { OpenCompare() }
     val comparable = first.path.isNotBlank() && second.path.isNotBlank() && first.target !is BrowseTarget.Demo && second.target !is BrowseTarget.Demo &&
         !(first.target.deviceId == second.target.deviceId && first.path == second.path)
     TextButton(
-        onClick = { open = FolderCompareSession(first, second, copyScope).also { it.refresh() } },
+        onClick = { shown.session = FolderCompareSession(first, second, copyScope).also { it.refresh() } },
         enabled = comparable
     ) { Text(stringRes("compare_action"), maxLines = 1) }
-    open?.let { session -> FolderCompareDialog(session) { open = null } }
+    shown.session?.let { session -> FolderCompareDialog(session, onClose = shown::close) }
+}
+
+/** The open comparison; it goes on through a layout change and stops when it or the page is closed. */
+private class OpenCompare : AutoCloseable {
+    var session by mutableStateOf<FolderCompareSession?>(null)
+
+    override fun close() {
+        session?.close()
+        session = null
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -56,7 +66,6 @@ internal fun CompareFoldersButton(folders: Pair<FolderSide, FolderSide>, copySco
 private fun FolderCompareDialog(session: FolderCompareSession, onClose: () -> Unit) {
     val state by session.state.collectAsState()
     var shown by remember { mutableStateOf<FolderMatch?>(null) }
-    DisposableEffect(session) { onDispose { session.close() } }
     val groups = FolderMatch.entries.associateWith { match -> state.rows.filter { it.match == match } }.filterValues { it.isNotEmpty() }
     val current = shown?.takeIf { it in groups } ?: groups.keys.firstOrNull()
     val idle = state.work == null

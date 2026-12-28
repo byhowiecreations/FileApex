@@ -13,6 +13,7 @@ import com.fileapex.network.FileApexHttpClientFactory
 import com.fileapex.platform.collectDeviceDiagnostics
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
+import com.fileapex.wear.watchBatteries
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
@@ -249,7 +250,10 @@ internal object DiagnosticsCloudRelayJvm {
                     return
                 }
 
-                val snapshot = withContext(Dispatchers.IO) { collectDeviceDiagnostics() }
+                val snapshot = withContext(Dispatchers.IO) {
+                    val own = collectDeviceDiagnostics()
+                    own.copy(battery = own.battery.copy(watches = watchBatteries()))
+                }
                 val responsePlain = json.encodeToString(snapshot)
                 // Without a pair secret the reply is written in the format the request came in, so an older requester can still read it.
                 val responseEnc = lock.seal(responsePlain.encodeToByteArray(), response = true, bound = DiagnosticsCrypto.isBound(session.requestEncPayload))

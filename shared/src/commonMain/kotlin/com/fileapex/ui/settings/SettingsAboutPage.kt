@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.PlatformClipboard
 import com.fileapex.ui.SettingsScreenLayoutMode
+import com.fileapex.ui.rememberKeptScroll
 import com.fileapex.ui.theme.settingsCardShape
 
 private const val REPO_URL = "https://github.com/byhowiecreations/FileApex"
@@ -42,7 +42,7 @@ internal fun SettingsAdvancedAndAboutRows(
 internal fun AboutSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Unit) {
     SettingsPageShell(title = stringRes("about_title"), layoutMode = layoutMode, onBack = onBack) { contentModifier ->
         Column(
-            modifier = contentModifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            modifier = contentModifier.fillMaxSize().verticalScroll(rememberKeptScroll()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             AboutCard(stringRes("about_fileapex_heading"), stringRes("about_fileapex_body"), stringRes("about_source_link"), REPO_URL)

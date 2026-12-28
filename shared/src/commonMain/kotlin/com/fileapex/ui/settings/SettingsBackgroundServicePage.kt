@@ -1,10 +1,11 @@
 package com.fileapex.ui.settings
 
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptScroll
 import kotlinx.coroutines.IO
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
@@ -37,11 +38,11 @@ internal fun BackgroundServiceSettingsPage(layoutMode: SettingsScreenLayoutMode,
     val closeToTray by FileApexServices.settings.desktop.closeToTray.collectAsState()
     var on by remember { mutableStateOf(false) }
     var note by remember { mutableStateOf<String?>(null) }
-    var askRestart by remember { mutableStateOf(false) }
+    var askRestart by rememberKept("ask-restart") { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { on = withContext(Dispatchers.IO) { BackgroundServiceControl.handler?.isOn() == true } }
     SettingsPageShell(title = stringRes("background_service"), layoutMode = layoutMode, onBack = onBack) { contentModifier ->
-        Column(modifier = contentModifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(modifier = contentModifier.fillMaxSize().verticalScroll(rememberKeptScroll())) {
             Text(
                 text = stringRes("background_service_page_intro"),
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

@@ -42,6 +42,7 @@ import com.fileapex.platform.isDesktopHost
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.presentation.ExplorerActionCopy
 import com.fileapex.presentation.MultiCopyPickerLayout
+import com.fileapex.ui.KeptWhile
 import com.fileapex.ui.transfer.LiveTransferRow
 import com.fileapex.ui.transfer.TransferRowDensity
 
@@ -239,30 +240,32 @@ internal fun ExplorerScope.ExplorerMultiCopyPicker() {
 internal fun ExplorerScope.ExplorerPreviewDialog() {
     with(inputs) { with(frame) { with(live) {
     val preview = state.previewItem
-    if (preview != null || state.isPreviewLoading) {
-        val files = state.contentFiles
-        val neighbours = preview?.let { FileViewerLogic.neighbours(files, it) }
-        FileViewer(
-            name = preview?.name ?: stringRes("preview"),
-            sizeText = preview?.let { com.fileapex.platform.formatHostFileSize(it.sizeBytes) }.orEmpty(),
-            position = preview?.let { FileViewerLogic.position(files, it) },
-            body = when {
-                state.isPreviewLoading -> ViewerBody.Loading
-                state.previewImage != null -> ViewerBody.Image(state.previewImage)
-                state.previewPages.isNotEmpty() -> ViewerBody.Pages(state.previewPages)
-                state.previewText != null -> ViewerBody.Text(state.previewText)
-                else -> ViewerBody.Unsupported
-            },
-            canDownload = state.canDownloadPreview,
-            download = state.previewDownload,
-            canStartDownload = !state.isDownloading && !state.isPreviewDownloading,
-            onDownload = viewModel::downloadPreview,
-            onClose = viewModel::dismissPreview,
-            onPrevious = neighbours?.previous?.let { target -> { viewModel.activateFile(target) } },
-            onNext = neighbours?.next?.let { target -> { viewModel.activateFile(target) } },
-            onShare = preview?.takeIf { LocalFileActions.viewerCanShare(com.fileapex.platform.usesDesktopFileSelection(), target is com.fileapex.presentation.BrowseTarget.Local) }
-                ?.let { item -> { com.fileapex.platform.shareLocalFiles(listOf(item.absolutePath)) } }
-        )
+    KeptWhile("viewer", preview?.id) {
+        if (preview != null || state.isPreviewLoading) {
+            val files = state.contentFiles
+            val neighbours = preview?.let { FileViewerLogic.neighbours(files, it) }
+            FileViewer(
+                name = preview?.name ?: stringRes("preview"),
+                sizeText = preview?.let { com.fileapex.platform.formatHostFileSize(it.sizeBytes) }.orEmpty(),
+                position = preview?.let { FileViewerLogic.position(files, it) },
+                body = when {
+                    state.isPreviewLoading -> ViewerBody.Loading
+                    state.previewImage != null -> ViewerBody.Image(state.previewImage)
+                    state.previewPages.isNotEmpty() -> ViewerBody.Pages(state.previewPages)
+                    state.previewText != null -> ViewerBody.Text(state.previewText)
+                    else -> ViewerBody.Unsupported
+                },
+                canDownload = state.canDownloadPreview,
+                download = state.previewDownload,
+                canStartDownload = !state.isDownloading && !state.isPreviewDownloading,
+                onDownload = viewModel::downloadPreview,
+                onClose = viewModel::dismissPreview,
+                onPrevious = neighbours?.previous?.let { target -> { viewModel.activateFile(target) } },
+                onNext = neighbours?.next?.let { target -> { viewModel.activateFile(target) } },
+                onShare = preview?.takeIf { LocalFileActions.viewerCanShare(com.fileapex.platform.usesDesktopFileSelection(), target is com.fileapex.presentation.BrowseTarget.Local) }
+                    ?.let { item -> { com.fileapex.platform.shareLocalFiles(listOf(item.absolutePath)) } }
+            )
+        }
     }
     } } }
 }

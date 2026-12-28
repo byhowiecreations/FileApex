@@ -202,7 +202,7 @@ internal class DevicesDetailsActions(
 
             val localDiag = withContext(Dispatchers.IO) {
                 cancellableCatching("DevicesDetailsActions checkBatteries 3") {
-                    com.fileapex.platform.collectFastBatteryDiagnostics()
+                    com.fileapex.wear.batteryWithWatches()
                 }.getOrNull()
             }
             val localLevel = localDiag?.levelPercent
@@ -223,11 +223,12 @@ internal class DevicesDetailsActions(
                 lowPowerMode = localLowPower,
                 online = true
             )
+            val localWatches = watchBatteryItems(thisDeviceItem.deviceId, localDiag)
             _uiState.update { state ->
                 val cur = state.batteryOverlayState ?: return@update state
                 cur.copy(
-                    items = cur.items + thisDeviceItem,
-                    logLines = cur.logLines + localLine
+                    items = cur.items + thisDeviceItem + localWatches,
+                    logLines = cur.logLines + localLine + localWatches.map { watchBatteryLine(it, nameColumnWidth) }
                 ).let { state.copy(batteryOverlayState = it) }
             }
 
@@ -269,11 +270,12 @@ internal class DevicesDetailsActions(
                                 lowPowerMode = lowPower,
                                 online = true
                             )
+                            val watches = watchBatteryItems(row.deviceId, battery)
                             _uiState.update { state ->
                                 val cur = state.batteryOverlayState ?: return@update state
                                 cur.copy(
-                                    items = cur.items + item,
-                                    logLines = cur.logLines + line
+                                    items = cur.items + item + watches,
+                                    logLines = cur.logLines + line + watches.map { watchBatteryLine(it, nameColumnWidth) }
                                 ).let { state.copy(batteryOverlayState = it) }
                             }
                         }

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -26,6 +25,10 @@ import com.fileapex.i18n.stringRes
 import com.fileapex.platform.SharePortControl
 import com.fileapex.platform.SharePortResult
 import com.fileapex.ui.SettingsScreenLayoutMode
+import com.fileapex.ui.keepFocusAcrossLayouts
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptField
+import com.fileapex.ui.rememberKeptScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
@@ -34,7 +37,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun SharePortSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Unit) {
     var current by remember { mutableStateOf<Int?>(null) }
-    var draft by remember { mutableStateOf("") }
+    var draft by rememberKept("draft") { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<SharePortResult?>(null) }
     val scope = rememberCoroutineScope()
@@ -48,7 +51,7 @@ internal fun SharePortSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack:
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
                 .padding(bottom = 24.dp)
         ) {
             Text(
@@ -64,13 +67,14 @@ internal fun SharePortSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack:
                     style = MaterialTheme.typography.titleSmall
                 )
             }
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { value ->
+            val sharePortField = rememberKeptField("share-port", draft) { value ->
                     draft = value.filter(Char::isDigit).take(5)
                     status = null
-                },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                }
+            OutlinedTextField(
+                value = sharePortField.value,
+                onValueChange = sharePortField::change,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).keepFocusAcrossLayouts("share-port"),
                 singleLine = true,
                 label = { Text(stringRes("share_port_field_label")) },
                 supportingText = { Text(stringRes("share_port_range_hint")) },

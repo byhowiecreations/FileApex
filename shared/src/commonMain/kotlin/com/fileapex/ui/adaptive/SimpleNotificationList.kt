@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import com.fileapex.domain.notifications.NotificationKind
 import com.fileapex.domain.notifications.NotificationThread
 import com.fileapex.i18n.stringRes
+import com.fileapex.ui.keepFocusAcrossLayouts
+import com.fileapex.ui.rememberKeptField
 import kotlinx.coroutines.launch
 
 /**
@@ -207,12 +209,13 @@ private fun NotificationThreadView(
         if (canReply && replyKey != null) {
             Spacer(modifier = Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                val replyField = rememberKeptField("reply", draft) { draft = it; failed = false }
                 OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it; failed = false },
+                    value = replyField.value,
+                    onValueChange = replyField::change,
                     placeholder = { Text(stringRes("notif_reply_hint")) },
                     singleLine = true,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).keepFocusAcrossLayouts("reply")
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 IconButton(

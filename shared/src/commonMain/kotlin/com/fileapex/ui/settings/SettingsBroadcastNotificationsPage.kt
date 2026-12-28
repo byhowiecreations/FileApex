@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
@@ -44,6 +43,8 @@ import com.fileapex.platform.isNotificationAccessGranted
 import com.fileapex.platform.listNotificationApps
 import com.fileapex.platform.openNotificationAccessSettings
 import com.fileapex.ui.adaptive.FileApexPaneSectionHeader
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.delay
@@ -69,9 +70,9 @@ internal fun BroadcastNotificationsSettingsPage(
             .distinctBy { it.deviceId }
     }
     var accessGranted by remember { mutableStateOf(isNotificationAccessGranted()) }
-    var appsExpanded by remember { mutableStateOf(false) }
-    var devicesExpanded by remember { mutableStateOf(false) }
-    var openGroups by remember { mutableStateOf(emptySet<NotificationAppGroup>()) }
+    var appsExpanded by rememberKept("apps-open") { mutableStateOf(false) }
+    var devicesExpanded by rememberKept("devices-open") { mutableStateOf(false) }
+    var openGroups by rememberKept("open-groups") { mutableStateOf(emptySet<NotificationAppGroup>()) }
     var apps by remember { mutableStateOf<List<NotificationAppInfo>>(emptyList()) }
 
     LaunchedEffect(Unit) {
@@ -107,7 +108,7 @@ internal fun BroadcastNotificationsSettingsPage(
         layoutMode = layoutMode,
         onBack = onBack
     ) { contentModifier ->
-        Column(modifier = contentModifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(modifier = contentModifier.fillMaxSize().verticalScroll(rememberKeptScroll())) {
             FileApexPaneSectionHeader(title = stringRes("broadcast_notifications"))
             Text(
                 stringRes("broadcast_notifications_desc"),
@@ -289,7 +290,7 @@ private fun CollapsibleHeader(
 
 @Composable
 internal fun NotificationDisclosure(modifier: Modifier, deviceName: String?, onAccept: () -> Unit, onDecline: () -> Unit) {
-    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(modifier = modifier.fillMaxSize().verticalScroll(rememberKeptScroll("scroll-2")).padding(horizontal = 16.dp, vertical = 8.dp)) {
         Text(
             stringRes("notif_disclosure_title"),
             style = MaterialTheme.typography.titleLarge,

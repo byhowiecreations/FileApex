@@ -2,7 +2,6 @@ package com.fileapex.ui.settings
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import com.fileapex.domain.clipboard.ClipboardShareMode
@@ -11,6 +10,7 @@ import com.fileapex.platform.ClipboardDiagnosticsPolicy
 import com.fileapex.presentation.SettingsUiState
 import com.fileapex.ui.ClipboardDiagnosticsContent
 import com.fileapex.ui.SettingsScreenLayoutMode
+import com.fileapex.ui.rememberKeptScroll
 
 @Composable
 internal fun ClipboardDiagnosticsSettingsPage(
@@ -29,7 +29,7 @@ internal fun ClipboardDiagnosticsSettingsPage(
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
         ) {
             ClipboardDiagnosticsContent(
                 sharingEnabled = state.clipboardSharingEnabled,

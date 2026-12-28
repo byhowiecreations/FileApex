@@ -4,7 +4,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
@@ -35,6 +34,7 @@ import com.fileapex.ui.DeviceOrderEdgeAutoScrollEffect
 import com.fileapex.ui.SettingsScreenLayoutMode
 import com.fileapex.ui.deviceOrderItemVisualOffsetPx
 import com.fileapex.ui.rememberDeviceOrderDragState
+import com.fileapex.ui.rememberKeptScroll
 
 private data class ShareTargetEntry(val id: String, val name: String)
 
@@ -48,7 +48,7 @@ internal fun ShareTargetsSettingsPage(layoutMode: SettingsScreenLayoutMode, onBa
     val dragState = rememberDeviceOrderDragState()
     val defaultRowHeightPx = with(LocalDensity.current) { 56.dp.toPx() }
     var rowHeightPx by remember { mutableFloatStateOf(defaultRowHeightPx) }
-    val scrollState = rememberScrollState()
+    val scrollState = rememberKeptScroll()
     var viewportHeightPx by remember { mutableIntStateOf(0) }
     SettingsPageShell(title = stringRes("share_targets"), layoutMode = layoutMode, onBack = onBack) { contentModifier ->
         Column(

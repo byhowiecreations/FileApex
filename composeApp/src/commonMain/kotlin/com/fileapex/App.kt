@@ -101,6 +101,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.CompositionLocalProvider
+import com.fileapex.navigation.ShownPage
+import com.fileapex.ui.KeptPage
 
 @Composable
 fun App(
@@ -297,7 +300,7 @@ fun App(
         themeIconStyle = themeIconStyle,
         kineticStyle = kineticStyle,
         accent = pickedAccent ?: com.fileapex.data.settings.AccentChoice.defaultFor(appTheme)
-    ) { androidx.compose.runtime.CompositionLocalProvider(com.fileapex.ui.LocalDeviceIcons provides FileApexServices.deviceIcons) { com.fileapex.ui.theme.ProvideTextScale { com.fileapex.ui.motion.ProvideReducedMotion {
+    ) { CompositionLocalProvider(com.fileapex.ui.LocalDeviceIcons provides FileApexServices.deviceIcons) { com.fileapex.ui.theme.ProvideTextScale { com.fileapex.ui.motion.ProvideReducedMotion {
         com.fileapex.friends.ui.FriendsHost()
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val widthClass = widthSizeClassFor(rememberLayoutWidth(maxWidth))
@@ -506,8 +509,10 @@ fun App(
                                             else -> Unit
                                         }
                                     }
+                                    val shownDestination = com.fileapex.navigation.SimpleRouting.destinationFor(route, simpleDestination)
+                                    KeptPage(shownDestination) {
                                     SimpleHome(
-                                        destination = com.fileapex.navigation.SimpleRouting.destinationFor(route, simpleDestination),
+                                        destination = shownDestination,
                                         onDestinationChange = {
                                             simpleDestination = it
                                             route = com.fileapex.navigation.SimpleRouting.routeFor(it, route)
@@ -555,6 +560,7 @@ fun App(
                                             )
                                         }
                                     )
+                                    }
                                 } else {
                                 SideEffect {
                                     if (isWide) tabWhileWide = wideHomeTab
@@ -627,6 +633,8 @@ fun App(
                                     }
                                 }
 
+                                val shownPage = if (isWide) ShownPage.wide(wideTab, wideTarget) else ShownPage.phone(compactRoute)
+                                KeptPage(shownPage) {
                                 if (isWide) {
                                     AdaptiveWideHome(
                                         selectedTab = wideTab,
@@ -737,6 +745,7 @@ fun App(
                                             route = AppRoute.Settings
                                         }
                                     )
+                                }
                                 }
                                 }
                                 KineticDropFxLayer()
@@ -1041,13 +1050,6 @@ fun App(
     }
 }
 
-private fun compactHomeTab(route: AppRoute): HomeTab = when (route) {
-    AppRoute.Devices -> HomeTab.Devices
-    AppRoute.Settings -> HomeTab.Settings
-    is AppRoute.Explorer -> if (route.target is BrowseTarget.Local) HomeTab.Files else HomeTab.Devices
-    else -> HomeTab.Devices
-}
-
 @Composable
 private fun CompactHomeContent(
     route: AppRoute,
@@ -1080,7 +1082,7 @@ private fun CompactHomeContent(
     onOpenBackgroundSetup: () -> Unit = {}
 ) {
     var confirmExit by remember { mutableStateOf(false) }
-    val selectedTab = compactHomeTab(route)
+    val selectedTab = ShownPage.phone(route).tab
     val devicesViewMode by FileApexServices.settings.explorer.devicesViewMode.collectAsState()
     val explorerViewMode by FileApexServices.settings.explorer.viewMode.collectAsState()
     val showDevicesViewToggle = route is AppRoute.Devices

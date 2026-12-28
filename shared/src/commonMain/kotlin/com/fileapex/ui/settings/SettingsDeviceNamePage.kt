@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -24,6 +23,9 @@ import com.fileapex.i18n.AppI18n
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.SettingsUiState
 import com.fileapex.ui.SettingsScreenLayoutMode
+import com.fileapex.ui.keepFocusAcrossLayouts
+import com.fileapex.ui.rememberKeptField
+import com.fileapex.ui.rememberKeptScroll
 
 @Composable
 internal fun DeviceNameSettingsPage(
@@ -42,7 +44,7 @@ internal fun DeviceNameSettingsPage(
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
                 .padding(bottom = 24.dp)
         ) {
             Text(
@@ -66,12 +68,14 @@ internal fun DeviceNameSettingsPage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            val deviceNameField = rememberKeptField("device-name", state.deviceNameDraft, onDraftChange)
             OutlinedTextField(
-                value = state.deviceNameDraft,
-                onValueChange = onDraftChange,
+                value = deviceNameField.value,
+                onValueChange = deviceNameField::change,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .keepFocusAcrossLayouts("device-name"),
                 singleLine = true,
                 label = { Text(stringRes("device_name_field_label")) },
                 supportingText = state.deviceNameError?.let { err ->

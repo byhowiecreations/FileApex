@@ -3,7 +3,6 @@ package com.fileapex.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -34,6 +33,7 @@ import com.fileapex.presentation.SettingsUiState
 import com.fileapex.push.ThisIphone
 import com.fileapex.ui.SettingsScreenLayoutMode
 import com.fileapex.ui.adaptive.FileApexPaneSectionHeader
+import com.fileapex.ui.rememberKeptScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
@@ -60,7 +60,7 @@ internal fun NotificationsSettingsPage(
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
         ) {
             FileApexPaneSectionHeader(title = stringRes("notifications"))
 
@@ -88,6 +88,7 @@ internal fun NotificationsSettingsPage(
                     )
                 }
             )
+            WatchAppRow()
 
             if (!com.fileapex.di.FileApexServices.isFdroidBuild) {
                 HorizontalDivider()

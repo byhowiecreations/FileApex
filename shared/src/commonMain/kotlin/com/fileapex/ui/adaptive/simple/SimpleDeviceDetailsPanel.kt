@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +47,7 @@ import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.presentation.DevicesViewModel
 import com.fileapex.ui.devices.rememberReachedByText
+import com.fileapex.ui.rememberKeptScroll
 
 @Composable
 internal fun SimpleDeviceDetailsPanel(
@@ -122,7 +122,7 @@ internal fun SimpleDeviceDetailsPanel(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberKeptScroll("device-panel")),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             DeviceDetailsSummaryCard(device = device, snapshot = snapshot, onRequestRename = onRequestRename)

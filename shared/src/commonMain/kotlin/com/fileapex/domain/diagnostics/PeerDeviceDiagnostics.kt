@@ -69,6 +69,17 @@ data class BatteryDiagnostics(
     /** AC, USB, Wireless, Discharging, Full, Not available, Unknown */
     val chargingState: String = "",
     val temperatureCelsius: Double? = null,
+    val lowPowerMode: Boolean = false,
+    /** The watches connected to this phone. Only a battery check asks them. */
+    val watches: List<WatchBatteryDiagnostics> = emptyList()
+)
+
+@Serializable
+data class WatchBatteryDiagnostics(
+    val name: String,
+    /** Null for a watch that did not answer. */
+    val levelPercent: Int? = null,
+    val chargingState: String = "",
     val lowPowerMode: Boolean = false
 )
 

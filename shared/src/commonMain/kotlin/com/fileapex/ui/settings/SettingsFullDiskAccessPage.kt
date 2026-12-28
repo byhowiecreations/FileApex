@@ -3,7 +3,6 @@ package com.fileapex.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,6 +20,7 @@ import com.fileapex.i18n.stringRes
 import com.fileapex.platform.isFullDiskAccessGranted
 import com.fileapex.platform.openFullDiskAccessSettings
 import com.fileapex.ui.SettingsScreenLayoutMode
+import com.fileapex.ui.rememberKeptScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -41,7 +41,7 @@ internal fun FullDiskAccessSettingsPage(
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
         ) {
             ListItem(
                 headlineContent = { Text(stringRes("full_disk_access"), softWrap = true) },

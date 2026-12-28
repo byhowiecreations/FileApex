@@ -17,11 +17,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -36,13 +33,15 @@ import com.fileapex.ui.ExplorerEntryIcons
 import com.fileapex.ui.ExplorerIcon
 import com.fileapex.ui.explorerIcon
 import com.fileapex.ui.formatBytes
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptScope
+import kotlinx.coroutines.launch
 
 /** What is in a zip, folder by folder, with Save for single files. Closing stops a save that still runs. */
 @Composable
 internal fun ZipBrowseDialog(item: RemoteFileItem, target: BrowseTarget?, onClose: () -> Unit) {
-    val scope = rememberCoroutineScope()
-    val zip = remember(item.id) { ZipBrowse.of(item, target, scope) }
-    LaunchedEffect(zip) { zip.load() }
+    val scope = rememberKeptScope()
+    val zip = rememberKept("zip", item.id) { ZipBrowse.of(item, target, scope).also { scope.launch { it.load() } } }
     val state by zip.state.collectAsState()
     AlertDialog(
         onDismissRequest = onClose,

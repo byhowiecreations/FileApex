@@ -32,7 +32,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -415,7 +414,7 @@ internal fun notificationsRowSummary(state: SettingsUiState): NotificationsRowSu
 @Composable
 internal fun SettingsQuitAppSection(onExitApp: (() -> Unit)?) {
     if (onExitApp == null) return
-    var confirmExit by remember { mutableStateOf(false) }
+    var confirmExit by rememberKept("confirm-exit") { mutableStateOf(false) }
     HorizontalDivider(
         modifier = Modifier.padding(vertical = 4.dp),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)

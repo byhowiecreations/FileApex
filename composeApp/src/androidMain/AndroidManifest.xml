@@ -91,7 +91,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:resizeableActivity="true"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|colorMode|keyboard|keyboardHidden|navigation|touchscreen|uiMode|fontScale"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -164,6 +164,7 @@
 
         <activity
             android:name=".ClipboardPushActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|colorMode|keyboard|keyboardHidden|navigation|touchscreen|uiMode|fontScale"
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -172,6 +173,7 @@
 
         <activity
             android:name=".BulletinShareActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|colorMode|keyboard|keyboardHidden|navigation|touchscreen|uiMode|fontScale"
             android:exported="true"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -302,6 +304,11 @@
             android:name="com.fileapex.platform.LocatorStopReceiver"
             android:exported="false" />
 
+        <!-- Reply on a Bulletin Board notification. Only this app sends it. -->
+        <receiver
+            android:name="com.fileapex.platform.NoteReplyReceiver"
+            android:exported="false" />
+
         <receiver
             android:name="com.fileapex.platform.ClipboardActionReceiver"
             android:exported="false">
@@ -335,6 +342,7 @@
 
         <activity
             android:name=".widget.BulletinQuickPostActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|colorMode|keyboard|keyboardHidden|navigation|touchscreen|uiMode|fontScale"
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -349,6 +357,7 @@
 
         <activity
             android:name=".widget.WidgetFilePickActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|colorMode|keyboard|keyboardHidden|navigation|touchscreen|uiMode|fontScale"
             android:exported="false"
             android:excludeFromRecents="true"
             android:taskAffinity=""
@@ -361,6 +370,7 @@
 
         <activity
             android:name=".widget.WidgetDevicePickActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|colorMode|keyboard|keyboardHidden|navigation|touchscreen|uiMode|fontScale"
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -374,6 +384,7 @@
 
         <activity
             android:name=".widget.WidgetBatteryPopupActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|colorMode|keyboard|keyboardHidden|navigation|touchscreen|uiMode|fontScale"
             android:exported="false"
             android:excludeFromRecents="true"
             android:noHistory="true"
@@ -387,6 +398,7 @@
 
         <activity
             android:name=".widget.WidgetConfigureActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|colorMode|keyboard|keyboardHidden|navigation|touchscreen|uiMode|fontScale"
             android:exported="true"
             android:excludeFromRecents="true"
             android:taskAffinity="">

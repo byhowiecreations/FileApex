@@ -32,6 +32,8 @@ import com.fileapex.data.files.RenameProblem
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.i18n.AppI18n
 import com.fileapex.i18n.stringRes
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptField
 import com.fileapex.util.TimeUtils
 
 /** New names for a selection, every one shown before anything is renamed. A clash or a bad name keeps Rename off. */
@@ -42,8 +44,8 @@ internal fun BulkRenameDialog(
     onDismiss: () -> Unit,
     onConfirm: (List<Pair<RemoteFileItem, String>>) -> Unit
 ) {
-    var find by remember { mutableStateOf("") }
-    var replacementField by remember { mutableStateOf(TextFieldValue()) }
+    var find by rememberKept("find") { mutableStateOf("") }
+    var replacementField by rememberKept("replacement") { mutableStateOf(TextFieldValue()) }
     val replacement = replacementField.text
     fun insert(part: String, focus: FocusManager) {
         val at = replacementField.selection
@@ -60,9 +62,10 @@ internal fun BulkRenameDialog(
             // Read in here: a dialog is a window with its own focus.
             val focus = LocalFocusManager.current
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val findField = rememberKeptField("find", find) { find = it }
                 OutlinedTextField(
-                    value = find,
-                    onValueChange = { find = it },
+                    value = findField.value,
+                    onValueChange = findField::change,
                     label = { Text(stringRes("bulk_rename_find")) },
                     supportingText = { Text(stringRes("bulk_rename_find_hint")) },
                     singleLine = true,

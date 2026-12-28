@@ -4,10 +4,8 @@ import com.fileapex.io.File
 import com.fileapex.data.settings.ExplorerGridSize
 import com.fileapex.data.settings.ExplorerSortMode
 import com.fileapex.data.settings.ExplorerViewMode
+import com.fileapex.ui.KeptWhile
 import com.fileapex.ui.SearchHost
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -61,6 +59,9 @@ import com.fileapex.ui.ExplorerViewModeToggle
 import com.fileapex.ui.NavDockPositionToggle
 import com.fileapex.ui.adaptive.JadedRaisedTile
 import com.fileapex.ui.explorerIcon
+import com.fileapex.ui.keepFocusAcrossLayouts
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptField
 import com.fileapex.ui.theme.KineticStyleLook
 import com.fileapex.ui.theme.fileApexTileTint
 import com.fileapex.ui.theme.isFileApexCleanCurved
@@ -82,12 +83,14 @@ internal fun ExplorerTopBarActions(
 ) {
     val jadedOrbital = LocalAppTheme.current.traits.orbitalHome &&
         LocalKineticStyle.current == KineticStyle.JADED_STEEL
-    var shareLinkPath by remember { mutableStateOf<String?>(null) }
-    shareLinkPath?.let { path ->
-        com.fileapex.drop.ui.GuestDropDialog(
-            file = File(path),
-            onDismiss = { shareLinkPath = null }
-        )
+    var shareLinkPath by rememberKept("selection-link") { mutableStateOf<String?>(null) }
+    KeptWhile("selection-link-dialog", shareLinkPath) {
+        shareLinkPath?.let { path ->
+            com.fileapex.drop.ui.GuestDropDialog(
+                file = File(path),
+                onDismiss = { shareLinkPath = null }
+            )
+        }
     }
     when {
         state.isSelectionMode -> {
@@ -277,10 +280,11 @@ internal fun ExplorerFilterBar(
                 searchPillModifier = searchPillModifier
             )
         } else {
+            val filterField = rememberKeptField("filter", query, onQueryChange)
             OutlinedTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                modifier = Modifier.weight(1f),
+                value = filterField.value,
+                onValueChange = filterField::change,
+                modifier = Modifier.weight(1f).keepFocusAcrossLayouts("filter"),
                 singleLine = true,
                 placeholder = { Text(stringRes(ExplorerFilterLabelPolicy.placeholderKey()), maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },

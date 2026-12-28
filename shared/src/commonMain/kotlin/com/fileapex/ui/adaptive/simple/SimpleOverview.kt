@@ -52,6 +52,7 @@ import com.fileapex.platform.OnboardingPermissionStep
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.presentation.DevicesViewModel
 import com.fileapex.ui.DemoModeBanner
+import com.fileapex.ui.KeptWhile
 import com.fileapex.ui.devices.ReachedByField
 import com.fileapex.ui.dnd.deviceFileDropTarget
 import com.fileapex.util.cancellableCatching
@@ -96,7 +97,9 @@ internal fun SimpleOverview(
         onPickShareLinkFile = { shareLinkFile = it },
         onFilesDropped = onFilesDropped
     )
-    shareLinkFile?.let { file -> GuestDropDialog(file = file, onDismiss = { shareLinkFile = null }) }
+    KeptWhile("link-dialog", shareLinkFile) {
+        shareLinkFile?.let { file -> GuestDropDialog(file = file, onDismiss = { shareLinkFile = null }) }
+    }
 
     val connected = active?.takeIf { it.online } ?: active ?: rows.firstOrNull()
     val details = state.deviceDetails?.takeIf { it.deviceId == connected?.deviceId }

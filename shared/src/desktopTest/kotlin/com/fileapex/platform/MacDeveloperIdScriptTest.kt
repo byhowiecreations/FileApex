@@ -13,7 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
-/** macos/scripts/sign_developer_id.sh: the Apple-signed copy of a Mac DMG, for people who do not have FileApex yet. */
+/** macos/scripts/sign_developer_id.sh: every Mac app and DMG carries the Apple Developer ID and can be notarized as it is. */
 class MacDeveloperIdScriptTest {
     private val script = File("../macos/scripts/sign_developer_id.sh").absolutePath
     private val work = Files.createTempDirectory("fileapex-devid").toFile()
@@ -32,17 +32,14 @@ class MacDeveloperIdScriptTest {
         return out
     }
 
-    private fun officialName(dmg: String) = sh(". '$script'; official_dmg_name '$dmg'").trim()
-
-    @Test fun anInstalledAppNeverPicksTheAppleSignedFile() {
-        assumeTrue(DesktopPlatformPaths.isMacOs())
-        val updateFiles = listOf("FileApex-v0.24.4-Silicon.dmg", "FileApex-v0.24.4-Intel.dmg")
-        val official = updateFiles.map(::officialName)
-        assertEquals(4, (official + updateFiles).toSet().size)
-        val assets = (official + updateFiles).map { GitHubReleaseAsset(it, "https://example.invalid/$it", 1L) }
+    @Test fun anInstalledAppFindsTheShippedFiles() {
+        val build = File("../composeApp/build.gradle.kts").readText()
+        val shipped = listOf("FileApex-v9.9.9-Silicon.dmg", "FileApex-v9.9.9-Intel.dmg")
+        shipped.forEach { assertTrue(it, build.contains("destName = \"" + it.replace("9.9.9", "\$fileapexVersionName") + "\"")) }
+        val assets = shipped.map { GitHubReleaseAsset(it, "https://example.invalid/$it", 1L) }
         for (order in listOf(assets, assets.reversed())) {
-            assertEquals(updateFiles[0], macAssetFor(order, wantsSilicon = true)?.name)
-            assertEquals(updateFiles[1], macAssetFor(order, wantsSilicon = false)?.name)
+            assertEquals(shipped[0], macAssetFor(order, wantsSilicon = true)?.name)
+            assertEquals(shipped[1], macAssetFor(order, wantsSilicon = false)?.name)
         }
     }
 
@@ -59,7 +56,7 @@ class MacDeveloperIdScriptTest {
         assertTrue(File(script).readText().contains(rule))
     }
 
-    @Test fun everyProgramInTheCopyIsSignedForNotarizationAndTheUpdateFileIsLeftAlone() {
+    @Test fun everyProgramInTheAppIsSignedForNotarization() {
         assumeTrue(DesktopPlatformPaths.isMacOs())
         val signing = File(work, "signing").also { it.mkdirs() }
         sh(
@@ -90,25 +87,17 @@ class MacDeveloperIdScriptTest {
         val jar = File(app, "Contents/app/native.jar").also { it.parentFile.mkdirs() }
         sh("mkdir -p '$work/jar/mac' && cd '$work/jar' && cp /usr/bin/true mac/libnative.jnilib && echo keep > note.txt && zip -qr '${jar.path}' .")
         sh("codesign --force --deep -s - '${app.path}'")
+        val identity = mapOf(
+            "FILEAPEX_DEVID_IDENTITY" to "FileApex Local Signing", "FILEAPEX_DEVID_KEYCHAIN" to "${signing.path}/fileapex-signing.keychain-db",
+            "FILEAPEX_DEVID_TIMESTAMP" to "none"
+        )
+        sh("'$script' '${app.path}'", identity)
         val dmg = File(work, "FileApex-v9.9.9-Silicon.dmg")
         sh("hdiutil create -quiet -volname FileApexDevIdTest -srcfolder '$work/image' -format UDZO '${dmg.path}'")
-        val before = sh("shasum -a 256 '${dmg.path}'")
-
-        val out = File(work, "current/notarize")
-        val copy = File(work, "copy/FileApex.app")
-        sh(
-            "'$script' '${dmg.path}' '${out.path}' '${copy.path}'",
-            mapOf(
-                "FILEAPEX_DEVID_IDENTITY" to "FileApex Local Signing", "FILEAPEX_DEVID_KEYCHAIN" to "${signing.path}/fileapex-signing.keychain-db",
-                "FILEAPEX_DEVID_TIMESTAMP" to "none"
-            )
-        )
-
-        assertEquals(before, sh("shasum -a 256 '${dmg.path}'"))
-        assertEquals(listOf(officialName(dmg.name)), out.list().orEmpty().toList())
-        sh("codesign --verify --strict '${out.path}/${officialName(dmg.name)}'")
+        sh("'$script' '${dmg.path}'", identity)
+        sh("codesign --verify --strict '${dmg.path}'")
         val mount = File(work, "mnt").also { it.mkdirs() }
-        sh("hdiutil attach '${out.path}/${officialName(dmg.name)}' -readonly -nobrowse -noautoopen -mountpoint '${mount.path}' -quiet")
+        sh("hdiutil attach '${dmg.path}' -readonly -nobrowse -noautoopen -mountpoint '${mount.path}' -quiet")
         try {
             val shipped = File(mount, "FileApex.app").path
             fun info(path: String) = sh("codesign -dvv '$path' 2>&1")
@@ -131,17 +120,26 @@ class MacDeveloperIdScriptTest {
         } finally {
             sh("hdiutil detach '${mount.path}' -quiet")
         }
-        sh("codesign --verify --deep --strict '${copy.path}'")
     }
 
-    @Test fun bothDmgTasksMakeTheAppleSignedCopyFromTheShippedFile() {
+    @Test fun anythingThatIsNoAppOrDmgIsRefused() {
+        assumeTrue(DesktopPlatformPaths.isMacOs())
+        val other = File(work, "notes.txt").also { it.writeText("x") }
+        sh("'$script' '${other.path}'", mapOf("FILEAPEX_DEVID_IDENTITY" to "nobody"), expectSuccess = false)
+        assertEquals("x", other.readText())
+    }
+
+    @Test fun everyMacBuildIsSignedByAppleBeforeItReachesCurrent() {
         val build = File("../composeApp/build.gradle.kts").readText()
-        for ((task, name) in listOf("packageSiliconDmg" to "Silicon", "packageIntelDmg" to "Intel")) {
+        for ((task, app) in listOf("packageSiliconApp" to "stagingApp", "packageSiliconDmg" to "stagingApp", "packageIntelDmg" to "intelApp")) {
             val body = build.substringAfter("tasks.register(\"$task\")").substringBefore("\ntasks.register(")
-            val shipped = body.indexOf("destName = \"FileApex-v\$fileapexVersionName-$name.dmg\"")
-            assertTrue(task, shipped >= 0 && body.indexOf("makeDeveloperIdDmg(") > shipped)
+            val signed = body.lastIndexOf("signWithDeveloperId($app)")
+            assertTrue(task, signed > body.lastIndexOf("finalizeMacAppSignature($app)") && signed < body.indexOf("moveToCurrent("))
+            if (task.endsWith("Dmg")) assertTrue(task, signed < body.indexOf("replaceAppInDmg("))
         }
-        val maker = build.substringAfter("fun Project.makeDeveloperIdDmg(").substringBefore("\n}")
-        assertTrue("the Apple-signed DMG goes beside the app for Apple", maker.contains("resolve(\"notarize\")"))
+        assertTrue("one place for finished Mac files", !build.contains("resolve(\"notarize"))
+        val move = build.substringAfter("fun Project.moveToCurrent(", "").substringBefore("\n}\n")
+        assertTrue("the app is moved as it was signed", move.isNotEmpty() && !move.contains("signMacApp"))
+        assertTrue("an app with another signature is refused", move.contains("requireDeveloperId(target)"))
     }
 }

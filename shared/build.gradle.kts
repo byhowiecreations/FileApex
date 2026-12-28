@@ -339,6 +339,10 @@ kotlin {
                 implementation(libs.androidx.credentials) // fdroid:remove
                 implementation(libs.androidx.credentials.play.services) // fdroid:remove
                 implementation(libs.google.id) // fdroid:remove
+                implementation(libs.play.services.wearable) // fdroid:remove
+                implementation(libs.androidx.wear.remote.interactions) // fdroid:remove
+                // Holds the type it returns. Firestore brings this version into the app; compiling needs to see it too.
+                compileOnly(libs.guava.android) // fdroid:remove
             }
         }
 

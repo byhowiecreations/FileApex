@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.filled.Settings
@@ -35,6 +34,9 @@ import com.fileapex.data.settings.UpdateCheckUnit
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.SettingsUiState
 import com.fileapex.ui.SettingsScreenLayoutMode
+import com.fileapex.ui.keepFocusAcrossLayouts
+import com.fileapex.ui.rememberKeptField
+import com.fileapex.ui.rememberKeptScroll
 import com.fileapex.update.rememberRequestInstallUnknownAppsPermission
 
 @Composable
@@ -66,7 +68,7 @@ internal fun CheckForUpdatesSettingsPage(
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
         ) {
             ListItem(
                 headlineContent = { Text(stringRes("enable_check_for_updates"), softWrap = true) },
@@ -193,20 +195,22 @@ private fun UpdateFrequencyRow(
                 }
             }
             UpdateCheckUnit.Hours -> {
+                val intervalField = rememberKeptField("interval", amountText, onAmountTextChange)
                 OutlinedTextField(
-                    value = amountText,
-                    onValueChange = onAmountTextChange,
-                    modifier = Modifier.width(112.dp),
+                    value = intervalField.value,
+                    onValueChange = intervalField::change,
+                    modifier = Modifier.width(112.dp).keepFocusAcrossLayouts("interval"),
                     singleLine = true,
                     label = { Text(stringRes("range_1_24")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
                 )
             }
             UpdateCheckUnit.Days -> {
+                val intervalField = rememberKeptField("interval", amountText, onAmountTextChange)
                 OutlinedTextField(
-                    value = amountText,
-                    onValueChange = onAmountTextChange,
-                    modifier = Modifier.width(112.dp),
+                    value = intervalField.value,
+                    onValueChange = intervalField::change,
+                    modifier = Modifier.width(112.dp).keepFocusAcrossLayouts("interval"),
                     singleLine = true,
                     label = { Text(stringRes("range_1_30")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)

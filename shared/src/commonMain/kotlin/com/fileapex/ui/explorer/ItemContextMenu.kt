@@ -2,7 +2,6 @@ package com.fileapex.ui.explorer
 
 import com.fileapex.cloud.currentPlatformLabel
 import com.fileapex.platform.PlatformFeatures
-import com.fileapex.io.File
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
@@ -14,8 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -26,11 +23,9 @@ import com.fileapex.data.settings.LocalAppTheme
 import com.fileapex.data.settings.LocalKineticStyle
 import com.fileapex.data.settings.traits
 import com.fileapex.di.FileApexServices
-import com.fileapex.drop.ui.GuestDropDialog
 import com.fileapex.drop.ui.guestLinkOffered
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.i18n.stringRes
-import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.explorer.ZipBrowse
 import com.fileapex.platform.installLocalPackage
 import com.fileapex.platform.isDesktopHost
@@ -64,13 +59,10 @@ internal fun ItemContextMenu(
     val mutations = LocalExplorerMutations.current
     val itemInspector = LocalExplorerItemInspector.current
     val browseTarget = LocalExplorerBrowseTarget.current
-    var infoOpen by remember { mutableStateOf(false) }
-    var checksumOpen by remember { mutableStateOf(false) }
-    var zipOpen by remember { mutableStateOf(false) }
-    var renameOpen by remember { mutableStateOf(false) }
-    var moveOpen by remember { mutableStateOf(false) }
-    var shareLinkOpen by remember { mutableStateOf(false) }
-    var remoteDeleteOpen by remember { mutableStateOf(false) }
+    var dialog by rememberItemDialog()
+    fun ask(kind: ItemDialogKind) {
+        dialog = item?.let { ItemDialog(kind, it, isRemoteTarget) }
+    }
     val traits = LocalAppTheme.current.traits
     val menuShape = themedMenuShape()
     val family = explorerIconFamily()
@@ -108,7 +100,7 @@ internal fun ItemContextMenu(
                 leadingIcon = { MenuGlyph(ExplorerIcon.Compress) },
                 onClick = {
                     onDismissRequest()
-                    zipOpen = true
+                    ask(ItemDialogKind.Zip)
                 }
             )
         }
@@ -127,7 +119,7 @@ internal fun ItemContextMenu(
                 leadingIcon = { MenuGlyph(ExplorerIcon.Move) },
                 onClick = {
                     onDismissRequest()
-                    moveOpen = true
+                    ask(ItemDialogKind.Move)
                 }
             )
         }
@@ -145,7 +137,7 @@ internal fun ItemContextMenu(
                 leadingIcon = { MenuGlyph(ExplorerIcon.SendTo) },
                 onClick = {
                     onDismissRequest()
-                    shareLinkOpen = true
+                    ask(ItemDialogKind.ShareLink)
                 }
             )
         }
@@ -176,7 +168,7 @@ internal fun ItemContextMenu(
                 leadingIcon = { MenuGlyph(ExplorerIcon.Rename) },
                 onClick = {
                     onDismissRequest()
-                    renameOpen = true
+                    ask(ItemDialogKind.Rename)
                 }
             )
         }
@@ -200,7 +192,7 @@ internal fun ItemContextMenu(
                     if (itemInspector != null && browseTarget != null) {
                         itemInspector(item, isRemoteTarget, browseTarget, photosAlbum, onSendToDevice)
                     } else {
-                        infoOpen = true
+                        ask(ItemDialogKind.Info)
                     }
                 }
             )
@@ -211,7 +203,7 @@ internal fun ItemContextMenu(
                 leadingIcon = { MenuGlyph(ExplorerIcon.Info) },
                 onClick = {
                     onDismissRequest()
-                    checksumOpen = true
+                    ask(ItemDialogKind.Checksum)
                 }
             )
         }
@@ -224,25 +216,10 @@ internal fun ItemContextMenu(
                 onClick = {
                     onDismissRequest()
                     // Local deletes go to the trash and can be undone; a remote one is confirmed first.
-                    if (isRemoteTarget) remoteDeleteOpen = true else mutations.delete(item)
+                    if (isRemoteTarget) ask(ItemDialogKind.RemoteDelete) else mutations.delete(item)
                 }
             )
         }
-    }
-    if (shareLinkOpen && item != null) {
-        GuestDropDialog(File(item.absolutePath), onDismiss = { shareLinkOpen = false })
-    }
-    if (remoteDeleteOpen && item != null && mutations != null) {
-        RemoteDeleteConfirm(item.name, onDismiss = { remoteDeleteOpen = false }, onConfirm = { remoteDeleteOpen = false; mutations.delete(item) })
-    }
-    if (moveOpen && item != null && mutations != null) {
-        MoveToFolderDialog(item, item.name, onDismiss = { moveOpen = false }) { mutations.move(item, it) }
-    }
-    if (infoOpen && item != null) ItemInfoDialog(item, local, photosAlbum, (browseTarget as? BrowseTarget.Remote)?.displayName) { infoOpen = false }
-    if (zipOpen && item != null) ZipBrowseDialog(item, browseTarget) { zipOpen = false }
-    if (checksumOpen && item != null) ItemChecksumDialog(item) { checksumOpen = false }
-    if (renameOpen && item != null && mutations != null) {
-        RenameItemDialog(item, onDismiss = { renameOpen = false }) { name -> renameOpen = false; mutations.rename(item, name) }
     }
 }
 

@@ -1,5 +1,6 @@
 package com.fileapex.ui.settings
 
+import com.fileapex.ui.keepFocusAcrossLayouts
 import com.fileapex.ui.motion.FileApexMotion
 import com.fileapex.ui.motion.LocalReducedMotion
 import com.fileapex.ui.SettingsScreenLayoutMode
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -34,7 +34,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +56,9 @@ import com.fileapex.tailscale.TAILSCALE_ADMIN_KEYS_URL
 import com.fileapex.tailscale.TailscaleNodeRuntime
 import com.fileapex.tailscale.TailscalePhase
 import com.fileapex.tailscale.TailscaleUiState
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptField
+import com.fileapex.ui.rememberKeptScroll
 import com.fileapex.ui.theme.settingsCardShape
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -68,8 +70,8 @@ internal fun TailscaleSettingsPage(
     onBack: () -> Unit
 ) {
     val link by TailscaleNodeRuntime.state.collectAsState()
-    var draft by rememberSaveable(link.authKey) { mutableStateOf(link.authKey) }
-    var advancedOpen by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberKept("draft", link.authKey) { mutableStateOf(link.authKey) }
+    var advancedOpen by rememberKept("advanced-open") { mutableStateOf(false) }
     val shape = settingsCardShape()
     val switchUnlocked = link.configurationSaved || link.enabled ||
         link.phase == TailscalePhase.Up ||
@@ -89,7 +91,7 @@ internal fun TailscaleSettingsPage(
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Card(
@@ -332,10 +334,11 @@ private fun TailscaleAdvancedSection(
                     )
                 }
                 Spacer(modifier = Modifier.height(12.dp))
+                val authKeyField = rememberKeptField("auth-key", draft, onDraftChange)
                 OutlinedTextField(
-                    value = draft,
-                    onValueChange = onDraftChange,
-                    modifier = Modifier.fillMaxWidth(),
+                    value = authKeyField.value,
+                    onValueChange = authKeyField::change,
+                    modifier = Modifier.fillMaxWidth().keepFocusAcrossLayouts("auth-key"),
                     singleLine = true,
                     label = { Text(stringRes("tailscale_authkey")) },
                     placeholder = { Text(stringRes("tailscale_authkey_hint")) },

@@ -32,7 +32,9 @@ import com.fileapex.platform.shareLocalFiles
 import com.fileapex.platform.showInSystemFileManager
 import com.fileapex.presentation.explorer.ExplorerMutationActions
 import com.fileapex.ui.FolderPickerDialog
+import com.fileapex.ui.KeptWhile
 import com.fileapex.ui.formatBytes
+import com.fileapex.ui.rememberKept
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -50,8 +52,8 @@ internal fun ExplorerSelectionMoreMenu(selected: List<RemoteFileItem>, mutations
     )
     if (actions.isEmpty()) return
     var open by remember { mutableStateOf(false) }
-    var moving by remember { mutableStateOf(false) }
-    var measuring by remember { mutableStateOf<List<String>?>(null) }
+    var moving by rememberKept("selection-move") { mutableStateOf(false) }
+    var measuring by rememberKept("selection-info") { mutableStateOf<List<String>?>(null) }
     Box {
         IconButton(onClick = { open = true }) {
             Icon(Icons.Filled.MoreVert, contentDescription = stringRes("more_actions"))
@@ -73,8 +75,10 @@ internal fun ExplorerSelectionMoreMenu(selected: List<RemoteFileItem>, mutations
             }
         }
     }
-    if (moving) {
-        MoveToFolderDialog(selected.first(), AppI18n.plural("items_count", selected.size), onDismiss = { moving = false }, mutations::moveSelected)
+    KeptWhile("selection-move-dialog", moving.takeIf { it }) {
+        if (moving) {
+            MoveToFolderDialog(selected.first(), AppI18n.plural("items_count", selected.size), onDismiss = { moving = false }, mutations::moveSelected)
+        }
     }
     measuring?.let { paths -> SelectionInfoDialog(paths) { measuring = null } }
 }

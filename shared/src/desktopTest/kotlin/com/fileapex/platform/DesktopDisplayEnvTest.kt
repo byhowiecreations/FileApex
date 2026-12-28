@@ -7,6 +7,15 @@ import org.junit.Test
 
 /** The window opens inside the service, so it needs the display of whoever asked for it, not what the service started with. */
 class DesktopDisplayEnvTest {
+    /** KDE does not wrap X11 windows; without its hint Java ignores every resize of the window the service opens. */
+    @Test
+    fun theWindowManagerHintForJavaGoesAlongWithTheDisplay() {
+        val desktop = mapOf("DISPLAY" to ":0", "_JAVA_AWT_WM_NONREPARENTING" to "1")
+        val set = mutableMapOf<String, String>()
+        DesktopDisplayEnv.apply(DesktopDisplayEnv.capture(desktop::get), current = { null }) { name, value -> set[name] = value }
+        assertEquals(desktop, set)
+    }
+
     @Test
     fun captureKeepsOnlyTheDisplayVariablesWithSaneValues() {
         val env = mapOf(

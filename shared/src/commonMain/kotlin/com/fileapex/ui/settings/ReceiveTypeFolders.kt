@@ -16,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -25,14 +24,16 @@ import com.fileapex.i18n.stringRes
 import com.fileapex.platform.ReceiveFolder
 import com.fileapex.platform.StorageCategory
 import com.fileapex.ui.FolderPickerDialog
+import com.fileapex.ui.KeptWhile
 import com.fileapex.ui.label
+import com.fileapex.ui.rememberKept
 
 /** One row per file type: where received files of that type go, whichever device sent them. */
 @Composable
 internal fun ReceiveTypeFolders(sharing: SharingSettingsStore) {
     val folders by sharing.receiveTypeFolders.collectAsState()
     val mediaToDcim by sharing.saveMediaToDcim.collectAsState()
-    var picking by remember { mutableStateOf<StorageCategory?>(null) }
+    var picking by rememberKept("type-pick") { mutableStateOf<StorageCategory?>(null) }
     Column {
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
         Text(
@@ -74,16 +75,18 @@ internal fun ReceiveTypeFolders(sharing: SharingSettingsStore) {
             )
         }
     }
-    picking?.let { type ->
-        FolderPickerDialog(
-            startPath = folders[type].orEmpty(),
-            title = stringRes("receive_type_choose", type.label()),
-            confirmLabel = stringRes("receive_folder_use"),
-            onPick = { path ->
-                sharing.setReceiveTypeFolder(type, path)
-                picking = null
-            },
-            onDismiss = { picking = null }
-        )
+    KeptWhile("type-picker", picking) {
+        picking?.let { type ->
+            FolderPickerDialog(
+                startPath = folders[type].orEmpty(),
+                title = stringRes("receive_type_choose", type.label()),
+                confirmLabel = stringRes("receive_folder_use"),
+                onPick = { path ->
+                    sharing.setReceiveTypeFolder(type, path)
+                    picking = null
+                },
+                onDismiss = { picking = null }
+            )
+        }
     }
 }

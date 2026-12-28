@@ -85,7 +85,7 @@ class NoteRepository {
     }
 
     suspend fun addNote(note: NoteRecord): Boolean {
-        val named = note.copy(sourceDeviceName = resolveSenderName(note))
+        val named = note.copy(sourceDeviceName = BulletinSenderPolicy.senderOf(note))
         val bulletin = bulletinRepository
         if (bulletin != null) {
             if (bulletin.isTombstoned(named.noteId)) return false
@@ -122,12 +122,13 @@ class NoteRepository {
         attachmentPath: String? = null,
         attachmentFileName: String? = null,
         attachmentSizeBytes: Long = 0L,
-        assignedNoteId: String? = null
+        assignedNoteId: String? = null,
+        senderName: String? = null
     ): NoteRecord = withContext(Dispatchers.IO) {
         val bulletin = bulletinRepository
         val syncEngine = bulletinSyncEngine
         if (bulletin != null && syncEngine != null) {
-            val message = bulletin.ingestComposed(content.trim(), attachmentPath, attachmentFileName, assignedNoteId)
+            val message = bulletin.ingestComposed(content.trim(), attachmentPath, attachmentFileName, assignedNoteId, senderName)
             syncEngine.publishMessage(message)
             return@withContext mutex.withLock {
                 _notes.value.firstOrNull { it.noteId == message.id }
@@ -500,7 +501,7 @@ class NoteRepository {
             return
         }
         notifiedNoteIds += note.noteId
-        val sender = resolveSenderName(note)
+        val sender = BulletinSenderPolicy.senderOf(note)
         val critical = NoteNotifyPolicy.isCriticalBulletin(preview, note.contentType)
         cancellableCatching("NoteRepository maybeNotifyIncoming") {
             com.fileapex.platform.notifyNoteReceived(
@@ -512,14 +513,9 @@ class NoteRepository {
         }
     }
 
-    private suspend fun resolveSenderName(note: NoteRecord): String {
-        if (note.isMine) return note.sourceDeviceName
-        return BulletinSenderPolicy.displayName(note.sourceDeviceId, note.sourceDeviceName)
-    }
-
     private suspend fun resolveNoteForDisplay(note: NoteRecord): NoteRecord {
         if (note.isMine) return note
-        val displayName = resolveSenderName(note)
+        val displayName = BulletinSenderPolicy.senderOf(note)
         val content = if (note.contentType == BulletinContentType.BATTERY_LOW) {
             note.content
         } else {

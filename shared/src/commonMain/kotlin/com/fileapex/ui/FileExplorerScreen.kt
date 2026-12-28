@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -84,7 +85,7 @@ fun FileExplorerScreen(
 ) {
     // A friend's Send shows this device's files here; the first screen for them claims the request and becomes a picker.
     val sendRequest by FriendSendSession.pending.collectAsState()
-    var friendSend by remember(target.deviceId) { mutableStateOf<FriendSendTarget?>(null) }
+    var friendSend by rememberKept("$viewModelKey-friend-send", target.deviceId) { mutableStateOf<FriendSendTarget?>(null) }
     val canPick = target is BrowseTarget.Local && onPickFiles == null && viewModelKey == target.deviceId
     LaunchedEffect(sendRequest, canPick) {
         val request = sendRequest
@@ -106,39 +107,41 @@ fun FileExplorerScreen(
             onDispose {}
         }
     }
-    val explorer = rememberExplorerScope(
-        ExplorerInputs(
-            target = target,
-            onBack = onBack,
-            titleOverride = picking?.let { "${stringRes("friends_send_file")}: ${it.name}" } ?: titleOverride,
-            embeddedInCompactShell = embeddedInCompactShell,
-            onOpenTransferQueue = onOpenTransferQueue,
-            onRegisterRefresh = onRegisterRefresh,
-            onRegisterHeaderCommands = onRegisterHeaderCommands,
-            onExitApp = onExitApp,
-            paneId = paneId,
-            hostSplit = hostSplit && picking == null,
-            layoutExpanded = layoutExpanded,
-            paneLabel = paneLabel,
-            secondaryTarget = secondaryTarget,
-            readyDevices = readyDevices,
-            onSelectSecondaryLocal = onSelectSecondaryLocal,
-            onSelectSecondaryDevice = onSelectSecondaryDevice,
-            viewModelKey = if (picking != null) "friend-file-pick" else viewModelKey,
-            showTopBar = showTopBar,
-            filterBarLeading = filterBarLeading,
-            onDropBoxFiles = onDropBoxFiles,
-            onPickFiles = if (picking == null) onPickFiles else { paths ->
-                FriendsHub.queueSend(picking.key, paths)
-                friendSend = null
-                onBack()
-            },
-            onSwitchPrimaryPeer = onSwitchPrimaryPeer,
-            viewModel = if (picking != null) viewModel(key = "friend-file-pick") { ExplorerViewModel(target) } else viewModel
+    CompositionLocalProvider(LocalKeptState provides rememberKept("explorer-$viewModelKey", target.deviceId) { KeptState() }) {
+        val explorer = rememberExplorerScope(
+            ExplorerInputs(
+                target = target,
+                onBack = onBack,
+                titleOverride = picking?.let { "${stringRes("friends_send_file")}: ${it.name}" } ?: titleOverride,
+                embeddedInCompactShell = embeddedInCompactShell,
+                onOpenTransferQueue = onOpenTransferQueue,
+                onRegisterRefresh = onRegisterRefresh,
+                onRegisterHeaderCommands = onRegisterHeaderCommands,
+                onExitApp = onExitApp,
+                paneId = paneId,
+                hostSplit = hostSplit && picking == null,
+                layoutExpanded = layoutExpanded,
+                paneLabel = paneLabel,
+                secondaryTarget = secondaryTarget,
+                readyDevices = readyDevices,
+                onSelectSecondaryLocal = onSelectSecondaryLocal,
+                onSelectSecondaryDevice = onSelectSecondaryDevice,
+                viewModelKey = if (picking != null) "friend-file-pick" else viewModelKey,
+                showTopBar = showTopBar,
+                filterBarLeading = filterBarLeading,
+                onDropBoxFiles = onDropBoxFiles,
+                onPickFiles = if (picking == null) onPickFiles else { paths ->
+                    FriendsHub.queueSend(picking.key, paths)
+                    friendSend = null
+                    onBack()
+                },
+                onSwitchPrimaryPeer = onSwitchPrimaryPeer,
+                viewModel = if (picking != null) viewModel(key = "friend-file-pick") { ExplorerViewModel(target) } else viewModel
+            )
         )
-    )
-    explorer.ExplorerEffects()
-    explorer.ExplorerProvidedContent()
+        explorer.ExplorerEffects()
+        explorer.ExplorerProvidedContent()
+    }
 }
 
 

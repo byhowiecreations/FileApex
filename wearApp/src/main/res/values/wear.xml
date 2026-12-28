@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- How the phone app sees that the watch app is installed. Read by Google Play services by its name. -->
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>fileapex_watch</item>
+    </string-array>
+</resources>

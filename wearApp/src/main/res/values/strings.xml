@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">FileApex</string>
+    <string name="board">Bulletin Board</string>
+    <string name="new_note">New note</string>
+    <string name="note_hint">Speak or type</string>
+    <string name="ring_device">Ring a device</string>
+    <string name="no_posts">No posts yet</string>
+    <string name="phone_away">Your phone is out of reach, or FileApex on it needs an update.</string>
+    <string name="try_again">Try again</string>
+    <string name="not_sent">Not sent: %1$s</string>
+    <string name="send_again">Send again</string>
+    <string name="posted">Posted</string>
+    <string name="not_saved">Not saved. Try again.</string>
+    <string name="ringing">%1$s is ringing</string>
+    <string name="ring_failed">Could not reach %1$s</string>
+    <string name="no_devices">No paired phone or tablet</string>
+    <string name="offline">Offline</string>
+    <string name="unread_none">Nothing new</string>
+    <string name="unread_count">Unread: %1$d</string>
+    <string name="unread">Unread</string>
+    <string name="list_progress">%1$d of %2$d done</string>
+    <string name="tile_description">Unread posts and a new note</string>
+</resources>

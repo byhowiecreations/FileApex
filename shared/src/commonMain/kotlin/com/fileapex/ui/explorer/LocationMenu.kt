@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -83,6 +82,7 @@ import com.fileapex.platform.openPhotosOrExplain
 import com.fileapex.platform.formatHostFileSize
 import com.fileapex.platform.localPathInfo
 import com.fileapex.platform.usesDesktopFileSelection
+import com.fileapex.ui.rememberKept
 import com.fileapex.ui.theme.CarouselPalette
 import com.fileapex.ui.theme.fileApexAccent
 import com.fileapex.data.settings.AppTheme
@@ -115,8 +115,8 @@ internal fun ExplorerLocationMenu(
     val settings = FileApexServices.settings.locationMenu
     val shape = themedMenuShape()
     var open by remember { mutableStateOf(false) }
-    var managing by remember { mutableStateOf(false) }
-    var photosRefused by remember { mutableStateOf(false) }
+    var managing by rememberKept("places-manage") { mutableStateOf(false) }
+    var photosRefused by rememberKept("photos-refused") { mutableStateOf(false) }
     val peer = rememberPeer(target)
     val local = target is BrowseTarget.Local
     val deviceIsPhone = if (local) !usesDesktopFileSelection() else LocationMenuModel.isPhonePlatform(peer?.platform.orEmpty())

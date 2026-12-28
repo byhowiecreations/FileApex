@@ -6,6 +6,7 @@ import com.fileapex.di.FileApexServices
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.LazyListState
@@ -75,6 +76,7 @@ internal fun ExplorerContentPane(
     isLoading: Boolean = false,
     loadingFolderPath: String? = null,
     listPadding: PaddingValues,
+    scrollMemory: ExplorerScrollMemory,
     modifier: Modifier,
     onNavigateUp: () -> Unit,
     onDirectoryClick: (RemoteFileItem) -> Unit,
@@ -89,7 +91,6 @@ internal fun ExplorerContentPane(
     onDownloadItem: (RemoteFileItem) -> Unit,
     details: ExplorerDetails? = null
 ) {
-    val scrollMemory = remember { ExplorerScrollMemory() }
     when (viewMode) {
         ExplorerViewMode.List, ExplorerViewMode.Split -> ExplorerListContent(
             canNavigateUp = canNavigateUp,
@@ -186,7 +187,7 @@ private fun ExplorerListContent(
         if (details != null) ExplorerDetailsHeader(details, leadingInset = if (isSelectionMode) 108.dp else 68.dp)
         LazyColumn(
             modifier = Modifier.weight(1f, fill = false),
-            state = rememberFolderListState(scrollMemory),
+            state = rememberFolderListState(scrollMemory, if (canNavigateUp) 1 else 0),
             contentPadding = listPadding
         ) {
             if (canNavigateUp) {
@@ -283,7 +284,7 @@ private fun ExplorerGridContent(
     val gridSize by FileApexServices.settings.explorer.gridSize.collectAsState()
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = gridSize.minCellDp.dp),
-        state = rememberFolderGridState(scrollMemory),
+        state = rememberFolderGridState(scrollMemory, if (canNavigateUp) 1 else 0),
         modifier = modifier.listingDropChrome(),
         contentPadding = if (jadedGrid) {
             PaddingValues(
@@ -439,24 +440,30 @@ internal fun EmptyHint(text: String) {
     EmptyState(icon = Icons.Filled.FolderOpen, title = text, modifier = Modifier.padding(vertical = 24.dp))
 }
 
-/** Starts where the shown folder was left and records the place when the listing moves to another folder. */
+/** Starts where the shown folder was left and records the place when the listing moves to another folder or layout. */
 @Composable
-private fun rememberFolderListState(memory: ExplorerScrollMemory): LazyListState {
+private fun rememberFolderListState(memory: ExplorerScrollMemory, rowsAbove: Int): LazyListState {
     // The drop parent is the folder this listing shows.
     val path = LocalDropParentPath.current
-    val state = remember(path) { memory.restore(path).let { LazyListState(it.index, it.offset) } }
-    DisposableEffect(state) {
-        onDispose { memory.save(path, ExplorerScrollMemory.Position(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)) }
-    }
+    val state = remember(path) { memory.restore(path, rowsAbove).let { LazyListState(it.index, it.offset) } }
+    KeepFolderPosition(memory, path, state) { ExplorerScrollMemory.Position(state.firstVisibleItemIndex - rowsAbove, state.firstVisibleItemScrollOffset) }
     return state
 }
 
 @Composable
-private fun rememberFolderGridState(memory: ExplorerScrollMemory): LazyGridState {
+private fun rememberFolderGridState(memory: ExplorerScrollMemory, rowsAbove: Int): LazyGridState {
     val path = LocalDropParentPath.current
-    val state = remember(path) { memory.restore(path).let { LazyGridState(it.index, it.offset) } }
-    DisposableEffect(state) {
-        onDispose { memory.save(path, ExplorerScrollMemory.Position(state.firstVisibleItemIndex, state.firstVisibleItemScrollOffset)) }
-    }
+    val state = remember(path) { memory.restore(path, rowsAbove).let { LazyGridState(it.index, it.offset) } }
+    KeepFolderPosition(memory, path, state) { ExplorerScrollMemory.Position(state.firstVisibleItemIndex - rowsAbove, state.firstVisibleItemScrollOffset) }
     return state
+}
+
+@Composable
+private fun KeepFolderPosition(memory: ExplorerScrollMemory, path: String, state: Any, position: () -> ExplorerScrollMemory.Position) {
+    val current by rememberUpdatedState(position)
+    DisposableEffect(state) {
+        val read = { current() }
+        memory.show(path, read)
+        onDispose { memory.leave(path, read) }
+    }
 }

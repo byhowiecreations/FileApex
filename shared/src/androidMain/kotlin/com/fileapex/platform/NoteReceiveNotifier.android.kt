@@ -74,6 +74,7 @@ actual fun notifyNoteReceived(
             com.fileapex.i18n.AppI18n.t("open"),
             openIntent
         )
+        .addAction(noteReplyAction(noteNotifierContext, noteId))
         .setAutoCancel(true)
         .setCategory(NotificationCompat.CATEGORY_MESSAGE)
         .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -186,7 +187,7 @@ private fun matchesRetract(
     previews: Set<String>
 ): Boolean {
     val extras = notification.extras
-    val extraId = extras.getString(EXTRA_NOTE_ID).orEmpty()
+    val extraId = noteIdOf(notification)
     if (extraId.isNotBlank() && extraId in noteIds) return true
     val extraPreview = extras.getString(EXTRA_NOTE_PREVIEW).orEmpty()
     val text = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
@@ -195,6 +196,9 @@ private fun matchesRetract(
         preview == extraPreview || preview == text || preview == big
     }
 }
+
+internal fun noteIdOf(notification: Notification): String =
+    notification.extras.getString(EXTRA_NOTE_ID).orEmpty()
 
 private fun candidateNotificationIds(key: String): List<Int> {
     var hash = key.hashCode()

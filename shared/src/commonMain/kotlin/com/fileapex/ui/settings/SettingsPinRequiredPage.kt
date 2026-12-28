@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -30,6 +29,9 @@ import com.fileapex.data.settings.PinIdleTimeout
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.SettingsUiState
 import com.fileapex.ui.SettingsScreenLayoutMode
+import com.fileapex.ui.keepFocusAcrossLayouts
+import com.fileapex.ui.rememberKeptField
+import com.fileapex.ui.rememberKeptScroll
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,7 +54,7 @@ internal fun PinRequiredSettingsPage(
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
         ) {
             ListItem(
                 headlineContent = { Text(stringRes("require_pin"), softWrap = true) },
@@ -67,12 +69,14 @@ internal fun PinRequiredSettingsPage(
                 }
             )
             if (state.pinRequiredEnabled) {
+                val devicePinField = rememberKeptField("device-pin", state.devicePin, onPinChange)
                 OutlinedTextField(
-                    value = state.devicePin,
-                    onValueChange = onPinChange,
+                    value = devicePinField.value,
+                    onValueChange = devicePinField::change,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .keepFocusAcrossLayouts("device-pin"),
                     singleLine = true,
                     label = { Text(stringRes("device_pin")) },
                     supportingText = state.pinError?.let { err ->

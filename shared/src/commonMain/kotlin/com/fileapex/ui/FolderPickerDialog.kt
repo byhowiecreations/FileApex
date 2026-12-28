@@ -45,7 +45,7 @@ internal fun FolderPickerDialog(
     onDismiss: () -> Unit,
 ) {
     val root = remember { defaultStorageRoot().trimEnd('/') }
-    var path by remember { mutableStateOf(startPath.ifBlank { root }) }
+    var path by rememberKept("picker-path") { mutableStateOf(startPath.ifBlank { root }) }
     var folders by remember { mutableStateOf<List<RemoteFileItem>>(emptyList()) }
     var drives by remember { mutableStateOf<List<com.fileapex.platform.StorageVolume>>(emptyList()) }
     LaunchedEffect(Unit) { drives = withContext(Dispatchers.IO) { com.fileapex.platform.listStorageVolumes() } }

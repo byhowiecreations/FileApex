@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -32,6 +31,8 @@ import com.fileapex.platform.rememberGoogleSignInLauncher
 import com.fileapex.presentation.SettingsUiState
 import com.fileapex.ui.adaptive.FileApexPaneSectionHeader
 import com.fileapex.ui.dialogs.GoogleDrivePermissionDialog
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptScroll
 
 internal fun googleAccountSubtitle(state: SettingsUiState): String {
     if (!state.googleAccountLinkEnabled) return AppI18n.t("google_unlinked")
@@ -54,7 +55,7 @@ internal fun DriveRelaySettingsSection(
     onPurgeNow: () -> Unit
 ) {
     val launchDriveAuth = rememberGoogleDriveAuthLauncher(onResult = onDriveAuthResult)
-    var showDrivePermission by remember { mutableStateOf(false) }
+    var showDrivePermission by rememberKept("drive-permission") { mutableStateOf(false) }
     var relayLimitExpanded by remember { mutableStateOf(false) }
     val relayOn = state.googleDriveRelayEnabled && GoogleDriveAuth.hasGrant()
 
@@ -219,7 +220,7 @@ internal fun GoogleAccountSettingsPage(
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
         ) {
             ListItem(
                 headlineContent = { Text(stringRes("link_google_account"), softWrap = true) },

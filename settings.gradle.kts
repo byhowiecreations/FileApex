@@ -101,5 +101,7 @@ dependencyResolutionManagement {
 
 include(":shared")
 include(":composeApp")
+// The Wear OS app needs Google Play services, so the F-Droid build does not know it.
+if (!fileapexFdroid) include(":wearApp") // fdroid:remove
 // The iOS host only exists on a Mac: Xcode and the Apple SDKs are needed to build it.
 if (System.getProperty("os.name").lowercase().contains("mac")) include(":iosApp")

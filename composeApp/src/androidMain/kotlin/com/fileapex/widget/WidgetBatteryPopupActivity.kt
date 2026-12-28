@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -44,7 +45,9 @@ import com.fileapex.domain.widget.CachedBatteryReading
 import com.fileapex.i18n.AppI18n
 import com.fileapex.platform.BriefToast
 import com.fileapex.platform.FileApexAndroidBootstrap
+import com.fileapex.presentation.BatteryStatusItem
 import com.fileapex.presentation.devices.PeerBatteryFetch
+import com.fileapex.presentation.devices.watchBatteryItems
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +64,11 @@ class WidgetBatteryPopupActivity : ComponentActivity() {
 
     private sealed interface DeviceBatteryRowState {
         data object Loading : DeviceBatteryRowState
-        data class Ready(val levelPercent: Int, val chargingState: String) : DeviceBatteryRowState
+        data class Ready(
+            val levelPercent: Int,
+            val chargingState: String,
+            val watches: List<BatteryStatusItem> = emptyList()
+        ) : DeviceBatteryRowState
         data object Unavailable : DeviceBatteryRowState
     }
 
@@ -118,7 +125,8 @@ class WidgetBatteryPopupActivity : ComponentActivity() {
                                     withContext(Dispatchers.Main) {
                                         rowStates[device.deviceId] = DeviceBatteryRowState.Ready(
                                             levelPercent = pct,
-                                            chargingState = diag.chargingState
+                                            chargingState = diag.chargingState,
+                                            watches = watchBatteryItems(device.deviceId, diag)
                                         )
                                     }
                                 } else {
@@ -212,16 +220,7 @@ class WidgetBatteryPopupActivity : ComponentActivity() {
                                                 )
                                             }
                                             is DeviceBatteryRowState.Ready -> {
-                                                val label = if (state.chargingState.isNotBlank()) {
-                                                    AppI18n.t("widget_battery_charging_fmt", state.levelPercent, state.chargingState)
-                                                } else {
-                                                    AppI18n.t("widget_battery_pct_only", state.levelPercent)
-                                                }
-                                                Text(
-                                                    text = label,
-                                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = Color(0xFF38BDF8)
-                                                )
+                                                BatteryLevelText(state.levelPercent, state.chargingState)
                                             }
                                             DeviceBatteryRowState.Unavailable -> {
                                                 Text(
@@ -232,6 +231,7 @@ class WidgetBatteryPopupActivity : ComponentActivity() {
                                             }
                                         }
                                     }
+                                    (state as? DeviceBatteryRowState.Ready)?.watches?.forEach { WatchBatteryRow(it) }
                                 }
                             }
                             Row(
@@ -252,6 +252,41 @@ class WidgetBatteryPopupActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BatteryLevelText(levelPercent: Int, chargingState: String) {
+    Text(
+        text = if (chargingState.isNotBlank()) {
+            AppI18n.t("widget_battery_charging_fmt", levelPercent, chargingState)
+        } else {
+            AppI18n.t("widget_battery_pct_only", levelPercent)
+        },
+        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+        color = Color(0xFF38BDF8)
+    )
+}
+
+/** A watch under its phone. */
+@Composable
+private fun WatchBatteryRow(watch: BatteryStatusItem) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(text = watch.deviceName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        val level = watch.levelPercent
+        if (level != null) {
+            BatteryLevelText(level, watch.chargingState)
+        } else {
+            Text(
+                text = "---",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

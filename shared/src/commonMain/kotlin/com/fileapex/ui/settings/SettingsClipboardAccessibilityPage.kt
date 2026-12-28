@@ -3,7 +3,6 @@ package com.fileapex.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -26,6 +25,7 @@ import com.fileapex.platform.ClipboardShizukuPolicy
 import com.fileapex.presentation.SettingsUiState
 import com.fileapex.ui.ClipboardAccessibilityBanner
 import com.fileapex.ui.SettingsScreenLayoutMode
+import com.fileapex.ui.rememberKeptScroll
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -48,7 +48,7 @@ internal fun ClipboardAccessibilityPage(
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
         ) {
             ListItem(
                 headlineContent = { Text(stringRes("accessibility"), softWrap = true) },

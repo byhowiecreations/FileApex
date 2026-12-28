@@ -335,6 +335,7 @@ internal fun ColumnScope.ExplorerPanes(
                         onDownloadItem = viewModel::downloadItem,
                         contentBottomPadding = if (showCopyFabs) ExplorerFabMode.ColumnClearance else 24.dp,
                         contentDropPath = state.currentPath,
+                        scrollMemory = scrollMemory,
                         modifier = Modifier.weight(1f).fillMaxWidth().then(notes.explorerKeys())
                     )
                 }
@@ -461,6 +462,7 @@ internal fun ColumnScope.ExplorerSingleFolderView(notes: ExplorerScope, breadcru
             onDownloadItem = viewModel::downloadItem,
             contentBottomPadding = if (showCopyFabs) ExplorerFabMode.ColumnClearance else 24.dp,
             contentDropPath = state.currentPath,
+            scrollMemory = scrollMemory,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()

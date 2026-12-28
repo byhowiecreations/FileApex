@@ -1596,6 +1596,11 @@ Toca el hub central (+) para emparejar</string>
     <string name="notif_disclosure_body_many">FileApex leerá las notificaciones de las apps que elijas, incluido el texto de mensajes y correos, y las enviará cifradas de extremo a extremo al dispositivo que elijas. No se guardan ni se envían a ningún servidor, y no se comparte nada hasta que lo actives. Puedes desactivarlo en cualquier momento.</string>
     <string name="notif_disclosure_accept">Aceptar y continuar</string>
     <string name="notif_disclosure_decline">No, gracias</string>
+    <string name="watch_app_title">Tablón en tu reloj</string>
+    <string name="watch_app_desc">Lee publicaciones, marca listas y dicta notas desde el reloj. Instala FileApex en él desde Google Play.</string>
+    <string name="watch_app_install">Instalar</string>
+    <string name="watch_app_opened">Mira tu reloj para terminar.</string>
+    <string name="watch_app_failed">No se pudo abrir Google Play en el reloj.</string>
     <string name="notif_reply_hint">Responder</string>
     <string name="notif_reply_failed">No se pudo enviar. Es posible que la notificación se haya borrado en el teléfono.</string>
     <string name="notif_you">Tú</string>

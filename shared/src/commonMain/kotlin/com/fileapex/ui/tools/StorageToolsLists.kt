@@ -67,6 +67,8 @@ import com.fileapex.ui.ageChoices
 import com.fileapex.ui.explorer.FavoriteMark
 import com.fileapex.ui.explorer.ItemContextMenu
 import com.fileapex.ui.explorerIcon
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptList
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -194,8 +196,8 @@ internal fun FileListPage(
     onError: (String?) -> Unit,
     header: @Composable () -> Unit = {},
 ) {
-    var selected by remember(files) { mutableStateOf(emptySet<String>()) }
-    var working by remember { mutableStateOf(false) }
+    var selected by rememberKept("selected", files) { mutableStateOf(emptySet<String>()) }
+    var working by rememberKept("working") { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         header()
         if (files.isEmpty()) {
@@ -216,7 +218,7 @@ internal fun FileListPage(
                 selected = if (selected.size == files.size) emptySet() else files.map { it.path }.toSet()
             }) { Text(stringRes("storage_select_all")) }
         }
-        LazyColumn(Modifier.weight(1f)) {
+        LazyColumn(Modifier.weight(1f), rememberKeptList("list")) {
             items(files, key = { it.path }) { file ->
                 val checked = file.path in selected
                 FileRow(file, checked, selected.isNotEmpty()) {
@@ -246,7 +248,7 @@ internal fun CleanupPage(
     onTrashed: (Set<String>) -> Unit,
     onError: (String?) -> Unit,
 ) {
-    var days by remember { mutableStateOf(DEFAULT_STALE_DAYS) }
+    var days by rememberKept("days") { mutableStateOf(DEFAULT_STALE_DAYS) }
     val files = remember(scan, kind, days) { staleFiles(scan.everything, kind, days, currentTimeMillis()) }
     FileListPage(files, scope, onTrashed, onError) {
         Row(
@@ -281,8 +283,8 @@ internal fun DuplicatesPage(
         EmptyState(icon = Icons.Filled.ContentCopy, title = stringRes("storage_duplicates_none"), modifier = Modifier.fillMaxSize())
         return
     }
-    var selected by remember(groups) { mutableStateOf(emptySet<String>()) }
-    var working by remember { mutableStateOf(false) }
+    var selected by rememberKept("selected", groups) { mutableStateOf(emptySet<String>()) }
+    var working by rememberKept("working") { mutableStateOf(false) }
     val all = remember(groups) { groups.flatMap { it.files } }
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -300,7 +302,7 @@ internal fun DuplicatesPage(
                 selected = groups.flatMap { it.files.drop(1) }.map { it.path }.toSet()
             }) { Text(stringRes("storage_keep_oldest")) }
         }
-        LazyColumn(Modifier.weight(1f)) {
+        LazyColumn(Modifier.weight(1f), rememberKeptList("list")) {
             groups.forEach { group ->
                 item(key = "header-${group.files.first().path}") {
                     Text(
@@ -373,7 +375,7 @@ internal fun FolderSizesPage(
             EmptyState(icon = Icons.Filled.FolderOpen, title = stringRes("storage_empty_list"), modifier = Modifier.fillMaxSize())
             return@Column
         }
-        LazyColumn(Modifier.weight(1f)) {
+        LazyColumn(Modifier.weight(1f), rememberKeptList("list")) {
             items(children, key = { it.path }) { folder ->
                 val share = if (total <= 0L) 0f else (folder.bytes.toFloat() / total).coerceIn(0f, 1f)
                 Column(

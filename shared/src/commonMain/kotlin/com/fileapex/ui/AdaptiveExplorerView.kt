@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.model.RemoteFileItem
+import com.fileapex.presentation.explorer.ExplorerScrollMemory
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.horizontalResizePointerIcon
 import com.fileapex.platform.usesDesktopFileSelection
@@ -107,7 +108,8 @@ fun AdaptiveExplorerView(
     contentDropPath: String = "",
     sortMode: ExplorerSortMode? = null,
     onSortModeChange: (ExplorerSortMode) -> Unit = {},
-    sortReversed: Boolean = false
+    sortReversed: Boolean = false,
+    scrollMemory: ExplorerScrollMemory = remember { ExplorerScrollMemory() }
 ) {
     val listPadding = PaddingValues(bottom = contentBottomPadding)
     val contentParent = contentDropPath.ifBlank { selectedFolderPath ?: panePath }
@@ -130,16 +132,13 @@ fun AdaptiveExplorerView(
             val split = rememberExplorerSplit(panePath, paneDirectories, totalWidthPx, viewMode, sortMode, onSortModeChange, sortReversed)
             val splitFraction = split.fraction
             val tableDetails = split.details
-            var isDraggingDivider by remember { mutableStateOf(false) }
-            val dividerInteraction = remember { MutableInteractionSource() }
-            val isHovered by dividerInteraction.collectIsHoveredAsState()
-
             val ink = explorerInk()
             Row(modifier = Modifier.fillMaxSize()) {
                 val leftPaneModifier = explorerLeftPaneModifier(ink, splitFraction, contentBottomPadding)
                 CompositionLocalProvider(LocalDropParentPath provides panePath) {
                 Column(modifier = leftPaneModifier) {
                 LazyColumn(
+                    state = rememberKeptList("folder-pane", panePath),
                     modifier = Modifier.weight(1f).fillMaxWidth().listingDropChrome(),
                     contentPadding = if (ink.jadedGlyphs) PaddingValues(0.dp) else listPadding
                 ) {
@@ -183,48 +182,7 @@ fun AdaptiveExplorerView(
                 }
                 }
                 }
-                Box(
-                    modifier = Modifier
-                        .width(if (ink.jadedGlyphs) 14.dp else 10.dp)
-                        .fillMaxHeight()
-                        .hoverable(dividerInteraction)
-                        .pointerHoverIcon(horizontalResizePointerIcon())
-                        .pointerInput(totalWidthPx) {
-                            detectHorizontalDragGestures(
-                                onDragStart = {
-                                    isDraggingDivider = true
-                                    split.takeOverFromAutoFit()
-                                },
-                                onDragEnd = {
-                                    isDraggingDivider = false
-                                    FileApexServices.settings.explorer.setSplitFraction(FileApexServices.settings.explorer.splitFraction.value)
-                                },
-                                onDragCancel = {
-                                    isDraggingDivider = false
-                                    FileApexServices.settings.explorer.setSplitFraction(FileApexServices.settings.explorer.splitFraction.value)
-                                }
-                            ) { change, dragAmount ->
-                                change.consume()
-                                if (totalWidthPx > 0f) {
-                                    val current = FileApexServices.settings.explorer.splitFraction.value
-                                    val deltaFraction = dragAmount / totalWidthPx
-                                    FileApexServices.settings.explorer.setSplitFraction(current + deltaFraction, persist = false)
-                                }
-                            }
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    VerticalDivider(
-                        thickness = if (isHovered || isDraggingDivider) 2.dp else 1.dp,
-                        color = when {
-                            ink.jadedGlyphs && !isHovered && !isDraggingDivider -> Color.Transparent
-                            isHovered || isDraggingDivider ->
-                                if (ink.styledKinetic) ink.accent else fileApexAccent()
-                            ink.styledKinetic -> ink.divider
-                            else -> MaterialTheme.colorScheme.outlineVariant
-                        }
-                    )
-                }
+                ExplorerPaneDivider(split, ink, totalWidthPx)
                 CompositionLocalProvider(LocalDropParentPath provides contentParent) {
                 ExplorerContentPane(
                     viewMode = viewMode,
@@ -245,6 +203,7 @@ fun AdaptiveExplorerView(
                     isLoading = isLoading,
                     loadingFolderPath = loadingFolderPath,
                     listPadding = listPadding,
+                    scrollMemory = scrollMemory,
                     modifier = Modifier
                         .weight(1f - splitFraction)
                         .fillMaxHeight(),
@@ -294,6 +253,7 @@ fun AdaptiveExplorerView(
         isLoading = isLoading,
         loadingFolderPath = loadingFolderPath,
         listPadding = listPadding,
+        scrollMemory = scrollMemory,
         modifier = modifier.fillMaxSize(),
         onNavigateUp = onNavigateUp,
         onDirectoryClick = onContentDirectoryClick,
@@ -307,6 +267,56 @@ fun AdaptiveExplorerView(
         onSendItemToDevice = onSendItemToDevice,
         onDownloadItem = onDownloadItem
     )
+    }
+}
+
+/** The draggable line between the folder pane and the listing. */
+@Composable
+private fun ExplorerPaneDivider(split: ExplorerSplit, ink: ExplorerInk, totalWidthPx: Float) {
+    var isDraggingDivider by remember { mutableStateOf(false) }
+    val dividerInteraction = remember { MutableInteractionSource() }
+    val isHovered by dividerInteraction.collectIsHoveredAsState()
+    Box(
+        modifier = Modifier
+            .width(if (ink.jadedGlyphs) 14.dp else 10.dp)
+            .fillMaxHeight()
+            .hoverable(dividerInteraction)
+            .pointerHoverIcon(horizontalResizePointerIcon())
+            .pointerInput(totalWidthPx) {
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        isDraggingDivider = true
+                        split.takeOverFromAutoFit()
+                    },
+                    onDragEnd = {
+                        isDraggingDivider = false
+                        FileApexServices.settings.explorer.setSplitFraction(FileApexServices.settings.explorer.splitFraction.value)
+                    },
+                    onDragCancel = {
+                        isDraggingDivider = false
+                        FileApexServices.settings.explorer.setSplitFraction(FileApexServices.settings.explorer.splitFraction.value)
+                    }
+                ) { change, dragAmount ->
+                    change.consume()
+                    if (totalWidthPx > 0f) {
+                        val current = FileApexServices.settings.explorer.splitFraction.value
+                        val deltaFraction = dragAmount / totalWidthPx
+                        FileApexServices.settings.explorer.setSplitFraction(current + deltaFraction, persist = false)
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        VerticalDivider(
+            thickness = if (isHovered || isDraggingDivider) 2.dp else 1.dp,
+            color = when {
+                ink.jadedGlyphs && !isHovered && !isDraggingDivider -> Color.Transparent
+                isHovered || isDraggingDivider ->
+                    if (ink.styledKinetic) ink.accent else fileApexAccent()
+                ink.styledKinetic -> ink.divider
+                else -> MaterialTheme.colorScheme.outlineVariant
+            }
+        )
     }
 }
 

@@ -179,45 +179,21 @@ internal fun ColumnScope.SimpleHomeAdaptiveLayout(
             Modifier
         }
 
-        if (useSidePanels) {
-            SimpleSidePanelsContent(
-                navPosition = navPosition,
-                hideNavBar = hideNavBar,
-                leftDrawerOpen = leftDrawerOpen,
-                rightPanelOpen = rightPanelOpen && (inspectedFile != null || inspectedDevice != null),
-                destination = destination,
-                centerClickDismissMod = centerClickDismissMod,
-                drawerBody = drawerBody,
-                rightPanelBody = rightPanelBody,
-                rail = rail,
-                onSelect = onSelect,
-                onOpenTransferQueue = onOpenTransferQueue,
-                content = content
-            )
-        } else {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    val contentFade = if (SimpleShellFadePolicy.fadeOuterContent(destination)) Modifier.fadeBottomEdge() else Modifier
-                    Box(modifier = Modifier.fillMaxSize().then(contentFade)) {
-                        CompositionLocalProvider(LocalShowsTransferBanner provides true) { content() }
-                    }
-                    Column(Modifier.align(Alignment.TopCenter)) {
-                        com.fileapex.ui.TlsUnavailableBanner()
-                        com.fileapex.ui.LocalNetworkBanner()
-                    }
-                    LiveTransferBanner(
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                        onOpenTransferQueue = onOpenTransferQueue
-                    )
-                }
-                if (!hideNavBar && navPosition == DesktopNavPosition.Bottom) {
-                    SimpleCompactBottom(
-                        destination = destination,
-                        onSelect = onSelect
-                    )
-                }
-            }
-        }
+        SimpleShellColumns(
+            sidePanels = useSidePanels,
+            navPosition = navPosition,
+            hideNavBar = hideNavBar,
+            leftDrawerOpen = leftDrawerOpen,
+            rightPanelOpen = rightPanelOpen && (inspectedFile != null || inspectedDevice != null),
+            destination = destination,
+            centerClickDismissMod = centerClickDismissMod,
+            drawerBody = drawerBody,
+            rightPanelBody = rightPanelBody,
+            rail = rail,
+            onSelect = onSelect,
+            onOpenTransferQueue = onOpenTransferQueue,
+            content = content
+        )
 
         if (!useSidePanels) {
             SimpleBottomSheetHost(
@@ -282,8 +258,10 @@ private fun BoxScope.SimpleBottomSheetHost(
     }
 }
 
+/** One tree for the phone and wide layouts: [content] keeps its place, and with it everything open in it, when only the sides change. */
 @Composable
-private fun SimpleSidePanelsContent(
+private fun SimpleShellColumns(
+    sidePanels: Boolean,
     navPosition: DesktopNavPosition,
     hideNavBar: Boolean,
     leftDrawerOpen: Boolean,
@@ -299,8 +277,8 @@ private fun SimpleSidePanelsContent(
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (navPosition == DesktopNavPosition.Left && !hideNavBar) rail()
-            AnimatedVisibility(
+            if (sidePanels && navPosition == DesktopNavPosition.Left && !hideNavBar) rail()
+            if (sidePanels) AnimatedVisibility(
                 visible = leftDrawerOpen,
                 enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
                 exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut()
@@ -324,7 +302,7 @@ private fun SimpleSidePanelsContent(
                     onOpenTransferQueue = onOpenTransferQueue
                 )
             }
-            AnimatedVisibility(
+            if (sidePanels) AnimatedVisibility(
                 visible = rightPanelOpen,
                 enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(),
                 exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut()
@@ -334,7 +312,7 @@ private fun SimpleSidePanelsContent(
                     rightPanelBody(Modifier.width(320.dp))
                 }
             }
-            if (navPosition == DesktopNavPosition.Right && !hideNavBar) rail()
+            if (sidePanels && navPosition == DesktopNavPosition.Right && !hideNavBar) rail()
         }
         if (navPosition == DesktopNavPosition.Bottom && !hideNavBar) {
             SimpleCompactBottom(

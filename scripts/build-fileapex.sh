@@ -11,6 +11,7 @@
 
 PROJECT_DIR="${FILEAPEX_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 BUILD_DIR="$PROJECT_DIR/composeApp/build"
+WEAR_BUILD_DIR="$PROJECT_DIR/wearApp/build"
 CURRENT_DIR="$PROJECT_DIR/current"
 
 SKIPPED=64
@@ -380,6 +381,9 @@ cleanup_build_dir() {
         size="$(du -sh "$BUILD_DIR" 2>/dev/null | cut -f1)"
         rm -rf "$BUILD_DIR" && ok "deleted composeApp/build (freed ${size// /})"
     fi
+    if [[ -d "$WEAR_BUILD_DIR" ]]; then
+        rm -rf "$WEAR_BUILD_DIR" && ok "deleted wearApp/build"
+    fi
     verify_shipped_app
 }
 
@@ -387,8 +391,8 @@ show_current() {
     echo ""
     echo "  ${BOLD}Shipped files in current/${RESET}"
     local f any=0
-    for f in "$CURRENT_DIR"/* "$CURRENT_DIR"/notarize/*; do
-        [[ -e "$f" && "$f" != "$CURRENT_DIR/notarize" ]] || continue
+    for f in "$CURRENT_DIR"/*; do
+        [[ -e "$f" ]] || continue
         any=1
         printf "   • %-44s %s\n" "${f#"$CURRENT_DIR/"}" "$(du -sh "$f" 2>/dev/null | cut -f1 | tr -d ' ')"
     done
@@ -546,7 +550,7 @@ execute_build() {
             fi
             ;;
     esac
-    case "$*" in *bundlePlayRelease*) preflight_play || { after_build "" 1; return 1; } ;; esac
+    case "$*" in *bundlePlayRelease*|*shipWearBundle*) preflight_play || { after_build "" 1; return 1; } ;; esac
     NEEDS_SIGNING=1
     build_needs_signing "$@" || NEEDS_SIGNING=0
     local subtitle="./gradlew $*"
@@ -560,7 +564,7 @@ run_tests() {
     local step_args status=0
     step "Unit tests and compile of every target (nothing is built for release)"
     for step_args in \
-        ":shared:desktopTest :shared:testDebugUnitTest :composeApp:compileKotlinDesktop :composeApp:compileGithubDebugKotlinAndroid :composeApp:compilePlayDebugKotlinAndroid" \
+        ":shared:desktopTest :shared:testDebugUnitTest :wearApp:testDebugUnitTest :composeApp:compileKotlinDesktop :composeApp:compileGithubDebugKotlinAndroid :composeApp:compilePlayDebugKotlinAndroid" \
         ":composeApp:compileFdroidDebugKotlinAndroid"; do
         echo ">>> ./gradlew --console=plain $step_args"
         # shellcheck disable=SC2086
@@ -829,7 +833,7 @@ run_remote_signed() { # MAC|ANDROID version branch
     local t="$1" version="$2" branch="$3" remote_tmp label flag
     local host dir dir_rel key remote expected files=() fargs="" f n local_sha remote_sha
     case "$t" in
-        MAC) label=Mac; flag=-mac; files=("FileApex-v$version-Silicon.dmg" "FileApex-v$version-Intel.dmg" "notarize/FileApex-v$version-Mac-M-series.dmg" "notarize/FileApex-v$version-Mac-x86.dmg") ;;
+        MAC) label=Mac; flag=-mac; files=("FileApex-v$version-Silicon.dmg" "FileApex-v$version-Intel.dmg") ;;
         *) label=Android; flag=-android; files=("FileApex-v$version.apk" "FileApex-v$version-armeabi-v7a.apk" "FileApex-v$version-release.aab") ;;
     esac
     host="$(config_get "${t}_HOST")"; dir="$(config_get "${t}_DIR")"; key="$(key_path "$t")"
@@ -1009,7 +1013,7 @@ run_complete_all_platforms() {
         if [[ "$android" == local ]]; then
             run_gradle_steps \
                 "shipGithubRelease packageBothDmg verifyReleaseSigning verifyReleaseApkSigned :verifyGitExecutableScripts" \
-                ":composeApp:bundlePlayRelease -PbundleBuild=true" || mac_status=$?
+                ":composeApp:bundlePlayRelease :wearApp:shipWearBundle -PbundleBuild=true" || mac_status=$?
         else
             run_gradle_steps "packageBothDmg :verifyGitExecutableScripts" || mac_status=$?
         fi
@@ -1018,7 +1022,7 @@ run_complete_all_platforms() {
         if [[ "$android" == local ]]; then
             run_gradle_steps \
                 "shipGithubRelease verifyReleaseSigning verifyReleaseApkSigned" \
-                ":composeApp:bundlePlayRelease -PbundleBuild=true" || and_status=$?
+                ":composeApp:bundlePlayRelease :wearApp:shipWearBundle -PbundleBuild=true" || and_status=$?
         fi
     fi
     [[ "$android" == off ]] && echo "Android release steps skipped: not set up (add them with -machines)."
@@ -1209,19 +1213,19 @@ ios_xcode_profiles() {
     return 0
 }
 
-# Apple's check of the Apple-signed Mac files. The login for it is the notarytool profile "fileapex-notary" in the keychain.
+# Apple's check of the Mac files in current/. The login for it is the notarytool profile "fileapex-notary" in the keychain.
 notarize_mac() (
-    local version file upload work answer files folder="$CURRENT_DIR/notarize"
+    local version file upload work answer files=()
     version="$(get_version)"
     [[ -n "$version" ]] || { fail "no version in version.md"; return 1; }
-    files=("$folder/FileApex-v$version-Mac-M-series.dmg" "$folder/FileApex-v$version-Mac-x86.dmg" "$folder/FileApex.app")
+    for file in "$CURRENT_DIR/FileApex-v$version-Silicon.dmg" "$CURRENT_DIR/FileApex-v$version-Intel.dmg" "$CURRENT_DIR/FileApex.app"; do
+        if [[ -e "$file" ]]; then files+=("$file"); fi
+    done
+    ((${#files[@]})) || { fail "No Mac app or DMG in current/ for version $version"; return 1; }
     xcrun notarytool history --keychain-profile fileapex-notary >/dev/null 2>&1 || {
         fail "Apple did not accept the saved login. Save it once with: xcrun notarytool store-credentials fileapex-notary"; return 1; }
     work="$(mktemp -d "${TMPDIR:-/tmp}/fileapex-notarize.XXXXXX")"
     trap 'rm -rf "$work"' EXIT
-    for file in "${files[@]}"; do
-        [[ -e "$file" ]] || { fail "Missing ${file#"$PROJECT_DIR/"}: build it with -mac first"; return 1; }
-    done
     for file in "${files[@]}"; do
         step "Sending $(basename "$file") to Apple and waiting for the answer"
         upload="$file"
@@ -1285,15 +1289,16 @@ Usage: $(basename "$0") [flag ...]
 With no arguments, launches the interactive build menu.
 With one or more flags, runs the requested build(s) directly and exits:
 
-  -mac              Build the Mac DMGs (Silicon + Intel), each also as an Apple-signed copy
-  -notarize         Send the Apple-signed DMGs and app in current/notarize/ to Apple, wait, and attach the approval
+  -mac              Build the Mac DMGs (Silicon + Intel) and the Silicon app
+  -notarize         Send the Mac DMGs and app in current/ to Apple, wait, and attach the approval
   -mac-app          Build Mac Silicon .app bundle only
   -silicon          Build Mac Silicon DMG
   -intel            Build Mac Intel DMG
   -android          Build both Android targets (GitHub APK + Play AAB)
   -github, -apk     Build GitHub APKs (64-bit + armeabi-v7a)
   -github-debug     Build debug GitHub APKs with the Android debug key (no keystore needed)
-  -aab, -play       Build Play Store bundle (.aab)
+  -aab, -play       Build the Play Store bundles (.aab), phone and watch
+  -wear, -watch     Build the Wear OS app: APK for a test on a watch, and the bundle for the Wear OS track on Play
   -quick            Build Quick Test (GitHub APK + Mac Silicon .app)
   -full             Build Full Mac + Android release (DMGs + GitHub APKs + Play AAB)
   -complete, -all   Build every platform this setup can reach (Mac and Android here or on a Mac over SSH, Windows, Linux)
@@ -1948,10 +1953,10 @@ main_menu() {
                     "GitHub APK" "Play Store bundle (AAB)" "Both (GitHub APK + Play AAB)" "GitHub debug APK (no keystore)" "← Back"
                 case "$MENU_CHOICE" in
                     1) execute_build "GitHub APK" ":composeApp:shipGithubRelease" ;;
-                    2) execute_build "Play Store AAB" ":composeApp:bundlePlayRelease -PbundleBuild=true" ;;
+                    2) execute_build "Play Store AAB" ":composeApp:bundlePlayRelease :wearApp:shipWearBundle -PbundleBuild=true" ;;
                     3) execute_build "Android (GitHub APK + Play AAB)" \
                         ":composeApp:shipGithubRelease" \
-                        ":composeApp:bundlePlayRelease -PbundleBuild=true" ;;
+                        ":composeApp:bundlePlayRelease :wearApp:shipWearBundle -PbundleBuild=true" ;;
                     4) execute_build "GitHub debug APK" ":composeApp:assembleGithubDebug" ;;
                 esac
                 ;;
@@ -1962,7 +1967,7 @@ main_menu() {
             4)
                 execute_build "Full Build (Mac + Android)" \
                     "shipGithubRelease packageBothDmg verifyReleaseSigning verifyReleaseApkSigned :verifyGitExecutableScripts" \
-                    ":composeApp:bundlePlayRelease -PbundleBuild=true"
+                    ":composeApp:bundlePlayRelease :wearApp:shipWearBundle -PbundleBuild=true"
                 ;;
             5)
                 execute_complete_build
@@ -2077,7 +2082,7 @@ if (($# > 0)); then
             -android|android)
                 execute_build "Android (GitHub APK + Play AAB)" \
                     ":composeApp:shipGithubRelease" \
-                    ":composeApp:bundlePlayRelease -PbundleBuild=true" || exit $?
+                    ":composeApp:bundlePlayRelease :wearApp:shipWearBundle -PbundleBuild=true" || exit $?
                 ;;
             -github|github|-apk|apk)
                 execute_build "GitHub APK" ":composeApp:shipGithubRelease" || exit $?
@@ -2086,7 +2091,10 @@ if (($# > 0)); then
                 execute_build "GitHub debug APK" ":composeApp:assembleGithubDebug" || exit $?
                 ;;
             -aab|aab|-play|play)
-                execute_build "Play Store AAB" ":composeApp:bundlePlayRelease -PbundleBuild=true" || exit $?
+                execute_build "Play Store AAB" ":composeApp:bundlePlayRelease :wearApp:shipWearBundle -PbundleBuild=true" || exit $?
+                ;;
+            -wear|wear|-watch|watch)
+                execute_build "Wear OS app (APK + Play bundle)" ":wearApp:shipWearRelease :wearApp:shipWearBundle -PbundleBuild=true" || exit $?
                 ;;
             -quick|quick)
                 execute_build "Quick Test (GitHub APK + Silicon .app)" \
@@ -2095,7 +2103,7 @@ if (($# > 0)); then
             -full|full)
                 execute_build "Full Build (Mac + Android)" \
                     "shipGithubRelease packageBothDmg verifyReleaseSigning verifyReleaseApkSigned :verifyGitExecutableScripts" \
-                    ":composeApp:bundlePlayRelease -PbundleBuild=true" || exit $?
+                    ":composeApp:bundlePlayRelease :wearApp:shipWearBundle -PbundleBuild=true" || exit $?
                 ;;
             -test|test)
                 run_tests || exit $?

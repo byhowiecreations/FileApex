@@ -310,11 +310,13 @@ private fun SingleFileShareLinkRow(payload: IncomingSharePayload, eligible: Bool
         null
     } ?: return
     var shareLinkTarget by remember { mutableStateOf<File?>(null) }
-    shareLinkTarget?.let { targetFile ->
-        com.fileapex.drop.ui.GuestDropDialog(
-            file = targetFile,
-            onDismiss = { shareLinkTarget = null }
-        )
+    KeptWhile("link-dialog", shareLinkTarget) {
+        shareLinkTarget?.let { targetFile ->
+            com.fileapex.drop.ui.GuestDropDialog(
+                file = targetFile,
+                onDismiss = { shareLinkTarget = null }
+            )
+        }
     }
     Card(
         modifier = Modifier

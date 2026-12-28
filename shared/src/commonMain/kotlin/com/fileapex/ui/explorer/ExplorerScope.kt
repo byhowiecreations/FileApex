@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.fileapex.ui.rememberKept
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -38,7 +39,7 @@ internal class ExplorerScope(val inputs: ExplorerInputs, val live: ExplorerLive,
 
 @Composable
 internal fun rememberExplorerScope(inputs: ExplorerInputs): ExplorerScope {
-    val live = remember { ExplorerLive() }
+    val live = rememberKept("live") { ExplorerLive() }
     with(inputs) {
         val state by viewModel.uiState.collectAsState()
     val toolsAvailable = ExplorerToolsPolicy.isToolsAvailable(
@@ -70,15 +71,15 @@ internal fun rememberExplorerScope(inputs: ExplorerInputs): ExplorerScope {
         val photosRoot = com.fileapex.platform.ExternalFolders.access?.photosRoot
         val inPhotos = target is BrowseTarget.Local && photosRoot != null && com.fileapex.util.PathUtils.isWithinRoot(com.fileapex.util.PathUtils.normalize(state.currentPath), photosRoot)
         // A library reads newest first until the owner picks another order there; the folder sort stays theirs everywhere else.
-        var photosSort by remember { mutableStateOf(ExplorerSort(ExplorerSortMode.Date)) }
+        var photosSort by rememberKept("photos-sort") { mutableStateOf(ExplorerSort(ExplorerSortMode.Date)) }
         val sort = if (inPhotos) photosSort else savedSort
         val showHiddenSetting by FileApexServices.settings.explorer.showHidden.collectAsState()
         val gridSize by FileApexServices.settings.explorer.gridSize.collectAsState()
         val includeHidden = target is BrowseTarget.Local && showHiddenSetting
-        val filterQueryState = remember(state.currentPath) { mutableStateOf("") }
+        val filterQueryState = rememberKept("filter", state.currentPath) { mutableStateOf("") }
         val filterQuery by filterQueryState
         val canSearchSubfolders = target is BrowseTarget.Local
-        val searchSubfoldersState = remember(state.currentPath) { mutableStateOf(false) }
+        val searchSubfoldersState = rememberKept("subfolders", state.currentPath) { mutableStateOf(false) }
         val searchSubfolders by searchSubfoldersState
         val recursiveListing by produceState<LocalSearchListing?>(
             initialValue = null,
@@ -97,7 +98,7 @@ internal fun rememberExplorerScope(inputs: ExplorerInputs): ExplorerScope {
                 null
             }
         }
-    val typeFilterState = remember(state.currentPath) { mutableStateOf<StorageCategory?>(null) }
+    val typeFilterState = rememberKept("type", state.currentPath) { mutableStateOf<StorageCategory?>(null) }
     val typeFilter by typeFilterState
     val visibleDirectories = remember(state.contentDirectories, filterQuery, sort, recursiveListing, typeFilter) {
         if (typeFilter != null) emptyList()
@@ -128,8 +129,8 @@ internal fun rememberExplorerScope(inputs: ExplorerInputs): ExplorerScope {
             typeChips = typeChips,
             gridSize = gridSize.takeIf { state.viewMode == ExplorerViewMode.Grid },
             onGridSizeChange = FileApexServices.settings.explorer::setGridSize,
-            newFolderNameState = remember { mutableStateOf(null) },
-            renameRequestState = remember { mutableStateOf(emptyList()) },
+            newFolderNameState = rememberKept("new-folder") { mutableStateOf(null) },
+            renameRequestState = rememberKept("rename") { mutableStateOf(emptyList()) },
             searchHost = remember { com.fileapex.ui.SearchHost() }
         )
         return ExplorerScope(inputs, live, frame)

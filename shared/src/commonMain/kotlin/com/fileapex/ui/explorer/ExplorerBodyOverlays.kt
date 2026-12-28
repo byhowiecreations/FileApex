@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fileapex.i18n.stringRes
 import com.fileapex.presentation.ExplorerActionCopy
+import com.fileapex.ui.KeptWhile
 import com.fileapex.ui.theme.KineticStyleLook
 
 @Composable
@@ -74,21 +75,25 @@ internal fun ExplorerScope.ExplorerBodyOverlays() {
             }
         }
         NameConflictDialog(viewModel.mutations.conflicts)
-        if (frame.renameRequest.size > 1) {
-            BulkRenameDialog(
-                items = frame.renameRequest,
-                taken = (state.contentDirectories + state.contentFiles).mapTo(HashSet()) { it.name },
-                onDismiss = { frame.renameRequest = emptyList() },
-                onConfirm = { wanted ->
+        ItemDialogHost()
+        // Closing empties the request, which drops what was typed.
+        KeptWhile("rename-dialog", frame.renameRequest) {
+            if (frame.renameRequest.size > 1) {
+                BulkRenameDialog(
+                    items = frame.renameRequest,
+                    taken = (state.contentDirectories + state.contentFiles).mapTo(HashSet()) { it.name },
+                    onDismiss = { frame.renameRequest = emptyList() },
+                    onConfirm = { wanted ->
+                        frame.renameRequest = emptyList()
+                        viewModel.mutations.renameItems(wanted)
+                    }
+                )
+            }
+            frame.renameRequest.singleOrNull()?.let { item ->
+                RenameItemDialog(item, onDismiss = { frame.renameRequest = emptyList() }) { name ->
                     frame.renameRequest = emptyList()
-                    viewModel.mutations.renameItems(wanted)
+                    viewModel.renameItem(item, name)
                 }
-            )
-        }
-        frame.renameRequest.singleOrNull()?.let { item ->
-            RenameItemDialog(item, onDismiss = { frame.renameRequest = emptyList() }) { name ->
-                frame.renameRequest = emptyList()
-                viewModel.renameItem(item, name)
             }
         }
     } } }

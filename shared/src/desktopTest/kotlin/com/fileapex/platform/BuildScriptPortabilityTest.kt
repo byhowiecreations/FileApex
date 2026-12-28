@@ -308,7 +308,7 @@ case "${'$'}*" in
     case " ${'$'}only " in *" appimage "*) printf x > "${'$'}dest/FileApex-v1.0-x86_64.AppImage"
       [ -n "${'$'}FAKE_SCP_SKIP_ZSYNC" ] || printf x > "${'$'}dest/FileApex-v1.0-x86_64.AppImage.zsync";; esac
     ;;
-  *current/FileApex-v1.0*|*current/notarize/FileApex-v1.0*) src="${'$'}{@: -2:1}"; printf x > "${'$'}dest/${'$'}(basename "${'$'}{src#*:}")" ;;
+  *current/FileApex-v1.0*) src="${'$'}{@: -2:1}"; printf x > "${'$'}dest/${'$'}(basename "${'$'}{src#*:}")" ;;
 esac
 exit 0
 """)
@@ -711,11 +711,7 @@ printf x > "${'$'}2/FileApex-v1.0-x86_64.pkg.tar.zst"
         assertTrue(calls, calls.contains("bash build_remote_signed.sh 'work' '$head' 'mirror' 'src/FileApex' '-mac' 'FileApex-v1.0-Silicon.dmg' 'FileApex-v1.0-Intel.dmg'"))
         listOf("FileApex-v1.0-Silicon.dmg", "FileApex-v1.0-Intel.dmg").forEach { assertTrue("$it missing", File(b.project, "current/$it").isFile) }
         assertFalse(File(b.project, "current/FileApex-v1.0.apk").exists())
-        listOf("FileApex-v1.0-Mac-M-series.dmg", "FileApex-v1.0-Mac-x86.dmg").forEach {
-            assertTrue(calls, calls.contains("'notarize/$it'"))
-            assertTrue("$it belongs in the folder for Apple", File(b.project, "current/notarize/$it").isFile)
-            assertFalse(File(b.project, "current/$it").exists())
-        }
+        assertFalse(calls, calls.contains("notarize"))
     }
 
     /** Stand-ins for Apple's tools: every file is accepted, and what was sent is in calls.log. */
@@ -728,25 +724,21 @@ printf x > "${'$'}2/FileApex-v1.0-x86_64.pkg.tar.zst"
         return mapOf("PATH" to "${bin.absolutePath}:${System.getenv("PATH")}")
     }
 
-    @Test fun everythingAppleChecksLiesInTheNotarizeFolder() {
+    @Test fun appleGetsTheMacFilesThatAreInCurrent() {
         assumeTrue(DesktopPlatformPaths.isMacOs())
         val b = box(); val env = fakeApple(b)
-        val folder = File(b.project, "current/notarize").also { File(it, "FileApex.app").mkdirs() }
-        val missing = call(b, "notarize_mac", env)
-        assertTrue(missing.out, missing.code != 0 && missing.out.contains("current/notarize/FileApex-v1.0-Mac-M-series.dmg"))
-        val dmgs = listOf("FileApex-v1.0-Mac-M-series.dmg", "FileApex-v1.0-Mac-x86.dmg").map { File(folder, it).apply { writeText("x") } }
+        val nothing = call(b, "notarize_mac", env)
+        assertTrue(nothing.out, nothing.code != 0 && nothing.out.contains("No Mac app or DMG in current/"))
+        val app = File(b.project, "current/FileApex.app").also { it.mkdirs() }
+        assertEquals(0, call(b, "notarize_mac", env).code)
+        val dmgs = listOf("FileApex-v1.0-Silicon.dmg", "FileApex-v1.0-Intel.dmg").map { File(b.project, "current/$it").apply { writeText("x") } }
+        File(b.project, "current/FileApex-v0.9-Silicon.dmg").writeText("another version")
         val r = call(b, "notarize_mac", env)
         assertEquals(r.out, 0, r.code)
         val calls = File(b.root, "calls.log").readText()
-        (dmgs + File(folder, "FileApex.app")).forEach { assertTrue(calls, calls.contains("stapler staple ${it.absolutePath}")) }
-        assertEquals(3, Regex("notarytool submit").findAll(calls).count())
-    }
-
-    @Test fun theListOfFinishedFilesShowsWhatIsInTheNotarizeFolder() {
-        val b = box()
-        File(b.project, "current/notarize").also { it.mkdirs(); File(it, "FileApex-v1.0-Mac-x86.dmg").writeText("x") }
-        val r = call(b, "show_current")
-        assertTrue(r.out, r.out.contains("notarize/FileApex-v1.0-Mac-x86.dmg"))
+        (dmgs + app).forEach { assertTrue(calls, calls.contains("stapler staple ${it.absolutePath}")) }
+        assertEquals(1 + 3, Regex("notarytool submit").findAll(calls).count())
+        assertFalse(calls, calls.contains("v0.9"))
     }
 
     @Test fun theAndroidBuildMakesTheApksAndTheBundleAndEveryFileIsVerified() {

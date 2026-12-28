@@ -8,6 +8,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import com.fileapex.domain.device.DeviceNameCoordinator
 import com.fileapex.i18n.stringRes
+import com.fileapex.ui.rememberKeptField
 
 /** Renames another device. A name the device would refuse is reported as it is typed and cannot be saved. */
 @Composable
@@ -22,9 +23,10 @@ internal fun RenameDeviceDialog(
         onDismissRequest = onCancel,
         title = { Text(stringRes("rename_device")) },
         text = {
+            val deviceRenameField = rememberKeptField("device-rename", renameText, onRenameTextChange)
             OutlinedTextField(
-                value = renameText,
-                onValueChange = onRenameTextChange,
+                value = deviceRenameField.value,
+                onValueChange = deviceRenameField::change,
                 singleLine = true,
                 label = { Text(stringRes("name")) },
                 supportingText = {

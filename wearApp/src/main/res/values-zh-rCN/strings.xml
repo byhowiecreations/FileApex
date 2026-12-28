@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="board">公告板</string>
+    <string name="new_note">新便签</string>
+    <string name="note_hint">说话或输入</string>
+    <string name="ring_device">让设备响铃</string>
+    <string name="no_posts">还没有帖子</string>
+    <string name="phone_away">手机不在范围内，或手机上的 FileApex 需要更新。</string>
+    <string name="try_again">重试</string>
+    <string name="not_sent">未发送：%1$s</string>
+    <string name="send_again">重新发送</string>
+    <string name="posted">已发布</string>
+    <string name="not_saved">未保存，请重试。</string>
+    <string name="ringing">%1$s 正在响铃</string>
+    <string name="ring_failed">无法连接 %1$s</string>
+    <string name="no_devices">没有已配对的手机或平板</string>
+    <string name="offline">离线</string>
+    <string name="unread_none">没有新内容</string>
+    <string name="unread_count">未读：%1$d</string>
+    <string name="unread">未读</string>
+    <string name="list_progress">已完成 %1$d/%2$d</string>
+    <string name="tile_description">未读帖子和新便签</string>
+</resources>

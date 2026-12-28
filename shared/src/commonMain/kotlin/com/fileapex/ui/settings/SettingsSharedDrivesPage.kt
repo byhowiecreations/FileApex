@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FolderOpen
@@ -27,6 +26,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import com.fileapex.ui.KeptWhile
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
@@ -67,13 +69,13 @@ internal fun SharedDrivesSettingsPage(layoutMode: SettingsScreenLayoutMode, onBa
     val photosShared by settings.sharing.sharePhotos.collectAsState()
     val chosen by settings.sharing.receiveFolder.collectAsState()
     val mediaToDcim by settings.sharing.saveMediaToDcim.collectAsState()
-    var picking by remember { mutableStateOf(false) }
-    var asking by remember { mutableStateOf<String?>(null) }
+    var picking by rememberKept("receive-pick") { mutableStateOf(false) }
+    var asking by rememberKept("receive-ask") { mutableStateOf<String?>(null) }
     SettingsPageShell(title = sharedDrivesTitle(), layoutMode = layoutMode, onBack = onBack) { contentModifier ->
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
                 .padding(bottom = 24.dp)
         ) {
             if (PlatformFeatures.offersSharingOtherDrives(platform)) {
@@ -136,17 +138,19 @@ internal fun SharedDrivesSettingsPage(layoutMode: SettingsScreenLayoutMode, onBa
             if (PlatformFeatures.choosesReceiveFolder(platform)) ReceiveTypeFolders(settings.sharing)
         }
     }
-    if (picking) {
-        FolderPickerDialog(
-            startPath = chosen,
-            title = stringRes("receive_folder_choose"),
-            confirmLabel = stringRes("receive_folder_use"),
-            onPick = { path ->
-                picking = false
-                asking = path
-            },
-            onDismiss = { picking = false }
-        )
+    KeptWhile("receive-picker", picking.takeIf { it }) {
+        if (picking) {
+            FolderPickerDialog(
+                startPath = chosen,
+                title = stringRes("receive_folder_choose"),
+                confirmLabel = stringRes("receive_folder_use"),
+                onPick = { path ->
+                    picking = false
+                    asking = path
+                },
+                onDismiss = { picking = false }
+            )
+        }
     }
     asking?.let { path ->
         AlertDialog(

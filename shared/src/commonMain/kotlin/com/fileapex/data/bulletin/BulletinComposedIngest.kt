@@ -10,9 +10,10 @@ internal suspend fun BulletinBoardRepository.ingestComposed(
     content: String,
     attachmentPath: String?,
     attachmentFileName: String?,
-    assignedNoteId: String?
+    assignedNoteId: String?,
+    senderName: String? = null
 ) = if (attachmentPath.isNullOrBlank()) {
-    ingestLocalText(content, link = textContainsWebUrl(content))
+    ingestLocalText(content, link = textContainsWebUrl(content), assignedId = assignedNoteId, senderName = senderName)
 } else {
     PhotosAssets.at(attachmentPath)?.let { ingestPhotosItem(it, content, assignedNoteId) } ?: run {
         val display = attachmentFileName ?: attachmentPath.substringAfterLast('/').substringAfterLast('\\')

@@ -9,8 +9,11 @@ import com.sun.jna.Native
  * service applies them before AWT starts.
  */
 object DesktopDisplayEnv {
-    private val names = listOf("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR")
+    private val names = listOf("DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "XDG_RUNTIME_DIR", NO_WINDOW_FRAMES)
     private const val MAX_VALUE = 512
+
+    /** KDE sets this for its session: it does not wrap X11 windows, and AWT ignores resizes of an unwrapped window unless told so. */
+    private const val NO_WINDOW_FRAMES = "_JAVA_AWT_WM_NONREPARENTING"
 
     fun capture(read: (String) -> String?): Map<String, String> =
         names.mapNotNull { name -> read(name)?.takeIf(::sane)?.let { name to it } }.toMap()

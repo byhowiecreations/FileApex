@@ -163,6 +163,7 @@ fun SettingsScreen(
     )
 
     CompositionLocalProvider(
+        LocalKeptState provides rememberKept("settings-page", page) { KeptState() },
         LocalSettingsHomeAction provides handleGoHome,
         LocalSettingsExitAction provides onExitApp
     ) {
@@ -207,7 +208,7 @@ internal fun SettingsRootPage(
     var versionTapCount by remember { mutableIntStateOf(0) }
     var lastVersionTapEpochMs by remember { mutableLongStateOf(0L) }
     val versionTapInteraction = remember { MutableInteractionSource() }
-    var showFeedbackDialog by remember { mutableStateOf(false) }
+    var showFeedbackDialog by rememberKept("feedback") { mutableStateOf(false) }
     val onExitApp = LocalSettingsExitAction.current
     val updateSpot by rememberUpdateBadgeSpot()
     DisposableEffect(Unit) {

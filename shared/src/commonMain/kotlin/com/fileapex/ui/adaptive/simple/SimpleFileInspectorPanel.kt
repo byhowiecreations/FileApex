@@ -2,6 +2,7 @@ package com.fileapex.ui.adaptive.simple
 
 import com.fileapex.platform.LocalFileDetails
 import com.fileapex.platform.readLocalFileDetails
+import com.fileapex.ui.KeptWhile
 import com.fileapex.ui.explorer.ItemInfo
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -59,6 +59,8 @@ import com.fileapex.platform.decodeImageBytes
 import com.fileapex.platform.decodeThumbnailBitmap
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.DeviceListRow
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptScroll
 import com.fileapex.util.cancellableCatching
 import com.fileapex.util.sha256HexFileStreaming
 import com.fileapex.io.File
@@ -89,7 +91,7 @@ internal fun SimpleFileInspectorPanel(
     var bytesRead by remember(item.absolutePath, isRemote) { mutableLongStateOf(0L) }
     var sha256 by remember(item.absolutePath, isRemote) { mutableStateOf<String?>(null) }
     var shaFailed by remember(item.absolutePath, isRemote) { mutableStateOf(false) }
-    var shareLinkOpen by remember { mutableStateOf(false) }
+    var shareLinkOpen by rememberKept("file-panel-link") { mutableStateOf(false) }
     var thumbnail by remember(item.absolutePath, isRemote) { mutableStateOf<ImageBitmap?>(null) }
     var details by remember(item.absolutePath, isRemote) { mutableStateOf<LocalFileDetails?>(null) }
     if (!isRemote) {
@@ -146,8 +148,10 @@ internal fun SimpleFileInspectorPanel(
         }
     }
 
-    if (shareLinkOpen) {
-        GuestDropDialog(File(item.absolutePath), onDismiss = { shareLinkOpen = false })
+    KeptWhile("file-panel-link-dialog", shareLinkOpen.takeIf { it }) {
+        if (shareLinkOpen) {
+            GuestDropDialog(File(item.absolutePath), onDismiss = { shareLinkOpen = false })
+        }
     }
 
     Column(
@@ -183,7 +187,7 @@ internal fun SimpleFileInspectorPanel(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberKeptScroll("file-panel")),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Surface(

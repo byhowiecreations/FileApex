@@ -267,9 +267,11 @@ android {
     sourceSets {
         getByName("play") {
             manifest.srcFile("src/play/AndroidManifest.xml")
+            res.srcDir("src/google/res")
         }
         getByName("github") {
             manifest.srcFile("src/github/AndroidManifest.xml")
+            res.srcDir("src/google/res")
         }
         getByName("fdroid") {
             manifest.srcFile("src/fdroid/AndroidManifest.xml")
@@ -1150,6 +1152,8 @@ private fun Project.replaceAppInDmg(dmg: File, signedApp: File) {
     val mount = File(work, "mnt").also { it.mkdirs() }
     try {
         runOrFail("hdiutil", "convert", dmg.absolutePath, "-format", "UDRW", "-o", rw.absolutePath, "-quiet")
+        // Apple's signatures are larger than the ones jpackage left room for.
+        runOrFail("hdiutil", "resize", "-size", "${rw.length() / 1_048_576 + 32}m", rw.absolutePath)
         runOrFail("hdiutil", "attach", rw.absolutePath, "-nobrowse", "-noautoopen", "-mountpoint", mount.absolutePath, "-quiet")
         try {
             val inDmg = File(mount, signedApp.name)
@@ -1171,7 +1175,7 @@ private fun Project.replaceAppInDmg(dmg: File, signedApp: File) {
 
 /**
  * Last gate before a DMG is shipped: mount it read-only and require that its app verifies and, for a signed build, that its
- * designated requirement names the pinned certificate. This catches any step that re-signs the app ad-hoc.
+ * signature is the Apple Developer ID. This catches any step that signs the app again with something else.
  */
 private fun Project.verifyDmgSignature(dmg: File) {
     val work = Files.createTempDirectory("fileapex-dmg-verify-").toFile()
@@ -1182,14 +1186,7 @@ private fun Project.verifyDmgSignature(dmg: File) {
             val app = File(mount, "FileApex.app")
             check(app.isDirectory) { "FileApex.app is not in ${dmg.name}" }
             runOrFail("/usr/bin/codesign", "--verify", "--deep", "--strict", app.absolutePath)
-            if (System.getenv("FILEAPEX_MAC_UNSIGNED") != "1") {
-                val process = ProcessBuilder("/usr/bin/codesign", "-dr", "-", app.absolutePath).redirectErrorStream(true).start()
-                val requirement = process.inputStream.bufferedReader().readText()
-                process.waitFor()
-                check(requirement.contains("certificate root = H\"${pinnedSigningHash().lowercase()}\"")) {
-                    "${dmg.name} is not signed with the pinned identity:\n$requirement"
-                }
-            }
+            requireDeveloperId(app)
         } finally {
             runOrFail("hdiutil", "detach", mount.absolutePath, "-quiet")
         }
@@ -1199,13 +1196,20 @@ private fun Project.verifyDmgSignature(dmg: File) {
     logger.lifecycle("Verified signing identity inside ${dmg.name}")
 }
 
-/** The Apple-signed copy of a shipped DMG for people who do not have FileApex yet, see macos/scripts/sign_developer_id.sh. */
-private fun Project.makeDeveloperIdDmg(dmg: File, appCopy: File? = null) {
+/** The last signature of a Mac app or DMG: the Apple Developer ID, which macOS and Apple's notary service accept. */
+private fun Project.signWithDeveloperId(appOrDmg: File) {
     if (System.getenv("FILEAPEX_MAC_UNSIGNED") == "1") return
-    val script = rootProject.layout.projectDirectory.file("macos/scripts/sign_developer_id.sh").asFile
-    runOrFail(*listOfNotNull(script.absolutePath, dmg.absolutePath, dmg.parentFile.resolve("notarize").absolutePath, appCopy?.absolutePath).toTypedArray())
-    logger.lifecycle("Made the Apple-signed copy of ${dmg.name}")
+    runOrFail(developerIdScript().absolutePath, appOrDmg.absolutePath)
+    logger.lifecycle("Signed ${appOrDmg.name} with the Apple Developer ID")
 }
+
+private fun Project.requireDeveloperId(app: File) {
+    if (System.getenv("FILEAPEX_MAC_UNSIGNED") == "1") return
+    runOrFail(developerIdScript().absolutePath, "--check", app.absolutePath)
+}
+
+private fun Project.developerIdScript(): File =
+    rootProject.layout.projectDirectory.file("macos/scripts/sign_developer_id.sh").asFile
 
 /** Runs after [packageDmg] so `current/`-bound DMGs mount with the real FileApex icon, not jpackage's generic one. */
 tasks.register("fixDmgVolumeIcon") {
@@ -1340,7 +1344,7 @@ private fun Project.copyToBackupDir(shipped: File, logger: org.gradle.api.loggin
 private fun Project.currentBuildsDest(): File =
     rootProject.layout.projectDirectory.dir("current").asFile
 
-private fun moveToCurrent(
+private fun Project.moveToCurrent(
     dest: File,
     source: File,
     destName: String = source.name,
@@ -1359,10 +1363,7 @@ private fun moveToCurrent(
     if (isMacHost()) {
         ProcessBuilder("xattr", "-cr", target.absolutePath).start().waitFor()
         if (target.name.endsWith(".app")) {
-            // Never `codesign --deep` the host. That re-signs nested Share .appex
-            // bundles without their sandbox entitlements, and pluginkit then
-            // silently ignores them (Settings still shows the PlugIns).
-            signMacAppWithPluginEntitlements(target, logger)
+            requireDeveloperId(target)
             requireMacShareEntitlements(target)
         }
     }
@@ -1789,6 +1790,7 @@ private fun Project.shipToCurrent(
             "Missing build output: ${buildAppBundle.absolutePath}"
         }
         embedMacExtensionsIn(buildAppBundle)
+        signWithDeveloperId(buildAppBundle)
         moveToCurrent(dest, buildAppBundle, logger = logger)
 
         val launchedBinary = dest.resolve("FileApex.app/Contents/MacOS/FileApex")
@@ -2521,6 +2523,7 @@ tasks.register("packageSiliconApp") {
         embedMacTsnetIn(stagingApp)
         patchAppInfoPlistVersions(stagingApp, fileapexVersionName, fileapexVersionCode)
         finalizeMacAppSignature(stagingApp)
+        signWithDeveloperId(stagingApp)
 
         val dest = currentBuildsDest()
         moveToCurrent(dest, stagingApp, logger = logger)
@@ -2608,6 +2611,7 @@ tasks.register("packageSiliconDmg") {
         embedMacTsnetIn(stagingApp)
         patchAppInfoPlistVersions(stagingApp, fileapexVersionName, fileapexVersionCode)
         finalizeMacAppSignature(stagingApp)
+        signWithDeveloperId(stagingApp)
 
         // Ship DMG first (embeds staging .app), then move .app out of build/ into current/.
         val dmgDir = layout.buildDirectory.dir("compose/binaries/main/dmg").get().asFile
@@ -2616,9 +2620,9 @@ tasks.register("packageSiliconDmg") {
         val dest = currentBuildsDest()
         if (siliconDmg != null) {
             replaceAppInDmg(siliconDmg, stagingApp)
+            signWithDeveloperId(siliconDmg)
             verifyDmgSignature(siliconDmg)
             moveToCurrent(dest, siliconDmg, destName = "FileApex-v$fileapexVersionName-Silicon.dmg", logger = logger)
-            makeDeveloperIdDmg(dest.resolve("FileApex-v$fileapexVersionName-Silicon.dmg"), dest.resolve("notarize/FileApex.app"))
         }
         moveToCurrent(dest, stagingApp, logger = logger)
         requireMacShareCatalogs(dest.resolve("FileApex.app"))
@@ -2671,14 +2675,15 @@ tasks.register("packageIntelDmg") {
             val intelApp = stagingApp.resolve("FileApex.app")
             check(intelApp.isDirectory) { "Intel .app missing at ${intelApp.absolutePath}" }
             finalizeMacAppSignature(intelApp)
+            signWithDeveloperId(intelApp)
             replaceAppInDmg(x64Dmg, intelApp)
+            signWithDeveloperId(x64Dmg)
             verifyDmgSignature(x64Dmg)
             moveToCurrent(
                 currentBuildsDest(), x64Dmg,
                 destName = "FileApex-v$fileapexVersionName-Intel.dmg",
                 logger = logger
             )
-            makeDeveloperIdDmg(currentBuildsDest().resolve("FileApex-v$fileapexVersionName-Intel.dmg"))
         }
         pruneMacComposeStaging("after Intel DMG ship")
     }

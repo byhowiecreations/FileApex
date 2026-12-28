@@ -37,12 +37,14 @@ class MacSigningGuardTest {
         assertTrue(body.contains("find-identity"))
     }
 
-    @Test fun theFinalDmgCheckMountsTheDmgAndRequiresThePinnedIdentity() {
+    @Test fun theFinalDmgCheckMountsTheDmgAndRequiresTheAppleDeveloperId() {
         val check = build.substringAfter("fun Project.verifyDmgSignature", "")
         assertTrue("verifyDmgSignature missing", check.isNotEmpty())
         val body = check.substringBefore("\n}\n")
         assertTrue(body.contains("hdiutil") && body.contains("detach"))
-        assertTrue(body.contains("signing-identity.sha1") || body.contains("pinnedSigningHash"))
+        assertTrue(body.contains("requireDeveloperId(app)"))
+        val rule = build.substringAfter("fun Project.requireDeveloperId(", "").substringBefore("\n}\n")
+        assertTrue(rule.contains("developerIdScript()") && rule.contains("\"--check\""))
         assertTrue(Regex("""verifyDmgSignature\(""").findAll(build).count() >= 3)
     }
 }

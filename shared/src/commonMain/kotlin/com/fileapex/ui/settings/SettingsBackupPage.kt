@@ -1,7 +1,10 @@
 package com.fileapex.ui.settings
 
 import com.fileapex.ui.FolderPickerDialog
+import com.fileapex.ui.KeptWhile
 import com.fileapex.ui.SettingsScreenLayoutMode
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptScroll
 import com.fileapex.ui.themedContentColor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -85,7 +87,7 @@ internal fun BulletinBoardHubPage(
 ) {
     SettingsPageShell(title = stringRes("bulletin_board"), layoutMode = layoutMode, onBack = onBack) { contentModifier ->
         CompositionLocalProvider(LocalContentColor provides themedContentColor()) {
-        Column(contentModifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(contentModifier.fillMaxSize().verticalScroll(rememberKeptScroll())) {
             HubRow(
                 title = stringRes("bulletin_board_styles"),
                 subtitle = localizedBulletinBoardStyleName(state.bulletinBoardStyle),
@@ -124,8 +126,8 @@ internal fun BackupSyncSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack
     val devices by FileApexServices.deviceRepository.observeDevices().collectAsState(initial = emptyList())
     val status by BackupEngine.status.collectAsState()
     val visibility = BackupPageVisibility.from(config)
-    var destinationOpen by remember { mutableStateOf(visibility.shouldAutoExpandDestination) }
-    var addOpen by remember { mutableStateOf(false) }
+    var destinationOpen by rememberKept("destination-open") { mutableStateOf(visibility.shouldAutoExpandDestination) }
+    var addOpen by rememberKept("add-open") { mutableStateOf(false) }
     val liveSummary by BackupEngine.lastSummary.collectAsState()
     val savedSummary by produceState<BackupSummary?>(null, config.destinationDeviceId) {
         value = if (config.destinationDeviceId.isBlank()) null else withContext(Dispatchers.IO) {
@@ -139,7 +141,7 @@ internal fun BackupSyncSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack
     SettingsPageShell(title = stringRes("backup_sync"), layoutMode = layoutMode, onBack = onBack) { contentModifier ->
         CompositionLocalProvider(LocalContentColor provides themedContentColor()) {
         Column(
-            modifier = contentModifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 32.dp)
+            modifier = contentModifier.fillMaxSize().verticalScroll(rememberKeptScroll("scroll-2")).padding(bottom = 32.dp)
         ) {
             ListItem(
                 headlineContent = { Text(stringRes("backup_to_device"), softWrap = true) },
@@ -242,17 +244,19 @@ internal fun BackupSyncSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack
         }
     }
 
-    if (addOpen) {
-        FolderPickerDialog(
-            startPath = defaultStorageRoot(),
-            title = stringRes("backup_add_title"),
-            confirmLabel = stringRes("backup_add_confirm"),
-            onPick = { path ->
-                addOpen = false
-                update { it.withSource(path) }
-            },
-            onDismiss = { addOpen = false }
-        )
+    KeptWhile("add-picker", addOpen.takeIf { it }) {
+        if (addOpen) {
+            FolderPickerDialog(
+                startPath = defaultStorageRoot(),
+                title = stringRes("backup_add_title"),
+                confirmLabel = stringRes("backup_add_confirm"),
+                onPick = { path ->
+                    addOpen = false
+                    update { it.withSource(path) }
+                },
+                onDismiss = { addOpen = false }
+            )
+        }
     }
 }
 

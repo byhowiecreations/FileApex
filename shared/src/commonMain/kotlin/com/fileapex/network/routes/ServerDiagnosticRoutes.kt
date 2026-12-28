@@ -10,7 +10,6 @@ import com.fileapex.network.FileApexServer
 import com.fileapex.platform.collectDeviceDiagnostics
 import com.fileapex.platform.collectDeviceSummary
 import com.fileapex.platform.collectDeviceDiagnosticsFallback
-import com.fileapex.platform.collectFastBatteryDiagnostics
 import com.fileapex.util.cancellableCatching
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
@@ -21,6 +20,7 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import com.fileapex.network.TransferTransactionJournal
+import com.fileapex.wear.batteryWithWatches
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.launch
@@ -75,7 +75,7 @@ internal fun Route.registerDiagnosticRoutes(server: FileApexServer) {
     get("/api/v1/battery") {
         if (server.denyPin(call)) return@get
         val snapshot = withContext(Dispatchers.IO) {
-            cancellableCatching("collecting battery diagnostics") { collectFastBatteryDiagnostics() }
+            cancellableCatching("collecting battery diagnostics") { batteryWithWatches() }
                 .getOrElse {
                     BatteryDiagnostics(chargingState = "Not available")
                 }

@@ -3,7 +3,6 @@ package com.fileapex.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -22,13 +21,14 @@ import com.fileapex.ui.SettingsScreenLayoutMode
 import com.fileapex.ui.explorer.ManagePlacesFavorites
 import com.fileapex.ui.explorer.ManagePlacesOptions
 import com.fileapex.ui.explorer.ManagePlacesToggles
+import com.fileapex.ui.rememberKeptScroll
 
 /** The same choices as the gear in the location menu, kept in one store so a change in either place is the same change. */
 @Composable
 internal fun ManagePlacesSettingsPage(layoutMode: SettingsScreenLayoutMode, onBack: () -> Unit) {
     val override by FileApexServices.settings.locationMenu.overrideOn.collectAsState()
     SettingsPageShell(title = stringRes("manage_places_title"), layoutMode = layoutMode, onBack = onBack) { contentModifier ->
-        Column(modifier = contentModifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Column(modifier = contentModifier.fillMaxSize().verticalScroll(rememberKeptScroll()).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(
                 text = stringRes("manage_places_page_intro"),
                 style = MaterialTheme.typography.bodyMedium,

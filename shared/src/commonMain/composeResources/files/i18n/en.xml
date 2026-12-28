@@ -1596,6 +1596,11 @@ Tap Central Hub (+) to Pair</string>
     <string name="notif_disclosure_body_many">FileApex will read notifications from the apps you choose, including message and email text, and send them end-to-end encrypted to the device you pick. They aren\'t stored or sent to any server, and nothing is shared until you turn it on. You can turn it off anytime.</string>
     <string name="notif_disclosure_accept">Agree and continue</string>
     <string name="notif_disclosure_decline">No thanks</string>
+    <string name="watch_app_title">Bulletin Board on your watch</string>
+    <string name="watch_app_desc">Read posts, tick lists and speak a note from your watch. Install FileApex there from Google Play.</string>
+    <string name="watch_app_install">Install</string>
+    <string name="watch_app_opened">Check your watch to finish.</string>
+    <string name="watch_app_failed">Could not open Google Play on the watch.</string>
     <string name="notif_reply_hint">Reply</string>
     <string name="notif_reply_failed">Could not send. The notification may have been cleared on the phone.</string>
     <string name="notif_you">You</string>

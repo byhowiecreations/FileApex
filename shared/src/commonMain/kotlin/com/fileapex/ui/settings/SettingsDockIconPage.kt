@@ -3,7 +3,6 @@ package com.fileapex.ui.settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
@@ -16,6 +15,7 @@ import com.fileapex.i18n.stringRes
 import com.fileapex.platform.DockProgressStyle
 import com.fileapex.presentation.SettingsUiState
 import com.fileapex.ui.SettingsScreenLayoutMode
+import com.fileapex.ui.rememberKeptScroll
 
 /** The string keys of what the Dock icon would show right now: only the sources the person has turned on. */
 internal fun dockIconSourceKeys(state: SettingsUiState): List<String> = listOfNotNull(
@@ -42,7 +42,7 @@ internal fun DockIconSettingsPage(
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
         ) {
             ListItem(
                 headlineContent = { Text(stringRes("dock_icon_show"), softWrap = true) },

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Devices
@@ -101,11 +102,11 @@ fun DevicesScreen(
     val listRows = if (state.deviceOrderEditMode) state.editOrderRows else com.fileapex.ui.devices.rowsWithFriendsLast(deviceRows, friendRows, isInitialLoadComplete)
     val editMode = state.deviceOrderEditMode
     val snackbarHostState = remember { SnackbarHostState() }
-    var addMenuOpen by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<PendingDelete?>(null) }
-    var renameText by remember { mutableStateOf("") }
-    var pinText by remember { mutableStateOf("") }
-    var confirmExit by remember { mutableStateOf(false) }
+    var addMenuOpen by rememberKept("devices-add-menu") { mutableStateOf(false) }
+    var pendingDelete by rememberKept("devices-pending-delete") { mutableStateOf<PendingDelete?>(null) }
+    var renameText by rememberKept("devices-rename-text") { mutableStateOf("") }
+    var pinText by rememberKept("devices-pin-text") { mutableStateOf("") }
+    var confirmExit by rememberKept("devices-confirm-exit") { mutableStateOf(false) }
     val isListPane = layoutMode == DevicesScreenLayoutMode.ListPane
 
     val deviceOrderHeaderActions: @Composable RowScope.() -> Unit = {
@@ -126,21 +127,8 @@ fun DevicesScreen(
             )
         }
     }
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = viewModel.initialListScrollIndex(),
-        initialFirstVisibleItemScrollOffset = viewModel.initialListScrollOffset()
-    )
+    val listState = rememberDevicesListState(viewModel)
     val currentOnOpenDevice by rememberUpdatedState(onOpenDevice)
-
-    LaunchedEffect(listState) {
-        snapshotFlow {
-            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
-        }
-            .distinctUntilChanged()
-            .collect { (index, offset) ->
-                viewModel.saveListScroll(index, offset)
-            }
-    }
 
     DevicesSnackbars(state, snackbarHostState, LocalShowsTransferBanner.current, viewModel::dismissMessages)
 
@@ -323,6 +311,25 @@ fun DevicesScreen(
         onConfirmExitChange = { confirmExit = it },
         onExitApp = onExitApp
     )
+}
+
+/** The device list's scroll, kept in the view model so it outlives leaving the page. */
+@Composable
+private fun rememberDevicesListState(viewModel: DevicesViewModel): LazyListState {
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = viewModel.initialListScrollIndex(),
+        initialFirstVisibleItemScrollOffset = viewModel.initialListScrollOffset()
+    )
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+        }
+            .distinctUntilChanged()
+            .collect { (index, offset) ->
+                viewModel.saveListScroll(index, offset)
+            }
+    }
+    return listState
 }
 
 @Composable

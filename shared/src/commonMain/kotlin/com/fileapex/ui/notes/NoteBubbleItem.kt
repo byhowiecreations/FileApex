@@ -1,6 +1,7 @@
 package com.fileapex.ui.notes
 
 import com.fileapex.ui.explorer.ContextMenuAnchor
+import com.fileapex.data.bulletin.BulletinSenderPolicy
 import com.fileapex.ui.explorer.trackContextMenuAnchor
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -184,8 +185,10 @@ internal fun NoteBubbleItem(
                         }
                     }
                 }
+                val sender = BulletinSenderPolicy.watchName(item.noteId, item.sourceDeviceName)
+                    ?: if (isMine) stringRes("this_device") else item.sourceDeviceName
                 NoteBubbleFooter(
-                    footerText = footerLabel ?: "${stamp.timeLabel} (${if (isMine) stringRes("this_device") else item.sourceDeviceName})",
+                    footerText = footerLabel ?: "${stamp.timeLabel} ($sender)",
                     isDownloadingAttachment = isDownloadingAttachment,
                     subTextColor = subTextColor,
                     isCustomGlass = isCustomGlass

@@ -3,7 +3,6 @@ package com.fileapex.ui.settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ListItem
@@ -17,6 +16,7 @@ import com.fileapex.i18n.AppLocale
 import com.fileapex.i18n.persistAppLanguage
 import com.fileapex.i18n.stringRes
 import com.fileapex.ui.SettingsScreenLayoutMode
+import com.fileapex.ui.rememberKeptScroll
 
 @Composable
 internal fun LanguageSettingsPage(
@@ -32,7 +32,7 @@ internal fun LanguageSettingsPage(
         Column(
             modifier = contentModifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberKeptScroll())
         ) {
             AppLocale.entries.forEach { locale ->
                 val label = AppI18n.languageRowLabel(locale)

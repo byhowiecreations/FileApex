@@ -32,22 +32,28 @@ import com.fileapex.data.files.NameConflictChoice
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.presentation.explorer.NameConflictPrompt
 import com.fileapex.i18n.stringRes
+import com.fileapex.ui.rememberKept
+import com.fileapex.ui.rememberKeptScope
 import com.fileapex.util.sha256HexFileStreaming
+import kotlinx.coroutines.launch
 import kotlinx.io.IOException
 import kotlinx.coroutines.CancellationException
 
 @Composable
 internal fun ItemChecksumDialog(item: RemoteFileItem, onClose: () -> Unit) {
-    var bytesRead by remember(item.id) { mutableLongStateOf(0L) }
-    var hash by remember(item.id) { mutableStateOf<String?>(null) }
-    var failed by remember(item.id) { mutableStateOf(false) }
-    LaunchedEffect(item.id) {
-        try {
-            hash = sha256HexFileStreaming(item.absolutePath) { bytesRead = it }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: IOException) {
-            failed = true
+    var bytesRead by rememberKept("checksum-read", item.id) { mutableLongStateOf(0L) }
+    var hash by rememberKept("checksum", item.id) { mutableStateOf<String?>(null) }
+    var failed by rememberKept("checksum-failed", item.id) { mutableStateOf(false) }
+    val scope = rememberKeptScope()
+    rememberKept("checksum-work", item.id) {
+        scope.launch {
+            try {
+                hash = sha256HexFileStreaming(item.absolutePath) { bytesRead = it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                failed = true
+            }
         }
     }
     AlertDialog(
@@ -113,7 +119,7 @@ internal val FileNameKeyboard = KeyboardOptions(autoCorrectEnabled = false)
 /** Rename with the name selected up to its ending, so typing keeps the extension. */
 @Composable
 internal fun RenameItemDialog(item: RemoteFileItem, onDismiss: () -> Unit, onRename: (String) -> Unit) {
-    var name by remember(item.id) { mutableStateOf(TextFieldValue(item.name, TextRange(0, item.name.substringBeforeLast('.').length))) }
+    var name by rememberKept("name", item.id) { mutableStateOf(TextFieldValue(item.name, TextRange(0, item.name.substringBeforeLast('.').length))) }
     ItemNameDialog(titleKey = "rename", text = name, onTextChange = { name = it }, onDismiss = onDismiss, onConfirm = { onRename(name.text) })
 }
 

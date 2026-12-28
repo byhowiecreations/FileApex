@@ -18,7 +18,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.fileapex.i18n.AppI18n
 import com.fileapex.ui.ExplorerIcon
@@ -31,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.ExplorerActionCopy
+import com.fileapex.ui.rememberKept
 import com.fileapex.ui.theme.fileApexAccent
 import com.fileapex.ui.theme.KineticStyleLook
 
@@ -104,7 +104,7 @@ internal fun ExplorerScope.ExplorerCopyButtons() {
                 contentColor = MaterialTheme.colorScheme.onPrimary
             )
         } else if (showCopyFabs) {
-            var remoteDeleteOpen by remember { mutableStateOf(false) }
+            var remoteDeleteOpen by rememberKept("selection-delete") { mutableStateOf(false) }
             val selectedCount = state.selectedFileIds.size
             if (remoteDeleteOpen) {
                 RemoteDeleteConfirm(
