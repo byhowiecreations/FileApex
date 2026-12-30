@@ -68,7 +68,10 @@ class BoardTileService : TileService() {
 
     private fun open(newNote: Boolean) = ActionBuilders.launchAction(
         ComponentName(this, MainActivity::class.java),
-        mapOf(MainActivity.EXTRA_NEW_NOTE to ActionBuilders.booleanExtra(newNote))
+        mapOf(
+            MainActivity.EXTRA_NEW_NOTE to ActionBuilders.booleanExtra(newNote),
+            MainActivity.EXTRA_FROM_SHORTCUT to ActionBuilders.booleanExtra(newNote)
+        )
     )
 
     private fun <T> answer(name: String, work: suspend () -> T): ListenableFuture<T> = CallbackToFutureAdapter.getFuture { done ->

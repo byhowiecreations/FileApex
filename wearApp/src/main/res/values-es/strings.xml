@@ -20,4 +20,6 @@
     <string name="unread">Sin leer</string>
     <string name="list_progress">%1$d de %2$d hechos</string>
     <string name="tile_description">Publicaciones sin leer y nota nueva</string>
+    <string name="complication_new_note_short">Nota</string>
+    <string name="complication_new_note_description">Nueva nota de FileApex</string>
 </resources>

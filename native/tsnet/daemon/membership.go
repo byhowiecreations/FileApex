@@ -159,11 +159,11 @@ func (n *Node) takeProfiles(states []nodeState) {
 		if rec.DeviceName == "" {
 			continue
 		}
-		if rec.LastKnownIP == "" {
-			rec.LastKnownIP = existing.LastKnownIP
-		}
 		if rec.Port == 0 {
 			rec.Port = existing.Port
+		}
+		if rec.LastKnownIP == "" || n.addressHeldByAnotherLocked(id, rec.LastKnownIP, rec.Port) {
+			rec.LastKnownIP = existing.LastKnownIP
 		}
 		if rec.PublicKey == "" {
 			rec.PublicKey, rec.E2eeEnabled = existing.PublicKey, existing.E2eeEnabled

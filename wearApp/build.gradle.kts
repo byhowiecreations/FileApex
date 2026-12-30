@@ -74,6 +74,7 @@ dependencies {
     implementation(libs.wear.compose.material3)
     implementation(libs.wear.compose.foundation)
     implementation(libs.wear.input)
+    implementation(libs.wear.watchface.complications.data.source.ktx)
     implementation(libs.wear.tiles)
     implementation(libs.androidx.concurrent.futures)
     implementation(libs.wear.protolayout)

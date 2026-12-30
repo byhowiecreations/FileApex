@@ -1,3 +1,3 @@
-name=0.24.8
-code=259
+name=0.24.9
+code=260
 extension_version=1.0.13

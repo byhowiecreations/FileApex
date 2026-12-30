@@ -43,6 +43,7 @@ wear-compose = "1.6.2"
 wear-tiles = "1.6.2"
 wear-protolayout = "1.4.2"
 wear-input = "1.2.0"
+wear-watchface-complications = "1.2.1"
 androidx-credentials = "1.5.0" # fdroid:remove
 google-id = "1.1.1" # fdroid:remove
 shizuku = "13.1.5"
@@ -109,6 +110,7 @@ wear-protolayout = { module = "androidx.wear.protolayout:protolayout", version.r
 wear-protolayout-material3 = { module = "androidx.wear.protolayout:protolayout-material3", version.ref = "wear-protolayout" }
 androidx-concurrent-futures = { module = "androidx.concurrent:concurrent-futures", version = "1.3.0" }
 wear-input = { module = "androidx.wear:wear-input", version.ref = "wear-input" }
+wear-watchface-complications-data-source-ktx = { module = "androidx.wear.watchface:watchface-complications-data-source-ktx", version.ref = "wear-watchface-complications" }
 androidx-credentials = { module = "androidx.credentials:credentials", version.ref = "androidx-credentials" } # fdroid:remove
 androidx-credentials-play-services = { module = "androidx.credentials:credentials-play-services-auth", version.ref = "androidx-credentials" } # fdroid:remove
 google-id = { module = "com.google.android.libraries.identity.googleid:googleid", version.ref = "google-id" } # fdroid:remove
@@ -124,7 +126,7 @@ bouncycastle-provider = { module = "org.bouncycastle:bcprov-jdk18on", version.re
 bouncycastle-pkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
 iroh = { module = "computer.iroh:iroh", version.ref = "iroh" }
 iroh-android = { module = "computer.iroh:iroh-android", version.ref = "iroh" }
-conscrypt-android = { module = "org.conscrypt:conscrypt-android", version.ref = "conscrypt" } # fdroid:remove
+conscrypt-android = { module = "org.conscrypt:conscrypt-android", version.ref = "conscrypt" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }

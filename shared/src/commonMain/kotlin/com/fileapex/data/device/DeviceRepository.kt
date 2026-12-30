@@ -137,9 +137,12 @@ class DeviceRepository(
     /** A profile that came with the chain; see [PeerContactRecords.applyChainProfile]. */
     suspend fun applyChainProfile(state: PeerNodeState, ownProfile: Boolean): Boolean = contact.applyChainProfile(state, ownProfile)
 
-    /** A successful health probe when the full identity could not be fetched; extends the offline grace window. */
-    suspend fun touchPeerLastSeen(deviceId: String, ip: String, port: Int, epochMs: Long = TimeUtils.now()): Boolean =
-        contact.touchPeerLastSeen(deviceId, ip, port, epochMs)
+    /**
+     * A successful health probe when the full identity could not be fetched; extends the offline grace window.
+     * [proven] is for a contact made with the peer's own key: the address is then taken from any other row that holds it.
+     */
+    suspend fun touchPeerLastSeen(deviceId: String, ip: String, port: Int, epochMs: Long = TimeUtils.now(), proven: Boolean = false): Boolean =
+        contact.touchPeerLastSeen(deviceId, ip, port, epochMs, proven)
 
     /** Extends the online window without replacing the LAN address. Used for tailnet probes. */
     suspend fun touchPeerLastSeenEpoch(deviceId: String, epochMs: Long = TimeUtils.now()): Boolean =

@@ -325,11 +325,11 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             implementation(libs.zxing.android.embedded)
             implementation(libs.androidx.work.runtime)
+            implementation(libs.conscrypt.android)
             if (!fileapexFdroid) {
                 implementation(libs.iroh.android) // fdroid:remove
                 // Desktop and Android use one JNA version; 5.15.0, which the Iroh jar asks for, crashes 16 KB devices (RELRO end).
                 implementation("net.java.dev.jna:jna:${libs.versions.jna.get()}@aar") // fdroid:remove
-                implementation(libs.conscrypt.android) // fdroid:remove
                 implementation(project.dependencies.platform(libs.firebase.bom)) // fdroid:remove
                 implementation(libs.firebase.auth) // fdroid:remove
                 implementation(libs.firebase.firestore) // fdroid:remove

@@ -10,7 +10,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Small updates to a peer's row that follow from contact with it: last seen, address, tailnet address,
- * TLS pin, bound key and name. None of them reads or writes any other row.
+ * TLS pin, bound key and name. The one thing they change in another row is an address it no longer has ([PeerEndpointRules]).
  */
 internal class PeerContactRecords(
     private val deviceDao: DeviceDao,
@@ -25,7 +25,8 @@ internal class PeerContactRecords(
         deviceId: String,
         ip: String,
         port: Int,
-        epochMs: Long = TimeUtils.now()
+        epochMs: Long = TimeUtils.now(),
+        proven: Boolean = false
     ): Boolean = mutex.withLock {
         val trimmedId = deviceId.trim()
         if (trimmedId.isEmpty()) return false
@@ -38,6 +39,7 @@ internal class PeerContactRecords(
             deviceDao.touchLastSeenEpoch(trimmedId, nextEpoch)
             return true
         }
+        if (proven) PeerEndpointRules.takeFromOthers(deviceDao, trimmedId, cleanedIp, port)
         if (existing.lastSeenEpochMs == nextEpoch &&
             existing.lastKnownIp == cleanedIp &&
             existing.port == port
@@ -74,10 +76,11 @@ internal class PeerContactRecords(
             endpointTaken = !held || ownProfile
             val keepEndpoint = held && (!ownProfile || incoming.lastKnownIp != existing.lastKnownIp &&
                 !com.fileapex.util.NetworkUtils.sameIpv4Slash24(incoming.lastKnownIp, existing.lastKnownIp))
+            val addressTaken = !ownProfile && PeerEndpointRules.heldByAnother(deviceDao, id, incoming.lastKnownIp, incoming.port)
             val next = RosterMerge.normalize(
                 incoming.copy(
                     lastSeenEpochMs = existing.lastSeenEpochMs,
-                    lastKnownIp = if (keepEndpoint) existing.lastKnownIp else incoming.lastKnownIp,
+                    lastKnownIp = if (keepEndpoint || addressTaken) existing.lastKnownIp else incoming.lastKnownIp,
                     port = if (keepEndpoint) existing.port else incoming.port,
                     clusterVersion = existing.clusterVersion,
                     supportedProtocolsJson = RosterMerge.knownProtocols(incoming.supportedProtocolsJson, existing.supportedProtocolsJson)
@@ -87,6 +90,7 @@ internal class PeerContactRecords(
             if (next.copy(isRemoved = existing.isRemoved, removedAt = existing.removedAt, tlsPin = existing.tlsPin, tlsPinAlt = existing.tlsPinAlt, tlsPort = existing.tlsPort) != existing) {
                 deviceDao.upsertProfile(next)
             }
+            if (ownProfile) PeerEndpointRules.takeFromOthers(deviceDao, id, next.lastKnownIp, next.port)
             true
         } ?: return false
         if (endpointTaken && state.tlsPort in 1..65535) pins.recordPort(id, state.tlsPort)

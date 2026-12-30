@@ -663,6 +663,7 @@ func (n *Node) guard(next http.Handler, viaTLS bool) http.Handler {
 				return
 			}
 			r.Header.Set("X-FileApex-Device-Id", certID)
+			n.provenContact(certID, r.RemoteAddr)
 		} else if !routeIsOpen(r.URL.Path) {
 			if rejectLogGate.allow(remoteIPv4(r.RemoteAddr), time.Now()) {
 				log.Printf("Rejected unauthenticated %s %s from %s", r.Method, strings.SplitN(r.URL.Path, "?", 2)[0], lastOctetLabel(r.RemoteAddr))

@@ -20,4 +20,6 @@
     <string name="unread">未读</string>
     <string name="list_progress">已完成 %1$d/%2$d</string>
     <string name="tile_description">未读帖子和新便签</string>
+    <string name="complication_new_note_short">便签</string>
+    <string name="complication_new_note_description">新建 FileApex 便签</string>
 </resources>

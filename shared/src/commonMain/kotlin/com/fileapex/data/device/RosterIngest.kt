@@ -63,8 +63,11 @@ internal class RosterIngest(
                 return if (docUpdatedAtEpochMs <= tombstoneVersion) CloudSeedOutcome.Superseded else CloudSeedOutcome.Skipped
             }
             val active = existing?.takeUnless { it.isRemoved } ?: return CloudSeedOutcome.Skipped
+            val addressTaken = PeerEndpointRules.heldByAnother(deviceDao, normalized.deviceId, normalized.lastKnownIp, normalized.port)
             val next = RosterMerge.normalize(
                 normalized.copy(
+                    lastKnownIp = if (addressTaken) active.lastKnownIp else normalized.lastKnownIp,
+                    port = if (addressTaken) active.port else normalized.port,
                     isRemoved = false,
                     removedAt = null,
                     clusterVersion = active.clusterVersion,
@@ -108,7 +111,11 @@ internal class RosterIngest(
                 removedAt = null,
                 clusterVersion = maxOf(stamp, existing?.membershipVersion() ?: 0L)
             )
-            aliases.upsertReplacingAliasesLocked(active)
+            val changed = aliases.upsertReplacingAliasesLocked(active)
+            if (deviceDao.getDevice(active.deviceId) != null) {
+                PeerEndpointRules.takeFromOthers(deviceDao, active.deviceId, active.lastKnownIp, active.port)
+            }
+            changed
         }
 
     /**
@@ -138,9 +145,11 @@ internal class RosterIngest(
                 ?.takeUnless { it.isRemoved } ?: return false
             val observedAt = if (observedDirectly) TimeUtils.now() else 0L
             val incoming = PeerNodeStateMapper.toEntity(state, existing)
-            val keepEndpoint = !observedDirectly && RosterMerge.hasUsableEndpoint(existing) &&
-                incoming.lastKnownIp != existing.lastKnownIp &&
-                !NetworkUtils.sameIpv4Slash24(incoming.lastKnownIp, existing.lastKnownIp)
+            val keepEndpoint = !observedDirectly && (
+                PeerEndpointRules.heldByAnother(deviceDao, existing.deviceId, incoming.lastKnownIp, incoming.port) ||
+                    RosterMerge.hasUsableEndpoint(existing) && incoming.lastKnownIp != existing.lastKnownIp &&
+                    !NetworkUtils.sameIpv4Slash24(incoming.lastKnownIp, existing.lastKnownIp)
+                )
             val next = RosterMerge.normalize(
                 incoming.copy(
                     lastSeenEpochMs = maxOf(existing.lastSeenEpochMs, observedAt),

@@ -21,4 +21,6 @@
     <string name="unread">Unread</string>
     <string name="list_progress">%1$d of %2$d done</string>
     <string name="tile_description">Unread posts and a new note</string>
+    <string name="complication_new_note_short">Note</string>
+    <string name="complication_new_note_description">New FileApex note</string>
 </resources>

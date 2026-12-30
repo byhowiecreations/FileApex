@@ -279,10 +279,11 @@ class FileApexServer(
         val selfId = cancellableCatching("reading this device id for a route") { identityProvider().deviceId }.getOrNull().orEmpty()
         if (from == selfId) return
         val now = TimeUtils.now()
+        val proven = bridgedPeer(call)?.deviceId == from
         val previous = inboundPeerWrites[from]
-        val persist = previous == null || previous.ip != ip || now - previous.epochMs >= INBOUND_PEER_WRITE_INTERVAL_MS
+        val persist = previous == null || previous.ip != ip || (proven && !previous.proven) || now - previous.epochMs >= INBOUND_PEER_WRITE_INTERVAL_MS
         if (persist) {
-            inboundPeerWrites[from] = InboundPeerWrite(ip, now)
+            inboundPeerWrites[from] = InboundPeerWrite(ip, now, proven)
         }
         serverScope.launch {
             try {
@@ -291,7 +292,8 @@ class FileApexServer(
                     FileApexServices.deviceRepository.touchPeerLastSeen(
                         deviceId = from,
                         ip = ip,
-                        port = existing.port
+                        port = existing.port,
+                        proven = proven
                     )
                 }
                 FileApexServices.presenceMonitor.notifyPassiveReachability(from)
@@ -307,7 +309,7 @@ class FileApexServer(
      * Any request from a paired computer on mutual TLS may carry `companion`: 1 renews this phone's
      * notification grant, 0 stands it down. Plain HTTP and unpaired senders are ignored.
      */
-    private data class InboundPeerWrite(val ip: String, val epochMs: Long)
+    private data class InboundPeerWrite(val ip: String, val epochMs: Long, val proven: Boolean)
 
     private val inboundPeerWrites = ConcurrentHashMap<String, InboundPeerWrite>()
 

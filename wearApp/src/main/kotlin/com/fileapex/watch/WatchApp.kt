@@ -2,18 +2,32 @@ package com.fileapex.watch
 
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -30,11 +44,12 @@ import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.CheckboxButton
 import androidx.wear.compose.material3.CircularProgressIndicator
 import androidx.wear.compose.material3.ColorScheme
-import androidx.wear.compose.material3.EdgeButton
+import androidx.wear.compose.material3.FilledIconButton
 import androidx.wear.compose.material3.FilledTonalButton
+import androidx.wear.compose.material3.FilledTonalIconButton
+import androidx.wear.compose.material3.Icon
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.MaterialTheme
-import androidx.wear.compose.material3.OutlinedButton
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.SwipeToDismissBox
 import androidx.wear.compose.material3.Text
@@ -51,6 +66,10 @@ private val fileApexColors = ColorScheme(
 
 private const val BOARD = "board"
 private const val DEVICES = "devices"
+internal const val BOARD_ACTIONS_KEY = "actions"
+
+internal fun shouldShowFloatingNewNote(visibleKeys: Set<Any>): Boolean =
+    visibleKeys.isNotEmpty() && BOARD_ACTIONS_KEY !in visibleKeys
 
 /** Screens are named by what they show: the board, the devices, or the id of one post. */
 @Composable
@@ -81,35 +100,79 @@ fun WatchApp(watch: WatchViewModel, onNewNote: () -> Unit) {
 @Composable
 private fun BoardScreen(state: WatchBoardState, watch: WatchViewModel, onNewNote: () -> Unit, open: (String) -> Unit) {
     val list = rememberTransformingLazyColumnState()
-    ScreenScaffold(
-        scrollState = list,
-        edgeButton = { EdgeButton(onClick = onNewNote) { Text(stringResource(R.string.new_note)) } }
-    ) { padding ->
-        TransformingLazyColumn(state = list, contentPadding = padding) {
-            title { stringResource(R.string.board) }
-            state.unsent?.let { note ->
-                item(key = "unsent") {
-                    Button(onClick = { watch.retry() }, modifier = Modifier.fillMaxWidth(), secondaryLabel = { Text(stringResource(R.string.send_again)) }) {
-                        Text(stringResource(R.string.not_sent, note.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val showFloatingNewNote by remember(list) {
+        derivedStateOf {
+            shouldShowFloatingNewNote(list.layoutInfo.visibleItems.mapTo(mutableSetOf()) { it.key })
+        }
+    }
+    ScreenScaffold(scrollState = list) { padding ->
+        Box(modifier = Modifier.fillMaxSize()) {
+            TransformingLazyColumn(state = list, contentPadding = padding) {
+                title { stringResource(R.string.board) }
+                val board = state.board
+                item(key = BOARD_ACTIONS_KEY) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilledIconButton(
+                            onClick = onNewNote,
+                            modifier = Modifier.weight(1f).height(44.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_add),
+                                contentDescription = stringResource(R.string.new_note)
+                            )
+                        }
+                        if (board != null) {
+                            FilledTonalIconButton(
+                                onClick = { open(DEVICES) },
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_ring),
+                                    contentDescription = stringResource(R.string.ring_device)
+                                )
+                            }
+                        }
                     }
                 }
-            }
-            val board = state.board
-            if (state.phoneAway) {
-                item(key = "away") {
-                    FilledTonalButton(onClick = { watch.refresh() }, modifier = Modifier.fillMaxWidth(), secondaryLabel = { Text(stringResource(R.string.try_again)) }) {
-                        Text(stringResource(R.string.phone_away))
+                state.unsent?.let { note ->
+                    item(key = "unsent") {
+                        Button(onClick = { watch.retry() }, modifier = Modifier.fillMaxWidth(), secondaryLabel = { Text(stringResource(R.string.send_again)) }) {
+                            Text(stringResource(R.string.not_sent, note.text), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
-            } else if (board == null) {
-                item(key = "loading") { CircularProgressIndicator() }
-            } else if (board.posts.isEmpty()) {
-                item(key = "empty") { Text(stringResource(R.string.no_posts), textAlign = TextAlign.Center) }
+                if (state.phoneAway) {
+                    item(key = "away") {
+                        FilledTonalButton(onClick = { watch.refresh() }, modifier = Modifier.fillMaxWidth(), secondaryLabel = { Text(stringResource(R.string.try_again)) }) {
+                            Text(stringResource(R.string.phone_away))
+                        }
+                    }
+                } else if (board == null) {
+                    item(key = "loading") { CircularProgressIndicator() }
+                } else if (board.posts.isEmpty()) {
+                    item(key = "empty") { Text(stringResource(R.string.no_posts), textAlign = TextAlign.Center) }
+                }
+                items(board?.posts.orEmpty(), key = { it.id }) { PostCard(it) { open(it.id) } }
+                item(key = "fab_spacer") { Spacer(Modifier.height(56.dp)) }
             }
-            items(board?.posts.orEmpty(), key = { it.id }) { PostCard(it) { open(it.id) } }
-            if (board != null) {
-                item(key = "ring") {
-                    OutlinedButton(onClick = { open(DEVICES) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ring_device)) }
+            AnimatedVisibility(
+                visible = showFloatingNewNote,
+                enter = fadeIn() + scaleIn(initialScale = 0.85f),
+                exit = fadeOut() + scaleOut(targetScale = 0.85f),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp)
+            ) {
+                FilledIconButton(
+                    onClick = onNewNote,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_add),
+                        contentDescription = stringResource(R.string.new_note)
+                    )
                 }
             }
         }

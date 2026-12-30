@@ -2,6 +2,7 @@ package com.fileapex.data.device
 
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.identity.LocalIdentity
+import com.fileapex.security.IdentityBinding
 
 /**
  * Pure roster merge rules: which rows are the same device, which one wins, and how two rows combine. No state and
@@ -43,6 +44,8 @@ internal object RosterMerge {
         }
 
         if (hashA.isNotEmpty() && hashB.isNotEmpty()) return false
+        // An id made from a key names that key. A reinstalled phone has the old one's name and is still another device.
+        if (IdentityBinding.isDerived(a.deviceId) || IdentityBinding.isDerived(b.deviceId)) return false
 
         val endpointA = endpointKey(a.lastKnownIp, a.port)
         val endpointB = endpointKey(b.lastKnownIp, b.port)

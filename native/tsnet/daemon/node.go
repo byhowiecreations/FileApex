@@ -540,6 +540,7 @@ func (n *Node) handshake(ctx context.Context, beacon pairingBeacon, pin string) 
 	}
 	// The host proved this key through the number its user compared; every later request to it is pinned.
 	n.tls.record(hostID, provenPin, tlsPort)
+	n.takeAddress(hostID)
 	log.Printf("Pairing handshake accepted by %s.", host.DeviceName)
 	n.rememberPin(hostID, pin)
 	n.markJoined()
@@ -727,6 +728,45 @@ func (n *Node) noteContact(id, remote string) {
 	peer.LastKnownIP = ip
 	n.peers[id] = peer
 	n.persistLocked()
+}
+
+// provenContact is for a request made with the device's own key. An address leads to one device, or a request to it is
+// pinned to the key of another entry there, such as the one from before a reinstall: that entry lets go of it.
+func (n *Node) provenContact(id, remote string) {
+	n.noteContact(id, remote)
+	if ip := remoteIPv4(remote); isPrivateLAN(ip) {
+		n.takeAddress(id)
+	}
+}
+
+// takeAddress clears the address of id from every other entry. Call it only when id proved it is there.
+func (n *Node) takeAddress(id string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	owner, ok := n.peers[id]
+	if !ok {
+		return
+	}
+	changed := false
+	for other, peer := range n.peers {
+		if other != id && owner.LastKnownIP != "" && peer.LastKnownIP == owner.LastKnownIP && peer.Port == owner.Port {
+			peer.LastKnownIP = ""
+			n.peers[other] = peer
+			changed = true
+		}
+	}
+	if changed {
+		n.persistLocked()
+	}
+}
+
+func (n *Node) addressHeldByAnotherLocked(id, ip string, port int) bool {
+	for other, peer := range n.peers {
+		if other != id && ip != "" && peer.LastKnownIP == ip && peer.Port == port {
+			return true
+		}
+	}
+	return false
 }
 
 func (n *Node) roster() []deviceRecord {
