@@ -25,7 +25,7 @@ docker network create -d macvlan \
 Run the container attaching it to your macvlan network with a dedicated static IP address:
 
 ```bash
-docker run --name fileapex-daemon --rm -it \
+docker run --name fileapex-daemon --rm -it -e FILEAPEX_PORT=27080 \
   --net fileapex-macvlan --ip 192.168.1.50 \
   -v fileapex-data:/app/data fileapex/fileapex-daemon:latest
 ```
@@ -39,7 +39,7 @@ FileApex daemon supports helpful command-line flags to manage your configuration
 | Flag | Purpose | Description |
 | :--- | :--- | :--- |
 | `--reset` | Leave the cluster | Tells the other devices the node is leaving (a signed leave record), then clears the cluster, the saved keys of the other devices and the Tailscale setup. The device id stays, so a later pairing is the same node. |
-| `--setup` | Interactive Menu | A restart of an already joined node resumes on its own; use this flag to reopen the menu. Launches the full interactive configuration menu with 4 choices: <br>1. Join local cluster (Auto-detect or manual code entry)<br>2. Connect to Tailscale via browser sign-in<br>3. Enter Tailscale pre-auth key<br>4. Reset configuration and setup new |
+| `--setup` | Interactive Menu | A restart of an already joined node resumes on its own; use this flag to reopen the menu. Launches the full interactive configuration menu with 4 choices: <br>1. Join local cluster (listens for the pairing code of another device)<br>2. Connect to Tailscale via browser sign-in<br>3. Enter Tailscale pre-auth key<br>4. Reset the configuration and start over |
 | `--join` | Join a cluster | Listens for another device's pairing broadcast and joins that device's local cluster. |
 | `--tailscale` (or `--ts`) | Direct Tailscale Setup | Bypasses the main menu and goes directly to Tailscale connection methods (URL browser sign-in or pre-auth key). The node has to have joined the local cluster first, and it needs a terminal. |
 
@@ -47,7 +47,7 @@ Over the tailnet the node answers only through its TLS port, with the same pinne
 
 ### Example Usage with Flags
 ```bash
-docker run --name fileapex-daemon --rm -it --network host \
+docker run --name fileapex-daemon --rm -it -e FILEAPEX_PORT=27080 --network host \
   -v fileapex-data:/app/data fileapex/fileapex-daemon:latest --setup
 ```
 
@@ -56,7 +56,7 @@ docker run --name fileapex-daemon --rm -it --network host \
 | Variable | Purpose |
 | :--- | :--- |
 | `FILEAPEX_NAME` | Name shown on your other devices |
-| `FILEAPEX_PORT` | File port, 27080 by default |
+| `FILEAPEX_PORT` | File port. Set it to `27080`, as in the examples here. Without it a new node uses 27080 on its first start and 8080 after a restart |
 | `FILEAPEX_TLS_PORT` | TLS port, the file port + 1 by default |
 | `FILEAPEX_INBOX` | Folder for received files, `/app/data/inbox` by default |
 | `FILEAPEX_ADVERTISE_IP` | Address the node announces, when the one it finds is not reachable |
@@ -80,6 +80,8 @@ services:
     container_name: fileapex-daemon
     restart: unless-stopped
     network_mode: "host" # Needed for pairing; macvlan also works
+    environment:
+      - FILEAPEX_PORT=27080
     volumes:
       - fileapex-data:/app/data
 
@@ -91,6 +93,13 @@ Bring your stack up in the background:
 ```bash
 docker compose up -d
 ```
+
+Without Compose, this single command does the same:
+```bash
+docker run -d --name fileapex-daemon --restart unless-stopped --network host -e FILEAPEX_PORT=27080 -v fileapex-data:/app/data fileapex/fileapex-daemon:latest
+```
+
+The first time it starts, the node waits for a pairing broadcast. On your phone or computer choose **Add a device to this one**, then compare the number with the one in the node's log (`docker logs fileapex-daemon`) and confirm.
 
 ### 2. OpenMediaVault (OMV) & Portainer Deployment
 1. Navigate to your **Portainer / Stacks** panel and click **Add Stack**.
@@ -109,10 +118,13 @@ Network type = host
 Click "Add another path"
 Container path = /app/data
 Host path = /mnt/user/appdata/fileapex
+Click "Add another variable"
+Key = FILEAPEX_PORT
+Value = 27080
 ```
 
 3. Click **Apply** then start.  
-It will automatically enter pairing mode the first time, so on your other device click Add Device and generate the code.
+It will automatically enter pairing mode the first time, so on your other device choose **Add a device to this one** and generate the code.
 
 
 ### 4. Changing the Setup of a Deployed Container
@@ -123,7 +135,7 @@ docker stop fileapex-daemon
 ```
 
 ```bash
-docker run --rm -it --network host --volumes-from fileapex-daemon fileapex/fileapex-daemon:latest --setup
+docker run --rm -it -e FILEAPEX_PORT=27080 --network host --volumes-from fileapex-daemon fileapex/fileapex-daemon:latest --setup
 ```
 
 When the setup is finished, press Ctrl+C and start the container:
@@ -155,12 +167,13 @@ docker pull fileapex/fileapex-daemon:latest
 
 ## Encrypted connections (TLS)
 
-The daemon listens for files on port 27080 and for pinned mutual TLS on the file port + 1 (27081). Set `FILEAPEX_PORT` or `FILEAPEX_TLS_PORT` to use other ports. Paired devices learn the port the node announces, so nothing needs to be entered on them.
-On a bridge network, which only suits a node that is already paired, publish both ports with one flag and set `FILEAPEX_ADVERTISE_IP` to the host's address: `-p 27080-27081:27080-27081`. Keep the host and container port numbers the same, because the node announces the port it listens on and paired devices dial exactly that. If a port is already used on the host, set `FILEAPEX_PORT` to a free port (the TLS port follows as that port + 1) and publish that same pair, for example `FILEAPEX_PORT=28080` with `-p 28080-28081:28080-28081`. The node prints the port it could not use.
+With `FILEAPEX_PORT=27080` the daemon listens for files on port 27080 and for pinned mutual TLS on the file port + 1 (27081). Set `FILEAPEX_PORT` or `FILEAPEX_TLS_PORT` to use other ports. Paired devices learn the port the node announces, so nothing needs to be entered on them.
+On a bridge network, which only suits a node that is already paired, set `FILEAPEX_PORT`, publish both ports with one flag and set `FILEAPEX_ADVERTISE_IP` to the host's address: `-p 27080-27081:27080-27081`. Keep the host and container port numbers the same, because the node announces the port it listens on and paired devices dial exactly that. If a port is already used on the host, set `FILEAPEX_PORT` to a free port (the TLS port follows as that port + 1) and publish that same pair, for example `FILEAPEX_PORT=28080` with `-p 28080-28081:28080-28081`. The node prints the port it could not use.
 
-A data folder created before 0.22.3 keeps ports 8080 and 8081, so `-p 8080:8080 -p 8081:8081` keeps working. To move such a node to the new default, set `FILEAPEX_PORT=27080` and publish the new ports.
+Without `FILEAPEX_PORT`, a node whose data folder already exists listens on 8080 and 8081, whichever version created the folder. If your node publishes `-p 8080:8080 -p 8081:8081`, it keeps working without the variable. To move it, set `FILEAPEX_PORT=27080` and publish the new ports.
 
 - Between paired devices the daemon uses TLS 1.3 only, and only post-quantum hybrid key exchange (SecP384r1MLKEM1024 first, then X25519MLKEM768). A device on a build before 0.22.1 cannot connect to it, and the node cannot connect to such a device. Update every device and the node to 0.22.1 or later.
+- The one exception is a paired iPhone or iPad below iOS 26, whose system has no post-quantum key exchange. It connects with X25519, still with TLS 1.3 and pinned keys.
 - Uploads must carry the whole-file SHA-256. A sender that omits it gets `400 sha256_required`.
 - Its key and certificate live in the data volume (`tls_key.pem`, `tls_cert.pem`), with the pairing key
   (`pair_key`) and the pins it has accepted (`tls_peers.json`). Keep the volume to keep the identity.

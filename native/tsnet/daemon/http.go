@@ -48,6 +48,9 @@ func (n *Node) serveHTTP() error {
 		return fmt.Errorf("unexpected listen address %s", ln.Addr())
 	}
 	n.port = tcp.Port
+	if err := writeJSONFile(filepath.Join(n.dataDir, defaultPortFile), n.defaultPort); err != nil {
+		log.Printf("Could not save the port: %v", err)
+	}
 	srv := &http.Server{
 		Handler:           n.guard(n.routes(), false),
 		ReadHeaderTimeout: 30 * time.Second,

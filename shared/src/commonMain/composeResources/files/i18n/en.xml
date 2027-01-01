@@ -959,7 +959,7 @@ Tap Central Hub (+) to Pair</string>
     <string name="oem_transsion_autostart">Enable FileApex in Phone Master Auto-start management and exclude from Battery Lab restrictions.</string>
     <string name="pair_with_this_node">Pair with this node</string>
     <string name="manual_pairing_code">MANUAL PAIRING CODE</string>
-    <string name="scan_qr_pairing_hint">Scan the QR with Camera or FileApex, or choose Join another device on the other device and tap this one.</string>
+    <string name="scan_qr_pairing_hint">Scan the QR with the scanner in FileApex, or choose Join another device on the other device and tap this one.</string>
     <string name="no_lan_ipv4">No LAN IPv4 address found. Join Wi‑Fi and retry.</string>
     <string name="pairing_scan_own_qr">You scanned this device\'s own QR code</string>
     <string name="pairing_failed">Pairing failed</string>
@@ -976,7 +976,7 @@ Tap Central Hub (+) to Pair</string>
     <string name="pairing_update_this_device">This device is on an older version of FileApex. Update it, then pair again.</string>
     <string name="pairing_update_other_device">The other device is on an older version of FileApex. Update it there first, then pair again.</string>
     <string name="pairing_handshake_failed">Pairing handshake failed (%1$s)</string>
-    <string name="pairing_not_fileapex">Not a FileApex pairing code: scan with Camera and tap Open FileApex, or use Scan QR Code inside FileApex. Scanner saw: %1$s</string>
+    <string name="pairing_not_fileapex">Not a FileApex pairing code. Scan the code shown under Add a device to this one on the other device. Scanner saw: %1$s</string>
     <string name="live_qr_android_only">Live QR camera is available on Android</string>
     <string name="live_qr_desktop_hint">Scan with your phone, or copy and paste a pairing link into the box below.</string>
     <string name="enter_pin_for">Enter PIN for %1$s</string>

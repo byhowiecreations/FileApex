@@ -26,4 +26,14 @@ class TextsNameWhatExistsTest {
         val wrong = mapOf("en" to "Default is off", "es" to "Desactivado por defecto", "zh-rCN" to "默认关闭")
         assertEquals(emptyList<String>(), wrong.filter { (language, text) -> text in strings(language).getValue("check_updates_desc") }.keys.toList())
     }
+
+    /** A camera app no longer opens a pairing code; only the scanner inside FileApex reads it. */
+    @Test
+    fun noPairingTextSendsTheUserToTheCameraApp() {
+        val camera = mapOf("en" to "camera", "es" to "cámara", "zh-rCN" to "相机")
+        val wrong = camera.flatMap { (language, word) ->
+            listOf("scan_qr_pairing_hint", "pairing_not_fileapex").filter { word in strings(language).getValue(it).lowercase() }.map { "$language $it" }
+        }
+        assertEquals(emptyList<String>(), wrong)
+    }
 }

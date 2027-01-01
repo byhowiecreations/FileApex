@@ -137,6 +137,7 @@ type Node struct {
 	clusterPath     string
 	identityPath    string
 	configPath      string
+	defaultPort     int
 	httpClient      *http.Client
 	httpServer      *http.Server
 	helloConn       *net.UDPConn
@@ -161,8 +162,10 @@ type Node struct {
 const (
 	// A new data folder listens here: unlikely to collide with other software, and peers learn it from the announcements.
 	defaultFilePort = 27080
-	// A data folder that already has an identity keeps 8080, because its docker run command publishes that port.
+	// A data folder that has an identity but no saved port keeps 8080, because its docker run command publishes that port.
 	legacyFilePort = 8080
+	// Holds the default port the node first served with, so a restart does not move it. FILEAPEX_PORT is never saved here.
+	defaultPortFile = "default_port.json"
 )
 
 func newNode(dataDir string) (*Node, error) {
@@ -173,9 +176,9 @@ func newNode(dataDir string) (*Node, error) {
 	if err := os.MkdirAll(abs, 0o755); err != nil {
 		return nil, err
 	}
-	port := defaultFilePort
-	if _, statErr := os.Stat(filepath.Join(abs, "identity.json")); statErr == nil {
-		port = legacyFilePort
+	port, err := startPort(abs)
+	if err != nil {
+		return nil, err
 	}
 	inbox := filepath.Join(abs, "inbox")
 	if err := os.MkdirAll(inbox, 0o755); err != nil {
@@ -185,6 +188,7 @@ func newNode(dataDir string) (*Node, error) {
 		dataDir:      abs,
 		inbox:        inbox,
 		port:         port,
+		defaultPort:  port,
 		peers:        map[string]deviceRecord{},
 		pins:         map[string]string{},
 		sessionCh:    make(chan struct{}),
@@ -220,6 +224,28 @@ func newNode(dataDir string) (*Node, error) {
 	n.loadChain()
 	n.watch = newChainWatch(n.ownChainState, n.pullPeer, time.Now)
 	return n, nil
+}
+
+// startPort is the port this data folder listens on when FILEAPEX_PORT is not set.
+func startPort(dataDir string) (int, error) {
+	body, err := os.ReadFile(filepath.Join(dataDir, defaultPortFile))
+	if err == nil {
+		var saved int
+		if err := json.Unmarshal(body, &saved); err != nil {
+			return 0, fmt.Errorf("%s: %w", defaultPortFile, err)
+		}
+		if saved != defaultFilePort && saved != legacyFilePort {
+			return 0, fmt.Errorf("%s holds an unknown port %d", defaultPortFile, saved)
+		}
+		return saved, nil
+	}
+	if !errors.Is(err, os.ErrNotExist) {
+		return 0, err
+	}
+	if fileExists(filepath.Join(dataDir, "identity.json")) {
+		return legacyFilePort, nil
+	}
+	return defaultFilePort, nil
 }
 
 func (n *Node) loadIdentity() error {

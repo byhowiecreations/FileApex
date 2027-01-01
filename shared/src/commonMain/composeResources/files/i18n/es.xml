@@ -946,7 +946,7 @@ Toca el hub central (+) para emparejar</string>
     <string name="oem_transsion_autostart">Activa FileApex en Phone Master Gestión de inicio automático y exclúyelo de las restricciones de Battery Lab.</string>
     <string name="pair_with_this_node">Emparejar con este nodo</string>
     <string name="manual_pairing_code">CÓDIGO DE EMPAREJAMIENTO MANUAL</string>
-    <string name="scan_qr_pairing_hint">Escanea el QR con la cámara o FileApex, o elige Unirse a otro dispositivo en el otro dispositivo y toca este.</string>
+    <string name="scan_qr_pairing_hint">Escanea el QR con el escáner de FileApex, o elige Unirse a otro dispositivo en el otro dispositivo y toca este.</string>
     <string name="no_lan_ipv4">No se encontró una dirección IPv4 LAN. Conéctate a Wi‑Fi y reintenta.</string>
     <string name="pairing_scan_own_qr">Escaneaste el código QR de este mismo dispositivo</string>
     <string name="pairing_failed">Error de emparejamiento</string>
@@ -963,7 +963,7 @@ Toca el hub central (+) para emparejar</string>
     <string name="pairing_update_this_device">Este dispositivo usa una versión anterior de FileApex. Actualízalo y vuelve a emparejar.</string>
     <string name="pairing_update_other_device">El otro dispositivo usa una versión anterior de FileApex. Actualízalo allí primero y vuelve a emparejar.</string>
     <string name="pairing_handshake_failed">Fallo en el emparejamiento (%1$s)</string>
-    <string name="pairing_not_fileapex">No es un código de emparejamiento de FileApex: escanea con Cámara y pulsa Abrir FileApex, o usa Escanear QR dentro de FileApex. El escáner vio: %1$s</string>
+    <string name="pairing_not_fileapex">No es un código de emparejamiento de FileApex. Escanea el código que muestra el otro dispositivo en Añadir un dispositivo a este. El escáner vio: %1$s</string>
     <string name="live_qr_android_only">La cámara QR en vivo está disponible en Android</string>
     <string name="live_qr_desktop_hint">Escanéalo con tu teléfono, o copia y pega un enlace de emparejamiento abajo.</string>
     <string name="enter_pin_for">Introduce el PIN de %1$s</string>
