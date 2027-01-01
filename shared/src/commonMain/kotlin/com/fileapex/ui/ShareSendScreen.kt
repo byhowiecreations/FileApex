@@ -253,7 +253,7 @@ fun ShareSendScreen(
                 LiveTransferRow(TransferRowDensity.Inline, Modifier.padding(bottom = 8.dp))
             }
 
-            SingleFileShareLinkRow(payload = payload, eligible = state.filesReady && !state.isDirectSend)
+            SingleFileShareLinkRow(payload = payload, eligible = state.filesReady && !state.isDirectSend && com.fileapex.drop.ui.guestLinkOffered())
 
             com.fileapex.friends.ui.ShareSendButton(
                 ready = state.filesReady && !state.isDirectSend && !state.isSending && !state.isPreparing,

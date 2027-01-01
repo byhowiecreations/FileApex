@@ -14,7 +14,6 @@ import com.fileapex.cloud.currentPlatformLabel
 import com.fileapex.data.identity.LocalIdentity
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.OnboardingPermissionStep
-import com.fileapex.platform.PlatformFeatures
 import com.fileapex.presentation.BrowseTarget
 import com.fileapex.presentation.DeviceListRow
 import com.fileapex.presentation.DevicesViewModel
@@ -28,9 +27,11 @@ import com.fileapex.ui.adaptive.SimpleLocateCard
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** The box for dropped files, only where files can be dropped. */
-private fun dropBox(content: @Composable (Modifier, Boolean) -> Unit): (@Composable (Modifier, Boolean) -> Unit)? =
-    content.takeIf { PlatformFeatures.dragGestures(currentPlatformLabel()) }
+/** [content] gets the receiver; without one there is no box. */
+private fun <T : Any> dropBox(receiver: T?, content: @Composable (T, Modifier, Boolean) -> Unit): (@Composable (Modifier, Boolean) -> Unit)? {
+    if (receiver == null || !SimpleDropBoxPolicy.offered(currentPlatformLabel(), hasReceiver = true)) return null
+    return { modifier, compact -> content(receiver, modifier, compact) }
+}
 
 @Composable
 internal fun SimpleDestinationContent(
@@ -131,17 +132,13 @@ internal fun SimpleDestinationContent(
                 readyDevices = rows.filter { it.online },
                 onSelectSecondaryLocal = splitSession::selectLocal,
                 onSelectSecondaryDevice = { deviceId -> devicesViewModel.openDeviceOrExplain(deviceId) { splitSession.select(it) } },
-                filterBarLeading = dropBox { dropModifier, compact ->
+                filterBarLeading = dropBox(active) { device, dropModifier, compact ->
                     SimpleDropBox(
-                        label = stringRes("simple_drop_send_to", active?.deviceName.orEmpty()),
-                        enabled = active != null,
+                        label = stringRes("simple_drop_send_to", device.deviceName),
+                        enabled = true,
                         compact = compact,
                         modifier = dropModifier,
-                        onFiles = { paths ->
-                            val device = active
-                            if (device == null) scope.launch { snackbarHostState.showSnackbar(noDeviceMessage) }
-                            else devicesViewModel.sendDroppedLocalFiles(device.deviceId, paths)
-                        }
+                        onFiles = { paths -> devicesViewModel.sendDroppedLocalFiles(device.deviceId, paths) }
                     )
                 }
             )
@@ -168,7 +165,7 @@ internal fun SimpleDestinationContent(
                         onSelectSecondaryDevice = { deviceId -> devicesViewModel.openDeviceOrExplain(deviceId) { splitSession.select(it) } },
                         onSwitchPrimaryPeer = onOpenDevices,
                         onDropBoxFiles = { paths -> devicesViewModel.sendDroppedLocalFiles(LocalIdentity.LOCAL_DEVICE_ID, paths) },
-                        filterBarLeading = dropBox { dropModifier, compact ->
+                        filterBarLeading = dropBox(target) { _, dropModifier, compact ->
                             SimpleDropBox(
                                 label = stringRes("simple_drop_save_here"),
                                 enabled = true,

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,7 +49,7 @@ internal fun SimpleWelcomeOverview(
     onAddDevice: () -> Unit,
     onJoinDevice: () -> Unit,
     onLaunchDemo: () -> Unit,
-    onShareAsLink: () -> Unit,
+    onShareAsLink: (() -> Unit)?,
     onOpenBulletinBoard: () -> Unit,
     onHowItWorks: () -> Unit = {},
     isDesktopOverride: Boolean? = null,
@@ -138,15 +139,17 @@ internal fun SimpleWelcomeOverview(
                         onClick = onLaunchDemo,
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
-                    SoloActionTile(
-                        title = stringRes("share_link_title"),
-                        subtitle = stringRes("share_link_desc_short"),
-                        icon = Icons.Outlined.Link,
-                        ctaLabel = null,
-                        compact = !isDesktop,
-                        onClick = onShareAsLink,
-                        modifier = Modifier.weight(1f).fillMaxHeight()
-                    )
+                    if (onShareAsLink != null) {
+                        SoloActionTile(
+                            title = stringRes("share_link_title"),
+                            subtitle = stringRes("share_link_desc_short"),
+                            icon = Icons.Outlined.Link,
+                            ctaLabel = null,
+                            compact = !isDesktop,
+                            onClick = onShareAsLink,
+                            modifier = Modifier.weight(1f).fillMaxHeight()
+                        )
+                    }
                     if (showBulletin) {
                         SoloActionTile(
                             title = stringRes("bulletin_board"),
@@ -171,15 +174,17 @@ internal fun SimpleWelcomeOverview(
                         onClick = onLaunchDemo,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    SoloActionTile(
-                        title = stringRes("share_link_title"),
-                        subtitle = stringRes("share_link_desc_short"),
-                        icon = Icons.Outlined.Link,
-                        ctaLabel = null,
-                        compact = false,
-                        onClick = onShareAsLink,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (onShareAsLink != null) {
+                        SoloActionTile(
+                            title = stringRes("share_link_title"),
+                            subtitle = stringRes("share_link_desc_short"),
+                            icon = Icons.Outlined.Link,
+                            ctaLabel = null,
+                            compact = false,
+                            onClick = onShareAsLink,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     if (showBulletin) {
                         SoloActionTile(
                             title = stringRes("bulletin_board"),
@@ -197,7 +202,7 @@ internal fun SimpleWelcomeOverview(
 
         OutlinedButton(
             onClick = onHowItWorks,
-            modifier = Modifier.fillMaxWidth().height(44.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
             shape = RoundedCornerShape(14.dp),
             border = BorderStroke(1.dp, SimpleModernPalette.CardBorder),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = SimpleModernPalette.AccentMintSoft)
@@ -236,7 +241,7 @@ private fun ConnectActionsColumn(
         )
         Button(
             onClick = onAddDevice,
-            modifier = Modifier.fillMaxWidth().height(buttonHeight),
+            modifier = Modifier.fillMaxWidth().heightIn(min = buttonHeight),
             shape = RoundedCornerShape(50),
             colors = ButtonDefaults.buttonColors(
                 containerColor = SimpleModernPalette.AccentMint,
@@ -247,7 +252,7 @@ private fun ConnectActionsColumn(
         }
         OutlinedButton(
             onClick = onJoinDevice,
-            modifier = Modifier.fillMaxWidth().height(buttonHeight),
+            modifier = Modifier.fillMaxWidth().heightIn(min = buttonHeight),
             shape = RoundedCornerShape(50),
             border = BorderStroke(1.dp, SimpleModernPalette.ChromeBorder),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = SimpleModernPalette.TextPrimary)

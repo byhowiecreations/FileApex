@@ -336,6 +336,7 @@ internal fun ColumnScope.ExplorerPanes(
                         contentBottomPadding = if (showCopyFabs) ExplorerFabMode.ColumnClearance else 24.dp,
                         contentDropPath = state.currentPath,
                         scrollMemory = scrollMemory,
+                        listingError = state.listingError,
                         modifier = Modifier.weight(1f).fillMaxWidth().then(notes.explorerKeys())
                     )
                 }
@@ -463,6 +464,7 @@ internal fun ColumnScope.ExplorerSingleFolderView(notes: ExplorerScope, breadcru
             contentBottomPadding = if (showCopyFabs) ExplorerFabMode.ColumnClearance else 24.dp,
             contentDropPath = state.currentPath,
             scrollMemory = scrollMemory,
+            listingError = state.listingError,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()

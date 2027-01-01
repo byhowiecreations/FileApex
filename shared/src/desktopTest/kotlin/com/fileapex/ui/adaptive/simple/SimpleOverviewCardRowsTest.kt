@@ -61,4 +61,20 @@ class SimpleOverviewCardRowsTest {
             SimpleOverviewCardPolicy.cardRows(isPhonePeer = true, twoColumns = false, shareBesideDrop = false)
         )
     }
+
+    @Test
+    fun withoutLinkSharingTheOtherCardsCloseTheGap() {
+        assertEquals(
+            listOf(listOf(Browse, Clipboard), listOf(Locate, Devices)),
+            SimpleOverviewCardPolicy.cardRows(isPhonePeer = true, twoColumns = true, shareBesideDrop = false, shareOffered = false)
+        )
+        assertEquals(
+            listOf(listOf(Browse, Clipboard), listOf(Devices)),
+            SimpleOverviewCardPolicy.cardRows(isPhonePeer = false, twoColumns = true, shareBesideDrop = false, shareOffered = false)
+        )
+        assertEquals(
+            listOf(listOf(Browse), listOf(Clipboard), listOf(Devices), listOf(Locate)),
+            SimpleOverviewCardPolicy.cardRows(isPhonePeer = true, twoColumns = false, shareBesideDrop = false, shareOffered = false)
+        )
+    }
 }

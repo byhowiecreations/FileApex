@@ -10,14 +10,12 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -42,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -234,20 +233,25 @@ internal fun SettingsRootPage(
         onSearchQueryChange = onSearchQueryChange,
         searchPlaceholder = stringRes("search_settings_hint")
     ) { contentModifier ->
-        Box(modifier = contentModifier.fillMaxSize()) {
+        Column(modifier = contentModifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(scrollState)
-                    .padding(bottom = 48.dp)
+                    .padding(bottom = 16.dp)
             ) {
                 val tailscale by TailscaleNodeRuntime.state.collectAsState()
                 val onIphone = com.fileapex.cloud.currentPlatformLabel() == "iOS"
+                val remoteAccess = com.fileapex.platform.PlatformFeatures.remoteAccess(
+                    com.fileapex.cloud.currentPlatformLabel(),
+                    com.fileapex.di.FileApexServices.isFdroidBuild
+                )
                 val searchOptions = SettingsMenuOptions(
                     playStoreBuild = com.fileapex.di.FileApexServices.managedByStore,
-                    googleCloud = !com.fileapex.di.FileApexServices.isFdroidBuild && !onIphone,
-                    tailscale = !com.fileapex.di.FileApexServices.isFdroidBuild && !onIphone,
-                    iroh = !com.fileapex.di.FileApexServices.isFdroidBuild && !onIphone,
+                    googleCloud = remoteAccess,
+                    tailscale = remoteAccess,
+                    iroh = remoteAccess,
                     groups = com.fileapex.friends.FriendsHub.available,
                     shareLink = com.fileapex.drop.GuestDropHub.available,
                     desktopFileSelection = usesDesktopFileSelection(),
@@ -315,7 +319,6 @@ internal fun SettingsRootPage(
                         }
                     }
                     if (com.fileapex.platform.PlatformFeatures.quitsFromSettings(com.fileapex.cloud.currentPlatformLabel())) SettingsQuitAppSection(onExitApp)
-                    Spacer(modifier = Modifier.height(56.dp))
                 }
             }
             val cleanVersion = appVersionName.removePrefix("v").removePrefix("V")
@@ -330,8 +333,8 @@ internal fun SettingsRootPage(
             Text(
                 text = versionDisplayText,
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(bottom = 20.dp)
+                    .align(Alignment.CenterHorizontally)
+                    .padding(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 20.dp)
                     .clickable(
                         interactionSource = versionTapInteraction,
                         indication = null,
@@ -356,6 +359,7 @@ internal fun SettingsRootPage(
                     letterSpacing = 0.6.sp,
                     fontSize = 12.sp
                 ),
+                textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
             )
         }

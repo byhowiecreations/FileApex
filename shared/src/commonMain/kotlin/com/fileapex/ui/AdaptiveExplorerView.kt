@@ -109,7 +109,8 @@ fun AdaptiveExplorerView(
     sortMode: ExplorerSortMode? = null,
     onSortModeChange: (ExplorerSortMode) -> Unit = {},
     sortReversed: Boolean = false,
-    scrollMemory: ExplorerScrollMemory = remember { ExplorerScrollMemory() }
+    scrollMemory: ExplorerScrollMemory = remember { ExplorerScrollMemory() },
+    listingError: String? = null
 ) {
     val listPadding = PaddingValues(bottom = contentBottomPadding)
     val contentParent = contentDropPath.ifBlank { selectedFolderPath ?: panePath }
@@ -174,7 +175,7 @@ fun AdaptiveExplorerView(
                             onDownload = { onDownloadItem(dir) }
                         )
                     }
-                    if (paneDirectories.isEmpty() && !canNavigateUp) {
+                    if (paneDirectories.isEmpty() && !canNavigateUp && listingError == null) {
                         item(key = "pane-empty") {
                             EmptyHint(stringRes("no_folders"))
                         }
@@ -190,7 +191,7 @@ fun AdaptiveExplorerView(
                     directories = rightDirs,
                     files = rightFiles,
                     isEmpty = rightEmpty,
-                    emptyHint = if (showingPaneRootFiles) {
+                    emptyHint = listingError ?: if (showingPaneRootFiles) {
                         stringRes("select_folder_or_browse")
                     } else {
                         stringRes("folder_empty")
@@ -233,7 +234,7 @@ fun AdaptiveExplorerView(
             modifier = modifier.fillMaxSize().listingDropChrome(),
             contentAlignment = Alignment.Center
         ) {
-            EmptyState(icon = Icons.Filled.FolderOpen, title = stringRes("folder_empty"))
+            EmptyState(icon = Icons.Filled.FolderOpen, title = listingError ?: stringRes("folder_empty"))
         }
         return@CompositionLocalProvider
     }
@@ -244,7 +245,7 @@ fun AdaptiveExplorerView(
         directories = contentDirectories,
         files = contentFiles,
         isEmpty = empty,
-        emptyHint = stringRes("folder_empty"),
+        emptyHint = listingError ?: stringRes("folder_empty"),
         isSelectionMode = isSelectionMode,
         selectedFileIds = selectedFileIds,
         desktopSelection = desktopSelection,

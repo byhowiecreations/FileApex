@@ -3,7 +3,9 @@ package com.fileapex.i18n
 import com.fileapex.platform.isPeerUnreachable
 import com.fileapex.platform.isSocketTimeout
 import com.fileapex.network.RemoteFileUnavailableException
+import com.fileapex.network.RemoteFolderUnavailableException
 import com.fileapex.platform.ArchiveRefusedException
+import com.fileapex.platform.FolderUnreadableException
 import kotlinx.io.IOException
 
 /**
@@ -33,6 +35,8 @@ object UserFacingErrors {
             when (current) {
                 is ArchiveRefusedException -> return "error_archive_refused"
                 is RemoteFileUnavailableException -> return "error_remote_file_unavailable"
+                is RemoteFolderUnavailableException -> return "error_remote_folder_unavailable"
+                is FolderUnreadableException -> return "error_local_folder_unreadable"
             }
             if (isSocketTimeout(current)) return "error_peer_timeout"
             if (isPeerUnreachable(current)) return "error_peer_unreachable"
@@ -47,6 +51,7 @@ object UserFacingErrors {
     private fun keyForText(raw: String): String? {
         val text = raw.lowercase()
         return when {
+            text.startsWith("list failed (") -> "error_remote_folder_unavailable"
             "no space left" in text || "enospc" in text -> "error_disk_full"
             "permission denied" in text || "eacces" in text || "eperm" in text || "operation not permitted" in text ->
                 "error_storage_permission"

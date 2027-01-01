@@ -1,5 +1,6 @@
 package com.fileapex.ui.adaptive.simple
 
+import com.fileapex.platform.PlatformFeatures
 import com.fileapex.data.settings.ExplorerViewMode
 import androidx.compose.ui.graphics.Color
 import com.fileapex.data.settings.AppTheme
@@ -190,12 +191,23 @@ object SimpleBottomBarLayoutPolicy {
     const val edgeSpacerDp = 4
     const val showTopActionPills = false
 
+    /** Room for both label lines when the text is larger. */
+    fun barHeightDp(fontScale: Float): Float = curvedBarHeightDp + LABEL_LINE_HEIGHT * labelMaxLines * (fontScale - 1f).coerceAtLeast(0f)
+
+    const val LABEL_LINE_HEIGHT = 12
+
     fun tabs(): List<SimpleRailEntry> = listOf(
         SimpleRailEntry.Home,
         SimpleRailEntry.LocalFiles,
         SimpleRailEntry.Browse,
         SimpleRailEntry.Settings
     )
+}
+
+object SimpleDropBoxPolicy {
+    /** The box for dropped files, only where files can be dropped and someone can receive them. */
+    fun offered(platformLabel: String, hasReceiver: Boolean): Boolean =
+        hasReceiver && PlatformFeatures.dragGestures(platformLabel)
 }
 
 enum class OverviewCard { Browse, Share, Clipboard, Locate, Devices }
@@ -205,6 +217,16 @@ object SimpleOverviewCardPolicy {
 
     fun twoColumns(isDesktopHost: Boolean, contentWidthDp: Float): Boolean =
         contentWidthDp >= if (isDesktopHost) 320f else 340f
+
+    /** Text above this scale needs more room than a card or the header was drawn for. */
+    private const val ROOMY_FONT_SCALE = 1.3f
+
+    /** The width the cards really have: larger text uses it up sooner. */
+    fun layoutWidthDp(contentWidthDp: Float, fontScale: Float): Float = contentWidthDp / (fontScale / ROOMY_FONT_SCALE).coerceAtLeast(1f)
+
+    /** The device name keeps a line of its own when the details beside it would push it out. */
+    fun stackedHeader(contentWidthDp: Float, fontScale: Float): Boolean =
+        fontScale > ROOMY_FONT_SCALE && layoutWidthDp(contentWidthDp, fontScale) < 340f
 
     fun isCompactDensity(contentWidthDp: Float): Boolean = contentWidthDp < 460f
 
@@ -225,10 +247,21 @@ object SimpleOverviewCardPolicy {
     fun dropRowWeights(): Pair<Float, Float> = 2f to 1f
 
     /** The cards under the drop area, row by row. Devices is always one of them: the rail has no Devices entry. */
-    fun cardRows(isPhonePeer: Boolean, twoColumns: Boolean, shareBesideDrop: Boolean): List<List<OverviewCard>> = when {
+    fun cardRows(
+        isPhonePeer: Boolean,
+        twoColumns: Boolean,
+        shareBesideDrop: Boolean,
+        shareOffered: Boolean = true
+    ): List<List<OverviewCard>> = when {
+        twoColumns && !shareOffered -> listOfNotNull(
+            OverviewCard.Browse,
+            OverviewCard.Clipboard,
+            OverviewCard.Locate.takeIf { isPhonePeer },
+            OverviewCard.Devices
+        ).chunked(2)
         !twoColumns -> listOfNotNull(
             OverviewCard.Browse,
-            OverviewCard.Share,
+            OverviewCard.Share.takeIf { shareOffered },
             OverviewCard.Clipboard,
             OverviewCard.Devices,
             OverviewCard.Locate.takeIf { isPhonePeer }

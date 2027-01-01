@@ -50,6 +50,25 @@ class UserFacingErrorsTest {
     }
 
     @Test
+    fun aFolderThePeerCannotListIsExplainedWithoutAddressOrPath() {
+        val expected = AppI18n.t("error_remote_folder_unavailable")
+        assertTrue(expected != "error_remote_folder_unavailable")
+        assertEquals(expected, UserFacingErrors.message(com.fileapex.network.RemoteFolderUnavailableException(404), "unable_to_open_folder"))
+    }
+
+    @Test
+    fun aFolderThisDeviceMayNotReadIsExplainedWithoutItsPath() {
+        val expected = AppI18n.t("error_local_folder_unreadable")
+        assertTrue(expected != "error_local_folder_unreadable")
+        assertEquals(expected, UserFacingErrors.message(com.fileapex.platform.FolderUnreadableException(), "unable_to_open_folder"))
+    }
+
+    @Test
+    fun aFolderErrorStoredByAnOlderVersionIsExplainedToo() {
+        assertEquals(AppI18n.t("error_remote_folder_unavailable"), UserFacingErrors.messageForRaw("List failed (404): 10.0.2.15:20504/storage/emulated/0"))
+    }
+
+    @Test
     fun aPeerThatRefusesOurCertificateIsExplainedInsteadOfShowingTheTlsText() {
         val android = javax.net.ssl.SSLProtocolException(
             "Read error: ssl=0xb4000073664339d8: Failure in SSL library, usually a protocol error\n" +

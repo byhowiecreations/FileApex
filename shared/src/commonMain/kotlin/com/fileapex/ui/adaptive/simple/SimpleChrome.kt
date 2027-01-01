@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,6 +75,7 @@ import com.fileapex.ui.theme.fileApexChromeContainerColor
 import com.fileapex.ui.theme.fileApexChromeContentColor
 import com.fileapex.ui.theme.fileApexNavSelectedTextColor
 import com.fileapex.ui.theme.fileApexNavUnselectedTextColor
+import com.fileapex.ui.theme.ProvideNavigationTextScale
 import com.fileapex.ui.theme.fileApexNavigationBarItemColors
 import com.fileapex.ui.theme.isFileApexCleanCurved
 import com.fileapex.ui.theme.isFileApexSimpleModern
@@ -246,51 +248,53 @@ internal fun SimpleCompactBottom(
     destination: SimpleDestination,
     onSelect: (SimpleDestination) -> Unit
 ) {
-    Column(modifier = Modifier.navigationBarsPadding()) {
-        NavigationBar(
-            modifier = Modifier
-                .then(
-                    if (isFileApexCleanCurved()) {
-                        Modifier
-                            .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
-                            .height(SimpleBottomBarLayoutPolicy.curvedBarHeightDp.dp)
-                            .clip(RoundedCornerShape(28.dp))
-                    } else {
-                        Modifier
-                    }
-                ),
-            containerColor = fileApexChromeContainerColor(),
-            contentColor = fileApexNavSelectedTextColor(),
-            tonalElevation = 0.dp,
-            windowInsets = WindowInsets(0.dp)
-        ) {
-            Spacer(modifier = Modifier.width(SimpleBottomBarLayoutPolicy.edgeSpacerDp.dp))
-            SimpleBarItem(
-                selected = destination == SimpleDestination.Home,
-                onClick = { onSelect(SimpleDestination.Home) },
-                icon = Icons.Outlined.Home,
-                label = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Home))
-            )
-            SimpleBarItem(
-                selected = destination == SimpleDestination.LocalFiles,
-                onClick = { onSelect(SimpleDestination.LocalFiles) },
-                icon = Icons.Outlined.Folder,
-                label = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.LocalFiles))
-            )
-            SimpleBarItem(
-                selected = destination == SimpleDestination.Browse,
-                onClick = { onSelect(SimpleDestination.Browse) },
-                icon = Icons.Outlined.Devices,
-                label = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Browse))
-            )
-            SimpleBarItem(
-                selected = destination == SimpleDestination.Settings,
-                onClick = { onSelect(SimpleDestination.Settings) },
-                icon = Icons.Outlined.Settings,
-                label = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Settings)),
-                updateDot = com.fileapex.ui.settingsIconShowsUpdateDot()
-            )
-            Spacer(modifier = Modifier.width(SimpleBottomBarLayoutPolicy.edgeSpacerDp.dp))
+    ProvideNavigationTextScale {
+        Column(modifier = Modifier.navigationBarsPadding()) {
+            NavigationBar(
+                modifier = Modifier
+                    .then(
+                        if (isFileApexCleanCurved()) {
+                            Modifier
+                                .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+                                .height(SimpleBottomBarLayoutPolicy.barHeightDp(LocalDensity.current.fontScale).dp)
+                                .clip(RoundedCornerShape(28.dp))
+                        } else {
+                            Modifier
+                        }
+                    ),
+                containerColor = fileApexChromeContainerColor(),
+                contentColor = fileApexNavSelectedTextColor(),
+                tonalElevation = 0.dp,
+                windowInsets = WindowInsets(0.dp)
+            ) {
+                Spacer(modifier = Modifier.width(SimpleBottomBarLayoutPolicy.edgeSpacerDp.dp))
+                SimpleBarItem(
+                    selected = destination == SimpleDestination.Home,
+                    onClick = { onSelect(SimpleDestination.Home) },
+                    icon = Icons.Outlined.Home,
+                    label = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Home))
+                )
+                SimpleBarItem(
+                    selected = destination == SimpleDestination.LocalFiles,
+                    onClick = { onSelect(SimpleDestination.LocalFiles) },
+                    icon = Icons.Outlined.Folder,
+                    label = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.LocalFiles))
+                )
+                SimpleBarItem(
+                    selected = destination == SimpleDestination.Browse,
+                    onClick = { onSelect(SimpleDestination.Browse) },
+                    icon = Icons.Outlined.Devices,
+                    label = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Browse))
+                )
+                SimpleBarItem(
+                    selected = destination == SimpleDestination.Settings,
+                    onClick = { onSelect(SimpleDestination.Settings) },
+                    icon = Icons.Outlined.Settings,
+                    label = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Settings)),
+                    updateDot = com.fileapex.ui.settingsIconShowsUpdateDot()
+                )
+                Spacer(modifier = Modifier.width(SimpleBottomBarLayoutPolicy.edgeSpacerDp.dp))
+            }
         }
     }
 }
@@ -324,7 +328,7 @@ private fun androidx.compose.foundation.layout.RowScope.SimpleBarItem(
                     textAlign = TextAlign.Center,
                     maxLines = SimpleBottomBarLayoutPolicy.labelMaxLines,
                     overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 12.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = SimpleBottomBarLayoutPolicy.LABEL_LINE_HEIGHT.sp),
                     color = if (selected) fileApexNavSelectedTextColor() else fileApexNavUnselectedTextColor()
                 )
                 if (!caption.isNullOrBlank()) {

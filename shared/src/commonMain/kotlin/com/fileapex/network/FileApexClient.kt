@@ -88,8 +88,9 @@ class FileApexClient(
                 ),
                 timeoutMs = LIST_REQUEST_TIMEOUT_MS
             )
+            if (response.statusCode == 403 && response.body.trim() == PATH_OUTSIDE_SHARED_ROOT) throw RemoteFolderUnavailableException(403)
             rejectPinRequired(response, com.fileapex.i18n.AppI18n.t("pin_required_open_device"))
-            requireSuccess(response, "List failed (${response.statusCode}): $host:$port$path")
+            if (response.statusCode !in 200..299) throw RemoteFolderUnavailableException(response.statusCode)
             val page = json.decodeFromString(ListSerializer(RemoteFileItem.serializer()), response.body)
             // Older peer: ignored limit/offset and sent the whole directory (more than one page).
             if (offset == 0 && page.size > LIST_PAGE_SIZE) return page

@@ -20,7 +20,7 @@ actual fun fastScanDirectory(absolutePath: String, includeHidden: Boolean): Pair
     check(directory.isDirectory) { "Not a directory: $absolutePath" }
     val folders = ArrayList<RemoteFileItem>(64)
     val files = ArrayList<RemoteFileItem>(128)
-    for (entry in directory.listFiles().orEmpty()) {
+    for (entry in directory.listFiles() ?: throw FolderUnreadableException()) {
         val name = entry.name
         if (!includeHidden && isHiddenDotName(name)) continue
         // A link to a folder is listed as a file, as on desktop, so a browse never walks out of the tree through it.

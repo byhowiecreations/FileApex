@@ -46,6 +46,7 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,7 +77,7 @@ internal fun SimpleConnectedOverview(
     onChooseFilesToSend: () -> Unit,
     onBrowseDevice: () -> Unit,
     onOpenSplitView: () -> Unit,
-    onShareAsLink: () -> Unit,
+    onShareAsLink: (() -> Unit)?,
     onClipboardAction: () -> Unit,
     onLocatePhone: () -> Unit,
     onDevicesAnchor: (Rect) -> Unit = {},
@@ -113,8 +114,9 @@ internal fun SimpleConnectedOverview(
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val desktopHost = isDesktopHost()
-            val twoColumns = SimpleOverviewCardPolicy.twoColumns(desktopHost, maxWidth.value)
-            val shareBesideDrop = SimpleOverviewCardPolicy.shareBesideDrop(desktopHost, maxWidth.value)
+            val layoutWidth = SimpleOverviewCardPolicy.layoutWidthDp(maxWidth.value, LocalDensity.current.fontScale)
+            val twoColumns = SimpleOverviewCardPolicy.twoColumns(desktopHost, layoutWidth)
+            val shareBesideDrop = onShareAsLink != null && SimpleOverviewCardPolicy.shareBesideDrop(desktopHost, layoutWidth)
             val compactCards = SimpleOverviewCardPolicy.isCompactDensity(maxWidth.value)
             val inlineClipboard = SimpleOverviewCardPolicy.clipboardStatusInline(twoColumns = twoColumns)
             val useCompactSend = SimpleOverviewCardPolicy.useCompactSendRow(desktopHost, shareBesideDrop)
@@ -127,7 +129,7 @@ internal fun SimpleConnectedOverview(
                         compact = compactCards,
                         modifier = cardModifier
                     )
-                    OverviewCard.Share -> QuickActionTile(
+                    OverviewCard.Share -> if (onShareAsLink != null) QuickActionTile(
                         title = stringRes("share_link_title"),
                         subtitle = stringRes("share_link_desc_short"),
                         icon = Icons.Outlined.Link,
@@ -195,7 +197,7 @@ internal fun SimpleConnectedOverview(
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(rowGap)) {
-                    for (row in SimpleOverviewCardPolicy.cardRows(isPhonePeer, twoColumns, shareBesideDrop)) {
+                    for (row in SimpleOverviewCardPolicy.cardRows(isPhonePeer, twoColumns, shareBesideDrop, shareOffered = onShareAsLink != null)) {
                         if (twoColumns) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
@@ -231,13 +233,9 @@ private fun OverviewDeviceHeaderRow(
     onSwitchDevice: () -> Unit,
     onOpenDeviceDetails: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
+    val name: @Composable (Modifier, Int) -> Unit = { nameModifier, nameLines ->
         Row(
-            modifier = Modifier.weight(1f),
+            modifier = nameModifier,
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -246,7 +244,7 @@ private fun OverviewDeviceHeaderRow(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = SimpleModernPalette.TextPrimary,
-                maxLines = 1,
+                maxLines = nameLines,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f, fill = false)
@@ -272,6 +270,8 @@ private fun OverviewDeviceHeaderRow(
                 }
             }
         }
+    }
+    val details: @Composable () -> Unit = {
         Column(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -321,6 +321,19 @@ private fun OverviewDeviceHeaderRow(
                         }
                     }
                 }
+            }
+        }
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        if (SimpleOverviewCardPolicy.stackedHeader(maxWidth.value, LocalDensity.current.fontScale)) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp), horizontalAlignment = Alignment.End) {
+                name(Modifier.fillMaxWidth(), 2)
+                details()
+            }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                name(Modifier.weight(1f), 1)
+                details()
             }
         }
     }

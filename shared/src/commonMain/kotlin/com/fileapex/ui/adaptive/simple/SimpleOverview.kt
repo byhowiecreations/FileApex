@@ -45,6 +45,7 @@ import com.fileapex.domain.diagnostics.DeviceDiagnosticsFormatter
 import com.fileapex.domain.notifications.NotificationBroadcaster
 import com.fileapex.domain.notifications.PhoneSettingsPage
 import com.fileapex.drop.ui.GuestDropDialog
+import com.fileapex.drop.ui.guestLinkOffered
 import com.fileapex.friends.ui.rememberFriendFilePicker
 import com.fileapex.i18n.stringRes
 import com.fileapex.iroh.IrohRuntime
@@ -97,6 +98,7 @@ internal fun SimpleOverview(
         onPickShareLinkFile = { shareLinkFile = it },
         onFilesDropped = onFilesDropped
     )
+    val linkOffered = guestLinkOffered()
     KeptWhile("link-dialog", shareLinkFile) {
         shareLinkFile?.let { file -> GuestDropDialog(file = file, onDismiss = { shareLinkFile = null }) }
     }
@@ -163,7 +165,7 @@ internal fun SimpleOverview(
                             onAddDevice = onAddDevice,
                             onJoinDevice = onJoinDevice,
                             onLaunchDemo = { DemoModeState.launchDemo() },
-                            onShareAsLink = openLinkPicker,
+                            onShareAsLink = openLinkPicker.takeIf { linkOffered },
                             onOpenBulletinBoard = onOpenBulletinBoard,
                             onHowItWorks = { showHowItWorks = true }
                         )
@@ -196,7 +198,7 @@ internal fun SimpleOverview(
                         onChooseFilesToSend = openSendPicker,
                         onBrowseDevice = onBrowseDevice,
                         onOpenSplitView = onOpenSplitView,
-                        onShareAsLink = openLinkPicker,
+                        onShareAsLink = openLinkPicker.takeIf { linkOffered },
                         onClipboardAction = resolveClipboardCardClickAction(clipEnabled, onSendClipboard, triggerClipboardPrompt),
                         onLocatePhone = onLocateDevice,
                         onDevicesAnchor = onDevicesAnchor,

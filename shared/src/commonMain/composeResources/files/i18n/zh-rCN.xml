@@ -639,7 +639,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="graphics_auto">自动 (OpenGL)</string>
     <string name="graphics_direct3d">Direct3D</string>
     <string name="graphics_opengl">OpenGL</string>
-    <string name="check_updates_desc">开启后，FileApex 会检查 GitHub Releases 上是否有更新版本，并下载供您安装（不会自动安装）。默认关闭。</string>
+    <string name="check_updates_desc">开启后，FileApex 会检查 GitHub Releases 上是否有更新版本，并下载供您安装（不会自动安装）。默认开启。</string>
     <string name="require_pin_desc">开启后，其他设备必须输入本设备 PIN 才能配对和浏览文件。向本设备发送文件不需要 PIN。默认关闭。PIN 仅保存在本设备。</string>
     <string name="browse_unlock_idle">浏览解锁空闲超时</string>
     <string name="browse_unlock_idle_desc">浏览受 PIN 保护的对端时，本设备保持解锁的时长。返回设备列表始终会重新锁定。默认为 5 分钟。</string>
@@ -1334,6 +1334,8 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="error_disk_full">存储空间不足，无法完成。</string>
     <string name="error_storage_permission">此设备无法保存该文件。在 Android 上，请在系统设置中为 FileApex 允许“所有文件访问”，然后重试。</string>
     <string name="error_remote_file_unavailable">对方设备无法打开该文件。如果是 Android 手机，请在其设置中为 FileApex 允许“所有文件访问”，然后重试。</string>
+    <string name="error_remote_folder_unavailable">对方设备无法打开该文件夹。它可能已被移动，或者对方设备上的 FileApex 无权访问它。</string>
+    <string name="error_local_folder_unreadable">FileApex 无权读取此文件夹。在 Android 上，请在系统设置中为 FileApex 允许“所有文件访问”。某些系统文件夹对所有应用都不开放。</string>
     <string name="firewall_card_title">Windows 防火墙正在阻止 FileApex</string>
     <string name="firewall_card_body">在 Windows 允许 FileApex 通过防火墙之前，其他设备无法连接到这台电脑。Windows 会请你确认一次。</string>
     <string name="firewall_card_action">在 Windows 防火墙中允许</string>
@@ -1923,7 +1925,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="tutorial_bulletin_body">即使尚未配对，也可本地保存笔记、清单和文件。配对后将自动同步。</string>
     <string name="tutorial_get_app_title">在其他设备上获取 FileApex</string>
     <string name="tutorial_get_app_body">扫描主页上的二维码或访问 getfileapex.com/download 获取 Android、Mac、Windows 和 Linux 版本。</string>
-    <string name="tutorial_get_app_body_android">在 Mac、Windows 或 Linux 电脑上访问 getfileapex.com/download，或在主页点击“分享链接”。</string>
+    <string name="tutorial_get_app_body_android">在 Mac、Windows 或 Linux 电脑上访问 getfileapex.com/download，或在主页点击“分享下载链接”。</string>
     <string name="tutorial_pair_demo_title">配对或试用演示模式</string>
     <string name="tutorial_pair_demo_body">随时使用“配对新设备”或“通过配对码加入”，也可先启动交互式演示进行体验。</string>
     <string name="tutorial_got_it">知道了</string>
@@ -1933,6 +1935,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="local_files_perm_later">暂不</string>
     <string name="post_pair_setup_title">完成 FileApex 设置</string>
     <string name="post_pair_setup_body">开启通知、后台运行和重要提醒设置。FileApex 会在 GitHub 上检查更新，您可以在设置中关闭。</string>
+    <string name="post_pair_setup_body_store">开启通知、后台运行和重要提醒设置。</string>
     <string name="post_pair_setup_notice_body">选择是否接收重要通知。</string>
     <string name="post_pair_setup_action">检查设置</string>
     <string name="welcome_to_fileapex">欢迎使用 FileApex</string>

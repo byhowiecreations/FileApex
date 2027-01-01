@@ -2,6 +2,7 @@ package com.fileapex.network.routes
 
 import kotlinx.coroutines.IO
 import com.fileapex.network.FileApexServer
+import com.fileapex.network.PATH_OUTSIDE_SHARED_ROOT
 import com.fileapex.network.isPathAllowed
 import com.fileapex.network.sharedPath
 import com.fileapex.util.cancellableCatching
@@ -39,7 +40,7 @@ internal fun Route.registerBrowseRoutes(server: FileApexServer) {
             val rawPath = call.request.queryParameters["path"].orEmpty().trim()
             val pathStr = server.sharedPath(rawPath)
             if (!server.isPathAllowed(pathStr)) {
-                call.respond(HttpStatusCode.Forbidden, "Path outside shared root")
+                call.respond(HttpStatusCode.Forbidden, PATH_OUTSIDE_SHARED_ROOT)
                 return@cancellableCatching
             }
             val listing = withContext(Dispatchers.IO) {

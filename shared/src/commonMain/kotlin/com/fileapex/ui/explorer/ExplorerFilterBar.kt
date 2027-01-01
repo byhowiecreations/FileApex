@@ -118,7 +118,7 @@ internal fun ExplorerTopBarActions(
                     .filter { it.id in state.selectedFileIds }
                     .singleOrNull()
                     ?.takeIf { !it.isDirectory }
-                if (singleLocalFile != null) {
+                if (singleLocalFile != null && com.fileapex.drop.ui.guestLinkOffered()) {
                     TextButton(onClick = { shareLinkPath = singleLocalFile.absolutePath }) {
                         Text(
                             stringRes("share_link_page_title"),

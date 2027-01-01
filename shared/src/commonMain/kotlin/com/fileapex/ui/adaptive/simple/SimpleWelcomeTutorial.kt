@@ -41,11 +41,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fileapex.di.FileApexServices
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.OnDemandPermissionPolicy
+import com.fileapex.platform.PlatformFeatures
 import com.fileapex.ui.StartupPromptGate
 import com.fileapex.platform.OnboardingPermissionStep
 import com.fileapex.platform.isDesktopHost
@@ -250,6 +252,23 @@ fun PostPairBackgroundSetupBanner(
         )
     ) return
     val hasPermissionSteps = onboardingSteps.any { !it.granted && it.id != OnDemandPermissionPolicy.STORAGE_STEP_ID }
+    SetupBannerCard(
+        bodyKey = if (hasPermissionSteps) {
+            PlatformFeatures.setupCardTextKey(updatedByStore = FileApexServices.managedByStore)
+        } else {
+            "post_pair_setup_notice_body"
+        },
+        onReviewSetup = onReviewSetup,
+        onDismiss = {
+            settings.onboarding.setPostPairSetupBannerDismissed(true)
+            onDismiss()
+        },
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun SetupBannerCard(bodyKey: String, onReviewSetup: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -259,7 +278,7 @@ fun PostPairBackgroundSetupBanner(
         BoxWithConstraints {
             // Beside the buttons the text gets a few letters per line in a narrow window; there the buttons go under it.
             if (maxWidth < SETUP_BANNER_MIN_WIDTH) return@BoxWithConstraints
-            val stacked = maxWidth < SETUP_BANNER_SIDE_BY_SIDE_MIN_WIDTH
+            val stacked = maxWidth < SETUP_BANNER_SIDE_BY_SIDE_MIN_WIDTH * LocalDensity.current.fontScale
             val text: @Composable (Modifier) -> Unit = { textModifier ->
                 Column(modifier = textModifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -269,7 +288,7 @@ fun PostPairBackgroundSetupBanner(
                         color = Color(0xFFEDF6F6)
                     )
                     Text(
-                        text = stringRes(if (hasPermissionSteps) "post_pair_setup_body" else "post_pair_setup_notice_body"),
+                        text = stringRes(bodyKey),
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFAEC7CA)
                     )
@@ -284,10 +303,7 @@ fun PostPairBackgroundSetupBanner(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    IconButton(onClick = {
-                        settings.onboarding.setPostPairSetupBannerDismissed(true)
-                        onDismiss()
-                    }) {
+                    IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = stringRes("close"),

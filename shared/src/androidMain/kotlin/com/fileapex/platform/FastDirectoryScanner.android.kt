@@ -18,7 +18,7 @@ actual fun fastScanDirectory(absolutePath: String, includeHidden: Boolean): Pair
     val dirsList = ArrayList<RemoteFileItem>(64)
     val filesList = ArrayList<RemoteFileItem>(128)
 
-    val children = dir.listFiles() ?: emptyArray()
+    val children = dir.listFiles() ?: throw FolderUnreadableException()
     for (entry in children) {
         val fileName = entry.name
         if (!includeHidden && isHiddenDotName(fileName)) continue

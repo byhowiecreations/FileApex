@@ -650,7 +650,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="graphics_auto">Automatic (OpenGL)</string>
     <string name="graphics_direct3d">Direct3D</string>
     <string name="graphics_opengl">OpenGL</string>
-    <string name="check_updates_desc">When on, FileApex checks GitHub Releases for any newer versions and downloads for you to install (does not automatically install). Default is off.</string>
+    <string name="check_updates_desc">When on, FileApex checks GitHub Releases for any newer versions and downloads for you to install (does not automatically install). Default is on.</string>
     <string name="require_pin_desc">When on, other devices must enter this device\'s PIN to pair and to browse files. Sending files to this device does not require PIN. Default is off. Only this device stores the PIN.</string>
     <string name="browse_unlock_idle">Browse unlock idle timeout</string>
     <string name="browse_unlock_idle_desc">How long this device stays unlocked when browsing a PIN-protected peer. Returning to the device list always re-locks. Default is 5 Minutes.</string>
@@ -1380,6 +1380,8 @@ Tap Central Hub (+) to Pair</string>
     <string name="error_disk_full">Not enough storage space to finish.</string>
     <string name="error_storage_permission">This device was not allowed to save the file. On Android, allow All Files Access for FileApex in Android settings, then try again.</string>
     <string name="error_remote_file_unavailable">That device could not open the file. If it is an Android phone, allow All Files Access for FileApex in its settings, then try again.</string>
+    <string name="error_remote_folder_unavailable">That device could not open the folder. It may have been moved, or FileApex may have no access to it there.</string>
+    <string name="error_local_folder_unreadable">FileApex is not allowed to read this folder. On Android, allow All Files Access for FileApex in Android settings. Some system folders stay closed to every app.</string>
     <string name="firewall_card_title">Windows Firewall is blocking FileApex</string>
     <string name="firewall_card_body">Other devices cannot reach this PC until Windows lets FileApex through its firewall. Windows asks you to confirm once.</string>
     <string name="firewall_card_action">Allow in Windows Firewall</string>
@@ -1942,7 +1944,7 @@ Tap Central Hub (+) to Pair</string>
     <string name="tutorial_bulletin_body">Save notes, checklists, and files locally even before pairing. Paired devices sync automatically.</string>
     <string name="tutorial_get_app_title">Get FileApex on your other device</string>
     <string name="tutorial_get_app_body">Scan the QR code on Home or visit getfileapex.com/download for Android, Mac, Windows, and Linux.</string>
-    <string name="tutorial_get_app_body_android">Visit getfileapex.com/download on your Mac, Windows, or Linux computer, or use Share Link on Home.</string>
+    <string name="tutorial_get_app_body_android">Visit getfileapex.com/download on your Mac, Windows, or Linux computer, or use Share Download Link on Home.</string>
     <string name="tutorial_pair_demo_title">Pair or try Demo Mode</string>
     <string name="tutorial_pair_demo_body">Use Pair New Device or Join with Code anytime, or launch Interactive Demo to explore first.</string>
     <string name="tutorial_got_it">Got it</string>
@@ -1952,6 +1954,7 @@ Tap Central Hub (+) to Pair</string>
     <string name="local_files_perm_later">Not now</string>
     <string name="post_pair_setup_title">Finish FileApex setup</string>
     <string name="post_pair_setup_body">Enable notifications, background access, and critical alerts. FileApex checks GitHub for updates; you can turn that off in Settings.</string>
+    <string name="post_pair_setup_body_store">Enable notifications, background access, and critical alerts.</string>
     <string name="post_pair_setup_notice_body">Choose whether to receive critical alerts.</string>
     <string name="post_pair_setup_action">Review setup</string>
     <string name="welcome_to_fileapex">Welcome to FileApex</string>

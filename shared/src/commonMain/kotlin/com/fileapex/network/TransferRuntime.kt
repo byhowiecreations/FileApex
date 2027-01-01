@@ -57,6 +57,12 @@ class PeerUnreachableException(message: String) : IllegalStateException(message)
 /** The peer answered 404 for a file we listed: it is gone, or the peer's app may not be allowed to open it (Android without All Files Access). */
 class RemoteFileUnavailableException(message: String) : IllegalStateException(message)
 
+/** What a device answers, with 403, for a folder it does not share. Older versions and the Docker node send the same text. */
+internal const val PATH_OUTSIDE_SHARED_ROOT = "Path outside shared root"
+
+/** The other device answered, but could not list the folder. The text holds neither its address nor the path. */
+class RemoteFolderUnavailableException(val statusCode: Int) : IllegalStateException("List failed ($statusCode)")
+
 /** The user stopped the batch; the queue keeps the item for a manual retry instead of re-sending it. */
 class TransferCancelledException : IllegalStateException(com.fileapex.i18n.AppI18n.t("transfer_cancelled"))
 

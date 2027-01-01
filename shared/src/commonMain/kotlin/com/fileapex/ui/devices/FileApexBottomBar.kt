@@ -54,6 +54,7 @@ import com.fileapex.ui.theme.fileApexNavSelectedIconColor
 import com.fileapex.ui.theme.fileApexNavSelectedTextColor
 import com.fileapex.ui.theme.fileApexNavUnselectedIconColor
 import com.fileapex.ui.theme.fileApexNavUnselectedTextColor
+import com.fileapex.ui.theme.ProvideNavigationTextScale
 import com.fileapex.ui.theme.fileApexNavigationBarItemColors
 import com.fileapex.ui.theme.isFileApexCleanCurved
 import com.fileapex.ui.theme.isFileApexCleanModern
@@ -67,9 +68,21 @@ fun FileApexBottomBar(
     onFiles: () -> Unit,
     onSettings: () -> Unit
 ) {
+    if (LocalAppTheme.current.traits.canvasHome) return
+    ProvideNavigationTextScale {
+        ThemedBottomBar(selected, onDevices, onFiles, onSettings)
+    }
+}
+
+@Composable
+private fun ThemedBottomBar(
+    selected: HomeTab,
+    onDevices: () -> Unit,
+    onFiles: () -> Unit,
+    onSettings: () -> Unit
+) {
     val devicesLabel = stringRes("home")
     val currentTheme = LocalAppTheme.current
-    if (currentTheme.traits.canvasHome) return
     if (isFileApexCleanModern()) {
         CleanModernBottomBar(
             selected = selected,

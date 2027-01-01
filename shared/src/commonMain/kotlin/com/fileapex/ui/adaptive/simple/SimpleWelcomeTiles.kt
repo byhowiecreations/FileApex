@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -128,7 +128,7 @@ private fun AndroidCompanionDownloadCard() {
                     shape = RoundedCornerShape(50),
                     border = BorderStroke(1.dp, SimpleModernPalette.ChromeBorder),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    modifier = Modifier.height(32.dp),
+                    modifier = Modifier.heightIn(min = 32.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = SimpleModernPalette.AccentMintSoft)
                 ) {
                     Icon(
@@ -204,7 +204,7 @@ internal fun SoloActionTile(
                     onClick = onClick,
                     shape = RoundedCornerShape(50),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    modifier = Modifier.height(32.dp),
+                    modifier = Modifier.heightIn(min = 32.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = SimpleModernPalette.AccentMint,
                         contentColor = SimpleModernPalette.AccentOnMint
@@ -256,7 +256,7 @@ internal fun SoloActionTile(
                         onClick = onClick,
                         shape = RoundedCornerShape(50),
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        modifier = Modifier.height(30.dp),
+                        modifier = Modifier.heightIn(min = 30.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = SimpleModernPalette.AccentMint,
                             contentColor = SimpleModernPalette.AccentOnMint

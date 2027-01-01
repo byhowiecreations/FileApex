@@ -47,9 +47,15 @@ object PlatformFeatures {
     /** An iPhone app is closed from the app switcher; Apple does not allow one to quit itself. */
     fun quitsFromSettings(platformLabel: String): Boolean = platformLabel != IPHONE
 
-    /** Tailscale, Iroh and the Drive relay are not part of the iPhone app, so its text leaves them out. */
-    fun advancedSettingsTextKey(platformLabel: String): String =
-        if (platformLabel == IPHONE) "settings_show_advanced_desc_ios" else "settings_show_advanced_desc"
+    /** Tailscale, Iroh and the Google features are not part of the iPhone app or the F-Droid build. */
+    fun remoteAccess(platformLabel: String, fdroidBuild: Boolean): Boolean = platformLabel != IPHONE && !fdroidBuild
+
+    /** Without remote access the text leaves Tailscale, Iroh, the Drive relay and the Google backup out. */
+    fun advancedSettingsTextKey(platformLabel: String, fdroidBuild: Boolean = false): String =
+        if (remoteAccess(platformLabel, fdroidBuild)) "settings_show_advanced_desc" else "settings_show_advanced_desc_ios"
+
+    /** Only a build that updates itself checks GitHub, so only its setup card says so. */
+    fun setupCardTextKey(updatedByStore: Boolean): String = if (updatedByStore) "post_pair_setup_body_store" else "post_pair_setup_body"
 
     /** On the iPhone the switch also decides whether a transfer goes on after the owner leaves the app. */
     fun liveActivityTextKey(platformLabel: String): String = if (platformLabel == IPHONE) "live_activity_desc_ios" else "live_activity_desc"

@@ -5,6 +5,7 @@ import com.fileapex.data.files.isHiddenDotName
 import com.fileapex.data.files.isHiddenEntry
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.util.cancellableCatching
+import java.nio.file.AccessDeniedException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Paths
@@ -32,7 +33,12 @@ actual fun fastScanDirectory(absolutePath: String, includeHidden: Boolean): Pair
     val dirsList = ArrayList<RemoteFileItem>(64)
     val filesList = ArrayList<RemoteFileItem>(128)
 
-    Files.newDirectoryStream(dirPath).use { stream ->
+    val listing = try {
+        Files.newDirectoryStream(dirPath)
+    } catch (_: AccessDeniedException) {
+        throw FolderUnreadableException()
+    }
+    listing.use { stream ->
         for (entry in stream) {
             val fileName = entry.fileName?.toString() ?: continue
             if (!includeHidden && isHiddenDotName(fileName)) continue

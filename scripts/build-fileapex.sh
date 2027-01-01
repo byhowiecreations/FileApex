@@ -1012,7 +1012,7 @@ run_complete_all_platforms() {
     if [[ "$HOST_OS" == mac ]]; then
         if [[ "$android" == local ]]; then
             run_gradle_steps \
-                "shipGithubRelease packageBothDmg verifyReleaseSigning verifyReleaseApkSigned :verifyGitExecutableScripts" \
+                "shipGithubRelease packageBothDmg verifyReleaseSigning verifyReleaseApkSigned :verifyGitExecutableScripts :wearApp:shipWearRelease" \
                 ":composeApp:bundlePlayRelease :wearApp:shipWearBundle -PbundleBuild=true" || mac_status=$?
         else
             run_gradle_steps "packageBothDmg :verifyGitExecutableScripts" || mac_status=$?
@@ -1021,7 +1021,7 @@ run_complete_all_platforms() {
         ((mac_ssh)) || echo "Mac apps skipped: they need a Mac (add one over SSH with -machines)."
         if [[ "$android" == local ]]; then
             run_gradle_steps \
-                "shipGithubRelease verifyReleaseSigning verifyReleaseApkSigned" \
+                "shipGithubRelease verifyReleaseSigning verifyReleaseApkSigned :wearApp:shipWearRelease" \
                 ":composeApp:bundlePlayRelease :wearApp:shipWearBundle -PbundleBuild=true" || and_status=$?
         fi
     fi
@@ -1301,7 +1301,7 @@ With one or more flags, runs the requested build(s) directly and exits:
   -wear, -watch     Build the Wear OS app: APK for a test on a watch, and the bundle for the Wear OS track on Play
   -quick            Build Quick Test (GitHub APK + Mac Silicon .app)
   -full             Build Full Mac + Android release (DMGs + GitHub APKs + Play AAB)
-  -complete, -all   Build every platform this setup can reach (Mac and Android here or on a Mac over SSH, Windows, Linux)
+  -complete, -all   Build every platform this setup can reach (Mac, Android with the watch app, Windows, Linux)
   -windows, -win    Build Windows .exe (on this machine or over SSH, as set up)
   -linux            Build Linux .deb, .rpm, .AppImage and the Arch package (on this machine or over SSH, as set up)
   -deb, -rpm, -appimage  Build only those Linux packages (combine them freely; -appimage includes its .zsync)

@@ -42,3 +42,6 @@ suspend fun <T> withLocalFile(
         release(absolutePath)
     }
 }
+
+/** The folder exists, but this app may not read it. Not an empty folder. */
+class FolderUnreadableException : IllegalStateException("Folder cannot be read")

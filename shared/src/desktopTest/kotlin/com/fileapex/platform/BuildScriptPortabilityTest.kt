@@ -821,6 +821,19 @@ printf x > "${'$'}2/FileApex-v1.0-x86_64.pkg.tar.zst"
         assertTrue(g, g.contains("shipGithubRelease packageBothDmg verifyReleaseSigning verifyReleaseApkSigned :verifyGitExecutableScripts") && g.contains("bundlePlayRelease"))
     }
 
+    /** The GitHub release carries the watch APK, and the Wear OS track the watch bundle. */
+    @Test fun completeMakesTheWatchApkAndTheWatchBundle() {
+        for (system in listOf("Darwin", "MINGW64_NT-10.0")) {
+            val b = box(); repoWithHead(b)
+            b.config.parentFile.mkdirs(); b.config.writeText("ANDROID_MODE=local\n")
+            val log = File(b.root, "gradle.log")
+            File(b.project, "gradlew").writeText("#!/bin/bash\necho \"gradle \$*\" >> '${log.absolutePath}'\nexit 0\n")
+            call(b, "run_complete_all_platforms 1.0 work", mapOf("FILEAPEX_UNAME" to system))
+            val g = log.readText()
+            assertTrue("$system: $g", g.contains(":wearApp:shipWearRelease") && g.contains(":wearApp:shipWearBundle"))
+        }
+    }
+
     @Test fun twoSignedBuildsOnTheSameComputerRunOneAfterTheOther() {
         val b = box(); repoWithHead(b)
         b.config.parentFile.mkdirs()

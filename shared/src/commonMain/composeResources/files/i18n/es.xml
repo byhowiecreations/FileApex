@@ -640,7 +640,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="graphics_auto">Automático (OpenGL)</string>
     <string name="graphics_direct3d">Direct3D</string>
     <string name="graphics_opengl">OpenGL</string>
-    <string name="check_updates_desc">Si está activado, FileApex busca versiones más nuevas en GitHub Releases y las descarga para que las instales (no se instalan automáticamente). Desactivado por defecto.</string>
+    <string name="check_updates_desc">Si está activado, FileApex busca versiones más nuevas en GitHub Releases y las descarga para que las instales (no se instalan automáticamente). Activado por defecto.</string>
     <string name="require_pin_desc">Si está activado, los demás dispositivos deben introducir el PIN de este dispositivo para emparejar y explorar archivos. Enviar archivos a este dispositivo no requiere PIN. Desactivado por defecto. Solo este dispositivo guarda el PIN.</string>
     <string name="browse_unlock_idle">Tiempo de inactividad del desbloqueo al explorar</string>
     <string name="browse_unlock_idle_desc">Cuánto tiempo permanece desbloqueado este dispositivo al explorar un par protegido con PIN. Volver a la lista de dispositivos siempre vuelve a bloquear. El valor predeterminado es 5 minutos.</string>
@@ -1353,6 +1353,8 @@ Toca el hub central (+) para emparejar</string>
     <string name="error_disk_full">No hay suficiente espacio de almacenamiento para terminar.</string>
     <string name="error_storage_permission">Este dispositivo no pudo guardar el archivo. En Android, permite el acceso a todos los archivos para FileApex en los ajustes de Android y vuelve a intentarlo.</string>
     <string name="error_remote_file_unavailable">Ese dispositivo no pudo abrir el archivo. Si es un teléfono Android, permite el acceso a todos los archivos para FileApex en sus ajustes y vuelve a intentarlo.</string>
+    <string name="error_remote_folder_unavailable">Ese dispositivo no pudo abrir la carpeta. Puede que se haya movido o que FileApex no tenga acceso a ella allí.</string>
+    <string name="error_local_folder_unreadable">FileApex no tiene permiso para leer esta carpeta. En Android, permite el acceso a todos los archivos para FileApex en los ajustes de Android. Algunas carpetas del sistema están cerradas para todas las aplicaciones.</string>
     <string name="firewall_card_title">El Firewall de Windows está bloqueando FileApex</string>
     <string name="firewall_card_body">Los demás dispositivos no pueden conectarse a este PC hasta que Windows deje pasar a FileApex por su firewall. Windows te pide confirmar una vez.</string>
     <string name="firewall_card_action">Permitir en el Firewall de Windows</string>
@@ -1942,7 +1944,7 @@ Toca el hub central (+) para emparejar</string>
     <string name="tutorial_bulletin_body">Guarda notas, listas y archivos localmente antes de vincular. Al vincular dispositivos se sincronizan solos.</string>
     <string name="tutorial_get_app_title">Obtén FileApex en tu otro dispositivo</string>
     <string name="tutorial_get_app_body">Escanea el código QR en Inicio o visita getfileapex.com/download para Android, Mac, Windows y Linux.</string>
-    <string name="tutorial_get_app_body_android">Visita getfileapex.com/download en tu Mac, Windows o Linux, o usa Compartir enlace en Inicio.</string>
+    <string name="tutorial_get_app_body_android">Visita getfileapex.com/download en tu Mac, Windows o Linux, o usa Compartir enlace de descarga en Inicio.</string>
     <string name="tutorial_pair_demo_title">Vincular o probar modo demo</string>
     <string name="tutorial_pair_demo_body">Usa Vincular dispositivo nuevo o Unirse con código, o abre la demo interactiva para explorar primero.</string>
     <string name="tutorial_got_it">Entendido</string>
@@ -1952,6 +1954,7 @@ Toca el hub central (+) para emparejar</string>
     <string name="local_files_perm_later">Ahora no</string>
     <string name="post_pair_setup_title">Completa la configuración</string>
     <string name="post_pair_setup_body">Activa notificaciones, uso en segundo plano y avisos críticos. FileApex busca actualizaciones en GitHub; puedes desactivarlo en Ajustes.</string>
+    <string name="post_pair_setup_body_store">Activa notificaciones, uso en segundo plano y avisos críticos.</string>
     <string name="post_pair_setup_notice_body">Elige si quieres recibir avisos críticos.</string>
     <string name="post_pair_setup_action">Revisar ajustes</string>
     <string name="welcome_to_fileapex">Bienvenido a FileApex</string>

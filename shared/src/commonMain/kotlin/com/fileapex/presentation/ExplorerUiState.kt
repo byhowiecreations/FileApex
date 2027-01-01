@@ -46,6 +46,8 @@ data class ExplorerUiState(
     val firstListingSettled: Boolean = false,
     val isRefreshing: Boolean = false,
     val errorMessage: String? = null,
+    /** Why this page has never shown a folder; null once one was listed. Shown in place of the empty folder text. */
+    val listingError: String? = null,
     val permanentDeleteOffer: PermanentDeleteOffer? = null,
     val statusMessage: String? = null,
     /** "Sending to" for a send that just started; not shown where the transfer banner already shows it. */
@@ -81,6 +83,20 @@ data class ExplorerUiState(
 ) {
     val previewDownload: PreviewDownload? get() = previewItem?.let(previewDownloads::get)
     val isPreviewDownloading: Boolean get() = previewDownloads.values.any { it is PreviewDownload.Downloading }
+
+    /** The listing did not arrive. A folder already on screen stays there, so only a page without one names [message] as its content. */
+    fun withListingFailure(message: String): ExplorerUiState = copy(
+        isLoading = false,
+        firstListingSettled = true,
+        loadingFolderPath = null,
+        isRefreshing = false,
+        errorMessage = message,
+        listingError = if (currentPath.isBlank()) message else null
+    )
+
+    /** The PIN question was closed without an answer. Like a failure, except that nothing has to be announced. */
+    fun withPinCancelled(reason: String): ExplorerUiState =
+        withListingFailure(reason).copy(errorMessage = errorMessage, pendingPinUnlock = false, pinUnlockError = null)
 }
 
 sealed interface PreviewDownload {

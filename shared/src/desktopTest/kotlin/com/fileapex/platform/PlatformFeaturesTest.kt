@@ -1,5 +1,6 @@
 package com.fileapex.platform
 
+import com.fileapex.i18n.AppI18n
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -40,6 +41,25 @@ class PlatformFeaturesTest {
         assertEquals("settings_show_advanced_desc_ios", PlatformFeatures.advancedSettingsTextKey("iOS"))
         assertEquals("settings_show_advanced_desc", PlatformFeatures.advancedSettingsTextKey("Android"))
         assertEquals("settings_show_advanced_desc", PlatformFeatures.advancedSettingsTextKey("macOS"))
+    }
+
+    /** The F-Droid build is compiled without Tailscale, Iroh and Google, so nothing may promise them there. */
+    @Test
+    fun theFdroidBuildPromisesNoRemoteAccess() {
+        assertFalse(PlatformFeatures.remoteAccess("Android", fdroidBuild = true))
+        assertFalse(PlatformFeatures.remoteAccess("iOS", fdroidBuild = false))
+        assertTrue(PlatformFeatures.remoteAccess("Android", fdroidBuild = false))
+        assertTrue(PlatformFeatures.remoteAccess("macOS", fdroidBuild = false))
+        val text = AppI18n.t(PlatformFeatures.advancedSettingsTextKey("Android", fdroidBuild = true))
+        for (absent in listOf("Tailscale", "Iroh", "Drive", "backup")) assertFalse("$absent in: $text", absent in text)
+    }
+
+    /** A store build never asks GitHub for updates and has no setting for it. */
+    @Test
+    fun theSetupCardSpeaksOfUpdateChecksOnlyInABuildThatMakesThem() {
+        assertTrue("GitHub" in AppI18n.t(PlatformFeatures.setupCardTextKey(updatedByStore = false)))
+        val store = AppI18n.t(PlatformFeatures.setupCardTextKey(updatedByStore = true))
+        assertFalse(store, "GitHub" in store || "update" in store)
     }
 
     @Test

@@ -265,23 +265,14 @@ class ExplorerViewModel(
                 return
             }
             com.fileapex.util.logFailureOnce("ExplorerViewModel browse", error)
-            _uiState.update {
-                it.copy(
-                    isLoading = false,
-                    firstListingSettled = true,
-                    loadingFolderPath = null,
-                    isRefreshing = false,
-                    errorMessage = UserFacingErrors.message(error, "unable_to_open_folder")
-                )
-            }
+            val message = UserFacingErrors.message(error, "unable_to_open_folder")
+            _uiState.update { it.withListingFailure(message) }
         }
     }
 
     fun cancelPinUnlock() {
         pendingBrowseAction = null
-        _uiState.update {
-            it.copy(pendingPinUnlock = false, pinUnlockError = null, isLoading = false, loadingFolderPath = null, firstListingSettled = true)
-        }
+        _uiState.update { it.withPinCancelled(AppI18n.t("pin_required_open_device")) }
     }
 
     fun confirmPinUnlock(pin: String) {
@@ -349,6 +340,7 @@ class ExplorerViewModel(
                 loadingFolderPath = null,
                 isLoading = false,
                 firstListingSettled = true,
+                listingError = null,
                 isRefreshing = false
             )
         }
