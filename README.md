@@ -73,7 +73,7 @@ Pair your phone, Mac and PC once, then move files, share the clipboard, send mes
 | Platform | Get it |
 | --- | --- |
 | **Android** | Get the `.apk` from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) or [Google Play](https://play.google.com/store/apps/details?id=com.fileapex) |
-| **macOS** (Apple Silicon / Intel) | Installer from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
+| **macOS 14 or newer** (Apple Silicon / Intel) | Installer from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest), or with Homebrew: `brew install --cask fileapex/tap/fileapex` |
 | **Windows** | Installer from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
 | **Linux** | `.deb`, `.rpm`, Arch package (`.pkg.tar.zst`), or AppImage from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
 | **iPhone and iPad** | In testing. Join the beta at [getfileapex.com/ios-beta](https://getfileapex.com/ios-beta/) |
