@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -32,6 +31,7 @@ import com.fileapex.presentation.DeviceListRow
 import com.fileapex.presentation.DevicesViewModel
 import com.fileapex.presentation.ExplorerSplitSession
 import com.fileapex.ui.DevicesSnackbars
+import com.fileapex.ui.FileApexScaffold
 import com.fileapex.ui.SettingsDeepLink
 import com.fileapex.ui.adaptive.simple.OtherThemesHintEffect
 import com.fileapex.ui.adaptive.simple.SimpleDestinationContent
@@ -185,7 +185,7 @@ fun SimpleHome(
         )
     }
 
-    Scaffold(
+    FileApexScaffold(
         containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->

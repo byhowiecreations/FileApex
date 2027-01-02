@@ -37,7 +37,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -58,6 +57,7 @@ import com.fileapex.i18n.stringRes
 import com.fileapex.platform.isDesktopHost
 import com.fileapex.presentation.SettingsUiState
 import com.fileapex.ui.ExpandableSearchPillRow
+import com.fileapex.ui.FileApexScaffold
 import com.fileapex.ui.SettingsScreenLayoutMode
 import com.fileapex.ui.adaptive.CompactHomeTitleBand
 import com.fileapex.ui.adaptive.CompactHomeTitleStyle
@@ -240,7 +240,7 @@ internal fun SettingsPageShell(
 
     when (layoutMode) {
         SettingsScreenLayoutMode.FullScreen -> {
-            Scaffold(
+            FileApexScaffold(
                 containerColor = containerColor,
                 topBar = {
                     SettingsTopBar(

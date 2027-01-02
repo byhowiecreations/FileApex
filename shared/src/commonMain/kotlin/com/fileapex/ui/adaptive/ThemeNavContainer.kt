@@ -3,19 +3,16 @@ package com.fileapex.ui.adaptive
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import com.fileapex.data.settings.DesktopNavPosition
 import com.fileapex.data.settings.DesktopNavPositionPolicy
 import com.fileapex.data.settings.LocalAppTheme
@@ -23,6 +20,7 @@ import com.fileapex.data.settings.traits
 import com.fileapex.di.FileApexServices
 import com.fileapex.platform.StorageToolsEvents
 import com.fileapex.platform.isDesktopHost
+import com.fileapex.ui.FileApexScaffold
 import com.fileapex.ui.HomeTab
 import com.fileapex.ui.devices.FileApexBottomBar
 
@@ -48,9 +46,8 @@ internal fun ThemeCompactNavScaffold(
     )
     val showBottomBar = !currentTheme.traits.canvasHome && navPosition == DesktopNavPosition.Bottom
     val showSideRail = !currentTheme.traits.canvasHome && navPosition != DesktopNavPosition.Bottom
-    Scaffold(
+    FileApexScaffold(
         containerColor = if (isCustomGlass) Color.Transparent else MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0.dp),
         bottomBar = {
             if (showBottomBar) {
                 FileApexBottomBar(

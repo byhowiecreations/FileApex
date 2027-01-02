@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +26,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.fileapex.i18n.stringRes
+import com.fileapex.ui.FileApexScaffold
 import com.fileapex.ui.NotesAttachmentTransportOverlay
 import com.fileapex.ui.dnd.deviceFileDropTarget
 import com.fileapex.ui.theme.fileApexAccent
@@ -72,7 +72,7 @@ internal fun NotesScope.NotesBody(modifier: Modifier) {
             .closeSwipeOnOutsidePress(revealedNoteId != null, { revealedNoteId?.let { bubbleRects[it] } }) { revealedNoteId = null }
     ) {
     val snackbar = LocalNotesSnackbar.current
-    Scaffold(
+    FileApexScaffold(
         containerColor = backgroundColor,
         snackbarHost = { snackbar?.let { SnackbarHost(it.host) } },
         topBar = {

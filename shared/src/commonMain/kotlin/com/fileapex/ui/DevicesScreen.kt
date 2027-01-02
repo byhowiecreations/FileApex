@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -134,7 +133,7 @@ fun DevicesScreen(
 
     val currentTheme = LocalAppTheme.current
     val isGlassTheme = currentTheme.traits.glassChrome
-    Scaffold(
+    FileApexScaffold(
         containerColor = if (isGlassTheme) Color.Transparent else MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { padding ->
