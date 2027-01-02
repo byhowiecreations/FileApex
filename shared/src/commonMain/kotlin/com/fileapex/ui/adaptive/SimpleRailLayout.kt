@@ -8,7 +8,7 @@ import androidx.compose.ui.unit.dp
 import com.fileapex.ui.adaptive.simple.SimpleRailCapsulePaddingPolicy
 import kotlin.math.max
 
-enum class SimpleRailEntry { Home, LocalFiles, Browse, Clipboard, BulletinBoard, Settings }
+enum class SimpleRailEntry { Home, LocalFiles, Browse, DropFiles, Clipboard, BulletinBoard, Settings }
 
 /** Which popover the rail buttons open. */
 enum class SimplePopover { DeviceManagement, More }
@@ -19,6 +19,7 @@ private val keepOrder = listOf(
     SimpleRailEntry.LocalFiles,
     SimpleRailEntry.Browse,
     SimpleRailEntry.Settings,
+    SimpleRailEntry.DropFiles,
     SimpleRailEntry.BulletinBoard,
     SimpleRailEntry.Clipboard
 )
@@ -44,6 +45,10 @@ internal fun hiddenRailEntries(
     }
     return heights.keys - visible
 }
+
+/** The entry that sits apart at the bottom: Drop Files on a computer, Settings where there is none. */
+internal fun bottomRailEntry(shown: List<SimpleRailEntry>): SimpleRailEntry? =
+    listOf(SimpleRailEntry.DropFiles, SimpleRailEntry.Settings).firstOrNull { it in shown }
 
 internal class RailSlot(val entry: SimpleRailEntry, val content: @Composable () -> Unit)
 
@@ -82,7 +87,8 @@ internal fun AdaptiveRailColumn(
         }
         val overflow = hidden.isNotEmpty()
         val shown = slots.map { it.entry }.filter { it !in hidden }
-        val upperEntries = shown.filter { it != SimpleRailEntry.Settings || overflow }
+        val bottomEntry = if (overflow) null else bottomRailEntry(shown)
+        val upperEntries = shown.filter { it != bottomEntry }
         val widest = max(
             shown.maxOfOrNull { entry -> placeables.getValue(entry).maxOfOrNull { it.width } ?: 0 } ?: 0,
             if (overflow) morePlaceables.maxOfOrNull { it.width } ?: 0 else 0
@@ -121,8 +127,8 @@ internal fun AdaptiveRailColumn(
             }
             if (overflow) {
                 place(morePlaceables, y)
-            } else if (SimpleRailEntry.Settings in shown) {
-                val list = placeables.getValue(SimpleRailEntry.Settings)
+            } else if (bottomEntry != null) {
+                val list = placeables.getValue(bottomEntry)
                 place(list, height - list.sumOf { it.height })
             }
         }

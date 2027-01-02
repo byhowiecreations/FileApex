@@ -1,6 +1,6 @@
 package com.fileapex.cloud
 
-internal object GoogleLinkRestorePolicy {
+object GoogleLinkRestorePolicy {
     fun shouldProbeRestoreKey(linkedFlag: Boolean, alreadyProbedThisInstall: Boolean): Boolean =
         linkedFlag && !alreadyProbedThisInstall
 
@@ -10,4 +10,6 @@ internal object GoogleLinkRestorePolicy {
         restoredIdToken: Boolean
     ): Boolean = linkedFlag && !hasFirebaseSession && !restoredIdToken
 
+    /** A share closes its screen again at once, which would cancel the account question; it waits for the next normal open. */
+    fun asksAfterReinstall(restorePending: Boolean, openedToShare: Boolean): Boolean = restorePending && !openedToShare
 }

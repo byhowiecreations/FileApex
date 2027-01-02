@@ -55,7 +55,9 @@ internal class ExplorerMutationActions(
     private val permanentDelete: (List<String>) -> Unit = PermanentDelete::run,
     private val remoteCalls: RemoteFileCalls = RemoteFileCalls(),
     private val sendToDevices: suspend (List<MultiCopySource>, List<MultiCopyDeviceOption>) -> TransferBatchResult =
-        { sources, devices -> FileApexServices.transferManager.sendToDevices(sources, devices) }
+        { sources, devices -> FileApexServices.transferManager.sendToDevices(sources, devices) },
+    private val copyLocal: suspend (paths: List<String>, folder: String, choices: Map<String, NameConflictChoice>) -> List<String> =
+        { paths, folder, choices -> FileApexServices.transferService.copyLocalInto(paths, folder, choices) }
 ) {
     val conflicts = NameConflictPrompt()
 
@@ -227,9 +229,11 @@ internal class ExplorerMutationActions(
 
     /** Moves local entries, asking about clashing names first; a move that replaced nothing can be undone. False when the prompt was cancelled. */
     private suspend fun moveIntoFolder(paths: List<String>, destination: String): Boolean {
-        // An entry already in [destination] stays where it is, so it is neither moved nor a clash.
-        val moving = paths.map { it to it.substringAfterLast('/').substringAfterLast('\\') }
-            .filter { (path, name) -> path.replace('\\', '/').trimEnd('/') != PathUtils.join(destination, name).replace('\\', '/') }
+        val moving = arriving(paths, destination)
+        if (moving.isEmpty()) {
+            refresh()
+            return true
+        }
         val clashes = withContext(Dispatchers.IO) { NameConflicts.clashes(destination, moving.map { it.second }.distinct()) }
         val choices = if (clashes.isEmpty()) emptyMap() else conflicts.choose(clashes) ?: return false
         val outcome = withContext(Dispatchers.IO) {
@@ -268,6 +272,24 @@ internal class ExplorerMutationActions(
             afterMutation()
         }
         return true
+    }
+
+    /** The paths with their names, without entries already in [destination]: those stay, so they are no clash either. */
+    private fun arriving(paths: List<String>, destination: String): List<Pair<String, String>> =
+        paths.map { it to it.substringAfterLast('/').substringAfterLast('\\') }
+            .filter { (path, name) -> path.replace('\\', '/').trimEnd('/') != PathUtils.join(destination, name).replace('\\', '/') }
+
+    private suspend fun copyIntoFolder(paths: List<String>, destination: String) {
+        val copying = arriving(paths, destination)
+        if (copying.isEmpty()) return refresh()
+        val clashes = withContext(Dispatchers.IO) { NameConflicts.clashes(destination, copying.map { it.second }.distinct()) }
+        val choices = if (clashes.isEmpty()) emptyMap() else conflicts.choose(clashes) ?: return
+        cancellableCatching("ExplorerMutationActions copyIntoFolder") { copyLocal(copying.map { it.first }, destination, choices) }
+            .onSuccess { copies ->
+                if (copies.isNotEmpty()) _uiState.update { it.copy(statusMessage = AppI18n.t("pasted_files", copies.size)) }
+            }
+            .onFailure { error -> _uiState.update { it.copy(errorMessage = UserFacingErrors.message(error, "paste_failed")) } }
+        afterMutation()
     }
 
     /** The snackbar Undo: moved entries go back to their folder, renamed ones get their old name. */
@@ -450,7 +472,8 @@ internal class ExplorerMutationActions(
         }
     }
 
-    fun importDropped(paths: List<String>, destinationDirectory: String? = null) {
+    /** Local paths move into a folder of this device, or with [copy] are copied. */
+    fun importDropped(paths: List<String>, destinationDirectory: String? = null, copy: Boolean = false) {
         if (paths.isEmpty()) return
         val destination = destinationDirectory?.takeIf { it.isNotBlank() }
             ?: _uiState.value.currentPath.ifBlank { browseRoot }
@@ -459,7 +482,11 @@ internal class ExplorerMutationActions(
             dropped.failure?.let { error ->
                 _uiState.update { it.copy(errorMessage = UserFacingErrors.message(error, "unable_to_open_folder")) }
             }
-            if (dropped.localPaths.isNotEmpty()) moveIntoFolder(dropped.localPaths, destination) else refresh()
+            when {
+                dropped.localPaths.isEmpty() -> refresh()
+                copy -> copyIntoFolder(dropped.localPaths, destination)
+                else -> moveIntoFolder(dropped.localPaths, destination)
+            }
         }
     }
 }

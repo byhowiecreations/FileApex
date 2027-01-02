@@ -4,24 +4,47 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
+enum class MacSmAppServiceResult { OK, REQUIRES_APPROVAL, FAILED }
+
+interface MacSmAppServiceBridge {
+    fun isAvailable(): Boolean
+    fun isEnabled(): Boolean
+    fun setEnabled(enable: Boolean): MacSmAppServiceResult
+}
+
 /**
  * Turns the background service on or off for the signed-in user as a LaunchAgent in that user's own gui domain, never as a
- * system daemon. It runs the app executable with `--headless` at login and restarts it after a failure.
+ * system daemon. In Developer ID builds with an embedded SMAppService plist, registers via SMAppService; in self-signed
+ * builds (or when SMAppService is unavailable), falls back to ~/Library/LaunchAgents and launchctl.
  */
 class MacServiceInstaller(
     private val home: File,
     override val launcher: String?,
     private val uid: Long,
+    private val smAppService: MacSmAppServiceBridge? = null,
     private val run: (List<String>) -> Int
 ) : BackgroundServiceInstaller {
     val plistFile: File get() = File(home, "Library/LaunchAgents/$LABEL.plist")
     val logFile: File get() = File(home, "Library/Logs/FileApex/service.log")
     private val domain get() = "gui/$uid"
     private val target get() = "$domain/$LABEL"
+    private fun useSmAppService(): Boolean = smAppService?.isAvailable() == true
 
-    override fun isEnabled(): Boolean = plistFile.exists()
+    override fun isEnabled(): Boolean =
+        if (useSmAppService()) smAppService!!.isEnabled() || plistFile.exists() else plistFile.exists()
 
     override fun enable(startNow: Boolean): ServiceOutcome {
+        if (useSmAppService()) {
+            val result = smAppService!!.setEnabled(true)
+            if (result == MacSmAppServiceResult.FAILED) {
+                return ServiceOutcome(false, "macOS Login Items could not register the FileApex background service.")
+            }
+            Files.deleteIfExists(plistFile.toPath())
+            if (result == MacSmAppServiceResult.REQUIRES_APPROVAL) {
+                return ServiceOutcome(true, "Approve FileApex in System Settings > General > Login Items to run in the background.")
+            }
+            return ServiceOutcome(true, "The FileApex service is enabled via macOS Login Items.")
+        }
         val executable = launcher ?: return ServiceOutcome(false, "FileApex cannot tell which program to start. Run this from the installed FileApex app.")
         logFile.parentFile.mkdirs()
         writeAtomically(plistFile, plistText(executable, logFile.path))
@@ -33,6 +56,17 @@ class MacServiceInstaller(
     }
 
     override fun disable(stopNow: Boolean): ServiceOutcome {
+        if (useSmAppService()) {
+            val result = smAppService!!.setEnabled(false)
+            if (plistFile.exists()) {
+                if (stopNow) run(listOf("launchctl", "bootout", target))
+                Files.deleteIfExists(plistFile.toPath())
+            }
+            if (result == MacSmAppServiceResult.FAILED) {
+                return ServiceOutcome(false, "macOS Login Items could not disable the FileApex background service.")
+            }
+            return ServiceOutcome(true, "The FileApex service is disabled.")
+        }
         if (!plistFile.exists()) return ServiceOutcome(true, "The FileApex service was not enabled.")
         if (stopNow) run(listOf("launchctl", "bootout", target))
         Files.deleteIfExists(plistFile.toPath())
@@ -100,7 +134,9 @@ class MacServiceInstaller(
         fun forThisUser(): MacServiceInstaller = MacServiceInstaller(
             File(System.getProperty("user.home").orEmpty()),
             DesktopServiceInstaller.resolveLauncher(System::getenv, System::getProperty),
-            uid = com.sun.security.auth.module.UnixSystem().uid
-        ) { args -> ProcessBuilder(args).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start().waitFor() }
+            uid = com.sun.security.auth.module.UnixSystem().uid,
+            run = { args -> ProcessBuilder(args).redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.DISCARD).start().waitFor() },
+            smAppService = MacSmAppService
+        )
     }
 }

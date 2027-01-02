@@ -66,6 +66,7 @@ internal interface FileApexTrayNative : Library {
     fun fileapex_tray_set_check_batteries_callback(checkBatteries: VoidTrayCallback?)
     fun fileapex_tray_set_browse_device_callback(browseDevice: TextTrayCallback?)
     fun fileapex_tray_set_post_note_callback(postNote: TextTrayCallback?)
+    fun fileapex_tray_set_service_send_files_callback(sendFiles: TextTrayCallback?)
     fun fileapex_tray_set_checking_batteries(checking: Int)
     fun fileapex_tray_hide_main_window()
     fun fileapex_tray_set_file_drag_callback(callback: FileDragCallback?)
@@ -93,6 +94,9 @@ internal interface FileApexTrayNative : Library {
     fun fileapex_clipboard_read_text(outText: PointerByReference): Int
     fun fileapex_clipboard_read_types(outText: PointerByReference): Int
     fun fileapex_file_path_by_id(device: Long, fileNumber: Long, outPath: PointerByReference): Int
+    fun fileapex_sm_service_is_available(): Int
+    fun fileapex_sm_service_is_enabled(): Int
+    fun fileapex_sm_service_set_enabled(enable: Int): Int
 }
 
 internal fun interface UploadProgressCallback : Callback {

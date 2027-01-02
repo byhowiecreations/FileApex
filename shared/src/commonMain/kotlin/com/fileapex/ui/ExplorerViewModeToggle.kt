@@ -36,30 +36,32 @@ fun ExplorerViewModeToggle(
         ExplorerViewMode.Split -> stringRes("split_view")
         ExplorerViewMode.List -> stringRes("switch_to_list")
     }
-    val jaded = isFileApexTiledChrome()
-    if (jaded) {
-        Box(
-            modifier = modifier
-                .size(40.dp)
-                .clickable(onClick = onToggle),
-            contentAlignment = Alignment.Center
-        ) {
-            JadedRaisedTile(tileSize = 28.dp) {
+    DesktopHoverTooltip(text = desc) {
+        val jaded = isFileApexTiledChrome()
+        if (jaded) {
+            Box(
+                modifier = modifier
+                    .size(40.dp)
+                    .clickable(onClick = onToggle),
+                contentAlignment = Alignment.Center
+            ) {
+                JadedRaisedTile(tileSize = 28.dp) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = desc,
+                        tint = fileApexTileTint(),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        } else {
+            IconButton(onClick = onToggle, modifier = modifier) {
                 Icon(
                     imageVector = icon,
                     contentDescription = desc,
-                    tint = fileApexTileTint(),
-                    modifier = Modifier.size(16.dp)
+                    tint = iconTint
                 )
             }
-        }
-    } else {
-        IconButton(onClick = onToggle, modifier = modifier) {
-            Icon(
-                imageVector = icon,
-                contentDescription = desc,
-                tint = iconTint
-            )
         }
     }
 }

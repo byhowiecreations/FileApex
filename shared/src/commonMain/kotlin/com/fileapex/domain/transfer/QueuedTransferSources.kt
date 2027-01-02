@@ -5,10 +5,15 @@ import com.fileapex.data.db.PendingTransferEntity
 import com.fileapex.data.db.QueuedSourceSnapshot
 import com.fileapex.data.db.QueuedTransferSourceKind
 import com.fileapex.i18n.AppI18n
+import com.fileapex.platform.ExternalFolders
+import com.fileapex.platform.PhotosAssetInfo
 import com.fileapex.platform.PhotosAssets
+import com.fileapex.platform.PhotosCachePolicy
+import kotlinx.coroutines.CancellationException
 import kotlinx.io.IOException
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.encodeToString
@@ -114,21 +119,67 @@ internal object QueuedTransferSources {
             null -> emptyList()
         }
 
-    /** Makes each queued local file real first; one that cannot be made stays missing and is reported by [missingSourceName]. */
-    suspend fun prepareLocalSources(entity: PendingTransferEntity, prepare: suspend (String) -> Unit) {
+    /**
+     * Makes each queued local file real first and returns the paths of those that cannot be made. Library items beyond
+     * [budgetBytes] are only looked up: they would leave the cache again before their turn, and the send exports them then.
+     */
+    suspend fun prepareLocalSources(
+        entity: PendingTransferEntity,
+        budgetBytes: Long = PhotosCachePolicy.MAX_BYTES,
+        libraryItem: (String) -> PhotosAssetInfo? = PhotosAssets::at,
+        isLibraryPath: (String) -> Boolean = ExternalFolders::isInPhotos,
+        prepare: suspend (String) -> Unit
+    ): List<String> {
+        val failed = ArrayList<String>()
+        var left = budgetBytes
         for (path in localPathsOf(entity)) {
+            val item = libraryItem(path)
+            if (item == null && isLibraryPath(path) && !SystemFileSystem.exists(Path(path))) {
+                failed += path
+                continue
+            }
+            val size = item?.sizeBytes ?: 0L
+            if (size > left) continue
+            left -= size
             try {
                 prepare(path)
             } catch (e: IllegalStateException) {
-                continue
+                if (e is CancellationException) throw e
+                failed += path
             }
+        }
+        return failed
+    }
+
+    class Split(val going: PendingTransferEntity, val aside: PendingTransferEntity)
+
+    /** [entity] without [paths], and a second row [asideId] with only those; null when nothing would be left to send. */
+    fun withoutPaths(entity: PendingTransferEntity, paths: Set<String>, asideId: String): Split? {
+        fun <T> split(serializer: KSerializer<T>, pathOf: (T) -> String): Split? {
+            val (aside, going) = json.decodeFromString(ListSerializer(serializer), entity.sourceJson).partition { pathOf(it) in paths }
+            if (aside.isEmpty() || going.isEmpty()) return null
+            return Split(
+                entity.copy(sourceJson = json.encodeToString(ListSerializer(serializer), going)),
+                entity.copy(id = asideId, sourceJson = json.encodeToString(ListSerializer(serializer), aside))
+            )
+        }
+        return when (QueuedTransferSourceKind.entries.firstOrNull { it.name == entity.sourceKind }) {
+            QueuedTransferSourceKind.LocalRoots -> split(String.serializer()) { it }
+            QueuedTransferSourceKind.Sources -> split(QueuedSourceSnapshot.serializer()) { if (it.remoteHost.isNullOrBlank()) it.absolutePath else "" }
+            null -> null
         }
     }
 
-    /** Name of the first queued local file that is gone from disk (after looking in the usual folders), or null. Remote sources are not checked here. */
-    fun missingSourceName(entity: PendingTransferEntity): String? {
+    /**
+     * Name of the first queued local file that is gone from disk (after looking in the usual folders), or null. Remote sources are
+     * not checked here, and a library item may have left the cache again: its upload exports it once more.
+     */
+    fun missingSourceName(
+        entity: PendingTransferEntity,
+        isLibraryItem: (String) -> Boolean = { PhotosAssets.at(it) != null }
+    ): String? {
         val paths = localPathsOf(entity)
-        val gone = paths.firstOrNull { !SystemFileSystem.exists(Path(healPathIfMissing(it))) } ?: return null
+        val gone = paths.firstOrNull { !SystemFileSystem.exists(Path(healPathIfMissing(it))) && !isLibraryItem(it) } ?: return null
         return pathSummary(listOf(gone))
     }
 
@@ -190,6 +241,10 @@ internal object QueuedTransferSources {
         }
         return "$sourcePart → $targetPart"
     }
+
+    /** Every file these queued sends read later, or null when a row cannot be read and any file might be one. */
+    fun filesNeededBy(rows: List<PendingTransferEntity>): Set<String>? =
+        rows.flatMapTo(mutableSetOf()) { row -> absolutePathsFromEntity(row).ifEmpty { return null } }
 
     fun absolutePathsFromEntity(entity: PendingTransferEntity): List<String> =
         when (cancellableCatching("QueuedTransferSources: QueuedTransferSourceKind.valueOf") { QueuedTransferSourceKind.valueOf(entity.sourceKind) }.getOrNull()) {

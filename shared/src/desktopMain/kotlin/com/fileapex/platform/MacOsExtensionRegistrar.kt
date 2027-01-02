@@ -21,9 +21,11 @@ object MacOsExtensionRegistrar {
     private const val DeprecatedFinderSyncId = "com.fileapex.FinderSync"
     private const val ShareExtensionId = "com.fileapex.ShareExtension"
     private const val BulletinShareExtensionId = "com.fileapex.BulletinShareExtension"
+    private const val FinderMenuExtensionId = "com.fileapex.FinderMenu"
     private const val DeprecatedFinderAppexName = "FileApexFinderSync.appex"
     private const val ShareAppexName = "FileApexShareExtension.appex"
     private const val BulletinShareAppexName = "FileApexBulletinShareExtension.appex"
+    private const val FinderMenuAppexName = "FileApexFinderMenu.appex"
     private const val Pluginkit = "/usr/bin/pluginkit"
 
     /** Runs pluginkit off the critical path so the window can appear first. */
@@ -58,6 +60,7 @@ object MacOsExtensionRegistrar {
         val appsRoot = File(ApplicationsAppPath)
         val share = File(appsRoot, "Contents/PlugIns/$ShareAppexName")
         val bulletin = File(appsRoot, "Contents/PlugIns/$BulletinShareAppexName")
+        val finderMenu = File(appsRoot, "Contents/PlugIns/$FinderMenuAppexName")
         val legacyFinder = File(appsRoot, "Contents/PlugIns/$DeprecatedFinderAppexName")
         val entsDir = File(appsRoot, "Contents/Resources/ExtensionEntitlements")
         val shareEnts = File(entsDir, "ShareExtension.entitlements")
@@ -100,6 +103,10 @@ object MacOsExtensionRegistrar {
         val addBulletin = runCapture(Pluginkit, "-a", bulletin.absolutePath)
         val useShare = runCapture(Pluginkit, "-e", "use", "-i", ShareExtensionId)
         val useBulletin = runCapture(Pluginkit, "-e", "use", "-i", BulletinShareExtensionId)
+        if (finderMenu.isDirectory) {
+            runCapture(Pluginkit, "-a", finderMenu.absolutePath)
+            runCapture(Pluginkit, "-e", "use", "-i", FinderMenuExtensionId)
+        }
         val ignoreFinder = runCapture(Pluginkit, "-e", "ignore", "-i", DeprecatedFinderSyncId)
         // pluginkit lists a new registration a moment after `-a` returns; look for a few seconds before giving up.
         var listedShare = ExtensionListing.awaitListed({ isPluginkitListed(ShareExtensionId) })

@@ -76,7 +76,7 @@ internal fun ColumnScope.NotesComposer(notes: NotesScope) {
                 Icon(
                     imageVector = Icons.Filled.AttachFile,
                     contentDescription = stringRes("attach_file"),
-                    tint = if (pendingAttachmentPath != null) {
+                    tint = if (hasPendingAttachment) {
                         if (isCustomGlass) Color(0xFF00E676) else fileApexAccent()
                     } else {
                         subTextColor
@@ -109,7 +109,7 @@ internal fun ColumnScope.NotesComposer(notes: NotesScope) {
                             if (usesDesktopFileSelection() && isEnter && !event.isShiftPressed) {
                                 if (event.type == KeyEventType.KeyDown) {
                                     val text = inputContent.trim()
-                                    if (text.isNotEmpty() || !pendingAttachmentPath.isNullOrBlank()) {
+                                    if (text.isNotEmpty() || hasPendingAttachment) {
                                         doSendNote(text)
                                     }
                                 }
@@ -122,12 +122,8 @@ internal fun ColumnScope.NotesComposer(notes: NotesScope) {
                                 when (val payload = readBulletinPastePayload()) {
                                     is BulletinPastePayload.Files -> {
                                         val picked = payload.paths.mapNotNull { pickedFileFromDroppedPath(it) }
-                                        val first = picked.firstOrNull()
-                                        if (first != null) {
-                                            acceptPickedAttachment(first)
-                                            if (picked.size > 1) {
-                                                handleDroppedPaths(picked.drop(1).map { it.absolutePath }, null)
-                                            }
+                                        if (picked.isNotEmpty()) {
+                                            acceptPickedAttachments(picked)
                                             snackbar?.show(AppI18n.t("clipboard_image_attached"))
                                             return@onPreviewKeyEvent true
                                         }
@@ -164,13 +160,13 @@ internal fun ColumnScope.NotesComposer(notes: NotesScope) {
             Surface(
                 onClick = {
                     val text = inputContent.trim()
-                    if (text.isNotEmpty() || !pendingAttachmentPath.isNullOrBlank()) {
+                    if (text.isNotEmpty() || hasPendingAttachment) {
                         doSendNote(text)
                     }
                 },
-                enabled = inputContent.trim().isNotEmpty() || !pendingAttachmentPath.isNullOrBlank(),
+                enabled = inputContent.trim().isNotEmpty() || hasPendingAttachment,
                 shape = CircleShape,
-                color = if (inputContent.trim().isNotEmpty() || !pendingAttachmentPath.isNullOrBlank()) (if (isCustomGlass) Color(0xFF00E676) else fileApexAccent()) else Color.Gray.copy(alpha = 0.4f),
+                color = if (inputContent.trim().isNotEmpty() || hasPendingAttachment) (if (isCustomGlass) Color(0xFF00E676) else fileApexAccent()) else Color.Gray.copy(alpha = 0.4f),
                 modifier = Modifier.size(48.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {

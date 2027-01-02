@@ -204,4 +204,46 @@ class BulletinApkUpdatePolicyTest {
         assertTrue(BulletinApkUpdatePolicy.showsSheetOnResume(offerIsLocalFile = false, canInstallPackages = true))
         assertTrue(BulletinApkUpdatePolicy.showsSheetOnResume(offerIsLocalFile = false, canInstallPackages = false))
     }
+
+    private val phone64 = listOf("arm64-v8a", "armeabi-v7a", "armeabi")
+    private val phone32 = listOf("armeabi-v7a", "armeabi")
+
+    @Test
+    fun oldAndNewPhoneNamesAreUpdatesForThatProcessorOnly() {
+        for (name in listOf("FileApex-v0.25.0.apk", "FileApex-v0.25.0-arm64-v8a.apk", "FileApex-v0.25.0-arm64-v8a (1).apk")) {
+            assertTrue(name, BulletinApkUpdatePolicy.matchesAutoUpdateApk(name, phone64))
+            assertFalse(name, BulletinApkUpdatePolicy.matchesAutoUpdateApk(name, phone32))
+        }
+        val small = "FileApex-v0.25.0-armeabi-v7a.apk"
+        assertTrue(BulletinApkUpdatePolicy.matchesAutoUpdateApk(small, phone32))
+        assertFalse(BulletinApkUpdatePolicy.matchesAutoUpdateApk(small, phone64))
+        assertFalse(BulletinApkUpdatePolicy.installsWhenOpening(small, receivedFromPeer = true, deviceAbis = phone64))
+    }
+
+    @Test
+    fun watchStoreAndDebugPackagesNeverStartAnUpdate() {
+        for (suffix in listOf("watch", "play", "fdroid", "debug", "x86_64")) {
+            val name = "FileApex-v0.25.0-$suffix.apk"
+            assertFalse(name, BulletinApkUpdatePolicy.matchesAutoUpdateApk(name, phone64))
+            assertFalse(name, BulletinApkUpdatePolicy.matchesAutoUpdateApk(name, phone32))
+            assertFalse(name, BulletinApkUpdatePolicy.isReleaseApk(name))
+        }
+    }
+
+    @Test
+    fun aReleasePackageForAnotherProcessorStillInstallsOnlyThroughTheUpdateChecks() {
+        val small = "FileApex-v0.25.0-armeabi-v7a.apk"
+        assertTrue(BulletinApkUpdatePolicy.isReleaseApk(small))
+        assertFalse(BulletinApkUpdatePolicy.installsOnUserTap(small))
+        assertEquals(
+            ApkInstallRoute.FileApexUpdate,
+            ApkInstallPolicy.route(small, isLocal = true, isAndroid = true, managedByStore = false)
+        )
+    }
+
+    @Test
+    fun theVersionLeavesOutTheProcessorName() {
+        assertEquals("v0.25.0", BulletinApkUpdatePolicy.extractVersionFromApkName("FileApex-v0.25.0-arm64-v8a.apk"))
+        assertEquals("v0.19.9a", BulletinApkUpdatePolicy.extractVersionFromApkName("FileApex-v0.19.9a-armeabi-v7a (2).apk"))
+    }
 }

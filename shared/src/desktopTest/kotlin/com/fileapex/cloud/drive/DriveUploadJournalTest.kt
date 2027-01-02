@@ -171,4 +171,14 @@ class DriveUploadJournalTest {
         assertFalse(DriveUploadJournal.copyIsUsable(prepared))
         assertFalse(DriveUploadJournal.copyIsUsable(job.files[0]))
     }
+
+    /** An iPhone export has a date only while it is on disk; an upload that broke off must be found again either way. */
+    @Test fun aLibraryItemIsTheSameSourceWithAndWithoutItsExport() {
+        val file = java.io.File.createTempFile("IMG_0001", ".MOV")
+        val exported = DriveUploadSource.of(file.path, 5L) { true }
+        val dated = DriveUploadSource.of(file.path, 5L) { false }
+        assertTrue(dated.modifiedMs > 0L)
+        file.delete()
+        assertEquals(DriveUploadSource.of(file.path, 5L) { true }, exported)
+    }
 }

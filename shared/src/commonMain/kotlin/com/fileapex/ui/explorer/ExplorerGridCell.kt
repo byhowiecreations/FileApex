@@ -60,6 +60,7 @@ internal fun ExplorerGridCell(
     desktopSelection: Boolean,
     isRemoteTarget: Boolean,
     sourceDeviceId: String? = null,
+    dragged: () -> List<RemoteFileItem>,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onSelectExclusive: () -> Unit,
@@ -89,7 +90,7 @@ internal fun ExplorerGridCell(
         )
     }
 
-    val dragModifier = Modifier.dragSourceOf(item, if (isRemoteTarget) sourceDeviceId else null)
+    val dragModifier = Modifier.dragSourceOf(item, if (isRemoteTarget) sourceDeviceId else null, dragged)
 
     val jadedShape = RoundedCornerShape(16.dp)
     val cardChrome = if (ink.jadedGlyphs) jadedCardChrome(jadedShape) else Modifier

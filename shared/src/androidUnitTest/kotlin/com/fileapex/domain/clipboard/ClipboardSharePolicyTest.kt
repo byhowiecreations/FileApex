@@ -8,9 +8,9 @@ import org.junit.Test
 class ClipboardSharePolicyTest {
 
     @Test
-    fun unsetModeSendsToNobodyUntilUserPicks() {
+    fun withoutACompanionTheDefaultSendsToNobody() {
         val targets = ClipboardSharePolicy.resolveTargetIds(
-            mode = ClipboardShareMode.UNSET,
+            mode = ClipboardShareMode.COMPANION,
             pairedDeviceIds = listOf("a", "b"),
             selectedDeviceIds = setOf("a")
         )
@@ -223,43 +223,6 @@ class ClipboardSharePolicyTest {
         val counts3 = ClipboardSharePolicy.calculateDeviceCounts(selfIsAndroid = true, peers = mixedPeers)
         assertEquals(2, counts3.totalPhones)
         assertEquals(2, counts3.totalDesktops)
-    }
-
-    @Test
-    fun resolveAutoDefaultTargetIdAutoDefaultsWhenExactlyOnePhoneAndOneDesktop() {
-        val desktopPeer = ClipboardSharePolicy.PeerRef("mac-1", isDesktop = true)
-        val autoTarget = ClipboardSharePolicy.resolveAutoDefaultTargetId(
-            selfIsAndroid = true,
-            peers = listOf(desktopPeer)
-        )
-        assertEquals("mac-1", autoTarget)
-
-        val phonePeer = ClipboardSharePolicy.PeerRef("pixel-1", isDesktop = false)
-        val autoTargetDesktop = ClipboardSharePolicy.resolveAutoDefaultTargetId(
-            selfIsAndroid = false,
-            peers = listOf(phonePeer)
-        )
-        assertEquals("pixel-1", autoTargetDesktop)
-    }
-
-    @Test
-    fun resolveAutoDefaultTargetIdReturnsNullWhenMultiplePhonesOrDesktops() {
-        val phonePeer = ClipboardSharePolicy.PeerRef("pixel-1", isDesktop = false)
-        val autoTarget1 = ClipboardSharePolicy.resolveAutoDefaultTargetId(
-            selfIsAndroid = true,
-            peers = listOf(phonePeer)
-        )
-        org.junit.Assert.assertNull(autoTarget1)
-
-        val twoDesktopPeers = listOf(
-            ClipboardSharePolicy.PeerRef("mac-1", isDesktop = true),
-            ClipboardSharePolicy.PeerRef("win-1", isDesktop = true)
-        )
-        val autoTarget2 = ClipboardSharePolicy.resolveAutoDefaultTargetId(
-            selfIsAndroid = true,
-            peers = twoDesktopPeers
-        )
-        org.junit.Assert.assertNull(autoTarget2)
     }
 
     @Test

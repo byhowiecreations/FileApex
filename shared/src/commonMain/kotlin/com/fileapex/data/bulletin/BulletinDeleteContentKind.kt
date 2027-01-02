@@ -34,4 +34,11 @@ fun NoteRecord.bulletinDeleteContentKind(): BulletinDeleteContentKind {
     return BulletinDeleteContentKind.MESSAGE
 }
 
+/** The title and the question of the delete dialog; files posted together are deleted together. */
+fun NoteRecord.deleteTitle(): String =
+    if (setFiles.isEmpty()) bulletinDeleteContentKind().dialogTitle else AppI18n.t("delete_set_title", BulletinFileSets.label(this))
+
+fun NoteRecord.deleteQuestion(): String =
+    if (setFiles.isEmpty()) AppI18n.t("delete_entry_scope", bulletinDeleteContentKind().entryLabel) else AppI18n.t("delete_set_scope")
+
 fun NoteRecord.hasBulletinBinaryAttachment(): Boolean = !attachmentFileName.isNullOrBlank()

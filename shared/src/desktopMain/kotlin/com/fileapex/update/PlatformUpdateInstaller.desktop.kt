@@ -25,6 +25,8 @@ actual object PlatformUpdateInstaller {
 
     private fun isWindows(): Boolean = System.getProperty("os.name").orEmpty().lowercase().contains("win")
 
+    actual val deviceAbis: List<String> = emptyList()
+
     actual fun selectAsset(assets: List<GitHubReleaseAsset>): GitHubReleaseAsset? {
         if (isWindows()) {
             return assets.firstOrNull { it.name.endsWith(".exe", ignoreCase = true) }

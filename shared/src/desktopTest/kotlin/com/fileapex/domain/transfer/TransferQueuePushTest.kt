@@ -88,6 +88,22 @@ class TransferQueuePushTest {
         assertEquals(listOf(address), told)
     }
 
+    @Test fun aQueuedFileIsInUseUntilItsRowIsGone() = runBlocking {
+        repository.upsert(PairedDeviceEntity(deviceId = "honor", deviceName = "Phone", lastKnownIp = "", port = 1, publicKeyHash = "", rootPath = "/", os = "Android", lastSeenEpochMs = 0L))
+        queue.enqueueLocalPaths(listOf(file.absolutePath), listOf("honor"))
+        withTimeout(20_000) {
+            assertEquals(setOf(file.absolutePath), queue.filesInUse.first())
+            queue.remove(queue.pendingItems.first { it.isNotEmpty() }.single().id)
+            assertEquals(emptySet<String>(), queue.filesInUse.first { it?.isEmpty() == true })
+        }
+    }
+
+    @Test fun aRowThatCannotBeReadMeansAnyFileMayBeInUse() = runBlocking {
+        val row = com.fileapex.data.db.PendingTransferEntity("bad", 1L, "Paused", "Sources", "{", "[]", "x")
+        database.pendingTransferDao().upsert(row)
+        assertEquals(null, queue.filesInUse.first())
+    }
+
     @Test fun aDeviceWithoutAPushAddressIsLeftAlone() {
         send(lastSeen = 0L, id = "honor")
         assertEquals(emptyList<PushAddress>(), told)

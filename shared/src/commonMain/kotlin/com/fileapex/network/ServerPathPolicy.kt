@@ -29,10 +29,12 @@ internal fun FileApexServer.isDeletablePath(absolutePath: String): Boolean =
  */
 internal fun FileApexServer.targetPathParam(call: io.ktor.server.application.ApplicationCall): String? {
     val raw = call.request.queryParameters["targetPath"]?.trim() ?: return null
+    val inbox = receiveFolder()
     val landing = if (InboxTarget.isInbox(raw)) {
-        com.fileapex.platform.DownloadsPaths.landingFolder(raw, receiveFolder(), insideFolder = InboxTarget.namesFolder(raw))
+        val cleanedName = com.fileapex.platform.storableEntryName(raw.substringAfterLast('/').substringAfterLast('\\'), inbox)
+        com.fileapex.platform.DownloadsPaths.landingFolder(cleanedName, inbox, insideFolder = InboxTarget.namesFolder(raw))
     } else {
-        receiveFolder()
+        inbox
     }
     return InboxTarget.resolve(raw, landing)
 }

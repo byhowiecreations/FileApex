@@ -67,7 +67,7 @@ internal fun FlickStatusPill(status: FlickPillStatus, modifier: Modifier = Modif
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
                 color = Color.White,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }

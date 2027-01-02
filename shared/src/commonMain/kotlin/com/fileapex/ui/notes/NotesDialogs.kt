@@ -8,11 +8,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fileapex.data.bulletin.BulletinRemoteFilePurgeHandler
-import com.fileapex.data.bulletin.bulletinDeleteContentKind
+import com.fileapex.data.bulletin.BulletinFileSets
+import com.fileapex.data.bulletin.BulletinRemoteFilePurgeCoordinator
+import com.fileapex.data.bulletin.deleteQuestion
+import com.fileapex.data.bulletin.deleteTitle
 import com.fileapex.data.bulletin.hasBulletinBinaryAttachment
 import com.fileapex.di.FileApexServices
 import com.fileapex.i18n.AppI18n
@@ -84,14 +89,11 @@ internal fun NotesScope.NotesDeleteDialogs() {
     with(frame) { with(live) {
         val targetToDelete = noteToDelete
         if (targetToDelete != null) {
-            val deleteKind = targetToDelete.bulletinDeleteContentKind()
             AlertDialog(
                 onDismissRequest = { noteToDelete = null },
-                title = { Text(deleteKind.dialogTitle) },
+                title = { Text(targetToDelete.deleteTitle()) },
                 text = {
-                    Text(
-                        stringRes("delete_entry_scope", deleteKind.entryLabel)
-                    )
+                    Text(targetToDelete.deleteQuestion())
                 },
                 confirmButton = {
                     TextButton(
@@ -142,7 +144,7 @@ internal fun NotesScope.NotesDeleteDialogs() {
                 onDismissRequest = { pendingRemotePurgeDelete = null },
                 title = { Text(stringRes("remove_from_remote")) },
                 text = {
-                    Text(stringRes("also_remove_remote"))
+                    Text(stringRes(if (remotePurgeDeleteTarget.setFiles.isEmpty()) "also_remove_remote" else "also_remove_remote_set"))
                 },
                 confirmButton = {
                     TextButton(
@@ -181,30 +183,27 @@ internal fun NotesScope.NotesDeleteDialogs() {
             )
         }
 
-        val incomingRemotePurgePrompt = remotePurgePrompt
-        if (incomingRemotePurgePrompt != null) {
+        val remotePurgePrompts by BulletinRemoteFilePurgeCoordinator.pendingPrompts.collectAsState()
+        if (remotePurgePrompts.isNotEmpty()) {
             AlertDialog(
                 onDismissRequest = {
                     BulletinRemoteFilePurgeHandler.resolveFirstTimePrompt(
-                        deleteFiles = false,
-                        localPath = incomingRemotePurgePrompt.localPath
+                        deleteFiles = false
                     )
-                    remotePurgePrompt = null
                 },
                 title = { Text(stringRes("remote_delete_request")) },
                 text = {
                     Text(
-                        stringRes("remote_delete_prompt_body", incomingRemotePurgePrompt.fileName)
+                        remotePurgePrompts.singleOrNull()?.let { stringRes("remote_delete_prompt_body", it.fileName) }
+                            ?: stringRes("remote_delete_prompt_set", BulletinFileSets.label(remotePurgePrompts.map { it.fileName }, remotePurgePrompts.size))
                     )
                 },
                 confirmButton = {
                     TextButton(
                         onClick = {
                             BulletinRemoteFilePurgeHandler.resolveFirstTimePrompt(
-                                deleteFiles = true,
-                                localPath = incomingRemotePurgePrompt.localPath
+                                deleteFiles = true
                             )
-                            remotePurgePrompt = null
                         }
                     ) {
                         Text(stringRes("delete_files"), color = MaterialTheme.colorScheme.error)
@@ -214,10 +213,8 @@ internal fun NotesScope.NotesDeleteDialogs() {
                     TextButton(
                         onClick = {
                             BulletinRemoteFilePurgeHandler.resolveFirstTimePrompt(
-                                deleteFiles = false,
-                                localPath = incomingRemotePurgePrompt.localPath
+                                deleteFiles = false
                             )
-                            remotePurgePrompt = null
                         }
                     ) {
                         Text(stringRes("keep_files"))

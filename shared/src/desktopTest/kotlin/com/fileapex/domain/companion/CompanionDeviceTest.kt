@@ -33,4 +33,22 @@ class CompanionDeviceTest {
     fun idsAreComparedWithoutSurroundingSpaces() {
         assertEquals("fx-bbb", CompanionDevice.resolve(" fx-bbb ", "", peers))
     }
+
+    @Test
+    fun theDeviceHomeShowsIsUsedWhenNobodyChoseOne() {
+        assertEquals("fx-ccc", CompanionDevice.resolve("", "", peers, shownId = "fx-ccc"))
+    }
+
+    @Test
+    fun whatHomeShowsWinsOverAnOlderChoiceButNotOverTheCompanion() {
+        assertEquals("fx-ccc", CompanionDevice.resolve("", "fx-aaa", peers, shownId = "fx-ccc"))
+        assertEquals("fx-bbb", CompanionDevice.resolve("fx-bbb", "fx-aaa", peers, shownId = "fx-ccc"))
+        assertEquals("fx-aaa", CompanionDevice.resolve("", "fx-aaa", peers, shownId = "fx-gone"))
+    }
+
+    @Test
+    fun theOnlyPairedDeviceNeedsNoChoice() {
+        assertEquals("fx-aaa", CompanionDevice.resolve("", "", listOf("fx-aaa")))
+        assertEquals("fx-aaa", CompanionDevice.resolve("fx-gone", "", listOf("fx-aaa")))
+    }
 }

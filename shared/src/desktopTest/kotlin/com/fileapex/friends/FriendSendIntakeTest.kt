@@ -43,4 +43,10 @@ class FriendSendIntakeTest {
         assertTrue(line, line.contains("NOT_A_FILE"))
         assertTrue(line, !line.contains("secret-name"))
     }
+
+    @Test fun aLibraryPictureThatCannotBeReadIsToldApartFromAFolder() {
+        val gone = dir.resolve("IMG_0002.MOV")
+        val plan = FriendSendIntake.planFiles(friendKnown = true, files = listOf(file("a.txt"), gone, dir), isLibraryItem = { it == gone.path })
+        assertEquals(listOf(Drop.PHOTO_UNAVAILABLE, Drop.NOT_A_FILE), plan.drops)
+    }
 }

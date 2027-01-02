@@ -27,6 +27,9 @@ sealed interface PhotosLibraryPath {
             }
         }
 
+        /** Whether [path] is one picture or video; the drive and its albums are folders that stay on disk. */
+        fun isItem(root: String, path: String): Boolean = parse(root, path) is Asset
+
         /** A library id (`UUID/L0/001`) as one folder name; ids hold no underscore of their own. */
         fun segmentOf(id: String): String = id.replace('/', '_')
 
@@ -116,4 +119,16 @@ class PhotosCacheLeases {
     fun ifFree(path: String, remove: () -> Unit) = lock.withLock { if (!counts.containsKey(path)) remove() }
 
     fun isHeld(path: String): Boolean = lock.withLock { counts.containsKey(path) }
+}
+
+/** An export in progress has a name of its own, so one that was cancelled but still writes never touches the next try. */
+object PhotosExportPart {
+    private const val PART = ".part"
+
+    fun isPart(path: String): Boolean = path.endsWith(PART)
+
+    fun pathFor(target: String, attempt: String): String = "$target.$attempt$PART"
+
+    /** The export a part file belongs to; any other path is its own. */
+    fun targetOf(path: String): String = if (isPart(path)) path.removeSuffix(PART).substringBeforeLast('.') else path
 }

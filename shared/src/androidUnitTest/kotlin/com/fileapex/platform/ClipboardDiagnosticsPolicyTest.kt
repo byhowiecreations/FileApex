@@ -23,6 +23,7 @@ class ClipboardDiagnosticsPolicyTest {
         assertTrue(ClipboardDiagnosticsPolicy.recipientsChosen(true, false, 0))
         assertFalse(ClipboardDiagnosticsPolicy.recipientsChosen(false, true, 0))
         assertTrue(ClipboardDiagnosticsPolicy.recipientsChosen(false, true, 1))
+        assertTrue("the companion is a recipient", ClipboardDiagnosticsPolicy.recipientsChosen(false, false, 0, hasCompanion = true))
     }
 
     @Test

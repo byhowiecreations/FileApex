@@ -4,6 +4,7 @@ import com.fileapex.data.db.PendingTransferEntity
 import com.fileapex.data.db.PendingTransferStatus
 import com.fileapex.data.db.QueuedSourceSnapshot
 import com.fileapex.data.db.QueuedTransferSourceKind
+import com.fileapex.platform.PhotosAssetInfo
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -42,5 +43,23 @@ class PrepareQueuedSourcesTest {
         val entity = row(QueuedTransferSourceKind.LocalRoots, Json.encodeToString(ListSerializer(String.serializer()), listOf("/gone.jpg", "/b.jpg")))
         QueuedTransferSources.prepareLocalSources(entity) { if (it == "/gone.jpg") throw IllegalStateException("gone") else seen.add(it) }
         assertEquals(listOf("/b.jpg"), seen)
+    }
+
+    private fun roots(vararg paths: String) = row(QueuedTransferSourceKind.LocalRoots, Json.encodeToString(ListSerializer(String.serializer()), paths.toList()))
+    private fun item(path: String, size: Long) = PhotosAssetInfo(path, path.substringAfterLast('/'), size, isImage = false)
+
+    /** The phone keeps a limited amount of exports: what does not fit would be written, thrown away and written again for its turn. */
+    @Test fun onlyWhatFitsInTheCacheIsExportedAhead() = runBlocking {
+        val seen = ArrayList<String>()
+        val failed = QueuedTransferSources.prepareLocalSources(roots("/p/1", "/p/2", "/p/3", "/notes.txt"), budgetBytes = 100L,
+            libraryItem = { if (it.startsWith("/p/")) item(it, 60L) else null }, isLibraryPath = { it.startsWith("/p/") }) { seen.add(it) }
+        assertEquals(listOf("/p/1", "/notes.txt"), seen)
+        assertEquals(emptyList<String>(), failed)
+    }
+
+    @Test fun anItemThatLeftTheLibraryIsFoundWithoutAnExport() = runBlocking {
+        val failed = QueuedTransferSources.prepareLocalSources(roots("/p/1", "/p/gone"), budgetBytes = 0L,
+            libraryItem = { if (it == "/p/1") item(it, 60L) else null }, isLibraryPath = { it.startsWith("/p/") }) { error("no export") }
+        assertEquals(listOf("/p/gone"), failed)
     }
 }

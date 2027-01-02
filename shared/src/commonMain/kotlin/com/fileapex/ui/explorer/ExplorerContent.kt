@@ -57,6 +57,7 @@ import com.fileapex.ui.EmptyState
 import com.fileapex.ui.explorerInk
 import com.fileapex.ui.formatBytes
 import com.fileapex.ui.listingDropChrome
+import com.fileapex.ui.dnd.draggedItems
 import com.fileapex.ui.pathsEqual
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -213,6 +214,7 @@ private fun ExplorerListContent(
                     desktopSelection = desktopSelection,
                     isRemoteTarget = isRemoteTarget,
                     sourceDeviceId = sourceDeviceId,
+                    dragged = { draggedItems(dir, selectedFileIds, directories + files) },
                     onClick = { onDirectoryClick(dir) },
                     onLongClick = { onFileLongPress(dir) },
                     onSelectExclusive = { onFileSelectExclusive(dir) },
@@ -233,6 +235,7 @@ private fun ExplorerListContent(
                     desktopSelection = desktopSelection,
                     isRemoteTarget = isRemoteTarget,
                     sourceDeviceId = sourceDeviceId,
+                    dragged = { draggedItems(file, selectedFileIds, directories + files) },
                     onClick = { onFileOpen(file) },
                     onLongClick = { onFileLongPress(file) },
                     onSelectExclusive = { onFileSelectExclusive(file) },
@@ -323,6 +326,7 @@ private fun ExplorerGridContent(
                 desktopSelection = desktopSelection,
                 isRemoteTarget = isRemoteTarget,
                 sourceDeviceId = sourceDeviceId,
+                dragged = { draggedItems(dir, selectedFileIds, directories + files) },
                 onClick = { onDirectoryClick(dir) },
                 onLongClick = { onFileLongPress(dir) },
                 onSelectExclusive = { onFileSelectExclusive(dir) },
@@ -343,6 +347,7 @@ private fun ExplorerGridContent(
                 desktopSelection = desktopSelection,
                 isRemoteTarget = isRemoteTarget,
                 sourceDeviceId = sourceDeviceId,
+                dragged = { draggedItems(file, selectedFileIds, directories + files) },
                 onClick = { onFileOpen(file) },
                 onLongClick = { onFileLongPress(file) },
                 onSelectExclusive = { onFileSelectExclusive(file) },

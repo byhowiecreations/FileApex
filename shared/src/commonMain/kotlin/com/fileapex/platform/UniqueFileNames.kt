@@ -21,8 +21,17 @@ object UniqueFileNames {
     }
 
     /** [reserved] holds paths already handed out in the same batch but not yet on disk. */
-    fun resolveInDirectory(directory: String, fileName: String, reserved: Set<String> = emptySet()): String {
-        fun isTaken(candidate: String) = candidate in reserved || SystemFileSystem.exists(Path(candidate))
+    fun resolveInDirectory(
+        directory: String,
+        fileName: String,
+        reserved: Set<String> = emptySet(),
+        caseInsensitive: Boolean = isMacHost() || isWindowsHost() || isWindowsPath(directory)
+    ): String {
+        val reservedKeys = if (caseInsensitive) reserved.mapTo(HashSet(reserved.size)) { it.lowercase() } else reserved
+        fun isTaken(candidate: String): Boolean {
+            val key = if (caseInsensitive) candidate.lowercase() else candidate
+            return key in reservedKeys || SystemFileSystem.exists(Path(candidate))
+        }
         val preferred = PathUtils.join(directory, fileName)
         if (!isTaken(preferred)) return preferred
         var index = 1

@@ -84,10 +84,15 @@ object SimpleRailCatalog {
         SimpleRailEntry.Settings
     )
 
+    /** The side rail: a computer also has Drop Files, apart from the pages at the bottom. */
+    fun railEntries(isDesktop: Boolean): List<SimpleRailEntry> =
+        if (isDesktop) primaryEntries() + SimpleRailEntry.DropFiles else primaryEntries()
+
     fun labelKey(entry: SimpleRailEntry): String = when (entry) {
         SimpleRailEntry.Home -> "home"
         SimpleRailEntry.LocalFiles -> "local_files"
         SimpleRailEntry.Browse -> "split_view_label"
+        SimpleRailEntry.DropFiles -> "drop_files"
         SimpleRailEntry.Clipboard -> "clipboard"
         SimpleRailEntry.BulletinBoard -> "bulletin_board"
         SimpleRailEntry.Settings -> "settings"

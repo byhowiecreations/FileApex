@@ -286,9 +286,8 @@ object GoogleLinkCoordinator {
     }
 
     suspend fun dismissPendingRestore() {
-        val settings = FileApexServices.settings
-        settings.googleAccount.setRestorePending(false)
-        settings.googleAccount.setBackupEmailHint("")
+        // Not linked, rather than only "asked": Android writes that into the backup file the question is raised from.
+        FileApexServices.settings.googleAccount.setLinked(false)
         cancellableCatching("clearing the restore credentials") { RestoreCredentials.clear() }
     }
 

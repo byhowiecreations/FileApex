@@ -3,6 +3,7 @@ package com.fileapex.cloud.drive
 import com.fileapex.concurrent.Lock
 import com.fileapex.concurrent.withLock
 import com.fileapex.io.*
+import com.fileapex.platform.PhotosAssets
 import com.fileapex.security.crypto.Sha256Digest
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.randomUuidString
@@ -12,7 +13,13 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class DriveUploadSource(val path: String, val sizeBytes: Long, val modifiedMs: Long)
+data class DriveUploadSource(val path: String, val sizeBytes: Long, val modifiedMs: Long) {
+    companion object {
+        /** A library item has a date only while its export is on disk, and its id already says which one it is. */
+        fun of(path: String, sizeBytes: Long, isLibraryItem: (String) -> Boolean = { PhotosAssets.at(it) != null }) =
+            DriveUploadSource(path, sizeBytes, if (isLibraryItem(path)) 0L else File(path).lastModified())
+    }
+}
 
 /** One file of a relay send and how far it got: prepared copy, Drive session, uploaded id, ledger entries written. */
 @Serializable

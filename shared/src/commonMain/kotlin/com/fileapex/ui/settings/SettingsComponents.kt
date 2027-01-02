@@ -2,6 +2,11 @@ package com.fileapex.ui.settings
 
 import com.fileapex.ui.SettingsMenuIds
 import com.fileapex.di.FileApexServices
+import com.fileapex.domain.peer.PeerPlatform
+import com.fileapex.domain.companion.CompanionDevice
+import com.fileapex.data.db.isDockerNode
+import com.fileapex.data.db.PairedDeviceEntity
+import com.fileapex.cloud.currentPlatformLabel
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.material3.Switch
@@ -189,11 +194,22 @@ internal fun DisclosureScreen(
     }
 }
 
+/** The companion that gets this device's clipboard, chosen or following Simple Home. A phone sends copies to computers only. */
+@Composable
+internal fun clipboardCompanionOf(state: SettingsUiState): PairedDeviceEntity? {
+    val settings = FileApexServices.settings
+    val chosenId by settings.pairLink.activeDeviceId.collectAsState()
+    val shownId by settings.pairLink.shownDeviceId.collectAsState()
+    val peers = state.clipboardPeers.filterNot { it.isRemoved || it.isDockerNode() }
+    val id = CompanionDevice.resolve(state.companionDeviceId, chosenId, peers.map { it.deviceId }, shownId)
+    return peers.firstOrNull { it.deviceId == id }?.takeIf { currentPlatformLabel() != "Android" || PeerPlatform.isDesktop(it.os, it.platform) }
+}
+
 internal fun clipboardShareTargetsSubtitle(state: SettingsUiState): String {
     return when (state.clipboardShareMode) {
         ClipboardShareMode.SPECIFIC -> AppI18n.t("specific_devices")
         ClipboardShareMode.ALL -> AppI18n.t("all_devices")
-        ClipboardShareMode.UNSET -> AppI18n.t("choose_devices")
+        ClipboardShareMode.COMPANION -> AppI18n.t("companion_device")
     }
 }
 

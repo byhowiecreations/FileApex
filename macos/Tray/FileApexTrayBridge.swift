@@ -18,6 +18,7 @@ private var sendClipboardCallback: FileApexTextCallback?
 private var checkBatteriesCallback: FileApexVoidCallback?
 private var browseDeviceCallback: FileApexTextCallback?
 private var postNoteCallback: FileApexTextCallback?
+private var serviceSendFilesCallback: FileApexTextCallback?
 private var fileDragCallback: FileApexFileDragCallback?
 private var backgroundActivityToken: NSObjectProtocol?
 private var clipboardCallback: FileApexClipboardCallback?
@@ -85,6 +86,13 @@ private func wireTrayManagerCallbacks() {
     MacTrayManager.shared.onPostNote = { text in
         text.withCString { postNoteCallback?($0) }
     }
+    MacServicesProvider.shared.onSendFiles = { paths in
+        let json = (try? JSONEncoder().encode(paths)).flatMap { String(data: $0, encoding: .utf8) } ?? "[]"
+        json.withCString { serviceSendFilesCallback?($0) }
+    }
+    MacServicesProvider.shared.onPostBulletinText = { text in
+        text.withCString { postNoteCallback?($0) }
+    }
 }
 
 @_cdecl("fileapex_tray_register_callbacks")
@@ -130,6 +138,11 @@ public func fileapex_tray_set_browse_device_callback(_ callback: FileApexTextCal
 @_cdecl("fileapex_tray_set_post_note_callback")
 public func fileapex_tray_set_post_note_callback(_ callback: FileApexTextCallback?) {
     postNoteCallback = callback
+}
+
+@_cdecl("fileapex_tray_set_service_send_files_callback")
+public func fileapex_tray_set_service_send_files_callback(_ callback: FileApexTextCallback?) {
+    serviceSendFilesCallback = callback
 }
 
 @_cdecl("fileapex_tray_set_menu_style")

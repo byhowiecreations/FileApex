@@ -335,7 +335,7 @@ salvage_leftovers() {
             */outputs/apk/github/debug/*armeabi-v7a*) salvage "$f" "FileApex-v$v-debug-armeabi-v7a.apk" ;;
             */outputs/apk/github/debug/*) salvage "$f" "FileApex-v$v-debug.apk" ;;
             */outputs/apk/github/release/*armeabi-v7a*) salvage "$f" "FileApex-v$v-armeabi-v7a.apk" ;;
-            */outputs/apk/github/release/*) salvage "$f" "FileApex-v$v.apk" ;;
+            */outputs/apk/github/release/*) salvage "$f" "FileApex-v$v-arm64-v8a.apk" ;;
         esac
     done < <(find "$BUILD_DIR/outputs/apk" -name '*.apk' -print0 2>/dev/null)
 
@@ -564,7 +564,7 @@ run_tests() {
     local step_args status=0
     step "Unit tests and compile of every target (nothing is built for release)"
     for step_args in \
-        ":shared:desktopTest :shared:testDebugUnitTest :wearApp:testDebugUnitTest :composeApp:compileKotlinDesktop :composeApp:compileGithubDebugKotlinAndroid :composeApp:compilePlayDebugKotlinAndroid" \
+        ":shared:desktopTest :shared:desktopHybridTlsTest :shared:testDebugUnitTest :wearApp:testDebugUnitTest :composeApp:compileKotlinDesktop :composeApp:compileGithubDebugKotlinAndroid :composeApp:compilePlayDebugKotlinAndroid" \
         ":composeApp:compileFdroidDebugKotlinAndroid"; do
         echo ">>> ./gradlew --console=plain $step_args"
         # shellcheck disable=SC2086
@@ -834,7 +834,7 @@ run_remote_signed() { # MAC|ANDROID version branch
     local host dir dir_rel key remote expected files=() fargs="" f n local_sha remote_sha
     case "$t" in
         MAC) label=Mac; flag=-mac; files=("FileApex-v$version-Silicon.dmg" "FileApex-v$version-Intel.dmg") ;;
-        *) label=Android; flag=-android; files=("FileApex-v$version.apk" "FileApex-v$version-armeabi-v7a.apk" "FileApex-v$version-release.aab") ;;
+        *) label=Android; flag=-android; files=("FileApex-v$version-arm64-v8a.apk" "FileApex-v$version-armeabi-v7a.apk" "FileApex-v$version-release.aab") ;;
     esac
     host="$(config_get "${t}_HOST")"; dir="$(config_get "${t}_DIR")"; key="$(key_path "$t")"
     remote="$(git_remote_name)"
@@ -1215,6 +1215,10 @@ ios_xcode_profiles() {
 
 # Apple's check of the Mac files in current/. The login for it is the notarytool profile "fileapex-notary" in the keychain.
 notarize_mac() (
+    if [[ "${FILEAPEX_MAC_SIGN_MODE:-developer-id}" == "self-signed" ]]; then
+        fail "Cannot notarize a self-signed build (FILEAPEX_MAC_SIGN_MODE=self-signed). Omit -self-signed to sign with Developer ID."
+        return 1
+    fi
     local version file upload work answer files=()
     version="$(get_version)"
     [[ -n "$version" ]] || { fail "no version in version.md"; return 1; }
@@ -1321,6 +1325,7 @@ With one or more flags, runs the requested build(s) directly and exits:
   -doctor           Check this machine has everything the builds need (read-only; names what is missing and how to fix it)
   -setup-signing    First time only: create the Mac signing identity and pin it
   -restore-signing <p12>  Restore the pinned signing identity from its backup on a new Mac
+  -self-signed      Mac builds only: sign with the pinned local certificate and omit Developer-ID-only extensions
   -unsigned         Mac builds only: allow an ad-hoc signature (privacy grants reset on every update)
   -h, --help        Show this help
 
@@ -2034,11 +2039,13 @@ if [[ "${1:-}" == "-machines" || "${1:-}" == "--machines" ]]; then
     exit $?
 fi
 
-# -unsigned applies to every Mac build in this run; it is read by the Gradle build.
+# -unsigned and -self-signed apply to every Mac build in this run; they are read by the Gradle build.
 filtered=()
 for a in "$@"; do
     if [[ "$a" == "-unsigned" || "$a" == "--unsigned" ]]; then
         export FILEAPEX_MAC_UNSIGNED=1
+    elif [[ "$a" == "-self-signed" || "$a" == "--self-signed" ]]; then
+        export FILEAPEX_MAC_SIGN_MODE=self-signed
     else
         filtered+=("$a")
     fi

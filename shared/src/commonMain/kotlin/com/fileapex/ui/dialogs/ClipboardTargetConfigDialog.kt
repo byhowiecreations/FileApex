@@ -41,11 +41,7 @@ fun ClipboardTargetConfigDialog(
     onConfirm: (ClipboardShareMode, Set<String>) -> Unit,
     onDismiss: () -> Unit
 ) {
-    var selectedMode by remember {
-        mutableStateOf(
-            if (initialMode == ClipboardShareMode.UNSET) ClipboardShareMode.ALL else initialMode
-        )
-    }
+    var selectedMode by remember { mutableStateOf(initialMode) }
     var selectedDeviceIds by remember {
         mutableStateOf(
             if (initialTargetIds.isNotEmpty()) initialTargetIds else peers.map { it.deviceId }.toSet()
@@ -73,63 +69,9 @@ fun ClipboardTargetConfigDialog(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Column(modifier = Modifier.selectableGroup()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(
-                                selected = selectedMode == ClipboardShareMode.ALL,
-                                onClick = { selectedMode = ClipboardShareMode.ALL },
-                                role = Role.RadioButton
-                            )
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = selectedMode == ClipboardShareMode.ALL,
-                            onClick = null
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = stringRes("all_devices"),
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Text(
-                                text = stringRes("broadcast_clipboard_wifi"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(
-                                selected = selectedMode == ClipboardShareMode.SPECIFIC,
-                                onClick = { selectedMode = ClipboardShareMode.SPECIFIC },
-                                role = Role.RadioButton
-                            )
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = selectedMode == ClipboardShareMode.SPECIFIC,
-                            onClick = null
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = stringRes("specific_devices"),
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Text(
-                                text = stringRes("only_checked_devices"),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
+                    ModeRow("companion_device", "clipboard_companion_subtitle", selectedMode == ClipboardShareMode.COMPANION) { selectedMode = ClipboardShareMode.COMPANION }
+                    ModeRow("all_devices", "broadcast_clipboard_wifi", selectedMode == ClipboardShareMode.ALL) { selectedMode = ClipboardShareMode.ALL }
+                    ModeRow("specific_devices", "only_checked_devices", selectedMode == ClipboardShareMode.SPECIFIC) { selectedMode = ClipboardShareMode.SPECIFIC }
                 }
 
                 if (selectedMode == ClipboardShareMode.SPECIFIC) {
@@ -193,4 +135,26 @@ fun ClipboardTargetConfigDialog(
             }
         }
     )
+}
+
+@Composable
+private fun ModeRow(titleKey: String, subtitleKey: String, selected: Boolean, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Spacer(modifier = Modifier.width(12.dp))
+        Column {
+            Text(text = stringRes(titleKey), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = stringRes(subtitleKey),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
 }

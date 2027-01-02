@@ -6,6 +6,9 @@ import com.fileapex.domain.transfer.MultiCopyBroadcastEngine
 import com.fileapex.domain.transfer.MultiCopyDestination
 import com.fileapex.domain.transfer.MultiCopyDeviceOption
 import com.fileapex.domain.transfer.MultiCopySource
+import com.fileapex.domain.transfer.PeerTransferStatus
+import com.fileapex.domain.transfer.TransferActivityGuard
+import com.fileapex.domain.transfer.TransferTransactionIds
 import com.fileapex.iroh.IrohBridgePorts
 import com.fileapex.util.TestPorts
 import java.io.File
@@ -114,6 +117,29 @@ class AbandonedSendTest {
         assertTrue(left().isNotEmpty())
         service.discardPartialCopies(listOf(source), listOf(device()), "row-1")
         staysEmpty()
+    }
+
+    /** The other device settled one file; the rest of the send must not notice. */
+    @Test
+    fun aFileThePeerSettledEndsAloneWithThePeersAnswer() = runBlocking {
+        val sources = listOf(bigSource("one.bin"), bigSource("two.bin"))
+        val sends = sources.map { source ->
+            async(Dispatchers.IO) { engine.broadcast(listOf(source), listOf(destination(source.relativeDestPath)), transferKey = "row-1").single() }
+        }
+        waitUntil { TransferActivityGuard.activePeerTransfers().size == 2 || sends.any { it.isCompleted } }
+        val keys = sources.map { TransferTransactionIds.forSend("row-1", it.relativeDestPath, "device-a") }
+        fun settle(tx: String, status: PeerTransferStatus) =
+            TransferActivityGuard.settlePeerTransfer(TransferActivityGuard.activePeerTransfers().single { it.transactionId == tx }.streamKey, status)
+
+        settle(keys[0], PeerTransferStatus.Cancelled)
+        val first = sends[0].await()
+        assertEquals(setOf("device-a"), first.cancelledByReceiverDeviceIds)
+        assertTrue("the other file was stopped too", !sends[1].isCompleted)
+        assertTrue(!TransferActivityGuard.transferCancelRequested("row-1"))
+
+        settle(keys[1], PeerTransferStatus.Completed)
+        val second = sends[1].await()
+        assertEquals(setOf("device-a"), second.succeededDeviceIds)
     }
 
     private companion object {

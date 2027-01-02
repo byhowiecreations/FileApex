@@ -1,5 +1,10 @@
 package com.fileapex.friends
 
+import com.fileapex.platform.LibraryOriginals
+import com.fileapex.platform.PhotosAssetInfo
+import com.fileapex.platform.PhotosAssetUnavailableException
+import com.fileapex.friends.transfer.FriendFailure
+import com.fileapex.friends.transfer.FriendTransferStatus
 import com.fileapex.friends.transfer.FriendSendIntake
 import com.fileapex.data.files.TestPhotos
 import androidx.room3.Room
@@ -470,5 +475,40 @@ class FriendsHubLifecycleTest {
         assertEquals(2, endpoints.size)
         assertArrayEquals(keys[0], keys[1])
         assertEquals(Base64.getEncoder().encodeToString(keys[0]), settings.friends.secretKeyBase64())
+    }
+
+    /** Dropping files on a friend and picking them in Local Files hand over paths; a library picture has no file at that moment. */
+    @Test fun aLibraryPictureSentByPathIsExportedForTheFriend() = runBlocking {
+        startFakeEndpoint { awaitCancellation() }
+        seed()
+        val photo = temp.root.resolve("IMG_0001.txt")
+        replace("originals", LibraryOriginals(isLibraryPath = { it == photo.path }, prepare = { photo.writeText("picture") }, hold = {}, release = {}))
+        FriendsHub.sendPaths(key, listOf(photo.path))
+        assertEquals(listOf("IMG_0001.txt" to 7L), FriendsHub.transfers.value.filter { it.friendKey == key }.map { it.fileName to it.totalBytes })
+    }
+
+    private fun library(exported: MutableList<String> = mutableListOf(), prepare: (String) -> Unit = {}) = LibraryOriginals(
+        isLibraryPath = { "/photos/" in it }, prepare = { synchronized(exported) { exported += it }; prepare(it) }, hold = {}, release = {},
+        libraryItem = { if ("/photos/" in it) PhotosAssetInfo("id", it.substringAfterLast('/'), 300_000_000L, isImage = false) else null }
+    )
+
+    /** A long selection would fill the phone when every original were written out before the first one goes. */
+    @Test fun aLongLibrarySelectionIsQueuedWithoutExportingItFirst() = runBlocking {
+        startFakeEndpoint { awaitCancellation() }
+        seed()
+        val exported = mutableListOf<String>()
+        replace("originals", library(exported))
+        FriendsHub.sendPaths(key, List(3) { temp.root.resolve("photos/IMG_$it.MOV").path })
+        assertEquals(List(3) { "IMG_$it.MOV" to 300_000_000L }, FriendsHub.transfers.value.filter { it.friendKey == key }.map { it.fileName to it.totalBytes })
+        assertEquals(emptyList<String>(), exported.toList())
+    }
+
+    @Test fun aLibraryItemThatCannotBeExportedFailsAsAFileNotAsTheConnection() = runBlocking {
+        startFakeEndpoint { awaitCancellation() }
+        seed()
+        replace("originals", library { throw PhotosAssetUnavailableException("gone") })
+        FriendsHub.sendPaths(key, listOf(temp.root.resolve("photos/IMG_1.MOV").path))
+        val ended = withTimeout(5_000L) { FriendsHub.transfers.first { list -> list.any { it.fileName == "IMG_1.MOV" && it.status.finished } } }.single { it.fileName == "IMG_1.MOV" }
+        assertEquals(FriendTransferStatus.FAILED to FriendFailure.FILE, ended.status to ended.note)
     }
 }

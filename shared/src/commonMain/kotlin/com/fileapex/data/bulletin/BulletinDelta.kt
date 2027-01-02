@@ -8,6 +8,9 @@ object BulletinDelta {
     const val TOMBSTONE_RETENTION_MS = 30L * 24 * 60 * 60 * 1000
     const val PAGE_LIMIT = 200
 
+    /** Picture previews make posts large. On a slow link a long answer is cut off and starts over, a shorter one moves the cursor. */
+    const val PAGE_MAX_CHARS = 2 * 1024 * 1024
+
     data class Change(val timeMs: Long, val item: BulletinSyncItem)
 
     data class Page(val items: List<BulletinSyncItem>, val cursor: Long, val more: Boolean)
@@ -17,9 +20,14 @@ object BulletinDelta {
 
     fun page(changes: List<Change>, since: Long, limit: Int = PAGE_LIMIT): Page {
         val ordered = changes.sortedBy { it.timeMs }
-        val sent = ordered.take(limit)
+        var chars = 0L
+        val sent = ordered.take(limit).takeWhile { change ->
+            val first = chars == 0L
+            chars += change.item.body.length
+            first || chars <= PAGE_MAX_CHARS
+        }
         if (sent.isEmpty()) return Page(emptyList(), since, false)
-        val more = ordered.size > limit
+        val more = ordered.size > sent.size
         var cursor = sent.last().timeMs
         // A whole page at one instant would repeat for ever; step past it so the next request moves on.
         if (more && cursor <= since) cursor = since + 1

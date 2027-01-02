@@ -36,7 +36,8 @@ internal fun ClipboardDiagnosticsSettingsPage(
                 recipientsChosen = ClipboardDiagnosticsPolicy.recipientsChosen(
                     shareModeAll = state.clipboardShareMode == ClipboardShareMode.ALL,
                     shareModeSpecific = state.clipboardShareMode == ClipboardShareMode.SPECIFIC,
-                    specificTargetCount = state.clipboardTargetDeviceIds.size
+                    specificTargetCount = state.clipboardTargetDeviceIds.size,
+                    hasCompanion = clipboardCompanionOf(state) != null
                 ),
                 accessibilityEnabled = state.clipboardAccessibilityEnabled,
                 shizukuOptedIn = state.clipboardShizukuEnabled,

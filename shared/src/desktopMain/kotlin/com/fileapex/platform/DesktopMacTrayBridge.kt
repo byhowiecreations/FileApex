@@ -32,6 +32,7 @@ object DesktopMacTrayBridge {
     private var checkBatteriesCallback: VoidTrayCallback? = null
     private var browseDeviceCallback: TextTrayCallback? = null
     private var postNoteCallback: TextTrayCallback? = null
+    private var serviceSendFilesCallback: TextTrayCallback? = null
     @Volatile
     private var clipboardCallback: ClipboardTextCallback? = null
     @Volatile
@@ -296,6 +297,7 @@ object DesktopMacTrayBridge {
         onSendClipboard: (deviceId: String) -> Unit,
         onBrowseDevice: (deviceId: String) -> Unit,
         onPostNote: (text: String) -> Unit,
+        onServiceSendFiles: (paths: List<String>) -> Unit = {},
         onCheckBatteries: () -> Unit,
         onQuit: () -> Unit,
         onShowMainWindow: () -> Unit
@@ -317,6 +319,10 @@ object DesktopMacTrayBridge {
             if (id.isNotBlank()) onBrowseDevice(id)
         }
         postNoteCallback = TextTrayCallback { text -> onPostNote(text?.getString(0).orEmpty()) }
+        serviceSendFilesCallback = TextTrayCallback { json ->
+            val paths = decodeServiceFilePathsJson(json?.getString(0).orEmpty())
+            if (paths.isNotEmpty()) onServiceSendFiles(paths)
+        }
 
         lib.fileapex_tray_register_callbacks(
             popoverCallback,
@@ -329,6 +335,17 @@ object DesktopMacTrayBridge {
         lib.fileapex_tray_set_check_batteries_callback(checkBatteriesCallback)
         lib.fileapex_tray_set_browse_device_callback(browseDeviceCallback)
         lib.fileapex_tray_set_post_note_callback(postNoteCallback)
+        lib.fileapex_tray_set_service_send_files_callback(serviceSendFilesCallback)
+    }
+
+    internal fun decodeServiceFilePathsJson(json: String): List<String> {
+        val trimmed = json.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        return com.fileapex.util.cancellableCatching("DesktopMacTrayBridge decodeServiceFilePathsJson") {
+            kotlinx.serialization.json.Json.decodeFromString<List<String>>(trimmed)
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+        }.getOrDefault(emptyList())
     }
 
     fun setup() {

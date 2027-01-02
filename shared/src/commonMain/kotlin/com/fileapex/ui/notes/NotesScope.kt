@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -22,6 +23,7 @@ import com.fileapex.friends.ui.rememberFriendFilePicker
 import com.fileapex.presentation.NotesListRow
 import com.fileapex.presentation.NotesNewDivider
 import com.fileapex.presentation.NotesViewModel
+import com.fileapex.ui.rememberKept
 import com.fileapex.ui.theme.FluxGlassPalette
 import com.fileapex.ui.theme.KineticPalette
 import kotlinx.coroutines.CoroutineScope
@@ -39,7 +41,8 @@ internal fun rememberNotesScope(
     onFocusNoteConsumed: () -> Unit,
     viewModel: NotesViewModel
 ): NotesScope {
-    val live = remember { NotesLive() }
+    val openFile = rememberKept("bulletin-open-file") { mutableStateOf<String?>(null) }
+    val live = remember { NotesLive(openFile) }
     val holder = remember { arrayOfNulls<NotesScope>(1) }
     val state by viewModel.uiState.collectAsState()
     val currentTheme = LocalAppTheme.current
@@ -90,17 +93,11 @@ private fun rememberNotesLaunchers(
     holder: Array<NotesScope?>,
     scope: CoroutineScope
 ): () -> Unit {
-    // The app's own file screen, not the system picker. One file gets a caption; several are sent one after the
-    // other like a drop. No size check: other devices pull the file when they are on the same network.
+    // The app's own file screen, not the system picker. What is chosen waits for a caption. No size check: other devices pull the file when they are on the same network.
     return rememberFriendFilePicker(titleKey = "post_to_bulletin_board", viewModelKey = "bulletin-file-pick") { files ->
         scope.launch {
-            val single = files.singleOrNull()
-            if (single != null) {
-                val picked = withContext(Dispatchers.IO) { pickedFileFromDroppedPath(single.absolutePath) } ?: return@launch
-                holder[0]!!.acceptPickedAttachment(picked)
-            } else if (files.isNotEmpty()) {
-                holder[0]!!.handleDroppedPaths(files.map { it.absolutePath }, null)
-            }
+            val picked = withContext(Dispatchers.IO) { files.mapNotNull { pickedFileFromDroppedPath(it.absolutePath) } }
+            holder[0]!!.acceptPickedAttachments(picked)
         }
     }
 }

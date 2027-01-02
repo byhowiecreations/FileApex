@@ -13,7 +13,7 @@ import java.nio.file.attribute.PosixFilePermissions
 /**
  * The app folder that holds copies of promised files (Photos, Mail) dropped into Drop Files, one sub-folder per drop.
  * These are the person's files in transit, kept plain for the file manager to take, and they live only as long as
- * their item. Only paths inside [root] are ever deleted, and links are removed without following them.
+ * their item or a queued send that reads them. Only paths inside [root] are ever deleted, and links are removed without following them.
  * Every call reads or writes the disk: never on the UI thread.
  */
 class DesktopDropHolding(val root: File) {
@@ -23,6 +23,9 @@ class DesktopDropHolding(val root: File) {
         val target = File(path).toPath().toAbsolutePath().normalize()
         return target != rootPath && target.startsWith(rootPath)
     }
+
+    /** An empty folder of its own for one fetched file. */
+    fun newDropFolder(): File = Files.createTempDirectory(rootPath, "drop-").toFile()
 
     /** Deletes the holding copy at [path] and its drop folder once that is empty. Does nothing outside [root]. */
     fun release(path: String) {
@@ -35,14 +38,16 @@ class DesktopDropHolding(val root: File) {
         }
     }
 
-    /** Empties the folder (left from an earlier run or a crash) and makes sure it exists, private to this user. */
-    fun clearAll() {
-        if (Files.isDirectory(rootPath, LinkOption.NOFOLLOW_LINKS)) {
-            Files.newDirectoryStream(rootPath).use { entries -> entries.forEach(::deleteTree) }
+    /** Makes sure the folder exists, private to this user. Returns what an earlier run or a crash left in it. */
+    fun open(): List<String> {
+        val left = if (Files.isDirectory(rootPath, LinkOption.NOFOLLOW_LINKS)) {
+            Files.newDirectoryStream(rootPath).use { entries -> entries.map { it.toString() } }
         } else {
             Files.createDirectories(rootPath)
+            emptyList()
         }
         if (!DesktopPlatformPaths.isWindows()) Files.setPosixFilePermissions(rootPath, PosixFilePermissions.fromString("rwx------"))
+        return left
     }
 
     private fun deleteTree(start: Path) {

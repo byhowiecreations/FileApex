@@ -53,6 +53,14 @@ object ClipboardCopySignals {
 
     fun preferCachedNodeOverClipboard(windowFocused: Boolean): Boolean = !windowFocused
 
+    /** The text inside a real selection range, or null when nothing is selected. */
+    fun selectedRange(source: String?, eventTexts: List<String>?, fromIndex: Int, toIndex: Int, selectionStart: Int, selectionEnd: Int): String? =
+        usableText(selectedSlice(source.orEmpty(), selectionStart, selectionEnd))
+            ?: usableText(selectedSlice(source.orEmpty(), fromIndex, toIndex))
+            ?: usableText(selectedSlice(eventTexts.orEmpty().joinToString(""), fromIndex, toIndex))
+
+    fun isCopyImageLabel(raw: String?): Boolean = normalizeLabel(raw) in COPY_IMAGE_LABELS
+
     fun textFromNodeEvent(
         eventTexts: List<String>?,
         sourceText: String?,
@@ -158,6 +166,18 @@ object ClipboardCopySignals {
         "copiado al portapapeles",
         "已复制",
         "已复制到剪贴板"
+    )
+
+    private val COPY_IMAGE_LABELS = setOf(
+        "copy image",
+        "copy photo",
+        "copy picture",
+        "copiar imagen",
+        "copiar foto",
+        "复制图片",
+        "复制图像",
+        "复制照片",
+        "拷贝图片"
     )
 
     private val COPY_LABELS = setOf(

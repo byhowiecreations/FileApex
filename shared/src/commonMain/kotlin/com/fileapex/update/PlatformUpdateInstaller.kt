@@ -9,6 +9,9 @@ expect object PlatformUpdateInstaller {
      */
     fun updateCacheDirectory(): String
 
+    /** The processor types an Android device installs packages for, best first. Empty elsewhere. */
+    val deviceAbis: List<String>
+
     /**
      * Choose the best GitHub release asset for this platform, or null if none match.
      * Android: `.apk`. macOS desktop: `.dmg` preferred, then `.zip`.

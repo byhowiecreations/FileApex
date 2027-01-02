@@ -1,21 +1,17 @@
 package com.fileapex.domain.transfer
 
 import com.fileapex.concurrent.concurrentSet
-import com.fileapex.cloud.drive.DriveRelayCoordinator
 import com.fileapex.cloud.drive.DriveRelayPolicy
 import com.fileapex.cloud.drive.DriveRelaySender
 import com.fileapex.cloud.drive.driveLog
-import com.fileapex.cloud.drive.driveLogError
 import com.fileapex.cloud.drive.startDriveGrantIfNeeded
 import com.fileapex.di.FileApexServices
-import com.fileapex.platform.DriveRelayNotifier
 import com.fileapex.data.db.PendingTransferDao
 import com.fileapex.data.db.PendingTransferEntity
 import com.fileapex.data.db.PendingTransferStatus
 import com.fileapex.data.db.QueuedTransferSourceKind
 import com.fileapex.i18n.AppI18n
 import com.fileapex.data.device.DeviceRepository
-import com.fileapex.domain.peer.PeerPlatform
 import com.fileapex.domain.presence.PeerPresenceMonitor
 import com.fileapex.network.TransferCancelledException
 import com.fileapex.push.FileWaitingPush
@@ -47,6 +43,9 @@ import com.fileapex.domain.transfer.QueuedTransferSources.changedSourceName
 import com.fileapex.domain.transfer.QueuedTransferSources.decodeDeviceIds
 import com.fileapex.domain.transfer.QueuedTransferSources.decodeSources
 import com.fileapex.domain.transfer.QueuedTransferSources.missingSourceName
+import com.fileapex.platform.PhotosAssetInfo
+import com.fileapex.platform.PhotosAssets
+import com.fileapex.platform.PhotosCachePolicy
 import com.fileapex.platform.prepareLocalFileAccess
 import com.fileapex.domain.transfer.QueuedTransferSources.fileSummary
 import com.fileapex.domain.transfer.QueuedTransferSources.pathSummary
@@ -65,7 +64,9 @@ class TransferQueueCoordinator(
     private val presenceMonitor: PeerPresenceMonitor,
     private val scope: CoroutineScope,
     private val filePush: FileWaitingPush,
-    private val stagedFiles: StagedShareFiles
+    private val stagedFiles: StagedShareFiles,
+    private val prepareLocalFile: suspend (String) -> Unit = ::prepareLocalFileAccess,
+    private val libraryItem: (String) -> PhotosAssetInfo? = PhotosAssets::at
 ) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
     private val drainMutex = Mutex()
@@ -73,6 +74,7 @@ class TransferQueueCoordinator(
     private var pendingDrainJob: Job? = null
     /** Rows with a send in flight; each runs on its own so a slow one never holds up the rest. */
     private val claimedRows = concurrentSet<String>()
+    private val exportedRows = concurrentSet<String>()
     private val sendingJobs = ConcurrentHashMap<String, Job>()
     private val removalRequested = concurrentSet<String>()
     private val targets = QueueTargets(deviceRepository, transferManager, presenceMonitor)
@@ -82,6 +84,7 @@ class TransferQueueCoordinator(
     )
 
     private val refusals = QueueRefusals()
+    private val offLanRelay = OffLanRelay(deviceRepository, ::deviceNames)
     private val settlement = QueueRowSettlement(dao, refusals, ::deviceNames)
 
     val pendingItems: Flow<List<PendingTransferItem>> =
@@ -89,6 +92,9 @@ class TransferQueueCoordinator(
 
     /** Queued + in-flight drain attempts, keeps the header badge stable while sending. */
     val pendingCount: Flow<Int> = dao.observeAll().map { it.size }
+
+    /** The files queued sends still read, or null when that cannot be told. */
+    val filesInUse: Flow<Set<String>?> = dao.observeAll().map(QueuedTransferSources::filesNeededBy).distinctUntilChanged()
 
     fun ensureDrainWatcher() {
         if (drainWatcherStarted) return
@@ -213,6 +219,7 @@ class TransferQueueCoordinator(
     suspend fun retryNow(id: String) {
         val entity = dao.getById(id) ?: return
         if (entity.status == PendingTransferStatus.Sending.name) return
+        exportedRows -= id
         dao.upsert(
             entity.copy(
                 status = PendingTransferStatus.Queued.name,
@@ -271,10 +278,26 @@ class TransferQueueCoordinator(
         }
     }
 
-    private suspend fun pauseRow(entity: PendingTransferEntity, reason: String, now: Long) =
-        dao.upsert(entity.copy(status = PendingTransferStatus.Paused.name, lastError = reason, lastAttemptEpochMs = now))
+    private suspend fun pauseRow(entity: PendingTransferEntity, reason: String, now: Long): Boolean =
+        dao.upsertWhile(entity.id, PendingTransferStatus.Queued.name, listOf(entity.copy(status = PendingTransferStatus.Paused.name, lastError = reason, lastAttemptEpochMs = now)))
 
-    private suspend fun drainOne(entity: PendingTransferEntity) {
+    /** Puts what cannot be exported from the photo library in a paused row of its own, so the rest still goes; null when nothing is left. */
+    private suspend fun setAside(entity: PendingTransferEntity, unavailable: List<String>, now: Long): PendingTransferEntity? {
+        val reason = AppI18n.t("queued_photo_unavailable", unavailable.joinToString(", ") { pathSummary(listOf(it)) })
+        fun paused(row: PendingTransferEntity) = row.copy(status = PendingTransferStatus.Paused.name, lastError = reason, lastAttemptEpochMs = now)
+        val split = QueuedTransferSources.withoutPaths(entity, unavailable.toSet(), generateDeviceId())
+        if (split == null) {
+            dao.upsertWhile(entity.id, PendingTransferStatus.Queued.name, listOf(paused(entity)))
+            return null
+        }
+        val names = deviceNames(decodeDeviceIds(entity.pendingDeviceIdsJson))
+        fun labelled(row: PendingTransferEntity) = row.copy(displayLabel = buildDisplayLabel(sourceSummaryFromEntity(row), names))
+        val going = labelled(split.going)
+        return going.takeIf { dao.upsertWhile(entity.id, PendingTransferStatus.Queued.name, listOf(paused(labelled(split.aside)), going)) }
+    }
+
+    private suspend fun drainOne(queued: PendingTransferEntity) {
+        var entity = queued
         if (refusals.mustWait(entity.id, entity.lastAttemptEpochMs)) return
         val now = TimeUtils.now()
         val pendingIds = decodeDeviceIds(entity.pendingDeviceIdsJson)
@@ -282,11 +305,17 @@ class TransferQueueCoordinator(
             deleteQueueItem(entity)
             return
         }
-        val sources = decodeSources(entity) { healed -> scope.launch { dao.upsert(healed) } } ?: run {
+        // Once is enough to find what cannot be exported; the send itself exports again what the cache no longer has.
+        val budget = if (entity.id in exportedRows) 0L else PhotosCachePolicy.MAX_BYTES
+        val unavailable = QueuedTransferSources.prepareLocalSources(entity, budget, libraryItem, prepare = prepareLocalFile)
+        exportedRows += entity.id
+        if (unavailable.isNotEmpty()) entity = setAside(entity, unavailable, now) ?: return
+        // An export can take minutes, in which the owner may have removed or paused the row.
+        if (dao.getById(entity.id)?.status != PendingTransferStatus.Queued.name) return
+        val sources = decodeSources(entity) { healed -> scope.launch { dao.upsertWhile(healed.id, PendingTransferStatus.Queued.name, listOf(healed)) } } ?: run {
             deleteQueueItem(entity)
             return
         }
-        QueuedTransferSources.prepareLocalSources(entity) { prepareLocalFileAccess(it) }
         missingSourceName(entity)?.let { name ->
             pauseRow(entity, AppI18n.t("queued_source_missing", name), now)
             return
@@ -354,7 +383,7 @@ class TransferQueueCoordinator(
         if (offLanIds.isNotEmpty()) {
             driveLog("queue drain via Drive for ${offLanIds.size} off-LAN destination(s)")
             val outcome = try {
-                sendTracked(entity.id) { relayOrQueueOffLan(sources, offLanIds) }
+                sendTracked(entity.id) { offLanRelay.relayOrQueue(sources, offLanIds) }
             } catch (cancelled: TransferCancelledException) {
                 userCancelled = true
                 null
@@ -521,80 +550,6 @@ class TransferQueueCoordinator(
             deviceRepository.getDevice(id)?.deviceName ?: id
         }
 
-    private data class OffLanRelayOutcome(
-        val relayedNames: List<String>,
-        val relayedIds: List<String> = emptyList(),
-        val queueIds: List<String>,
-        val desktopPendingNames: List<String>,
-        val queueReason: String? = null,
-        val explanation: String? = null
-    )
-
-    private suspend fun relayOrQueueOffLan(
-        sources: List<MultiCopySource>,
-        deviceIds: List<String>
-    ): OffLanRelayOutcome {
-        if (deviceIds.isEmpty()) {
-            return OffLanRelayOutcome(emptyList(), emptyList(), emptyList(), emptyList())
-        }
-        fun queuedFor(reason: String, explanation: String? = null) = OffLanRelayOutcome(
-            relayedNames = emptyList(),
-            queueIds = deviceIds,
-            desktopPendingNames = emptyList(),
-            queueReason = reason,
-            explanation = explanation
-        )
-        if (!DriveRelayPolicy.ensureReadyForSend()) {
-            startDriveGrantIfNeeded()
-            return queuedFor("drive_not_ready")
-        }
-        if (DriveRelayPolicy.needsSendPrompt()) {
-            DriveRelayCoordinator.requestSendConfirmation(sources, deviceIds)
-            return OffLanRelayOutcome(emptyList(), emptyList(), emptyList(), emptyList())
-        }
-        if (!DriveRelayPolicy.canSend()) {
-            startDriveGrantIfNeeded()
-            return queuedFor("drive_not_ready")
-        }
-        val refusal = DriveRelaySender.relayRefusal(sources, deviceIds)
-        if (refusal != null) {
-            return queuedFor("relay_refused", refusal)
-        }
-        // Drive takes files of this device only. Relaying just those would count the rest as delivered.
-        val localSources = sources.filter { it is MultiCopySource.Local && it.absolutePath.isNotBlank() }
-        if (localSources.size < sources.size || sources.any { it.listingError != null }) {
-            return OffLanRelayOutcome(emptyList(), emptyList(), deviceIds, emptyList())
-        }
-        return cancellableCatching {
-            val entries = DriveRelaySender.uploadDirectTransfers(localSources, deviceIds)
-            val names = deviceNames(deviceIds)
-            DriveRelayNotifier.notifyPosted(
-                fileNames = entries.map { it.fileName }.distinct(),
-                targetNames = names
-            )
-            OffLanRelayOutcome(
-                relayedNames = names,
-                relayedIds = deviceIds,
-                queueIds = emptyList(),
-                desktopPendingNames = desktopNamesAmong(deviceIds)
-            )
-        }.getOrElse { error ->
-            if (error is CancellationException) throw error
-            driveLogError("Drive relay failed - queuing", error)
-            DriveRelayNotifier.notifyFailed(
-                fileName = localSources.firstOrNull()?.fileName.orEmpty(),
-                queued = true
-            )
-            OffLanRelayOutcome(emptyList(), emptyList(), deviceIds, emptyList())
-        }
-    }
-
-    private suspend fun desktopNamesAmong(deviceIds: List<String>): List<String> =
-        deviceIds.mapNotNull { id ->
-            val peer = deviceRepository.getDevice(id) ?: return@mapNotNull null
-            if (PeerPlatform.isDesktop(peer.os, peer.platform)) peer.deviceName else null
-        }
-
     private fun PendingTransferEntity.toUiItem(): PendingTransferItem? {
         val statusEnum = cancellableCatching("reading a queued transfer status") { PendingTransferStatus.valueOf(status) }.getOrNull()
             ?: return null
@@ -626,6 +581,7 @@ class TransferQueueCoordinator(
         DriveRelaySender.discardUploadsFor(paths)
         dao.deleteById(entity.id)
         refusals.forget(entity.id)
+        exportedRows -= entity.id
         stagedFiles.release(paths)
     }
 

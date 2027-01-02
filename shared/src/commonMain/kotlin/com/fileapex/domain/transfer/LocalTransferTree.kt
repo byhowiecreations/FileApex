@@ -4,6 +4,8 @@ import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.i18n.AppI18n
 import com.fileapex.io.*
 import kotlinx.io.IOException
+import com.fileapex.platform.PhotosAssetInfo
+import com.fileapex.platform.PhotosAssets
 import com.fileapex.platform.scanVirtualFolder
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -24,13 +26,19 @@ object LocalTransferTree {
      */
     fun expandAbsolutePaths(
         absolutePaths: List<String>,
+        libraryItem: (String) -> PhotosAssetInfo? = PhotosAssets::at,
         virtualScan: (String) -> Pair<List<RemoteFileItem>, List<RemoteFileItem>>? = ::scanVirtualFolder
     ): List<MultiCopySource.Local> {
         val out = ArrayList<MultiCopySource.Local>()
         val visitedPaths = HashSet<String>()
         for (raw in absolutePaths) {
             val path = Path(raw)
-            if (!SystemFileSystem.exists(path)) continue
+            if (!SystemFileSystem.exists(path)) {
+                // An iPhone library item has no file until the send exports it.
+                val item = libraryItem(raw) ?: continue
+                out += MultiCopySource.Local(path.name, item.sizeBytes.coerceAtLeast(0L), path.toString(), false, path.name)
+                continue
+            }
             val metadata = SystemFileSystem.metadataOrNull(path) ?: continue
             if (metadata.isDirectory) {
                 out += MultiCopySource.Local(
@@ -58,6 +66,14 @@ object LocalTransferTree {
             }
         }
         return out
+    }
+
+    /** What of [absolutePaths] can be sent, and what is no longer there. */
+    fun splitAvailable(
+        absolutePaths: List<String>,
+        libraryItem: (String) -> PhotosAssetInfo? = PhotosAssets::at
+    ): Pair<List<String>, List<String>> = absolutePaths.partition { path ->
+        cancellableCatching("LocalTransferTree splitAvailable") { SystemFileSystem.exists(Path(path)) || libraryItem(path) != null }.getOrDefault(false)
     }
 
     /** Lists [folder] again, for one whose content could not be read before. */

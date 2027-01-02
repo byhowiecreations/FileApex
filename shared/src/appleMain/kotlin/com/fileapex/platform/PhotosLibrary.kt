@@ -23,6 +23,7 @@ import com.fileapex.io.renameTo
 import com.fileapex.network.SocketFileStreamer
 import com.fileapex.security.crypto.toByteArray
 import com.fileapex.util.PushedChunks
+import com.fileapex.util.randomUuidString
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.useContents
@@ -74,8 +75,6 @@ import kotlin.coroutines.resumeWithException
  * An original is exported into the cache only when something reads its bytes, and the cache is bounded.
  */
 internal object PhotosLibrary {
-    private const val PART = ".part"
-
     private class AlbumEntry(val folder: String, val collection: PHAssetCollection) {
         fun assets(newestFirst: Boolean = false): PHFetchResult {
             val options = PHFetchOptions()
@@ -153,10 +152,10 @@ internal object PhotosLibrary {
         }
     }
 
-    fun hold(path: String) { if (owns(path)) leases.hold(path) }
+    fun hold(path: String) { if (PhotosLibraryPath.isItem(root, path)) leases.hold(path) }
 
     fun release(path: String, keep: Boolean) {
-        if (owns(path)) leases.release(path) { if (!keep) drop(path) }
+        if (PhotosLibraryPath.isItem(root, path)) leases.release(path) { if (!keep) drop(path) }
     }
 
     /** Exports are scratch copies; whatever a closed app left behind is removed at launch. */
@@ -164,7 +163,7 @@ internal object PhotosLibrary {
 
     /** Removes every exported original except those a send is reading. */
     fun clear() {
-        cachedFiles().forEach { file -> leases.ifFree(file.path.removeSuffix(PART)) { drop(file.path) } }
+        cachedFiles().forEach { file -> leases.ifFree(PhotosExportPart.targetOf(file.path)) { drop(file.path) } }
     }
 
     fun cacheBytes(): Long = cachedFiles().sumOf { it.length() }
@@ -234,11 +233,14 @@ internal object PhotosLibrary {
         try {
             if (isExported(target)) return@withMutex
             target.parentFile?.mkdirs()
-            val part = File(target.path + PART)
-            part.deleteIfExists()
-            export(resource, part.path)
-            SocketFileStreamer.keepDate(part, takenAtMs)
-            if (!part.renameTo(target)) throw PhotosAssetUnavailableException("The exported picture could not be kept")
+            val part = File(PhotosExportPart.pathFor(target.path, randomUuidString()))
+            try {
+                export(resource, part.path)
+                SocketFileStreamer.keepDate(part, takenAtMs)
+                if (!part.renameTo(target)) throw PhotosAssetUnavailableException("The exported picture could not be kept")
+            } finally {
+                part.deleteIfExists()
+            }
             evictOldest()
         } finally {
             leases.release(target.path)
@@ -379,13 +381,15 @@ internal object PhotosLibrary {
     private suspend fun export(resource: PHAssetResource, toPath: String) = suspendCancellableCoroutine { continuation ->
         val options = PHAssetResourceRequestOptions().apply { networkAccessAllowed = true }
         PHAssetResourceManager.defaultManager().writeDataForAssetResource(resource, NSURL.fileURLWithPath(toPath), options) { error ->
+            // PhotoKit cannot stop a write, so a cancelled one cleans up after itself here.
+            if (!continuation.isActive) File(toPath).deleteIfExists()
             if (error != null) continuation.resumeWithException(PhotosAssetUnavailableException("Photos export failed: ${error.code}")) else continuation.resume(Unit)
         }
     }
 
     private fun evictOldest() {
         val cached = cachedFiles()
-            .filter { file -> !leases.isHeld(file.path) && !file.path.endsWith(PART) }
+            .filter { file -> !leases.isHeld(file.path) && !PhotosExportPart.isPart(file.path) }
             .map { file -> CachedPhoto(file.path, file.length(), file.arrivedAt()) }
         PhotosCachePolicy.evictions(cached).forEach { path -> leases.ifFree(path) { drop(path) } }
     }

@@ -18,10 +18,22 @@ enum FileApexLocalApi {
         let acceptedIds: [String]?
     }
 
-    struct DeviceRow: Decodable {
+    struct DeviceRow: Decodable, Sendable {
         let deviceId: String
         let deviceName: String
         let ready: Bool
+    }
+
+    struct BulletinItemRow: Decodable, Sendable {
+        let id: String
+        let text: String
+        let senderName: String
+        let createdEpochMs: Int64
+        let fileName: String?
+    }
+
+    private struct ClipboardBody: Encodable {
+        let deviceId: String
     }
 
     private struct Info: Decodable {
@@ -78,10 +90,16 @@ enum FileApexLocalApi {
     }
 
     /// The devices the app marks Ready, sorted by name.
-    static func readyDevices() async throws -> [DeviceRow] {
-        let endpoint = try await endpoint()
+    static func readyDevices(openingTheAppIfNeeded: Bool = true) async throws -> [DeviceRow] {
+        let endpoint = try await endpoint(openingTheAppIfNeeded: openingTheAppIfNeeded)
         return try await fetchDevices(endpoint, timeout: 4)
             .filter(\.ready)
+            .sorted { $0.deviceName.localizedCaseInsensitiveCompare($1.deviceName) == .orderedAscending }
+    }
+
+    static func allDevices(openingTheAppIfNeeded: Bool = false) async throws -> [DeviceRow] {
+        let endpoint = try await endpoint(openingTheAppIfNeeded: openingTheAppIfNeeded)
+        return try await fetchDevices(endpoint, timeout: 4)
             .sorted { $0.deviceName.localizedCaseInsensitiveCompare($1.deviceName) == .orderedAscending }
     }
 
@@ -95,6 +113,19 @@ enum FileApexLocalApi {
         let endpoint = try await endpoint()
         let body = try JSONEncoder().encode(BulletinBody(text: text, paths: paths))
         return try await post(endpoint, path: "/api/v1/local/bulletin", body: body)
+    }
+
+    static func sendClipboard(deviceId: String) async throws -> Reply {
+        let endpoint = try await endpoint()
+        let body = try JSONEncoder().encode(ClipboardBody(deviceId: deviceId))
+        return try await post(endpoint, path: "/api/v1/local/clipboard", body: body)
+    }
+
+    static func recentBulletin(limit: Int = 5, openingTheAppIfNeeded: Bool = false) async throws -> [BulletinItemRow] {
+        let endpoint = try await endpoint(openingTheAppIfNeeded: openingTheAppIfNeeded)
+        let data = try await call(endpoint, path: "/api/v1/local/bulletin/recent?limit=\(limit)", method: "GET", body: nil, timeout: 4)
+        guard let rows = try? JSONDecoder().decode([BulletinItemRow].self, from: data) else { throw ApiError.badAnswer }
+        return rows
     }
 
     private static func answers(_ endpoint: Endpoint) async -> Bool {

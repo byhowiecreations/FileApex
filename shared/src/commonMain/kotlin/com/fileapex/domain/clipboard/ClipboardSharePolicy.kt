@@ -28,7 +28,6 @@ object ClipboardSharePolicy {
         val totalDesktops: Int
     ) {
         val totalCount: Int get() = totalPhones + totalDesktops
-        val isOnePhoneAndOneDesktop: Boolean get() = totalPhones == 1 && totalDesktops == 1
         val hasThreeOrMoreDevices: Boolean get() = totalCount >= 3 && (totalPhones >= 2 || totalDesktops >= 2)
     }
 
@@ -44,15 +43,6 @@ object ClipboardSharePolicy {
             totalPhones = selfPhones + peerPhones,
             totalDesktops = selfDesktops + peerDesktops
         )
-    }
-
-    fun resolveAutoDefaultTargetId(
-        selfIsAndroid: Boolean,
-        peers: Collection<PeerRef>
-    ): String? {
-        val counts = calculateDeviceCounts(selfIsAndroid, peers)
-        if (!counts.isOnePhoneAndOneDesktop) return null
-        return peers.firstOrNull()?.deviceId?.trim()?.ifBlank { null }
     }
 
     fun shouldPromptTargetConfiguration(
@@ -78,7 +68,7 @@ object ClipboardSharePolicy {
         }
         val paired = pairedDeviceIds.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         return when (mode) {
-            ClipboardShareMode.UNSET -> emptySet()
+            ClipboardShareMode.COMPANION -> paired.intersect(setOf(companionDeviceId.trim()))
             ClipboardShareMode.ALL -> paired
             ClipboardShareMode.SPECIFIC -> {
                 val picked = selectedDeviceIds.map { it.trim() }.toSet()

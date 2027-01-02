@@ -72,7 +72,7 @@ class WatchRequests(private val board: Board) {
     private fun NoteRecord.forWatch(isUnread: Boolean) = WatchPost(
         id = noteId,
         author = sourceDeviceName.trim().take(MAX_NAME_CHARS),
-        text = NoteNotifyPolicy.incomingPreview(content, attachmentFileName).take(MAX_TEXT_CHARS),
+        text = NoteNotifyPolicy.rowPreview(this).take(MAX_TEXT_CHARS),
         epochMs = epochMs,
         unread = isUnread,
         checklist = if (contentType != BulletinContentType.CHECKLIST) null

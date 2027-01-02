@@ -9,6 +9,7 @@ import com.fileapex.io.isFile
 import com.fileapex.io.isSymbolicLink
 import com.fileapex.io.lastModified
 import com.fileapex.io.mkdirs
+import com.fileapex.io.name
 import com.fileapex.io.openSource
 import com.fileapex.io.openSink
 import com.fileapex.io.parentFile
@@ -282,7 +283,8 @@ private fun entryTarget(destination: File, name: String): Pair<File, Boolean> {
     val isFolder = name.endsWith("/")
     val parts = name.split('/').filter { it.isNotEmpty() }
     if (name.startsWith("/") || '\\' in name || '\u0000' in name || parts.any { it == ".." || it == "." }) throw refused("entry escapes destination")
-    return (if (parts.isEmpty()) destination else File(destination, parts.joinToString("/"))) to isFolder
+    val safeParts = parts.map { storableEntryName(it, destination.path) }
+    return (if (safeParts.isEmpty()) destination else File(destination, safeParts.joinToString("/"))) to isFolder
 }
 
 private fun createUniqueFolder(parent: File, baseName: String): File {
@@ -321,15 +323,18 @@ internal fun extractZipSafely(zipFile: File, limits: ZipExtractLimits, available
 
 private fun extractEntries(archive: RandomAccessArchive, destination: File, limits: ZipExtractLimits, totalCap: Long) {
     val entries = readDirectory(archive, limits)
+    val reserved = HashSet<String>()
     var totalBytes = 0L
     val input = ByteArray(BUFFER_BYTES)
     val output = ByteArray(BUFFER_BYTES)
     for (entry in entries) {
-        val (target, isFolder) = entryTarget(destination, entry.name)
+        val (rawTarget, isFolder) = entryTarget(destination, entry.name)
         if (isFolder) {
-            target.mkdirs()
+            rawTarget.mkdirs()
             continue
         }
+        val parentDir = rawTarget.parentFile ?: destination
+        val target = File(UniqueFileNames.resolveInDirectory(parentDir.path, rawTarget.name, reserved, caseInsensitive = true).also { reserved += it })
         if (entry.flags and FLAG_ENCRYPTED != 0) throw refused("encrypted entries are not supported")
         if (entry.method != METHOD_STORED && entry.method != METHOD_DEFLATED) throw refused("unsupported compression")
         target.parentFile?.mkdirs()

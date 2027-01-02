@@ -67,6 +67,7 @@ class ServerDefaultDenyTest {
             "GET" to "/api/v1/devices",
             "GET" to "/api/v1/files/list?path=/",
             "GET" to "/api/v1/files/capabilities",
+            "GET" to "/api/v1/files/transfer-state?txId=x",
             "GET" to "/api/v1/bulletin/delta?since=0",
             "GET" to "/api/v1/cluster/introductions",
             "GET" to "/api/v1/diagnostics",

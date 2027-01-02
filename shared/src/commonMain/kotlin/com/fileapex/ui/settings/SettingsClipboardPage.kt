@@ -23,7 +23,6 @@ import com.fileapex.data.settings.AppTheme
 import com.fileapex.data.settings.LocalAppTheme
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.clipboard.ClipboardShareMode
-import com.fileapex.domain.clipboard.ClipboardSharePolicy
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.ClipboardDiagnosticsPolicy
 import com.fileapex.platform.ClipboardRuntimeDiagnostics
@@ -49,20 +48,14 @@ internal fun ClipboardSettingsPage(
     onOpenDiagnostics: () -> Unit
 ) {
     val isAndroid = currentPlatformLabel() == "Android"
-    // Simple is built for one paired device, which is assumed as the target; other themes keep the chooser.
+    // The only paired device is the companion, so Simple has nothing to choose; other themes keep the chooser.
     val pairedDevices by FileApexServices.deviceRepository.observeDevices().collectAsState(emptyList())
     val assumedSingleTarget = LocalAppTheme.current == AppTheme.SIMPLE && remember(pairedDevices) {
         val selfId = com.fileapex.data.identity.loadLocalIdentity().deviceId
-        val peers = pairedDevices
+        pairedDevices
             .filter { !it.isRemoved && it.deviceId != com.fileapex.data.identity.LocalIdentity.LOCAL_DEVICE_ID && it.deviceId != selfId }
             .distinctBy { it.deviceId }
-            .map {
-                ClipboardSharePolicy.PeerRef(
-                    deviceId = it.deviceId,
-                    isDesktop = com.fileapex.domain.peer.PeerPlatform.isDesktop(it.os, it.platform)
-                )
-            }
-        ClipboardSharePolicy.resolveAutoDefaultTargetId(isAndroid, peers) != null
+            .size == 1
     }
     SettingsPageShell(
         title = stringRes("clipboard"),
@@ -150,7 +143,8 @@ internal fun ClipboardSettingsPage(
                         recipientsChosen = ClipboardDiagnosticsPolicy.recipientsChosen(
                             shareModeAll = state.clipboardShareMode == ClipboardShareMode.ALL,
                             shareModeSpecific = state.clipboardShareMode == ClipboardShareMode.SPECIFIC,
-                            specificTargetCount = state.clipboardTargetDeviceIds.size
+                            specificTargetCount = state.clipboardTargetDeviceIds.size,
+                            hasCompanion = clipboardCompanionOf(state) != null
                         ),
                         onOpenDiagnostics = onOpenDiagnostics
                     )

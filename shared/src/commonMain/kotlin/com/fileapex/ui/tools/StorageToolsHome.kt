@@ -42,15 +42,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fileapex.i18n.stringRes
+import com.fileapex.platform.AppCacheState
 import com.fileapex.platform.CleanupKind
 import com.fileapex.platform.StorageCategory
 import com.fileapex.platform.StorageFileEntry
 import com.fileapex.platform.StorageScan
 import com.fileapex.platform.TrashedEntry
+import com.fileapex.platform.appCacheToolsSupported
 import com.fileapex.platform.currentTimeMillis
 import com.fileapex.platform.folderScanner
 import com.fileapex.platform.formatHostFileSize
 import com.fileapex.platform.staleFiles
+import com.fileapex.platform.totalAppCacheBytes
 import com.fileapex.ui.DEFAULT_STALE_DAYS
 import com.fileapex.ui.ExplorerIcon
 import com.fileapex.ui.RingCard
@@ -74,11 +77,12 @@ internal fun CenteredNote(text: String) {
 internal fun ToolsHome(
     scan: StorageScan,
     trash: List<TrashedEntry>,
+    appCaches: AppCacheState?,
     wide: Boolean,
     columns: Int,
     onNavigate: (ToolsPage) -> Unit
 ) {
-    val tiles = homeTiles(scan, trash)
+    val tiles = homeTiles(scan, trash, appCaches)
     if (wide) {
         Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(
@@ -106,7 +110,7 @@ internal fun ToolsHome(
 }
 
 @Composable
-private fun homeTiles(scan: StorageScan, trash: List<TrashedEntry>): List<Tile> {
+private fun homeTiles(scan: StorageScan, trash: List<TrashedEntry>, appCaches: AppCacheState?): List<Tile> {
     val now = remember(scan) { currentTimeMillis() }
     fun summary(files: List<StorageFileEntry>) = "${files.size} · ${formatHostFileSize(files.sumOf { it.sizeBytes })}"
     val categories = StorageCategory.entries.map { category ->
@@ -120,10 +124,17 @@ private fun homeTiles(scan: StorageScan, trash: List<TrashedEntry>): List<Tile> 
         )
     }
     val recent = remember(scan) { recentFiles(scan.everything, now) }
+    val appCacheSummary = if (appCaches != null && appCaches.usageAccessGranted) {
+        "${appCaches.entries.size} · ${formatHostFileSize(totalAppCacheBytes(appCaches.entries))}"
+    } else {
+        stringRes("storage_tap_to_scan")
+    }
     return listOf(Tile(ExplorerIcon.Recent, stringRes("recent_files"), summary(recent), ToolsPage.Recent)) + categories + listOfNotNull(
         // A computer's trash belongs to its own file manager.
         Tile(ExplorerIcon.Trash, stringRes("storage_cat_trash"), "${trash.size} · ${formatHostFileSize(trash.sumOf { it.sizeBytes })}", ToolsPage.Trash)
-            .takeIf { folderScanner == null }
+            .takeIf { folderScanner == null },
+        Tile(ExplorerIcon.AppCaches, stringRes("storage_app_caches"), appCacheSummary, ToolsPage.AppCaches)
+            .takeIf { appCacheToolsSupported() }
     ) + Tile(
         ExplorerIcon.Duplicates, stringRes("storage_duplicates"), stringRes("storage_tap_to_scan"), ToolsPage.Duplicates
     ) + Tile(

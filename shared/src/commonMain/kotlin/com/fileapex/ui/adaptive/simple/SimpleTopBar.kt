@@ -161,27 +161,22 @@ internal fun SimpleTopBar(
             }
             Spacer(modifier = Modifier.width(6.dp))
         }
-        DesktopHoverTooltip(text = stringRes("tooltip_queue")) {
-            QueuedFilesButton(onClick = onOpenTransferQueue, iconTint = tint)
-        }
+        QueuedFilesButton(onClick = onOpenTransferQueue, iconTint = tint)
         explorerCommands?.let { commands ->
             SimpleExplorerHeaderActions(
                 commands = commands,
                 tint = tint
             )
             if (showViewModeToggle && !commands.isSelectionMode) {
-                val viewTooltip = stringRes(if (explorerViewMode == ExplorerViewMode.List) "switch_to_grid" else "switch_to_list")
-                DesktopHoverTooltip(text = viewTooltip) {
-                    ExplorerViewModeToggle(
-                        viewMode = explorerViewMode,
-                        onToggle = {
-                            FileApexServices.settings.explorer.setViewMode(explorerViewMode.toggled())
-                        },
-                        includeSplit = false,
-                        iconTint = tint,
-                        modifier = Modifier.size(40.dp)
-                    )
-                }
+                ExplorerViewModeToggle(
+                    viewMode = explorerViewMode,
+                    onToggle = {
+                        FileApexServices.settings.explorer.setViewMode(explorerViewMode.toggled())
+                    },
+                    includeSplit = false,
+                    iconTint = tint,
+                    modifier = Modifier.size(40.dp)
+                )
             }
         }
         if (onRefreshExplorer != null) {

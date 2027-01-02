@@ -457,12 +457,16 @@ object DriveRelayCoordinator {
             bindRetrievedNote(entry, already)
             return RetrieveResult.OK
         }
-        val relative = entry.relativeDestPath.ifBlank { entry.fileName }
+        val rawRelative = entry.relativeDestPath.ifBlank { entry.fileName }
+        if (com.fileapex.util.PathUtils.hasParentSegment(rawRelative)) return RetrieveResult.FAILED
+        val downloadsRoot = defaultDownloadsDir()
+        val relative = com.fileapex.platform.storableRelativePath(rawRelative, downloadsRoot)
+        val safeFileName = relative.substringAfterLast('/')
         val destRoot = if (entry.kind == DriveLedgerKinds.NOTE_ATTACHMENT) {
-            defaultDownloadsDir()
+            downloadsRoot
         } else {
-            val inFolder = relative.trim('/', '\\').any { it == '/' || it == '\\' }
-            com.fileapex.platform.DownloadsPaths.landingFolder(entry.fileName, defaultDownloadsDir(), insideFolder = inFolder)
+            val inFolder = '/' in relative
+            com.fileapex.platform.DownloadsPaths.landingFolder(safeFileName, downloadsRoot, insideFolder = inFolder)
         }
         val preferred = "${destRoot.trimEnd('/', '\\')}/${relative.trimStart('/', '\\')}"
         val preferredPath = Path(preferred).takeIf { com.fileapex.util.PathUtils.isConfinedOnDisk(preferred, destRoot) } ?: return RetrieveResult.FAILED
@@ -575,8 +579,9 @@ object DriveRelayCoordinator {
     suspend fun materializeNoteAttachment(note: NoteRecord): String? {
         val driveId = note.driveFileId?.takeIf { it.isNotBlank() } ?: return null
         if (!GoogleDriveAuth.hasGrant()) return null
-        val name = note.attachmentFileName?.let { com.fileapex.util.PathUtils.safeFileName(it) } ?: "attachment"
         val destRoot = defaultDownloadsDir()
+        val rawName = note.attachmentFileName?.let { com.fileapex.util.PathUtils.safeFileName(it) } ?: "attachment"
+        val name = com.fileapex.platform.storableEntryName(rawName, destRoot)
         val preferred = "${destRoot.trimEnd('/', '\\')}/$name"
         val existing = Path(preferred)
         if (SystemFileSystem.exists(existing)) {

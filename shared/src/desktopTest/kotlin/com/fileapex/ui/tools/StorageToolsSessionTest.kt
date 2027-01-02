@@ -1,5 +1,8 @@
 package com.fileapex.ui.tools
 
+import com.fileapex.platform.AppCacheEntry
+import com.fileapex.platform.AppCacheEvents
+import com.fileapex.platform.AppCacheState
 import com.fileapex.platform.FolderScanner
 import com.fileapex.platform.StorageFileEntry
 import com.fileapex.platform.StorageScan
@@ -95,5 +98,56 @@ class StorageToolsSessionTest {
         assertEquals(1, tools.duplicates?.size)
         tools.onTrashedHere(setOf("/r/a"))
         assertEquals(0, tools.duplicates?.size)
+    }
+
+    @Test
+    fun appCachesLoadLazilyOnDesktopAndCanRefresh() {
+        var reads = 0
+        val sample = AppCacheState(
+            supported = true,
+            usageAccessGranted = true,
+            entries = listOf(AppCacheEntry("/tmp/cache", "Example", 12_000_000L)),
+            canDirectClear = true,
+        )
+        val tools = StorageToolsSession(
+            scope = scope,
+            scanner = scanner,
+            readDevice = { storageScanOf(StorageUsage(10, 5), files) to emptyList() },
+            digest = { path, _ -> path },
+            io = Dispatchers.Unconfined,
+            readAppCaches = { reads++; sample },
+        )
+        tools.start()
+        assertNull(tools.appCaches)
+        tools.page = ToolsPage.AppCaches
+        assertEquals(1, reads)
+        assertEquals(1, tools.appCaches?.entries?.size)
+        tools.refreshAppCaches()
+        assertEquals(2, reads)
+    }
+
+    @Test
+    fun resumeEventRefreshesAppCachesOnlyWhenOnAppCachesPage() {
+        var reads = 0
+        val sample = AppCacheState(
+            supported = true,
+            usageAccessGranted = true,
+            entries = listOf(AppCacheEntry("com.example", "Example", 10_000L)),
+        )
+        val tools = StorageToolsSession(
+            scope = scope,
+            scanner = scanner,
+            readDevice = { storageScanOf(StorageUsage(10, 5), files) to emptyList() },
+            digest = { path, _ -> path },
+            io = Dispatchers.Unconfined,
+            readAppCaches = { reads++; sample },
+        )
+        tools.start()
+        AppCacheEvents.resumed.tryEmit(Unit)
+        assertEquals(0, reads)
+        tools.page = ToolsPage.AppCaches
+        assertEquals(1, reads)
+        AppCacheEvents.resumed.tryEmit(Unit)
+        assertEquals(2, reads)
     }
 }

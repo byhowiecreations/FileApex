@@ -43,15 +43,18 @@ internal fun ClipboardShareTargetsPage(
                 .fillMaxSize()
                 .verticalScroll(rememberKeptScroll())
         ) {
-            if (state.clipboardShareMode == ClipboardShareMode.UNSET) {
-                Text(
-                    text = stringRes("choose_all_or_specific"),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            val companionName = clipboardCompanionOf(state)?.let { it.deviceName.ifBlank { stringRes("paired_device") } }
             Column(modifier = Modifier.selectableGroup()) {
+                ClipboardShareModeRow(
+                    title = stringRes("companion_device"),
+                    subtitle = companionName?.let { stringRes("clipboard_to_companion", it) } ?: stringRes("clipboard_companion_none"),
+                    selected = state.clipboardShareMode == ClipboardShareMode.COMPANION,
+                    onClick = { onShareModeChange(ClipboardShareMode.COMPANION) }
+                )
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                )
                 ClipboardShareModeRow(
                     title = stringRes("all_devices"),
                     subtitle = stringRes("broadcast_clipboard_wifi"),

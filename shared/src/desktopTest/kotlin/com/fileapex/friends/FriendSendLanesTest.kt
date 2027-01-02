@@ -45,6 +45,16 @@ class FriendSendLanesTest {
         assertEquals("big2", l.next("f")!!.id)
     }
 
+    /** A private copy or an iPhone export is deleted when its transfer ends, before the lane hears of it. */
+    @Test fun aLargeFileThatIsGoneAfterItsTransferMakesRoomForTheNext() {
+        val (_, l) = setup(item("big1", 2000), item("big2", 2000))
+        l.lanesToStart("f")
+        val first = l.next("f")!!
+        assertTrue(first.file.delete())
+        l.finished("f", first)
+        assertEquals("big2", l.next("f")?.id)
+    }
+
     @Test fun friendsDoNotShareLanesOrTheLargeFileRule() {
         val (_, l) = setup(item("a", 2000, "x"), item("b", 2000, "y"))
         l.lanesToStart("x"); l.lanesToStart("y")

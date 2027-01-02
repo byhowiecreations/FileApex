@@ -37,4 +37,23 @@ class LocalFileLeaseTest {
         leases.ifFree("/c/a.jpg") { removed++ }
         assertEquals(2, removed)
     }
+
+    /** A send of an album holds its folder like a file; the folder must stay, the send looks for it on disk. */
+    @Test fun onlyAPictureIsHeldNeverItsAlbum() {
+        val picture = PhotosLibraryPath.Asset("Recents", "id/1", "IMG_0001.HEIC").pathIn("/c/Photos")
+        assertTrue(PhotosLibraryPath.isItem("/c/Photos", picture))
+        for (path in listOf("/c/Photos", "/c/Photos/Recents", "/elsewhere/a.jpg")) assertFalse(PhotosLibraryPath.isItem("/c/Photos", path))
+    }
+
+    /** A cancelled export goes on writing for a while; the next try must not share its file. */
+    @Test fun everyExportWritesToAFileOfItsOwn() {
+        val first = PhotosExportPart.pathFor("/c/IMG.0001.MOV", "a1")
+        val second = PhotosExportPart.pathFor("/c/IMG.0001.MOV", "b2")
+        assertTrue(first != second)
+        for (part in listOf(first, second)) {
+            assertTrue(PhotosExportPart.isPart(part))
+            assertEquals("/c/IMG.0001.MOV", PhotosExportPart.targetOf(part))
+        }
+        assertEquals("/c/IMG.0001.MOV", PhotosExportPart.targetOf("/c/IMG.0001.MOV"))
+    }
 }

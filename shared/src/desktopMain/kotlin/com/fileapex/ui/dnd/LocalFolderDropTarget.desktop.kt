@@ -87,12 +87,7 @@ private fun DragAndDropEvent.rootOffset(density: Density): Offset {
 @Suppress("UNCHECKED_CAST")
 private fun droppedPayloads(event: DragAndDropEvent): List<String> {
     val transferable = cancellableCatching("LocalFolderDropTarget droppedPayloads") { event.awtTransferable }.getOrNull()
-    if (transferable != null && transferable.isDataFlavorSupported(DataFlavor.stringFlavor)) {
-        val text = cancellableCatching("LocalFolderDropTarget droppedPayloads 2") { transferable.getTransferData(DataFlavor.stringFlavor) as? String }.getOrNull()
-        if (!text.isNullOrBlank() && text.startsWith("fileapex-transfer://")) {
-            return listOf(text)
-        }
-    }
+    transferable?.let(::linkedPayloads)?.takeIf { it.isNotEmpty() }?.let { return it }
     if (transferable != null && transferable.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
         val files = cancellableCatching("LocalFolderDropTarget droppedPayloads 3") {
             transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<*>

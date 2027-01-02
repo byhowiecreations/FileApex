@@ -22,7 +22,7 @@ internal class DroppedFiles(
     suspend fun bringIn(paths: List<String>, destination: String): Outcome = when (target) {
         is BrowseTarget.Local -> {
             val failures = paths.filter { localPathOfDrop(it) == null }.mapNotNull { payload ->
-                cancellableCatching("DroppedFiles download") { downloadDrop(payload, destination) }.exceptionOrNull()
+                cancellableCatching("DroppedFiles download") { downloadDroppedFile(payload, destination) }.exceptionOrNull()
             }
             Outcome(failures.firstOrNull(), paths.mapNotNull { localPathOfDrop(it) })
         }
@@ -46,43 +46,30 @@ internal class DroppedFiles(
         }.exceptionOrNull()
     }
 
-    private suspend fun downloadDrop(payload: String, destination: String) {
-        val parsed = parseDropPayload(payload)
-        val device = FileApexServices.deviceRepository.getDevice(checkNotNull(parsed.remoteDeviceId)) ?: error("device missing")
-        val endpoint = FileApexServices.presenceMonitor.probeNow(device, RouteUse.Bulk)
-        FileApexServices.transferService.downloadRemoteToDownloads(
-            host = endpoint?.host ?: device.lastKnownIp,
-            port = endpoint?.port ?: device.port,
-            items = listOf(
-                RemoteFileItem(
-                    name = parsed.name,
-                    absolutePath = parsed.path,
-                    sizeBytes = parsed.size,
-                    lastModified = parsed.modifiedEpochMs,
-                    isDirectory = false,
-                    mimeType = "application/octet-stream"
-                )
-            ),
-            destinationDirectory = destination
-        )
-    }
-
-    private data class DropPayload(
-        val path: String,
-        val name: String,
-        val size: Long,
-        val modifiedEpochMs: Long,
-        val remoteDeviceId: String?
-    )
-
-    private fun parseDropPayload(payload: String): DropPayload {
-        val parsed = TransferDropUri.parse(payload)
-            ?: return DropPayload(payload, payload.substringAfterLast('/'), 0L, 0L, null)
-        return DropPayload(parsed.path, parsed.name, parsed.size, parsed.modifiedEpochMs, parsed.sourceDeviceId.takeUnless { parsed.isLocal })
-    }
-
     private fun localPathOfDrop(payload: String): String? {
-        val parsed = parseDropPayload(payload)
-        return if (parsed.remoteDeviceId == null) parsed.path else null
+        val parsed = TransferDropUri.parse(payload) ?: return payload
+        return parsed.path.takeIf { parsed.isLocal }
     }
+}
+
+/** Fetches the file or folder a drag from another device's pane stands for into [destination] and returns its path here. */
+internal suspend fun downloadDroppedFile(payload: String, destination: String): String {
+    val parsed = TransferDropUri.parse(payload)?.takeUnless { it.isLocal } ?: error("not a file of another device")
+    val device = FileApexServices.deviceRepository.getDevice(parsed.sourceDeviceId) ?: error("device missing")
+    val endpoint = FileApexServices.presenceMonitor.probeNow(device, RouteUse.Bulk)
+    return FileApexServices.transferService.downloadRemoteToDownloads(
+        host = endpoint?.host ?: device.lastKnownIp,
+        port = endpoint?.port ?: device.port,
+        items = listOf(
+            RemoteFileItem(
+                name = parsed.name,
+                absolutePath = parsed.path,
+                sizeBytes = parsed.size,
+                lastModified = parsed.modifiedEpochMs,
+                isDirectory = parsed.isDirectory,
+                mimeType = "application/octet-stream"
+            )
+        ),
+        destinationDirectory = destination
+    ).single()
 }

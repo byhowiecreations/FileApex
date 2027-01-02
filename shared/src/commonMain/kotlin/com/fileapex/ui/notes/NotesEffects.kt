@@ -1,15 +1,16 @@
 package com.fileapex.ui.notes
 
+import com.fileapex.data.bulletin.notesAttachmentIsImage
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import com.fileapex.data.bulletin.BulletinRemoteFilePurgeCoordinator
+import com.fileapex.data.bulletin.BulletinFileSets
+import com.fileapex.data.note.files
 import com.fileapex.presentation.NotesListRow
 import com.fileapex.ui.NOTES_SENT_HOLD_MS
 import com.fileapex.ui.NOTES_SENT_LABEL
 import com.fileapex.ui.loadNotesAttachmentBitmap
 import com.fileapex.ui.loadNotesBubbleThumbnail
-import com.fileapex.ui.notesAttachmentIsImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import com.fileapex.di.FileApexServices
@@ -42,18 +43,14 @@ internal fun NotesScope.NotesEffects() {
         }
     }
 
-    LaunchedEffect(Unit) {
-        BulletinRemoteFilePurgeCoordinator.pendingPrompts.collect { prompt ->
-            remotePurgePrompt = prompt
-        }
-    }
-
     LaunchedEffect(displayNotes) {
         FileApexServices.bulletinUnread.value?.markSeen(com.fileapex.data.bulletin.BulletinUnread.latestStamp(FileApexServices.bulletinBoardRepository.messages.first()))
-        val liveIds = displayNotes.map { it.noteId }.toSet()
+        // A row of files posted together shows at most so many cards, so the others need no picture here.
+        val pictured = BulletinFileSets.rows(displayNotes).flatMap { it.files.take(NOTE_SET_SHOWN) }
+        val liveIds = pictured.map { it.noteId }.toSet()
         val staleIds = bubbleThumbs.keys.filter { it !in liveIds }
         staleIds.forEach { bubbleThumbs.remove(it) }
-        for (note in displayNotes) {
+        for (note in pictured) {
             if (bubbleThumbs.containsKey(note.noteId)) continue
             if (!notesAttachmentIsImage(note.attachmentFileName)) continue
             val thumb = loadNotesBubbleThumbnail(note.attachmentLocalPath, note.attachmentFileName, note.attachmentPreviewBase64)
@@ -71,12 +68,12 @@ internal fun NotesScope.NotesEffects() {
         val id = focusNoteId?.trim().orEmpty()
         if (id.isEmpty()) return@LaunchedEffect
         val rowIndex = visualRows.indexOfFirst { row ->
-            row is NotesListRow.Bubble && row.note.noteId == id
+            row is NotesListRow.Bubble && row.note.files.any { it.noteId == id }
         }
         if (rowIndex < 0) return@LaunchedEffect
         val index = if (holdingTransportSlot) rowIndex + 1 else rowIndex
         listState.scrollToItem(index)
-        highlightedNoteId = id
+        highlightedNoteId = (visualRows[rowIndex] as? NotesListRow.Bubble)?.note?.noteId
         onFocusNoteConsumed()
     }
 

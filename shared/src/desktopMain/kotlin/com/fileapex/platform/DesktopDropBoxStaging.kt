@@ -40,6 +40,13 @@ class DesktopDropBoxStagingState(private val now: () -> Long = System::currentTi
     var isPinned: Boolean = false
     /** True while the box is open because a file drag opened it, until that drag ends. */
     var openedByDrag: Boolean = false
+    private var addedSinceOpened = false
+
+    /** The box opens; files the app window staged before that are not a drop into it. */
+    fun beginBoxSession(byDrag: Boolean) {
+        openedByDrag = byDrag
+        addedSinceOpened = false
+    }
 
     val stagedPaths: List<String>
         get() = stagedEntries.map { it.path }
@@ -69,7 +76,7 @@ class DesktopDropBoxStagingState(private val now: () -> Long = System::currentTi
 
     /** A drag opened the box and ended outside it with nothing dropped, not pinned, and the person wants it closed then. */
     fun closesWhenDragEnds(pointerInside: Boolean, closeSetting: Boolean): Boolean =
-        openedByDrag && closeSetting && !isPinned && stagedEntries.isEmpty() && !pointerInside
+        openedByDrag && closeSetting && !isPinned && !addedSinceOpened && !pointerInside
 
     fun appendValidPaths(paths: List<String>) = append(inspect(paths, now()))
 
@@ -79,6 +86,7 @@ class DesktopDropBoxStagingState(private val now: () -> Long = System::currentTi
         val added = entries.filter { known.add(it.path) }
         if (added.isEmpty()) return
         stagedEntries = stagedEntries + added
+        addedSinceOpened = true
     }
 
     fun removePath(path: String) {

@@ -4,7 +4,6 @@ import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.fileapex.data.db.FileApexDatabase
 import com.fileapex.platform.PhotosAssetInfo
-import com.fileapex.ui.notesAttachmentIsImage
 import com.fileapex.util.Base64Std
 import com.fileapex.util.sha256Hex
 import java.io.File

@@ -443,7 +443,7 @@ private fun startDesktopApplication(serviceOwned: Boolean = false) {
                 // The tray and window-policy setup blocks the UI thread, so it runs after the app's first frame.
                 if (!mountApp) return@LaunchedEffect
                 withFrameNanos { }
-                DesktopAppIcon.loadTrayImage()?.let { window.iconImage = it }
+                DesktopAppIcon.loadWindowImages().takeIf { it.isNotEmpty() }?.let { window.iconImages = it }
                 if (DesktopPlatformPaths.isMacOs()) {
                     DesktopMacWindowClosePolicy.install(window)
                 }

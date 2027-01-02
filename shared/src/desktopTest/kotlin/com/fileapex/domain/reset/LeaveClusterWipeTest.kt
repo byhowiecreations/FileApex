@@ -86,7 +86,7 @@ class LeaveClusterWipeTest {
         assertFalse(settings.googleAccount.linked.value)
         assertEquals("", settings.googleAccount.email.value)
         assertFalse(settings.clipboard.sharingEnabled.value)
-        assertEquals(ClipboardShareMode.UNSET, settings.clipboard.shareMode.value)
+        assertEquals(ClipboardShareMode.COMPANION, settings.clipboard.shareMode.value)
         assertFalse(settings.pin.requiredEnabled.value)
         assertEquals("", settings.pin.devicePin.value)
         assertEquals(PinIdleTimeout.DEFAULT, settings.pin.idleTimeout.value)

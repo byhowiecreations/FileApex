@@ -71,4 +71,17 @@ class BulletinWidgetSnapshotTest {
         val truncated = snapshot.items[2]
         assertTrue(truncated.previewText.length <= BulletinWidgetSnapshotBuilder.MAX_PREVIEW_CHARS)
     }
+
+    @Test
+    fun filesPostedTogetherAreOneLineWithACount() {
+        val notes = (0..3).map { index ->
+            NoteRecord(
+                noteId = "s-$index", sourceDeviceId = "peer-1", sourceDeviceName = "Mac", content = "", epochMs = 1_000L + index,
+                attachmentFileName = "p$index.jpg", fileSet = com.fileapex.data.bulletin.BulletinFileSet("s", index, 4)
+            )
+        }
+        val snapshot = BulletinWidgetSnapshotBuilder.build(notes)
+        assertEquals(1, snapshot.totalCount)
+        assertTrue(snapshot.items.single().previewText, snapshot.items.single().previewText.contains("4"))
+    }
 }

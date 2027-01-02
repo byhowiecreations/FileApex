@@ -39,6 +39,29 @@ class BulletinDeltaTest {
     }
 
     @Test
+    fun aPageOfPicturesEndsBeforeItIsTooLargeToAnswerAndNothingIsSkipped() {
+        val preview = "x".repeat(90_000)
+        val changes = (1..100).map { BulletinDelta.Change(it * 10L, BulletinSyncItem(BulletinPayloadType.MESSAGE, "m$it", preview)) }
+        var since = 0L
+        val got = mutableListOf<String>()
+        do {
+            val page = BulletinDelta.page(changes.filter { it.timeMs > since }, since)
+            assertTrue(page.items.sumOf { it.body.length } <= BulletinDelta.PAGE_MAX_CHARS)
+            got += page.items.map { it.payloadId }
+            since = page.cursor
+        } while (page.more)
+        assertEquals((1..100).map { "m$it" }, got)
+    }
+
+    @Test
+    fun oneItemLargerThanAPageIsStillSent() {
+        val huge = BulletinDelta.Change(10L, BulletinSyncItem(BulletinPayloadType.MESSAGE, "huge", "x".repeat(BulletinDelta.PAGE_MAX_CHARS + 1)))
+        val page = BulletinDelta.page(listOf(huge, change(20, "next")), since = 0L)
+        assertEquals(listOf("huge"), page.items.map { it.payloadId })
+        assertTrue(page.more)
+    }
+
+    @Test
     fun anEmptyDeltaKeepsTheCursor() {
         val page = BulletinDelta.page(emptyList(), since = 777L, limit = 10)
         assertTrue(page.items.isEmpty())

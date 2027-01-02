@@ -1,6 +1,7 @@
 package com.fileapex.presentation
 
 import androidx.lifecycle.ViewModel
+import com.fileapex.data.bulletin.BulletinFileSets
 import com.fileapex.data.note.NoteRecord
 import com.fileapex.data.settings.BulletinBoardStyle
 import com.fileapex.di.FileApexServices
@@ -138,7 +139,7 @@ class NotesViewModel(
             is BulletinFilter.Tag -> if (filter.tag in tags) filter else BulletinFilter.All
         }
 
-        val filteredNotes = BulletinSearchPolicy.filterNotes(sortedNotes, validFilter, query)
+        val filteredNotes = BulletinSearchPolicy.filterNotes(BulletinFileSets.rows(sortedNotes), validFilter, query)
 
         val rows = buildDayGroupedRows(filteredNotes)
         NotesUiState(

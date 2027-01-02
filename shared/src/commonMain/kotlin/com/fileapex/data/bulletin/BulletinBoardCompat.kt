@@ -19,6 +19,7 @@ fun MessageEntity.toNoteRecord(): NoteRecord {
     var checksum: String? = null
     var driveFileId: String? = null
     var previewBase64: String? = null
+    var fileSet: BulletinFileSet? = null
     val pinned = isPinned
 
     if (contentType == BulletinContentType.FILE_METADATA || contentType == BulletinContentType.IMAGE_PREVIEW) {
@@ -42,6 +43,7 @@ fun MessageEntity.toNoteRecord(): NoteRecord {
             checksum = meta.sha256
             driveFileId = meta.driveFileId
             previewBase64 = meta.previewBase64
+            fileSet = BulletinFileSets.of(meta)
         }
     }
 
@@ -60,6 +62,7 @@ fun MessageEntity.toNoteRecord(): NoteRecord {
         attachmentLocalPath = attachmentLocalPath,
         attachmentPhotosAssetId = attachmentPhotosAssetId,
         attachmentPreviewBase64 = previewBase64,
-        contentType = contentType
+        contentType = contentType,
+        fileSet = fileSet
     )
 }

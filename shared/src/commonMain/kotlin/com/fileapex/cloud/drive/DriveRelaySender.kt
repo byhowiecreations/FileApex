@@ -11,6 +11,7 @@ import com.fileapex.i18n.AppI18n
 import com.fileapex.io.*
 import com.fileapex.platform.driveRelayOutboxDirectory
 import com.fileapex.platform.generateDeviceId
+import com.fileapex.platform.withLocalFile
 import com.fileapex.security.useAndWipe
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
@@ -62,7 +63,7 @@ object DriveRelaySender {
     }
 
     private fun uploadSource(source: MultiCopySource) =
-        DriveUploadSource(source.absolutePath, source.sizeBytes, File(source.absolutePath).lastModified())
+        DriveUploadSource.of(source.absolutePath, source.sizeBytes)
 
     /** The queue row for these files is gone (delivered, removed or aged out), so a half-finished relay send is not needed. */
     fun discardUploadsFor(absolutePaths: List<String>) {
@@ -157,7 +158,9 @@ object DriveRelaySender {
             withContext(handle) {
                 var finishedBytes = 0L
                 for (index in sources.indices) {
-                    finishedBytes += relayOneFile(job, index, sources[index], selfId, targetDeviceIds, targetKeys, finishedBytes, totalBytes, created)
+                    finishedBytes += withLocalFile(sources[index].absolutePath) {
+                        relayOneFile(job, index, sources[index], selfId, targetDeviceIds, targetKeys, finishedBytes, totalBytes, created)
+                    }
                 }
             }
             uploads.finish(job.jobId)

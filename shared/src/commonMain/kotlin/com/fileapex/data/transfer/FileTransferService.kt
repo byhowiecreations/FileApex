@@ -26,7 +26,12 @@ import com.fileapex.network.TransferRuntime
 import com.fileapex.network.discardUpload
 import com.fileapex.network.transferCatching
 import com.fileapex.platform.prepareLocalDirectoryAccess
+import com.fileapex.platform.PhotosAssetUnavailableException
+import com.fileapex.platform.prepareLocalFileAccess
+import com.fileapex.platform.withLocalFile
 import com.fileapex.platform.UniqueFileNames
+import com.fileapex.platform.storableEntryName
+import com.fileapex.platform.storableRelativePath
 import com.fileapex.platform.trashLocalEntriesQuietly
 import com.fileapex.platform.defaultDownloadsDir
 import com.fileapex.network.listVolumes
@@ -48,9 +53,10 @@ import kotlinx.io.files.SystemFileSystem
  */
 class FileTransferService(
     private val localFiles: LocalFileRepository = LocalFileRepository(),
-    private val client: FileApexClient
+    private val client: FileApexClient,
+    private val prepareLocalFile: suspend (String) -> Unit = ::prepareLocalFileAccess
 ) {
-    private val multiCopyEngine = MultiCopyBroadcastEngine(client)
+    private val multiCopyEngine = MultiCopyBroadcastEngine(client, prepareLocalFile)
 
     suspend fun listLocal(path: String, bypassCache: Boolean = false, includeHidden: Boolean = false): DirectoryListing {
         prepareLocalDirectoryAccess(path)
@@ -147,11 +153,12 @@ class FileTransferService(
             }
         }
         TransferBatchScheduler.runAll(jobs) { job, failure ->
+            val reason = if (failure is PhotosAssetUnavailableException) AppI18n.t("friends_failed_file") else failure.message
             MultiCopyResult(
                 fileName = job.label,
                 succeededDeviceIds = emptySet(),
                 failures = selectedDevices.associate { option ->
-                    option.deviceId to (failure.message ?: AppI18n.t("transfer_failed_on", option.deviceName))
+                    option.deviceId to (reason ?: AppI18n.t("transfer_failed_on", option.deviceName))
                 }
             )
         }
@@ -219,17 +226,53 @@ class FileTransferService(
         targetDirectory: String,
         choices: Map<String, NameConflictChoice> = emptyMap(),
         replaceTrash: (List<String>) -> Unit = ::trashLocalEntriesQuietly
-    ): List<String> = withContext(TransferRuntime.outbound) {
+    ): List<String> {
         val payloads = TransferClipboard.peekAll()
         check(payloads.isNotEmpty()) { AppI18n.t("clipboard_empty") }
+        return copyInto(payloads, targetDirectory, choices, replaceTrash)
+    }
+
+    /** Copies local files and folders into a local folder, without touching the clipboard. */
+    suspend fun copyLocalInto(
+        paths: List<String>,
+        targetDirectory: String,
+        choices: Map<String, NameConflictChoice> = emptyMap(),
+        replaceTrash: (List<String>) -> Unit = ::trashLocalEntriesQuietly
+    ): List<String> = copyInto(paths.map(::localPayload), targetDirectory, choices, replaceTrash)
+
+    private fun localPayload(path: String): ClipboardPayload {
+        val about = SystemFileSystem.metadataOrNull(Path(path))
+        return ClipboardPayload(
+            sourceDeviceId = "",
+            sourceDeviceName = "",
+            sourceHost = "",
+            sourcePort = 0,
+            remoteAbsolutePath = path,
+            fileName = path.substringAfterLast('/').substringAfterLast('\\'),
+            sizeBytes = about?.size ?: 0L,
+            mimeType = "application/octet-stream",
+            isLocalSource = true,
+            isDirectory = about?.isDirectory == true
+        )
+    }
+
+    private suspend fun copyInto(
+        payloads: List<ClipboardPayload>,
+        targetDirectory: String,
+        choices: Map<String, NameConflictChoice>,
+        replaceTrash: (List<String>) -> Unit
+    ): List<String> = withContext(TransferRuntime.outbound) {
         val targetPaths = mutableListOf<String>()
+        val reserved = mutableSetOf<String>()
         val replacing = mutableListOf<Pair<String, String>>()
         val jobs = mutableListOf<TransferJob<JobOutcome>>()
         for (payload in payloads) {
             val choice = choices[payload.fileName]
-            val targetPath = NameConflicts.landingPath(targetDirectory, payload.fileName, choice, targetPaths.toSet()) ?: continue
+            val safeName = storableEntryName(payload.fileName, targetDirectory)
+            val targetPath = NameConflicts.landingPath(targetDirectory, safeName, choice, reserved) ?: continue
             targetPaths += targetPath
-            if (choice == NameConflictChoice.Replace) replacing += targetPath to PathUtils.join(targetDirectory, payload.fileName)
+            reserved += targetPath
+            if (choice == NameConflictChoice.Replace) replacing += targetPath to PathUtils.join(targetDirectory, safeName)
             if (!payload.isDirectory) {
                 jobs += fileJob(payload.fileName, payload.sizeBytes, payload.fileName, isReceive = !payload.isLocalSource) { progress ->
                     copyIntoLocal(payload, payload.remoteAbsolutePath, targetPath, payload.sizeBytes, payload.modifiedEpochMs, progress)
@@ -238,7 +281,7 @@ class FileTransferService(
             }
             SystemFileSystem.createDirectories(Path(targetPath))
             for (entry in treeOf(payload)) {
-                val dest = rebase(targetPath, payload.fileName, entry.relativeDestPath)
+                val dest = rebaseLocal(targetPath, payload.fileName, entry.relativeDestPath, entry.isDirectory, reserved)
                 jobs += if (entry.isDirectory) {
                     directoryJob(entry) { SystemFileSystem.createDirectories(Path(dest)) }
                 } else {
@@ -303,10 +346,13 @@ class FileTransferService(
         val downloadsRoot = explicitDest ?: defaultDownloadsDir()
         SystemFileSystem.createDirectories(Path(downloadsRoot))
         val downloadedPaths = mutableListOf<String>()
+        val reserved = mutableSetOf<String>()
         val jobs = mutableListOf<TransferJob<JobOutcome>>()
         for (item in items) {
-            val itemRoot = if (explicitDest == null && !item.isDirectory) com.fileapex.platform.DownloadsPaths.landingFolder(item.name, downloadsRoot) else downloadsRoot
-            val targetPath = UniqueFileNames.resolveInDirectory(itemRoot, item.name, downloadedPaths.toSet())
+            val safeName = storableEntryName(item.name, downloadsRoot)
+            val itemRoot = if (explicitDest == null && !item.isDirectory) com.fileapex.platform.DownloadsPaths.landingFolder(safeName, downloadsRoot) else downloadsRoot
+            val targetPath = UniqueFileNames.resolveInDirectory(itemRoot, safeName, reserved)
+            reserved += targetPath
             downloadedPaths += targetPath
             if (!item.isDirectory) {
                 jobs += fileJob(item.name, item.sizeBytes, item.name, isReceive = true) { progress ->
@@ -319,7 +365,7 @@ class FileTransferService(
             }
             SystemFileSystem.createDirectories(Path(targetPath))
             for (entry in listRemoteRecursively(host, port, item.absolutePath, item.name)) {
-                val dest = rebase(targetPath, item.name, entry.relativeDestPath)
+                val dest = rebaseLocal(targetPath, item.name, entry.relativeDestPath, entry.isDirectory, reserved)
                 jobs += if (entry.isDirectory) {
                     directoryJob(entry) { SystemFileSystem.createDirectories(Path(dest)) }
                 } else {
@@ -350,7 +396,7 @@ class FileTransferService(
         onProgress: (Long, Long) -> Unit
     ) {
         if (payload.isLocalSource) {
-            copyLocalToLocal(sourcePath, target, onProgress)
+            withLocalFile(sourcePath, prepareLocalFile) { copyLocalToLocal(sourcePath, target, onProgress) }
         } else {
             download(payload.sourceHost, payload.sourcePort, sourcePath, target, sizeBytes, modifiedEpochMs, onProgress)
         }
@@ -367,15 +413,17 @@ class FileTransferService(
         onProgress: (Long, Long) -> Unit
     ) {
         if (payload.isLocalSource) {
-            client.uploads.uploadFromLocal(
-                host = host,
-                port = port,
-                localSourcePath = sourcePath,
-                remoteTargetPath = remoteTarget,
-                transactionId = generateDeviceId(),
-                transactionTimestampEpochMs = TimeUtils.now(),
-                onProgress = onProgress
-            )
+            withLocalFile(sourcePath, prepareLocalFile) {
+                client.uploads.uploadFromLocal(
+                    host = host,
+                    port = port,
+                    localSourcePath = sourcePath,
+                    remoteTargetPath = remoteTarget,
+                    transactionId = generateDeviceId(),
+                    transactionTimestampEpochMs = TimeUtils.now(),
+                    onProgress = onProgress
+                )
+            }
         } else {
             client.relays.relayRemoteFile(
                 sourceHost = payload.sourceHost,
@@ -414,48 +462,21 @@ class FileTransferService(
         )
     }
 
-    private fun rebase(targetRoot: String, rootName: String, relativeDestPath: String): String {
-        val inner = relativeDestPath.removePrefix(rootName).trimStart('/')
-        return if (inner.isEmpty()) targetRoot else PathUtils.join(targetRoot, inner)
-    }
-
-    private fun fileJob(
-        label: String,
-        sizeBytes: Long,
-        relativePath: String,
-        isReceive: Boolean = false,
-        action: suspend (progress: (Long, Long) -> Unit) -> Unit
-    ) = TransferJob(label, sizeBytes, isDirectory = false, relativePath = relativePath) {
-        val streamKey = "file|${generateDeviceId()}"
-        TransferActivityGuard.beginTransfer(fileName = label, streamKey = streamKey, isReceive = isReceive)
-        try {
-            action { done, total ->
-                TransferActivityGuard.updateProgress(done, if (total > 0L) total else sizeBytes, streamKey = streamKey)
-            }
-        } finally {
-            TransferActivityGuard.endTransfer(streamKey = streamKey)
-        }
-        JobOutcome(label)
-    }
-
-    private fun directoryJob(entry: MultiCopySource, action: suspend () -> Unit) =
-        TransferJob(entry.fileName, 0L, isDirectory = true, relativePath = entry.relativeDestPath) {
-            action()
-            entry.listingError?.let { throw it }
-            JobOutcome(entry.fileName)
-        }
-
-    private suspend fun runOrThrow(jobs: List<TransferJob<JobOutcome>>, failureKey: String) {
-        val outcomes = TransferBatchScheduler.runAll(jobs) { job, failure -> JobOutcome(job.label, failure) }
-        val failed = outcomes.filter { it.failure != null }
-        if (failed.isEmpty()) return
-        val first = failed.first()
-        val firstError = checkNotNull(first.failure)
-        if (outcomes.size == 1) throw firstError
-        error(
-            "${AppI18n.t(failureKey)} (${failed.size}/${outcomes.size}): ${first.label}: " +
-                (firstError.message ?: firstError::class.simpleName.orEmpty())
-        )
+    private fun rebaseLocal(
+        targetRoot: String,
+        rootName: String,
+        relativeDestPath: String,
+        isDirectory: Boolean,
+        reserved: MutableSet<String>
+    ): String {
+        val inner = relativeDestPath.removePrefix(rootName).trimStart('/', '\\')
+        if (inner.isEmpty()) return targetRoot
+        val safeInner = storableRelativePath(inner, targetRoot)
+        if (isDirectory) return PathUtils.join(targetRoot, safeInner)
+        val parentRel = safeInner.substringBeforeLast('/', missingDelimiterValue = "")
+        val fileName = safeInner.substringAfterLast('/')
+        val parentDir = if (parentRel.isEmpty()) targetRoot else PathUtils.join(targetRoot, parentRel)
+        return UniqueFileNames.resolveInDirectory(parentDir, fileName, reserved).also { reserved += it }
     }
 
     private fun copyLocalToLocal(source: String, target: String, onProgress: (Long, Long) -> Unit) {
@@ -473,6 +494,4 @@ class FileTransferService(
         }
         SocketFileStreamer.finalizePart(partPath, target, modifiedEpochMs = File(source).lastModified())
     }
-
-    private class JobOutcome(val label: String, val failure: Throwable? = null)
 }

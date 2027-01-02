@@ -84,7 +84,7 @@ class DesktopDropHoldingTest {
         val holding = holding()
         File(holding.root, "drop-4").mkdirs()
         File(holding.root, "drop-4/left.jpg").writeText("x")
-        holding.clearAll()
+        holding.open().forEach(holding::release)
         assertTrue(holding.root.isDirectory)
         assertEquals(0, holding.root.listFiles()?.size)
     }
@@ -93,7 +93,7 @@ class DesktopDropHoldingTest {
     fun theHoldingFolderIsPrivateToTheApp() {
         assumeTrue(!DesktopPlatformPaths.isWindows())
         val holding = holding()
-        holding.clearAll()
+        holding.open()
         val mode = Files.getPosixFilePermissions(holding.root.toPath())
         assertEquals(java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"), mode)
     }

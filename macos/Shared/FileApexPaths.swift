@@ -38,9 +38,18 @@ public enum FileApexPaths {
         return url
     }
 
+    public static let appGroupId = "75R57SAG7F.group.com.fileapex"
+
     /// Where the running app says which 127.0.0.1 port serves the extensions. Holds the port and the token for the local routes.
+    /// Prefers the Developer ID App Group container when present, falling back to Application Support for self-signed builds.
     public static var localApiURL: URL {
-        databaseURL.deletingLastPathComponent().appendingPathComponent(localApiFileName)
+        if let groupRoot = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroupId) {
+            let candidate = groupRoot.appendingPathComponent(localApiFileName, isDirectory: false)
+            if FileManager.default.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+        }
+        return databaseURL.deletingLastPathComponent().appendingPathComponent(localApiFileName)
     }
 
     /// Landing folder for files received by this Mac (matches Kotlin `defaultDownloadsDir`).

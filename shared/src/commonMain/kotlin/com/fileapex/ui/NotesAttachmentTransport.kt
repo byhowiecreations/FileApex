@@ -1,5 +1,6 @@
 package com.fileapex.ui
 
+import com.fileapex.data.bulletin.notesAttachmentIsImage
 import com.fileapex.ui.motion.FileApexMotion
 import com.fileapex.ui.motion.LocalReducedMotion
 import androidx.compose.animation.core.Animatable
@@ -67,14 +68,6 @@ class NotesAttachmentTransportState(
     var settled by mutableStateOf(false)
     var assemblingNoteId by mutableStateOf<String?>(null)
     var deliveryLabel by mutableStateOf<String?>(null)
-}
-
-private val NOTES_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp", "heic")
-
-fun notesAttachmentIsImage(name: String?): Boolean {
-    if (name.isNullOrBlank()) return false
-    // iPhone originals are upper case: IMG_1234.HEIC.
-    return name.substringAfterLast('.', "").lowercase() in NOTES_IMAGE_EXTENSIONS
 }
 
 suspend fun loadNotesAttachmentBitmap(path: String?, fileName: String?): ImageBitmap? {
@@ -374,5 +367,6 @@ internal const val NOTES_SENT_LABEL = "Sent"
 internal const val NOTES_SENT_HOLD_MS = 2000L
 
 private const val NOTES_THUMB_MAX_BYTES = 4L * 1024L * 1024L
-private const val NOTES_THUMB_MAX_EDGE = 96
+/** A card in a row of files is 72 dp, which is 144 pixels and more on a sharp screen, and fills itself with the short side. */
+private const val NOTES_THUMB_MAX_EDGE = 256
 private const val STREAM_SECONDS = 0.65f

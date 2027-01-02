@@ -57,6 +57,7 @@ class BaseAppSettings(
 
     override val updateCheck = UpdateCheckStore(store)
     override val explorerFavoritesStore = ExplorerFavoritesStore(store)
+    override val appCacheExclusionsStore = AppCacheExclusionsStore(store)
     override val externalFolders = ExternalFolderStore(store)
     override val locationMenu = LocationMenuSettings(store)
 
@@ -323,6 +324,7 @@ class BaseAppSettings(
         const val KEY_DESKTOP_SPLIT_FRACTION = "desktop_split_fraction"
         const val KEY_EXPLORER_SPLIT_FRACTION = "explorer_split_fraction"
         const val KEY_EXPLORER_FAVORITES = "explorer_favorites"
+        const val KEY_APP_CACHE_EXCLUSIONS = "app_cache_exclusions"
         const val KEY_EXTERNAL_FOLDERS = "external_folders"
         const val KEY_UPDATE_CHECK_PROMPT_SHOWN = "update_check_prompt_shown"
         const val KEY_POST_PAIR_SETUP_DISMISSED = "post_pair_setup_dismissed"

@@ -11,10 +11,12 @@ import android.graphics.Point
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.view.DragEvent
 import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -22,47 +24,49 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import com.fileapex.di.FileApexServices
+import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.platform.TransferHapticKind
 import com.fileapex.platform.performAndroidTransferHaptic
-import com.fileapex.presentation.TransferDropUri
 import com.fileapex.util.cancellableCatching
 
-actual fun Modifier.deviceFileDragSource(
-    absolutePath: String?,
+internal actual fun Modifier.dragSourceOf(
+    item: RemoteFileItem,
     sourceDeviceId: String?,
-    fileName: String?,
-    fileSize: Long,
-    modifiedEpochMs: Long,
-    enabled: Boolean
+    dragged: () -> List<RemoteFileItem>
 ): Modifier = composed {
-    if (!enabled || absolutePath.isNullOrBlank()) return@composed this
+    val absolutePath = item.absolutePath
+    if (absolutePath.isBlank()) return@composed this
     val view = LocalView.current
-    val safeName = fileName?.ifBlank { null }
-        ?: absolutePath.substringAfterLast('/').ifBlank { absolutePath }
-    val payload = TransferDropUri.build(sourceDeviceId, absolutePath, safeName, fileSize, modifiedEpochMs)
+    val safeName = item.name.ifBlank { absolutePath.substringAfterLast('/').ifBlank { absolutePath } }
+    val current by rememberUpdatedState(dragged)
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val effects = FileApexServices.settings.transferEffects
     val flickable = sourceDeviceId == null && effects.flickToSendEnabled.value
     onGloballyPositioned { coordinates = it }.holdAndDragAfterLongPress(
-        key = payload,
+        key = absolutePath to sourceDeviceId,
         onHoldCommitted = { performAndroidTransferHaptic(view, TransferHapticKind.Pickup) },
         onFlick = if (flickable) { local, speed ->
             performAndroidTransferHaptic(view, TransferHapticKind.Commit)
             val start = coordinates?.takeIf { it.isAttached }?.localToWindow(local) ?: local
-            FlickBus.post(FlickRequest(absolutePath, safeName, start, speed))
+            FlickBus.post(FlickRequest(current().map { it.absolutePath }, safeName, start, speed))
         } else null,
-        onDragStart = { startFileDrag(view, payload, safeName, absolutePath) }
+        onDragStart = { startFileDrag(view, item, safeName, current(), sourceDeviceId) }
     )
 }
 
-private fun startFileDrag(view: View, payload: String, label: String, absolutePath: String) {
-    val clip = android.content.ClipData.newPlainText("fileapex-transfer", payload)
+/** The links travel as local state: a clip goes through Binder, whose size limit a large selection would pass. */
+private fun startFileDrag(view: View, item: RemoteFileItem, label: String, items: List<RemoteFileItem>, sourceDeviceId: String?) {
+    val clip = android.content.ClipData.newPlainText("fileapex-transfer", dragLinksOf(listOf(item), sourceDeviceId))
     val density = view.resources.displayMetrics.density
-    val thumb = decodeFastDragThumbnail(absolutePath, (112f * density).toInt().coerceAtLeast(120))
-    val shadow = FileCardDragShadow(view, label, thumb, density)
-    ActiveDrag.sourcePath = absolutePath
-    view.startDragAndDrop(clip, shadow, null, 0)
+    val thumb = decodeFastDragThumbnail(item.absolutePath, (112f * density).toInt().coerceAtLeast(120))
+    val shadow = FileCardDragShadow(view, label, items.size, thumb, density)
+    ActiveDrag.sourcePaths = items.mapTo(HashSet()) { it.absolutePath }
+    view.startDragAndDrop(clip, shadow, dragLinksOf(items, sourceDeviceId), 0)
 }
+
+/** The links of a FileApex drag, or blank for anything else. */
+internal fun DragEvent.fileLinks(): String =
+    localState as? String ?: clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty()
 
 private fun decodeFastDragThumbnail(path: String, targetEdge: Int): Bitmap? {
     val ext = path.substringAfterLast('.', "").lowercase()
@@ -85,6 +89,7 @@ private fun decodeFastDragThumbnail(path: String, targetEdge: Int): Bitmap? {
 private class FileCardDragShadow(
     view: View,
     private val label: String,
+    private val count: Int,
     private val thumbnail: Bitmap?,
     private val density: Float
 ) : View.DragShadowBuilder(view) {
@@ -162,9 +167,17 @@ private class FileCardDragShadow(
         }
         canvas.drawCircle(badgeCx, badgeCy, badgeRadius, badgeFill)
         canvas.drawCircle(badgeCx, badgeCy, badgeRadius, badgeRing)
-        val arm = 4.5f * density
-        canvas.drawLine(badgeCx - arm, badgeCy, badgeCx + arm, badgeCy, plusPaint)
-        canvas.drawLine(badgeCx, badgeCy - arm, badgeCx, badgeCy + arm, plusPaint)
+        if (count > 1) {
+            val countPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                textSize = 11f * density
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+            }
+            canvas.drawText(if (count > 99) "99+" else count.toString(), badgeCx, badgeCy + 4f * density, countPaint)
+        } else {
+            drawPlus(canvas, badgeCx, badgeCy, plusPaint)
+        }
 
         val captionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.argb(200, 16, 22, 30)
@@ -182,6 +195,12 @@ private class FileCardDragShadow(
         val pillRect = RectF(totalW / 2f - pillW / 2f, pillTop, totalW / 2f + pillW / 2f, pillTop + 20f * density)
         canvas.drawRoundRect(pillRect, 10f * density, 10f * density, captionPaint)
         canvas.drawText(shortName, pillRect.centerX(), pillRect.centerY() + 4f * density, textPaint)
+    }
+
+    private fun drawPlus(canvas: Canvas, x: Float, y: Float, paint: Paint) {
+        val arm = 4.5f * density
+        canvas.drawLine(x - arm, y, x + arm, y, paint)
+        canvas.drawLine(x, y - arm, x, y + arm, paint)
     }
 
     private fun drawCenterCrop(canvas: Canvas, bmp: Bitmap, dst: RectF) {

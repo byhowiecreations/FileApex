@@ -1,6 +1,7 @@
 package com.fileapex.data.note
 
 import com.fileapex.data.bulletin.BulletinContentType
+import com.fileapex.data.bulletin.BulletinFileSets
 import com.fileapex.data.device.DeviceDisplayNames
 
 /**
@@ -10,6 +11,10 @@ import com.fileapex.data.device.DeviceDisplayNames
 object NoteNotifyPolicy {
     fun incomingPreview(content: String, attachmentFileName: String?): String =
         content.trim().ifBlank { attachmentFileName?.trim().orEmpty() }
+
+    /** The same for a row, where files posted together are named by their number. */
+    fun rowPreview(row: NoteRecord): String =
+        row.content.trim().ifBlank { if (row.setFiles.isEmpty()) row.attachmentFileName?.trim().orEmpty() else BulletinFileSets.label(row) }
 
     fun notificationTitle(sourceDeviceName: String): String =
         com.fileapex.i18n.AppI18n.t(

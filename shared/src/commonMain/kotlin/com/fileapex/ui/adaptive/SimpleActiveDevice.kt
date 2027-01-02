@@ -68,6 +68,9 @@ internal fun rememberSimpleActiveDevice(rows: List<DeviceListRow>): DeviceListRo
     // A choice is announced with its time so the two ends settle a disagreement the same way; a guess carries none.
     val announcedAt = if (active != null && active.deviceId == link.choiceId) chosenAt else 0L
 
+    val shownId = active?.deviceId.orEmpty()
+    LaunchedEffect(shownId) { settings.pairLink.setShownDeviceId(shownId) }
+
     // The computer listens to notifications from the phone shown here, and only while this screen is up.
     val companionId = active?.takeIf { !selfIsPhone && PeerPlatform.isAndroid(it.os, it.platform) }?.deviceId.orEmpty()
     LaunchedEffect(companionId, announcedAt) { NotificationCompanion.setDesired(companionId, announcedAt) }

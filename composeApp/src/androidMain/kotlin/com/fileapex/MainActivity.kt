@@ -132,6 +132,10 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.StartIntentSenderForResult()
     ) { com.fileapex.platform.StorageToolsEvents.changed.tryEmit(Unit) }
 
+    private val clearAppCacheLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { com.fileapex.platform.StorageToolsEvents.changed.tryEmit(Unit) }
+
     private val phoneStatePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
@@ -154,9 +158,7 @@ class MainActivity : ComponentActivity() {
         com.fileapex.di.FileApexServices.buildChannel = BuildConfig.BUILD_CHANNEL
         // Complete init if this process deferred Application.onCreate during Direct Boot.
         FileApexAndroidBootstrap.ensureInitialized(this)
-        bindAndroidTrashPrompt { sender ->
-            trashPromptLauncher.launch(IntentSenderRequest.Builder(sender).build())
-        }
+        bindStoragePrompts()
         BatteryBulletinCoordinator.onProcessStart(this)
         configureVisibleSystemBars()
         refreshPermissions()
@@ -244,6 +246,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        bindStoragePrompts()
         com.fileapex.tailscale.FileApexForegroundActivity.attach(this)
         configureVisibleSystemBars()
         if (openedFromShareSheet) {
@@ -258,11 +261,29 @@ class MainActivity : ComponentActivity() {
         performResumeWork()
     }
 
+    private fun bindStoragePrompts() {
+        bindAndroidTrashPrompt { sender ->
+            runOnUiThread {
+                if (!isDestroyed && !isFinishing) {
+                    trashPromptLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                }
+            }
+        }
+        com.fileapex.platform.bindAndroidClearAppCachePrompt { intent ->
+            runOnUiThread {
+                if (!isDestroyed && !isFinishing) {
+                    clearAppCacheLauncher.launch(intent)
+                }
+            }
+        }
+    }
+
     private fun performResumeWork() {
         completePendingOnboardingReturns()
         refreshPermissions()
         refreshUnusedAppRestrictionsAsync()
         startShareServer()
+        com.fileapex.platform.AppCacheEvents.resumed.tryEmit(Unit)
         com.fileapex.domain.presence.PresenceForegroundRefresh.onAppForegrounded()
         com.fileapex.update.AppUpdateCoordinator.syncInstallStatusOnAppOpen()
         val pendingOffer = com.fileapex.update.AppUpdateCoordinator.pendingUpdate.value
@@ -277,7 +298,8 @@ class MainActivity : ComponentActivity() {
     private fun startDeferredHomeServices() {
         if (homeServicesStarted) return
         homeServicesStarted = true
-        if (com.fileapex.di.FileApexServices.settings.googleAccount.restorePending.value) {
+        val restorePending = com.fileapex.di.FileApexServices.settings.googleAccount.restorePending.value
+        if (com.fileapex.cloud.GoogleLinkRestorePolicy.asksAfterReinstall(restorePending, openedFromShareSheet)) {
             promptReinstallGoogleAccount()
         }
         startShareServer()

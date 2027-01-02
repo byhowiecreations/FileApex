@@ -185,6 +185,7 @@ internal fun DirectoryListRow(
     desktopSelection: Boolean,
     isRemoteTarget: Boolean,
     sourceDeviceId: String? = null,
+    dragged: () -> List<RemoteFileItem>,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onSelectExclusive: () -> Unit,
@@ -210,7 +211,7 @@ internal fun DirectoryListRow(
         onSecondaryClick = { menuExpanded = true }
     )
 
-    val dragModifier = Modifier.dragSourceOf(dir, if (isRemoteTarget) sourceDeviceId else null)
+    val dragModifier = Modifier.dragSourceOf(dir, if (isRemoteTarget) sourceDeviceId else null, dragged)
 
     val folderHot = dropTargetHot(dir.absolutePath)
     Box(
@@ -304,6 +305,7 @@ internal fun FileListRow(
     desktopSelection: Boolean,
     isRemoteTarget: Boolean,
     sourceDeviceId: String? = null,
+    dragged: () -> List<RemoteFileItem>,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onSelectExclusive: () -> Unit,
@@ -329,7 +331,7 @@ internal fun FileListRow(
         onSecondaryClick = { menuExpanded = true }
     )
 
-    val dragModifier = Modifier.dragSourceOf(file, if (isRemoteTarget) sourceDeviceId else null)
+    val dragModifier = Modifier.dragSourceOf(file, if (isRemoteTarget) sourceDeviceId else null, dragged)
 
     Box(
         modifier = Modifier

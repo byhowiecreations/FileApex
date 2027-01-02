@@ -68,42 +68,44 @@ fun QueuedFilesButton(
         return
     }
 
-    val jaded = isFileApexTiledChrome()
-    BadgedBox(
-        modifier = positionMod,
-        badge = {
-            Badge(
-                containerColor = if (isFileApexJadedSteel()) Color(0xFF6366F1) else MaterialTheme.colorScheme.error,
-                contentColor = Color.White
-            ) {
-                Text(text = if (count > 99) "99+" else count.toString())
+    DesktopHoverTooltip(text = stringRes("tooltip_queue")) {
+        val jaded = isFileApexTiledChrome()
+        BadgedBox(
+            modifier = positionMod,
+            badge = {
+                Badge(
+                    containerColor = if (isFileApexJadedSteel()) Color(0xFF6366F1) else MaterialTheme.colorScheme.error,
+                    contentColor = Color.White
+                ) {
+                    Text(text = if (count > 99) "99+" else count.toString())
+                }
             }
-        }
-    ) {
-        if (jaded) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clickable(onClick = onClick),
-                contentAlignment = Alignment.Center
-            ) {
-                JadedRaisedTile(tileSize = 28.dp) {
+        ) {
+            if (jaded) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clickable(onClick = onClick),
+                    contentAlignment = Alignment.Center
+                ) {
+                    JadedRaisedTile(tileSize = 28.dp) {
+                        Icon(
+                            imageVector = Icons.Filled.Schedule,
+                            contentDescription = stringRes("queued_files"),
+                            tint = fileApexTileTint(),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            } else {
+                IconButton(onClick = onClick) {
                     Icon(
                         imageVector = Icons.Filled.Schedule,
                         contentDescription = stringRes("queued_files"),
-                        tint = fileApexTileTint(),
-                        modifier = Modifier.size(16.dp)
+                        tint = iconTint,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
-            }
-        } else {
-            IconButton(onClick = onClick) {
-                Icon(
-                    imageVector = Icons.Filled.Schedule,
-                    contentDescription = stringRes("queued_files"),
-                    tint = iconTint,
-                    modifier = Modifier.size(24.dp)
-                )
             }
         }
     }

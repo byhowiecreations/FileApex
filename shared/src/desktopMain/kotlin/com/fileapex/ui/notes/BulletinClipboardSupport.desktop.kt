@@ -1,7 +1,9 @@
 package com.fileapex.ui.notes
 
+import androidx.compose.ui.graphics.toAwtImage
 import com.fileapex.domain.clipboard.ClipboardCopySignals
 import com.fileapex.platform.PlatformClipboard
+import com.fileapex.platform.decodeLocalImageFile
 import com.fileapex.util.cancellableCatching
 import java.awt.Graphics2D
 import java.awt.Image
@@ -56,7 +58,7 @@ internal object DesktopBulletinClipboard {
     fun copyImageFile(path: String): Boolean {
         val file = File(path)
         if (!file.isFile) return false
-        val image = cancellableCatching("BulletinClipboardSupport copyImageFile") { ImageIO.read(file) }.getOrNull() ?: return false
+        val image = decodeLocalImageFile(path, Int.MAX_VALUE)?.toAwtImage() ?: return false
         return cancellableCatching("BulletinClipboardSupport copyImageFile 2") {
             val selection = object : Transferable {
                 override fun getTransferDataFlavors(): Array<DataFlavor> = arrayOf(DataFlavor.imageFlavor)

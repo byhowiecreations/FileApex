@@ -8,6 +8,12 @@ import org.junit.Assert.assertTrue
 
 class TransferDropUriTest {
     @Test
+    fun aFolderIsMarkedAsOne() {
+        assertEquals(true, TransferDropUri.parse(TransferDropUri.build("d", "/a/Album", "Album", 0L, isDirectory = true))!!.isDirectory)
+        assertEquals(false, TransferDropUri.parse(TransferDropUri.build("d", "/a/b.jpg", "b.jpg", 7L))!!.isDirectory)
+    }
+
+    @Test
     fun roundTripsNamesThatBreakAnUnencodedUri() {
         val path = "/Users/me/Reports & Notes/100% done?#1 café.txt"
         val uri = TransferDropUri.build("device-1", path, "100% done?#1 café.txt", 42L)

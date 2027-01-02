@@ -127,6 +127,16 @@ class OriginalDateTest {
         assertEquals(taken, File(temp.root, "fresh/set/in.txt").lastModified())
     }
 
+    /** An iPhone library picture has no file until it is exported, also when it is pasted into another device. */
+    @Test fun aLibraryPicturePastedIntoAnotherDeviceIsExportedFirst() = runBlocking {
+        val peer = peer()
+        val photo = File(temp.newFolder(), "IMG_0001.txt")
+        val exporting = FileTransferService(client = client, prepareLocalFile = { if (it == photo.path) file(photo.parentFile, photo.name) })
+        exporting.copyLocalFiles(LocalIdentity(deviceId = "me", deviceName = "Me", rootPath = "/", sharePort = 1), listOf(item(photo)), host)
+        exporting.pasteIntoRemote(host, peer.port, peer.root.path)
+        assertEquals(taken, File(peer.root, photo.name).lastModified())
+    }
+
     @Test fun oneSendToSeveralDevicesKeepsTheDateOnAll() = runBlocking {
         val source = peer()
         val first = peer()

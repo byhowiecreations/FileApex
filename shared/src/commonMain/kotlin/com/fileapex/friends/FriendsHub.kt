@@ -4,12 +4,9 @@ import com.fileapex.io.*
 import kotlinx.coroutines.IO
 import com.fileapex.concurrent.concurrentSet
 import com.fileapex.concurrent.AtomicReference
-import com.fileapex.util.Base64Std
 import com.fileapex.security.crypto.secureRandomBytes
 import com.fileapex.data.db.FileApexDatabase
-import com.fileapex.data.settings.BaseAppSettings
 import com.fileapex.data.settings.AppSettings
-import com.fileapex.data.settings.SecretAvailability
 import com.fileapex.di.FileApexServices
 import com.fileapex.i18n.AppI18n
 import com.fileapex.friends.data.FriendIncomingEntity
@@ -21,6 +18,7 @@ import com.fileapex.friends.data.uniqueFriendFolder
 import com.fileapex.friends.transfer.*
 import com.fileapex.iroh.IrohStream
 import com.fileapex.platform.defaultDownloadsDir
+import com.fileapex.platform.LibraryOriginals
 import com.fileapex.util.TimeUtils
 import com.fileapex.util.sha256Hex
 import kotlinx.io.IOException
@@ -35,6 +33,7 @@ object FriendsHub {
     private var settingsProvider: () -> AppSettings = { FileApexServices.settings }
     private var downloadsProvider: () -> String = ::defaultDownloadsDir
     private var engineProvider: () -> FriendsEngine? = ::embeddedFriendsEngine
+    private var originals = LibraryOriginals()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val lock = Mutex()
     private val friendChanges = Mutex()
@@ -75,10 +74,7 @@ object FriendsHub {
     /** Pinned friends first, then the rest by name, for the share sheet shortcuts. */
     fun shareTargets(max: Int): List<FriendShareTarget> {
         if (!available) return emptyList()
-        val pinnedKeys = pinned.value
-        return friends.value
-            .sortedWith(compareByDescending<FriendLinkEntity> { it.friendKey in pinnedKeys }.thenBy { it.label.lowercase() })
-            .take(max).map { FriendShareTarget(it.friendKey, it.label, it.groupName) }
+        return friendShareTargets(friends.value, pinned.value, max)
     }
 
     private val preselectedShare = AtomicReference<String?>(null)
@@ -125,21 +121,11 @@ object FriendsHub {
         }.onFailure { println("FriendsHub: listener recovery failed :: ${it::class.simpleName}") }
     }
 
-    private fun friendsKey(): ByteArray {
-        val settings = settingsProvider()
-        val stored = com.fileapex.util.cancellableCatching("reading the stored Friends key") { Base64Std.decode(settings.friends.secretKeyBase64()) }.getOrNull()
-        if (stored != null && stored.size == 32) return stored
-        SecretAvailability.requireAvailable(BaseAppSettings.KEY_FRIENDS_SECRET_KEY)
-        val fresh = secureRandomBytes(32)
-        settings.friends.setSecretKeyBase64(Base64Std.encode(fresh))
-        return fresh
-    }
-
     private suspend fun ensureEndpoint(): FriendsEndpoint = lock.withLock {
         val hide = settingsProvider().friends.hideIp()
         endpoint?.let { if (endpointHideIp == hide && it.isAlive) return@withLock it; it.close(); endpoint = null }
         val engine = engineProvider() ?: throw IOException("Friends is not available in this build")
-        val started = engine.start(friendsKey(), hide, ::admit)
+        val started = engine.start(storedFriendsKey(settingsProvider()), hide, ::admit)
         endpoint = started
         endpointHideIp = hide
         scope.launch { serve(started) }
@@ -301,7 +287,7 @@ object FriendsHub {
             db().forgetFriend(friendKey)
             removalNotice.removed(friendKey) { endpoint?.takeIf { e -> e.isAlive }?.open(it, null) }
             if (friendKey in pinned.value) setPinned(friendKey, false)
-            queued.filter { it.owned }.forEach { deleteOwnedFriendFile(it.file) }
+            queued.filter { it.owned }.forEach { deleteOwnedFriendFile(it.file, originals) }
             parts.forEach { if (it.exists() && !it.delete()) throw IOException("Could not remove friend partial file") }
             link?.let { friendDir(it.folderName).listFiles { f -> FriendReceiveFiles.isPartial(f.name) }?.forEach { f -> if (!f.delete()) throw IOException("Could not remove friend partial file") } }
         }
@@ -388,22 +374,28 @@ object FriendsHub {
     fun decide(offerId: String, accept: Boolean, always: Boolean = false) = offers.decide(offerId, accept, always)
 
     /** Adds the files to the friend's queue; up to four go at once, one large file at a time, the first right away. */
-    suspend fun sendPaths(friendKey: String, paths: List<String>) {
-        val files = FriendSendIntake.accept(db().link(friendKey) != null, paths)
-        if (files.isNotEmpty()) enqueueSend(friendKey, files)
-    }
+    suspend fun sendPaths(friendKey: String, paths: List<String>) { enqueueSend(friendKey, paths.map { File(it) }) }
     /** For screens that close right after Send: these run on the hub's scope, so closing the screen cannot cancel a send before it is queued. */
     fun queueSend(friendKey: String, paths: List<String>) { scope.launch { sendPaths(friendKey, paths) } }
     fun queueFiles(friendKey: String, files: List<File>) { scope.launch { enqueueSend(friendKey, files) } }
     suspend fun enqueueSend(friendKey: String, files: List<File>, owned: Boolean = false) = withContext(Dispatchers.IO) {
-        val copies = FriendPhotoCopies.of(files, owned, clean = settingsProvider().friends.removePhotoData.value)
-        friendChanges.withLock {
-            val link = db().link(friendKey)
-            val accepted = copies.keeping(FriendSendIntake.acceptFiles(link != null, copies.files, available, copies.notCleaned))
-            if (link == null) return@withLock false
-            sendQueue.enqueue(friendKey, link.label, accepted, copies::isOwned, board, scope) { openKind(friendKey, KIND_BATCH) }
-            repeat(lanes.lanesToStart(friendKey)) { scope.launch { runSendWorker(friendKey) } }
-            accepted.isNotEmpty()
+        val clean = settingsProvider().friends.removePhotoData.value
+        val later = if (owned) emptyMap() else originals.exportedLater(files, clean)
+        val held = if (owned) emptySet() else originals.holdAll(files - later.keys)
+        val copies = FriendPhotoCopies.of(files, owned, clean = clean, held = held, originals = originals)
+        var sorted = false
+        try {
+            friendChanges.withLock {
+                val link = db().link(friendKey)
+                val accepted = copies.keeping(FriendSendIntake.acceptFiles(link != null, copies.files, available, copies.notCleaned, later.keys))
+                sorted = true
+                if (link == null) return@withLock false
+                sendQueue.enqueue(friendKey, link.label, accepted, copies::isOwned, board, scope, sizeOf = { later[it] ?: it.length() }) { openKind(friendKey, KIND_BATCH) }
+                repeat(lanes.lanesToStart(friendKey)) { scope.launch { runSendWorker(friendKey) } }
+                accepted.isNotEmpty()
+            }
+        } finally {
+            if (!sorted) copies.keeping(emptyList())
         }
     }
 
@@ -425,7 +417,7 @@ object FriendsHub {
         if (board.get(transferId)?.status?.finished != false) return
         userCanceled.add(transferId)
         sendQueue.removeItem(transferId)?.let { dropped ->
-            if (dropped.owned) scope.launch { deleteOwnedFriendFile(dropped.file) }
+            if (dropped.owned) scope.launch { deleteOwnedFriendFile(dropped.file, originals) }
             board.status(transferId, FriendTransferStatus.CANCELED)
             userCanceled.remove(transferId)
             return
@@ -451,27 +443,30 @@ object FriendsHub {
             val link = db().link(item.friendKey) ?: return end(FriendTransferStatus.FAILED, FriendFailure.GONE)
             board.status(id, FriendTransferStatus.CONNECTING)
             val batchId = item.batch?.let { it.id { board.status(id, FriendTransferStatus.WAITING) } ?: return end(FriendTransferStatus.REFUSED) } ?: ""
-            val opened = ensureEndpoint().open(link.friendKey, null)
-            stream = opened
-            streams[id] = opened
-            FriendsWire.writeRaw(opened, byteArrayOf(KIND_FILE.toByte()))
-            // The same file offered again gets the same id, so an interrupted send resumes.
-            val transferId = sha256Hex("${item.file.absolutePath}|${item.file.length()}|${item.file.lastModified()}".encodeToByteArray()).take(32)
-            val result = FriendsSender.send(
-                opened, item.file, transferId,
-                onPhase = { phase ->
-                    when (phase) {
-                        FriendSendPhase.Preparing -> board.status(id, FriendTransferStatus.PREPARING)
-                        FriendSendPhase.Waiting -> board.status(id, FriendTransferStatus.WAITING)
-                        is FriendSendPhase.Sending -> { board.status(id, FriendTransferStatus.ACTIVE); board.progress(id, phase.offset) }
-                        FriendSendPhase.Verifying -> board.status(id, FriendTransferStatus.VERIFYING)
-                    }
-                },
-                shouldCancel = { id in userCanceled },
-                batchId = batchId, onFailure = { reason = it }
-            ) { board.progress(id, it) }
-            println("FriendsHub: a send to ${link.friendKey.take(4)}... ended as $result${if (result == FriendSendResult.Failed) " ($reason)" else ""}")
-            end(when (result) { FriendSendResult.Done -> FriendTransferStatus.DONE; FriendSendResult.Refused -> FriendTransferStatus.REFUSED; FriendSendResult.Failed -> FriendTransferStatus.FAILED; FriendSendResult.Canceled -> FriendTransferStatus.CANCELED }, reason)
+            if (!item.file.exists()) board.status(id, FriendTransferStatus.PREPARING)
+            originals.whileExported(item.file) {
+                val opened = ensureEndpoint().open(link.friendKey, null)
+                stream = opened
+                streams[id] = opened
+                FriendsWire.writeRaw(opened, byteArrayOf(KIND_FILE.toByte()))
+                // The same file offered again gets the same id, so an interrupted send resumes.
+                val transferId = sha256Hex("${item.file.absolutePath}|${item.file.length()}|${item.file.lastModified()}".encodeToByteArray()).take(32)
+                val result = FriendsSender.send(
+                    opened, item.file, transferId,
+                    onPhase = { phase ->
+                        when (phase) {
+                            FriendSendPhase.Preparing -> board.status(id, FriendTransferStatus.PREPARING)
+                            FriendSendPhase.Waiting -> board.status(id, FriendTransferStatus.WAITING)
+                            is FriendSendPhase.Sending -> { board.status(id, FriendTransferStatus.ACTIVE); board.progress(id, phase.offset) }
+                            FriendSendPhase.Verifying -> board.status(id, FriendTransferStatus.VERIFYING)
+                        }
+                    },
+                    shouldCancel = { id in userCanceled },
+                    batchId = batchId, onFailure = { reason = it }
+                ) { board.progress(id, it) }
+                println("FriendsHub: a send to ${link.friendKey.take(4)}... ended as $result${if (result == FriendSendResult.Failed) " ($reason)" else ""}")
+                end(when (result) { FriendSendResult.Done -> FriendTransferStatus.DONE; FriendSendResult.Refused -> FriendTransferStatus.REFUSED; FriendSendResult.Failed -> FriendTransferStatus.FAILED; FriendSendResult.Canceled -> FriendTransferStatus.CANCELED }, reason)
+            }
         } catch (e: CancellationException) {
             board.status(id, FriendTransferStatus.CANCELED)
             throw e
@@ -481,7 +476,7 @@ object FriendsHub {
             stream?.abort()
             streams.remove(id)
             userCanceled.remove(id)
-            if (item.owned) deleteOwnedFriendFile(item.file)
+            if (item.owned) deleteOwnedFriendFile(item.file, originals)
         }
     }
 

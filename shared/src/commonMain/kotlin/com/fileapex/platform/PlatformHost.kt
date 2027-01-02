@@ -8,6 +8,9 @@ expect fun isDesktopHost(): Boolean
 /** True on macOS, where Command is the shortcut key. */
 expect fun isMacHost(): Boolean
 
+/** True on Windows desktop. */
+expect fun isWindowsHost(): Boolean
+
 /** 1000 where the host labels file and disk sizes in decimal MB. 1024 on Windows. */
 expect fun hostFileSizeBase(): Int
 

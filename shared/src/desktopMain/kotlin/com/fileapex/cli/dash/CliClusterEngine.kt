@@ -11,6 +11,7 @@ import com.fileapex.cli.ipc.CliRemoteFile
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.clipboard.ClipboardShareCoordinator
 import com.fileapex.domain.clipboard.ClipboardSharePolicy
+import com.fileapex.domain.companion.companionAmong
 import com.fileapex.domain.model.RemoteFileItem
 import com.fileapex.domain.presence.LanPresenceTiming
 import com.fileapex.domain.transfer.TransferActivityGuard
@@ -92,7 +93,7 @@ object CliClusterEngine {
                 mode = mode,
                 pairedDeviceIds = devices.map { it.deviceId },
                 selectedDeviceIds = targetIds,
-                companionDeviceId = settings.companion.deviceId.value
+                companionDeviceId = settings.companionAmong(devices.map { it.deviceId }).orEmpty()
             )
         }
 

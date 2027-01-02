@@ -8,8 +8,9 @@ class ApkUpdateVerdictTest {
         archivePackage: String? = "com.fileapex",
         archiveVersion: Long = 211,
         installedVersion: Long = 210,
-        signaturesMatch: Boolean? = true
-    ) = ApkUpdateVerdict.judge(archivePackage, "com.fileapex", archiveVersion, installedVersion, signaturesMatch)
+        signaturesMatch: Boolean? = true,
+        requiresWatch: Boolean = false
+    ) = ApkUpdateVerdict.judge(archivePackage, "com.fileapex", archiveVersion, installedVersion, signaturesMatch, requiresWatch)
 
     @Test
     fun newerBuildFromTheSameAppIsAccepted() {
@@ -28,5 +29,10 @@ class ApkUpdateVerdictTest {
     fun differentSignerAndOlderVersionAreRejected() {
         assertEquals(ApkUpdateVerdict.SIGNATURE_MISMATCH, judge(signaturesMatch = false))
         assertEquals(ApkUpdateVerdict.OLDER_VERSION, judge(archiveVersion = 209))
+    }
+
+    @Test
+    fun aWatchPackageIsRejectedEvenWithTheSameNameAndSigner() {
+        assertEquals(ApkUpdateVerdict.WATCH_PACKAGE, judge(requiresWatch = true))
     }
 }

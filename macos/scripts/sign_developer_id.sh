@@ -91,6 +91,15 @@ done <"$WORK/programs"
 ENTITLEMENTS="$APP/Contents/Resources/ExtensionEntitlements"
 "${SIGN[@]}" --entitlements "$ENTITLEMENTS/ShareExtension.entitlements" "$APP/Contents/PlugIns/FileApexShareExtension.appex"
 "${SIGN[@]}" --entitlements "$ENTITLEMENTS/BulletinShareExtension.entitlements" "$APP/Contents/PlugIns/FileApexBulletinShareExtension.appex"
+if [[ -d "$APP/Contents/PlugIns/FileApexFinderMenu.appex" ]]; then
+    "${SIGN[@]}" --entitlements "$ENTITLEMENTS/FinderMenuExtension.entitlements" "$APP/Contents/PlugIns/FileApexFinderMenu.appex"
+fi
+if [[ -d "$APP/Contents/PlugIns/FileApexIntentsExtension.appex" ]]; then
+    "${SIGN[@]}" --entitlements "$ENTITLEMENTS/IntentsExtension.entitlements" "$APP/Contents/PlugIns/FileApexIntentsExtension.appex"
+fi
+if [[ -d "$APP/Contents/PlugIns/FileApexWidgetExtension.appex" ]]; then
+    "${SIGN[@]}" --entitlements "$ENTITLEMENTS/WidgetExtension.entitlements" "$APP/Contents/PlugIns/FileApexWidgetExtension.appex"
+fi
 "${SIGN[@]}" --entitlements "$ROOT/composeApp/macos/FileApexHardened.entitlements" "$APP"
 
 /usr/bin/codesign --verify --deep --strict "$APP"

@@ -99,40 +99,42 @@ private fun UnreadBadge(label: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun NoteHeaderIcon(onOpenNotes: () -> Unit, painter: androidx.compose.ui.graphics.painter.Painter, modifier: Modifier) {
-    if (isFileApexTiledChrome()) {
-        Box(
-            modifier = modifier
-                .size(40.dp)
-                .clickable(onClick = onOpenNotes),
-            contentAlignment = Alignment.Center
-        ) {
-            JadedRaisedTile(tileSize = 28.dp) {
+    DesktopHoverTooltip(text = stringRes("bulletin_board")) {
+        if (isFileApexTiledChrome()) {
+            Box(
+                modifier = modifier
+                    .size(40.dp)
+                    .clickable(onClick = onOpenNotes),
+                contentAlignment = Alignment.Center
+            ) {
+                JadedRaisedTile(tileSize = 28.dp) {
+                    Image(
+                        painter = painter,
+                        contentDescription = stringRes("bulletin_board"),
+                        colorFilter = ColorFilter.tint(fileApexTileTint()),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        } else {
+            IconButton(
+                onClick = onOpenNotes,
+                modifier = modifier
+            ) {
+                val currentTheme = LocalAppTheme.current
+                val fluxTint = if (currentTheme.traits.fluxSurfaces) {
+                    ColorFilter.tint(FluxGlassPalette.headerIcon)
+                } else {
+                    null
+                }
+                val iconSize = if (currentTheme.traits.fluxSurfaces || isFileApexCleanModern()) 22.dp else 24.dp
                 Image(
                     painter = painter,
                     contentDescription = stringRes("bulletin_board"),
-                    colorFilter = ColorFilter.tint(fileApexTileTint()),
-                    modifier = Modifier.size(16.dp)
+                    colorFilter = fluxTint,
+                    modifier = Modifier.size(iconSize)
                 )
             }
-        }
-    } else {
-        IconButton(
-            onClick = onOpenNotes,
-            modifier = modifier
-        ) {
-            val currentTheme = LocalAppTheme.current
-            val fluxTint = if (currentTheme.traits.fluxSurfaces) {
-                ColorFilter.tint(FluxGlassPalette.headerIcon)
-            } else {
-                null
-            }
-            val iconSize = if (currentTheme.traits.fluxSurfaces || isFileApexCleanModern()) 22.dp else 24.dp
-            Image(
-                painter = painter,
-                contentDescription = stringRes("bulletin_board"),
-                colorFilter = fluxTint,
-                modifier = Modifier.size(iconSize)
-            )
         }
     }
 }

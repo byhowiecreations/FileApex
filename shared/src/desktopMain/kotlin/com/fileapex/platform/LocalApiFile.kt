@@ -16,9 +16,28 @@ import com.fileapex.util.cancellableCatching
 
 /** Writes `local-api.json` for the macOS extensions: written new, owner-only, then moved into place. */
 object LocalApiFile {
-    fun publish(payload: String) = publish(DesktopPlatformPaths.localApiFile(), payload)
+    private const val MAC_APP_GROUP_ID = "75R57SAG7F.group.com.fileapex"
 
-    internal fun publish(file: File, payload: String) {
+    fun publish(payload: String) {
+        val mirror = if (DesktopPlatformPaths.isMacOs()) {
+            val home = System.getProperty("user.home").orEmpty()
+            if (home.isNotBlank()) File(home, "Library/Group Containers/$MAC_APP_GROUP_ID/local-api.json") else null
+        } else {
+            null
+        }
+        publish(DesktopPlatformPaths.localApiFile(), payload, mirror = mirror)
+    }
+
+    internal fun publish(file: File, payload: String, mirror: File? = null) {
+        writeAtomicallyOwnerOnly(file, payload)
+        if (mirror != null) {
+            cancellableCatching("LocalApiFile publish mirror") {
+                writeAtomicallyOwnerOnly(mirror, payload)
+            }
+        }
+    }
+
+    private fun writeAtomicallyOwnerOnly(file: File, payload: String) {
         val dir = file.absoluteFile.parentFile.also { it.mkdirs() }
         if (cancellableCatching("LocalApiFile publish") { file.isFile && file.readText() == payload && ownerOnly(file) }.getOrDefault(false)) return
         val ownerOnly = privateAttribute(dir)

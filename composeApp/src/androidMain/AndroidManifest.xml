@@ -29,6 +29,9 @@
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
     <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
     <uses-permission
@@ -169,6 +172,15 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:taskAffinity="" />
+
+        <activity
+            android:name=".ClipboardImageCaptureActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|colorMode|keyboard|keyboardHidden|navigation|touchscreen|uiMode|fontScale"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:taskAffinity="" />
 
         <activity

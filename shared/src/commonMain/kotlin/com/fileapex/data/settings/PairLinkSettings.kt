@@ -33,6 +33,17 @@ class PairLinkSettings(private val store: SettingsKvStore) {
         store.putString(BaseAppSettings.KEY_SIMPLE_ACTIVE_DEVICE_ID, deviceId)
     }
 
+    private val shownDeviceFlow = MutableStateFlow(store.getString(KEY_SHOWN_DEVICE, ""))
+
+    /** The device Simple Home showed last, also when it picked it itself. Kept while Home is closed. */
+    val shownDeviceId: StateFlow<String> = shownDeviceFlow.asStateFlow()
+
+    fun setShownDeviceId(deviceId: String) {
+        if (deviceId.isEmpty() || deviceId == shownDeviceFlow.value) return
+        shownDeviceFlow.value = deviceId
+        store.putString(KEY_SHOWN_DEVICE, deviceId)
+    }
+
     fun setGrant(json: String) {
         grantFlow.value = json
         store.putString(KEY_GRANT, json)
@@ -46,12 +57,14 @@ class PairLinkSettings(private val store: SettingsKvStore) {
     fun clear() {
         chosenAtFlow.value = 0L
         activeDeviceFlow.value = ""
+        shownDeviceFlow.value = ""
         grantFlow.value = ""
         phoneClaimFlow.value = ""
     }
 
     private companion object {
         const val KEY_CHOSEN_AT = "simple_active_device_chosen_at"
+        const val KEY_SHOWN_DEVICE = "simple_shown_device_id"
         const val KEY_GRANT = "notification_companion_grant"
         const val KEY_PHONE_CLAIM = "phone_link_claim"
     }

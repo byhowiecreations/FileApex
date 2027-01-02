@@ -555,7 +555,7 @@ tasks.matching { it.name.startsWith("ksp") && it.name.contains("Desktop", ignore
 val themeGoldenDir = layout.projectDirectory.dir("src/desktopTest/resources/theme-goldens")
 val recordThemeGoldens = providers.gradleProperty("recordThemeGoldens").getOrElse("false")
 
-val runtimeJdkTestClasses = listOf("com.fileapex.security.tls.HybridTlsHandshakeTest", "com.fileapex.network.OlderIphoneLifecycleTest", "com.fileapex.platform.DesktopJvmFlagsTest")
+val runtimeJdkTestClasses = listOf("com.fileapex.security.tls.HybridTlsHandshakeTest", "com.fileapex.network.OlderIphoneLifecycleTest", "com.fileapex.platform.DesktopJvmFlagsTest", "com.fileapex.security.tls.GoDaemonInteropTest")
 
 // Desktop tests never see the settings or files of the FileApex installed on this machine. On macOS Preferences ignore
 // user.home, so they need their own store as well.
@@ -593,6 +593,9 @@ tasks.register<Test>("desktopHybridTlsTest") {
     doFirst { check(runtimeJdkHome.isNotEmpty()) { "Runtime JDK not found: install it at $runtimeJdkExpected or set FILEAPEX_RUNTIME_JDK" } }
     if (runtimeJdkHome.isNotEmpty()) executable = "$runtimeJdkHome/bin/java"
     runtimeJdkTestClasses.forEach { filter.includeTestsMatching(it) }
+    val macGo = File(System.getProperty("user.home"), "Library/FileApex-build/go/bin/go").takeIf { it.isFile }?.absolutePath
+    systemProperty("fileapex.test.go", System.getenv("FILEAPEX_GO") ?: macGo ?: "go")
+    inputs.files(fileTree("../native/tsnet") { include("**/*.go", "go.mod", "go.sum") }).withPropertyName("goDaemonSources")
     systemProperty("java.awt.headless", "true")
 }
 

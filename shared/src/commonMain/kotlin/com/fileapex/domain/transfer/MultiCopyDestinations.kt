@@ -1,6 +1,7 @@
 package com.fileapex.domain.transfer
 
 import com.fileapex.platform.UniqueFileNames
+import com.fileapex.platform.storableLocalPath
 import com.fileapex.util.PathUtils
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
@@ -16,11 +17,12 @@ internal object MultiCopyDestinations {
     ): List<MultiCopyDestination> = selectedDevices.map { option ->
         val preferred = preferredPath(source, option)
         if (option.isLocal) {
+            val safePreferred = storableLocalPath(preferred)
             SystemFileSystem.createDirectories(Path(option.destinationRoot))
             val target = if (source.isDirectory) {
-                preferred.also { SystemFileSystem.createDirectories(Path(it)) }
+                safePreferred.also { SystemFileSystem.createDirectories(Path(it)) }
             } else {
-                UniqueFileNames.resolve(preferred).also { resolved ->
+                UniqueFileNames.resolve(safePreferred).also { resolved ->
                     Path(resolved).parent?.let { SystemFileSystem.createDirectories(it) }
                 }
             }

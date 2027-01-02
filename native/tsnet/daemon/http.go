@@ -712,7 +712,15 @@ func (n *Node) resolvePath(requested string, allowRoot bool) (string, error) {
 		candidate = root
 	case filepath.IsAbs(requested):
 		candidate = filepath.Clean(requested)
+		if isWindowsFilesystem(root) {
+			if rel, err := filepath.Rel(root, candidate); err == nil && !strings.HasPrefix(rel, "..") && rel != "." {
+				candidate = filepath.Clean(filepath.Join(root, sanitizeWindowsRelativePath(rel)))
+			}
+		}
 	default:
+		if isWindowsFilesystem(root) {
+			requested = sanitizeWindowsRelativePath(requested)
+		}
 		candidate = filepath.Clean(filepath.Join(root, requested))
 	}
 	resolved, err := resolveExisting(candidate)

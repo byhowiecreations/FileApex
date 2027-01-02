@@ -1,6 +1,5 @@
 package com.fileapex.friends.transfer
 
-import com.fileapex.io.length
 import com.fileapex.concurrent.Lock
 import com.fileapex.concurrent.withLock
 import com.fileapex.network.TransferRuntime
@@ -41,14 +40,14 @@ class FriendSendLanes(
                 if (left <= 0) lanes.remove(friendKey) else lanes[friendKey] = left
                 return null
             }
-            if (item.file.length() >= largeBytes) largeInFlight += friendKey
+            if (item.sizeBytes >= largeBytes) largeInFlight += friendKey
             return item
         }
     }
 
     fun finished(friendKey: String, item: FriendsSendQueue.Item) {
         monitor.withLock {
-            if (item.file.length() >= largeBytes) largeInFlight -= friendKey
+            if (item.sizeBytes >= largeBytes) largeInFlight -= friendKey
         }
     }
 

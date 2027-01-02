@@ -8,6 +8,7 @@ import com.fileapex.cloud.currentPlatformLabel
 import com.fileapex.data.db.PairedDeviceEntity
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.di.FileApexServices
+import com.fileapex.domain.companion.companionAmong
 import com.fileapex.domain.peer.PeerPlatform
 import com.fileapex.domain.presence.RouteKind
 import com.fileapex.domain.presence.routeKindForHost
@@ -23,6 +24,7 @@ import com.fileapex.util.TimeUtils
 import com.fileapex.util.cancellableCatching
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -79,27 +81,10 @@ object ClipboardShareCoordinator {
         if (shouldWatchLocalClipboard()) {
             ClipboardChangeMonitor.start(::onLocalClipboardChanged)
         }
-        checkAndApplyAutoDefaultTarget()
         initJob?.cancel()
         initJob = scope.launch {
             delay(ClipboardSharePolicy.INIT_GUARD_MS)
             ClipboardPushDeduper.endInitialization()
-        }
-    }
-
-    fun checkAndApplyAutoDefaultTarget() {
-        val settings = FileApexServices.settings
-        if (settings.clipboard.targetConfigured.value) return
-        scope.launch {
-            // Docker backup nodes hold a pairing key for pin exchange only; they have no clipboard.
-            val paired = FileApexServices.deviceRepository.listDevices().filterNot { it.isDockerNode() }
-            val peers = paired.map {
-                ClipboardSharePolicy.PeerRef(
-                    deviceId = it.deviceId,
-                    isDesktop = com.fileapex.domain.peer.PeerPlatform.isDesktop(it.os, it.platform)
-                )
-            }
-            settings.applyAutoDefaultClipboardTarget(currentPlatformLabel() == "Android", peers)
         }
     }
 
@@ -111,12 +96,30 @@ object ClipboardShareCoordinator {
             val clipTs = PlatformClipboard.getSystemClipboardTimestamp()
             if (!ClipboardPushDeduper.shouldAllowAutomaticPush(trimmed, clipTs)) return@launch
             if (!FileApexServices.settings.clipboard.sharingEnabled.value) return@launch
-            if (FileApexServices.settings.clipboard.shareMode.value == ClipboardShareMode.UNSET) {
-                showClipboardToast(com.fileapex.i18n.AppI18n.t("choose_all_or_specific_toast"))
+            if (broadcastTargets(desktopPeersOnly = currentPlatformLabel() == "Android").isEmpty()) {
+                showClipboardToast(com.fileapex.i18n.AppI18n.t("clipboard_no_recipient"))
                 return@launch
             }
             showClipboardToast(com.fileapex.i18n.AppI18n.t("sending_clipboard"))
             captureAndBroadcast(trimmed, desktopPeersOnly = currentPlatformLabel() == "Android", sharedOnPurpose = false)
+        }
+    }
+
+    fun onLocalClipboardImage(bytes: ByteArray) {
+        if (!shouldWatchLocalClipboard()) return
+        val settings = FileApexServices.settings.clipboard
+        val payload = ClipboardImageEnvelope.encodeIfEnabled(bytes, enabled = settings.imagesEnabled.value) ?: return
+        scope.launch {
+            if (withContext(Dispatchers.IO) { PlatformClipboard.isSystemClipboardSensitive() }) return@launch
+            val dedupe = ClipboardImageEnvelope.dedupeKeyForPayload(payload)
+            if (!ClipboardPushDeduper.shouldAllowAutomaticPush(dedupe, PlatformClipboard.getSystemClipboardTimestamp())) return@launch
+            if (!settings.sharingEnabled.value || !settings.imagesEnabled.value) return@launch
+            if (broadcastTargets(desktopPeersOnly = currentPlatformLabel() == "Android").isEmpty()) {
+                showClipboardToast(com.fileapex.i18n.AppI18n.t("clipboard_no_recipient"))
+                return@launch
+            }
+            showClipboardToast(com.fileapex.i18n.AppI18n.t("sending_clipboard"))
+            captureAndBroadcast(payload, desktopPeersOnly = currentPlatformLabel() == "Android", sharedOnPurpose = false)
         }
     }
 
@@ -168,7 +171,6 @@ object ClipboardShareCoordinator {
         if (currentPlatformLabel() != "Android" &&
             !FileApexServices.settings.clipboard.autoSendEnabled.value
         ) return
-        if (FileApexServices.settings.clipboard.shareMode.value == ClipboardShareMode.UNSET) return
         val text = ClipboardImageEnvelope.preparedAutomaticText(PlatformClipboard.getSystemClipboardText()) ?: return
         scope.launch {
             if (SensitiveClipPolicy.blocksAutomaticSend(text, PlatformClipboard::isSystemClipboardSensitive)) return@launch
@@ -183,13 +185,9 @@ object ClipboardShareCoordinator {
     }
 
     suspend fun pushCurrentClipboardNow(prefetchedText: String? = null): String {
-        checkAndApplyAutoDefaultTarget()
         val settings = FileApexServices.settings
         if (!settings.clipboard.sharingEnabled.value) {
             return com.fileapex.i18n.AppI18n.t("clipboard_sharing_off")
-        }
-        if (settings.clipboard.shareMode.value == ClipboardShareMode.UNSET) {
-            return com.fileapex.i18n.AppI18n.t("choose_devices_first")
         }
         val raw = prefetchedText?.trim()?.takeIf { it.isNotBlank() }
             ?: withContext(Dispatchers.Main.immediate) {
@@ -365,23 +363,24 @@ object ClipboardShareCoordinator {
         }
     }
 
+    private suspend fun broadcastTargets(desktopPeersOnly: Boolean): Set<String> {
+        val settings = FileApexServices.settings
+        // Docker backup nodes hold a pairing key for pin exchange only; they have no clipboard.
+        val paired = FileApexServices.deviceRepository.listDevices().filterNot { it.isDockerNode() }
+        return ClipboardSharePolicy.resolveBroadcastTargets(
+            mode = settings.clipboard.shareMode.value,
+            peers = paired.map {
+                ClipboardSharePolicy.PeerRef(deviceId = it.deviceId, isDesktop = PeerPlatform.isDesktop(it.os, it.platform))
+            },
+            selectedDeviceIds = settings.clipboard.targetDeviceIds.value,
+            desktopPeersOnly = desktopPeersOnly,
+            companionDeviceId = settings.companionAmong(paired.map { it.deviceId }).orEmpty()
+        )
+    }
+
     private suspend fun captureAndBroadcast(text: String, desktopPeersOnly: Boolean, sharedOnPurpose: Boolean): Pair<Boolean, String?> {
         val hasTargets = mutex.withLock {
-            val settings = FileApexServices.settings
-            // Docker backup nodes hold a pairing key for pin exchange only; they have no clipboard.
-            val paired = FileApexServices.deviceRepository.listDevices().filterNot { it.isDockerNode() }
-            val targets = ClipboardSharePolicy.resolveBroadcastTargets(
-                mode = settings.clipboard.shareMode.value,
-                peers = paired.map {
-                    ClipboardSharePolicy.PeerRef(
-                        deviceId = it.deviceId,
-                        isDesktop = PeerPlatform.isDesktop(it.os, it.platform)
-                    )
-                },
-                selectedDeviceIds = settings.clipboard.targetDeviceIds.value,
-                desktopPeersOnly = desktopPeersOnly,
-                companionDeviceId = settings.companion.deviceId.value
-            )
+            val targets = broadcastTargets(desktopPeersOnly)
             if (targets.isEmpty()) {
                 pending = null
                 false

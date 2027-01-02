@@ -11,9 +11,11 @@ import com.sun.jna.ptr.PointerByReference
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -24,11 +26,12 @@ import java.net.URI
 import java.net.URL
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 
 /**
- * Talks to a real Go daemon started by `TestInteropHold` (see native/tsnet/daemon/interop_test.go) on
- * 127.0.0.1:18080/18081. Skipped unless FA_GO_INTEROP=1, and needs JDK 27: the daemon
- * only accepts post-quantum handshakes. The peer keys are the fixed test vector.
+ * Talks to a real Go daemon, which it starts itself through `TestInteropHold` (see native/tsnet/daemon/interop_test.go) on
+ * 127.0.0.1:18080/18081. Runs in `desktopHybridTlsTest` because the daemon only accepts post-quantum handshakes, which need
+ * JDK 27. Skipped only where Go is not installed. The peer keys are the fixed test vector.
  */
 class GoDaemonInteropTest {
     @get:Rule
@@ -46,11 +49,40 @@ class GoDaemonInteropTest {
         fun fileapex_lan_http_free(ptr: Pointer?)
     }
 
+    private var daemon: Process? = null
+
+    @Before
+    fun startDaemon() {
+        val go = System.getProperty("fileapex.test.go") ?: "go"
+        assumeTrue("Go is not installed", runCatching { ProcessBuilder(go, "version").start().waitFor() == 0 }.getOrDefault(false))
+        assertTrue("port 18080 is taken by another program", runCatching { Socket("127.0.0.1", 18080).close() }.isFailure)
+        val log = temp.newFile("daemon.log")
+        val process = ProcessBuilder(go, "test", "./daemon", "-run", "TestInteropHold", "-count=1")
+            .directory(File("../native/tsnet")).redirectErrorStream(true).redirectOutput(log)
+            .apply { environment() += mapOf("FA_INTEROP_PEER_ID" to me, "FA_INTEROP_PEER_PUB" to aPubB64, "FA_INTEROP_HOLD_SECONDS" to "120") }
+            .start()
+        daemon = process
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180)
+        while (runCatching { getText("http://127.0.0.1:18080/api/v1/identity") }.isFailure) {
+            assertTrue("the Go daemon ended: ${log.readText()}", process.isAlive)
+            assertTrue("the Go daemon did not answer: ${log.readText()}", System.nanoTime() < deadline)
+            Thread.sleep(100)
+        }
+    }
+
+    /** `go test` runs the daemon as a child, which would outlive it. */
+    @After
+    fun stopDaemon() {
+        val process = daemon ?: return
+        val all = process.descendants().toList() + process.toHandle()
+        all.forEach { it.destroyForcibly() }
+        all.forEach { it.onExit().get(10, TimeUnit.SECONDS) }
+    }
+
     private fun getText(url: String): String = URI(url).toURL().openStream().readBytes().decodeToString()
 
     @Test
     fun announceThenUseTlsAgainstTheGoDaemon() {
-        assumeTrue(System.getenv("FA_GO_INTEROP") == "1")
         val identity = json.parseToJsonElement(getText("http://127.0.0.1:18080/api/v1/identity")).jsonObject
         val goId = identity["deviceId"]!!.jsonPrimitive.content
         val goPub = identity["publicKey"]!!.jsonPrimitive.content

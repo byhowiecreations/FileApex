@@ -1,5 +1,6 @@
 package com.fileapex.ui.notes
 
+import com.fileapex.data.bulletin.notesAttachmentIsImage
 import com.fileapex.ui.explorer.ContextMenuAnchor
 import com.fileapex.data.bulletin.BulletinSenderPolicy
 import com.fileapex.ui.explorer.trackContextMenuAnchor
@@ -45,7 +46,6 @@ import com.fileapex.i18n.stringRes
 import com.fileapex.platform.usesDesktopFileSelection
 import com.fileapex.ui.BulletinBubbleContainer
 import com.fileapex.ui.NoteLinkText
-import com.fileapex.ui.notesAttachmentIsImage
 import com.fileapex.ui.theme.fileApexAccent
 import com.fileapex.util.TimeUtils
 
@@ -61,6 +61,7 @@ internal fun NoteBubbleItem(
     highlighted: Boolean = false,
     assembling: Boolean,
     thumbnail: ImageBitmap?,
+    setThumbnails: List<ImageBitmap?> = emptyList(),
     isDownloadingAttachment: Boolean = false,
     footerLabel: String? = null,
     gesturesEnabled: Boolean = true,
@@ -72,6 +73,7 @@ internal fun NoteBubbleItem(
     onLockClick: () -> Unit,
     checklist: ChecklistActions? = null,
     onOpenAttachment: () -> Unit,
+    onOpenSetFile: (Int) -> Unit = {},
     onHashtagClick: ((String) -> Unit)? = null
 ) {
     val isMine = item.isMine
@@ -100,7 +102,7 @@ internal fun NoteBubbleItem(
                 modifier = Modifier.align(Alignment.CenterEnd)
             )
         }
-        val copyableImagePath = item.attachmentLocalPath.takeIf { desktop && notesAttachmentIsImage(text.attachmentName) && !it.isNullOrBlank() }
+        val copyableImagePath = item.attachmentLocalPath.takeIf { desktop && item.setFiles.isEmpty() && notesAttachmentIsImage(text.attachmentName) && !it.isNullOrBlank() }
         NoteContextMenu(
             expanded = menuOpen,
             actions = NoteMenuActions.forNote(text.hasCopyable, item.attachmentPinned, copyableImagePath != null),
@@ -171,7 +173,15 @@ internal fun NoteBubbleItem(
                             gesturesEnabled = gesturesEnabled,
                             onHashtagClick = onHashtagClick
                         )
-                        text.attachmentName?.let { name ->
+                        if (item.setFiles.isNotEmpty()) {
+                            NoteSetFan(
+                                row = item,
+                                thumbnails = setThumbnails,
+                                enabled = gesturesEnabled,
+                                textColor = colors.text,
+                                onOpen = { index -> onCloseAnyReveal(); onOpenSetFile(index) }
+                            )
+                        } else text.attachmentName?.let { name ->
                             NoteBubbleAttachment(
                                 attachmentName = name,
                                 thumbnail = thumbnail,

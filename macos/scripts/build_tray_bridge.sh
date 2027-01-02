@@ -21,6 +21,8 @@ mkdir -p "$OUT"
 SWIFT_SOURCES=(
   "$TRAY/FileApexTrayBridge.swift"
   "$TRAY/MacApplicationLifecycle.swift"
+  "$TRAY/MacServicesProvider.swift"
+  "$TRAY/MacSmAppService.swift"
   "$TRAY/SystemQuitReason.swift"
   "$TRAY/MacTrayManager.swift"
   "$TRAY/TrayMenuView.swift"
@@ -55,6 +57,7 @@ compile_arch() {
     -framework UniformTypeIdentifiers \
     -framework Network \
     -framework UserNotifications \
+    -framework ServiceManagement \
     -Xlinker -install_name \
     -Xlinker @executable_path/../Frameworks/libFileApexTray.dylib
 }

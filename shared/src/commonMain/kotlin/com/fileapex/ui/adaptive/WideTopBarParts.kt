@@ -2,6 +2,7 @@ package com.fileapex.ui.adaptive
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import com.fileapex.ui.DesktopHoverTooltip
 import com.fileapex.ui.SelectHeaderButton
 import com.fileapex.ui.tools.FavoritesHeaderButton
 import com.fileapex.ui.tools.ToolsHeaderButton
@@ -134,6 +135,7 @@ internal fun RowScope.ExplorerHeaderCommandButtons(commands: ExplorerHeaderComma
 
 @Composable
 internal fun RowScope.RefreshExplorerButton(onRefreshExplorer: () -> Unit, isExplorerRefreshing: Boolean, headerIconTint: Color) {
+    DesktopHoverTooltip(text = stringRes("refresh")) {
         if (isFileApexTiledChrome()) {
             Box(
                 modifier = Modifier
@@ -179,6 +181,7 @@ internal fun RowScope.RefreshExplorerButton(onRefreshExplorer: () -> Unit, isExp
                 }
             }
         }
+    }
 }
 
 /** Themes whose wide header leaves out the "Paired Devices" caption so the alert line has room. */

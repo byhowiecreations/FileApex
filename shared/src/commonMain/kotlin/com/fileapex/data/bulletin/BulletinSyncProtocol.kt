@@ -16,7 +16,14 @@ data class BulletinFileMetadata(
     val previewBase64: String? = null,
     /** The iPhone Photos item an own post streams from; kept only on the device that posted it and never sent. Left out when unset, so other posts encode as before. */
     @EncodeDefault(EncodeDefault.Mode.NEVER)
-    val photosAssetId: String? = null
+    val photosAssetId: String? = null,
+    /** Files posted together (see [BulletinFileSets]). Left out for a single file, so it encodes as before. */
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val setId: String? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val setIndex: Int? = null,
+    @EncodeDefault(EncodeDefault.Mode.NEVER)
+    val setCount: Int? = null
 )
 
 @Serializable

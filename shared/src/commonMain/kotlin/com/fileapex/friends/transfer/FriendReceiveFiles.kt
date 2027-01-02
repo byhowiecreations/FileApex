@@ -59,6 +59,7 @@ internal object FriendReceiveFiles {
     fun publish(part: File, name: String): File = publication.withLock {
         val directory = part.absoluteFile.parentFile ?: throw IOException("Friend partial file has no directory")
         val target = File(UniqueFileNames.resolveInDirectory(directory.absolutePath, FriendsWire.safeName(name)))
+        com.fileapex.platform.markReceivedFromInternet(part)
         moveFile(part, target, replaceExisting = false, atomic = true)
         target
     }

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.fileapex.data.note.files
 import com.fileapex.di.FileApexServices
 import com.fileapex.i18n.AppI18n
 import com.fileapex.i18n.stringRes
@@ -151,7 +152,8 @@ internal fun ColumnScope.NotesListSection(notes: NotesScope) {
                                 highlighted = highlightedNoteId == row.note.noteId,
                                 assembling = false,
                                 thumbnail = bubbleThumbs[row.note.noteId],
-                                isDownloadingAttachment = row.note.noteId in downloadingAttachmentIds,
+                                setThumbnails = row.note.setFiles.take(NOTE_SET_SHOWN).map { bubbleThumbs[it.noteId] },
+                                isDownloadingAttachment = row.note.files.any { it.noteId in downloadingAttachmentIds },
                                 style = bulletinBoardStyle,
                                 onBubblePositioned = { coords ->
                                     overlayCoords?.let { overlay ->
@@ -183,6 +185,7 @@ internal fun ColumnScope.NotesListSection(notes: NotesScope) {
                                         !row.note.attachmentPinned
                                     )
                                 },
+                                onOpenSetFile = { index -> openFileId = row.note.setFiles.getOrNull(index)?.noteId },
                                 onOpenAttachment = {
                                     val name = row.note.attachmentFileName.orEmpty()
                                     scope.launch {
@@ -213,6 +216,7 @@ internal fun ColumnScope.NotesListSection(notes: NotesScope) {
 @Composable
 internal fun NotesScope.NotesAttachmentChip() {
     with(frame) { with(live) {
+        if (pendingFiles.isNotEmpty()) PendingFilesChip(pendingFiles, postingFiles, subTextColor) { pendingFiles = emptyList() }
         val chipName = pendingAttachmentName ?: departingChipName
         if (chipName != null) {
             val chipPreview = attachedPreview ?: departingChipPreview

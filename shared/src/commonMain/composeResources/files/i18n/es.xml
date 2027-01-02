@@ -68,7 +68,11 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="themes">Temas</string>
     <string name="notifications">Notificaciones</string>
     <string name="companion_device">Dispositivo compañero</string>
-    <string name="companion_device_subtitle">Lo usan el gesto de lanzar para enviar y el portapapeles cuando no hay dispositivos elegidos.</string>
+    <string name="companion_device_subtitle">Lo usan el gesto de lanzar para enviar y el portapapeles, salvo que elijas otros dispositivos.</string>
+    <string name="clipboard_companion_subtitle">Tu dispositivo compañero recibe lo que copias.</string>
+    <string name="clipboard_to_companion">Ahora %1$s. Cambia con tu dispositivo compañero.</string>
+    <string name="clipboard_companion_none">Ningún dispositivo compañero puede recibirlo. Elige uno en Dispositivo compañero.</string>
+    <string name="clipboard_no_recipient">No hay a quién enviar el portapapeles. Elige un dispositivo en Ajustes.</string>
     <string name="companion_follows_simple_home">Sigue al dispositivo de Inicio simple</string>
     <string name="flick_no_companion">Elige un dispositivo compañero en Ajustes para lanzar archivos.</string>
     <string name="flick_sending_to">Enviando a %1$s...</string>
@@ -254,7 +258,6 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="automatically_send">Enviar automáticamente</string>
     <string name="automatically_send_subtitle">Enviar automáticamente el portapapeles a la selección de abajo</string>
     <string name="share_clipboard_with">Compartir portapapeles con:</string>
-    <string name="choose_all_or_specific">Elige Todos los dispositivos o Dispositivos específicos. No se envía nada hasta que elijas.</string>
     <string name="broadcast_clipboard_wifi">Enviar el portapapeles a los dispositivos emparejados en la misma Wi‑Fi.</string>
     <string name="only_checked_devices">Solo los dispositivos que marques abajo.</string>
     <string name="no_paired_devices">Aún no hay dispositivos emparejados.</string>
@@ -381,7 +384,6 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="drive_relay_limit_file">Este archivo ocupa %1$s. Google Drive Relay está limitado a %2$s por archivo o grupo.</string>
     <string name="drive_relay_limit_group">Este envío ocupa %1$s. Google Drive Relay está limitado a %2$s por archivo o grupo.</string>
     <string name="already_sent">Ya enviado</string>
-    <string name="choose_all_or_specific_toast">Elige Todos o Específicos en Ajustes de portapapeles</string>
     <string name="open_fileapex_send_clipboard">Abre FileApex y toca Enviar portapapeles</string>
     <string name="fileapex_still_starting">FileApex aún se está iniciando…</string>
     <string name="notes">Notas</string>
@@ -531,7 +533,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="icon_style_flux">Flux</string>
     <string name="icon_style_freestyle">Estilo Libre</string>
     <string name="icon_pack">Paquete de iconos</string>
-    <string name="kinetic_style">Estilo</string>
+    <string name="kinetic_style">Fondos</string>
     <string name="kinetic_style_space">Espacio</string>
     <string name="kinetic_style_jaded_steel">Acero jade</string>
     <string name="freestyle_onboarding_hint">Modo edición: Arrastra elementos para reposicionar. Reordena opciones de menú con controles de arrastre.</string>
@@ -995,6 +997,7 @@ Toca el hub central (+) para emparejar</string>
     <string name="remove_failed">Error al eliminar</string>
     <string name="cannot_send_to_self">No se puede enviar a este dispositivo: suéltalo sobre un par emparejado</string>
     <string name="drop_files_or_folders">Suelta uno o más archivos o carpetas</string>
+    <string name="picked_files_unavailable">No se encontró %1$s, así que no se envió.</string>
     <string name="device_no_longer_paired">El dispositivo ya no está emparejado</string>
     <string name="sending_to_device">Enviando a %1$s…</string>
     <string name="send_failed">Error al enviar</string>
@@ -1109,6 +1112,10 @@ Toca el hub central (+) para emparejar</string>
     <string name="tray_multi_select_tip">Haz clic en un dispositivo para enviarle archivos. Mantén Ctrl (Comando en Mac) y haz clic para seleccionar varios, y luego pulsa el botón Enviar.</string>
     <string name="tray_icon_friend">Amigo (solo puede enviar y recibir archivos)</string>
     <string name="drag_drop_files_here">Arrastra y suelta archivos aquí</string>
+    <string name="drop_files_rail_tip">Suelta aquí archivos para tenerlos a mano y luego enviarlos o arrastrarlos fuera</string>
+    <string name="drop_transfer_running">Enviando %1$s de %2$s a %3$s</string>
+    <string name="drop_transfer_done">Se envió %1$s a %2$s</string>
+    <string name="drop_transfer_failed">No se pudo enviar %1$s</string>
     <string name="drop_files">Soltar archivos</string>
     <string name="drop_files_first">Suelta uno o más archivos primero</string>
     <string name="unpin_to_close">Desanclar para cerrar la ventana</string>
@@ -1211,6 +1218,7 @@ Toca el hub central (+) para emparejar</string>
     <string name="update_allow_unknown_apps">Permite Instalar apps desconocidas para FileApex en Ajustes → Buscar actualizaciones y vuelve a intentarlo.</string>
     <string name="update_invalid_package">No se pudo verificar la actualización descargada. Inténtalo de nuevo.</string>
     <string name="update_wrong_package">La actualización es de otra aplicación y no se instaló.</string>
+    <string name="update_watch_package">La actualización es para un reloj y no se instaló.</string>
     <string name="update_signature_mismatch">La actualización está firmada con otra clave distinta a la de esta aplicación y no se instaló.</string>
     <string name="update_older_version">La actualización es anterior a la versión instalada y no se instaló.</string>
     <string name="update_mac_only">La actualización automática de escritorio solo está disponible en macOS.</string>
@@ -1422,6 +1430,7 @@ Toca el hub central (+) para emparejar</string>
     <string name="queued_sending_background">Enviando a %1$s</string>
     <string name="queued_source_changed">%1$s cambió después de ponerse en cola, así que no se envió. Reintenta para enviar la versión actual.</string>
     <string name="queued_source_missing">No se encontró %1$s, así que no se envió. Reintenta cuando el archivo vuelva o quítalo de la cola.</string>
+    <string name="queued_photo_unavailable">No se pudo leer %1$s de la fototeca, así que no se envió. Reintenta o quítalo de la cola.</string>
     <string name="drive_encrypt">Cifrar archivos</string>
     <string name="drive_encrypt_off">Desactivado. Los archivos llegan a Drive tal cual, así que también puedes descargarlos allí.</string>
     <string name="drive_encrypt_on">Activado. Los archivos se cifran antes de subirse y solo tus dispositivos vinculados pueden abrirlos. Los nombres siguen visibles.</string>
@@ -1477,6 +1486,31 @@ Toca el hub central (+) para emparejar</string>
     <string name="storage_age_90d">90 días</string>
     <string name="storage_age_1y">1 año</string>
     <string name="storage_tap_to_scan">Toca para analizar</string>
+    <string name="storage_app_caches">Caché de apps</string>
+    <string name="storage_app_caches_usage_prompt">Concede acceso de uso para ver qué apps tienen las cachés más grandes.</string>
+    <string name="storage_app_caches_restricted_hint">Si Android muestra "Se denegó el acceso a la app": toca Abrir información de la app, pulsa el menú ⋮ (arriba a la derecha), elige Permitir ajustes restringidos y vuelve para conceder acceso de uso.</string>
+    <string name="storage_app_caches_grant_usage">Conceder acceso de uso</string>
+    <string name="storage_app_caches_clear_all">Borrar todas las cachés</string>
+    <string name="storage_app_caches_tap_hint">Toca una app para abrir sus ajustes de almacenamiento.</string>
+    <string name="storage_app_caches_tap_hint_desktop">Toca un elemento para abrir su carpeta de caché.</string>
+    <string name="storage_app_caches_clear_selected">Borrar seleccionados</string>
+    <string name="storage_app_caches_auto_hint">Limpieza automática opcional:</string>
+    <string name="storage_app_caches_accessibility">Accesibilidad</string>
+    <string name="storage_app_caches_clear_shizuku">Borrar con Shizuku</string>
+    <string name="storage_app_caches_clear_accessibility">Borrado automático</string>
+    <string name="storage_app_caches_clearing_progress">Borrando %1$d de %2$d: %3$s</string>
+    <string name="storage_app_caches_filter_all">Todas</string>
+    <string name="storage_app_caches_filter_50m">&gt; 50 MB</string>
+    <string name="storage_app_caches_filter_100m">&gt; 100 MB</string>
+    <string name="storage_app_caches_select_large">Seleccionar &gt; 100 MB</string>
+    <string name="storage_app_caches_running">Activa</string>
+    <string name="storage_app_caches_kept">Fijada</string>
+    <string name="storage_app_caches_keep">Fijar para omitir al limpiar</string>
+    <string name="storage_app_caches_unkeep">Quitar fijación</string>
+    <string name="storage_app_caches_freed_summary">Liberados %1$s en %2$d apps</string>
+    <string name="storage_app_caches_cleared_count">Borradas %1$d de %2$d apps</string>
+    <string name="storage_app_caches_skipped_files">%1$d archivos en uso omitidos</string>
+    <string name="storage_app_caches_skipped_apps">%1$d omitidas. Toca una app para abrir sus ajustes:</string>
     <string name="move_action">Mover</string>
     <string name="move_to_title">Mover %1$s a…</string>
     <string name="move_here">Mover aquí</string>
@@ -1816,6 +1850,7 @@ Toca el hub central (+) para emparejar</string>
     <string name="friends_send_file">Enviar archivo</string>
     <string name="friends_send_dropped_no_friend">No se envió nada: ese amigo ya no está en tu lista.</string>
     <string name="friends_send_dropped_nothing">No se envió nada: no se eligió ningún archivo.</string>
+    <string name="friends_send_dropped_photo_unavailable">Algunas fotos no se enviaron porque no se pudieron leer de la fototeca.</string>
     <string name="friends_send_dropped_not_file">Algunos elementos elegidos no son archivos y se omitieron.</string>
     <string name="friends_rename">Renombrar</string>
     <string name="friends_block">Bloquear</string>
@@ -2194,5 +2229,20 @@ Toca el hub central (+) para emparejar</string>
     <string name="iphone_notifications_off_desc">Activa Permitir notificaciones para FileApex en Ajustes. Hasta entonces no se te avisa cuando un archivo está esperando con FileApex cerrado.</string>
     <string name="system_notifications_off_title">macOS no muestra las notificaciones de FileApex</string>
     <string name="system_notifications_off_desc">Activa Permitir notificaciones para FileApex en Ajustes del Sistema, Notificaciones.</string>
+    <plurals name="bulletin_set_photos">
+        <item quantity="one">%1$s foto</item>
+        <item quantity="other">%1$s fotos</item>
+    </plurals>
+    <plurals name="bulletin_set_files">
+        <item quantity="one">%1$s archivo</item>
+        <item quantity="other">%1$s archivos</item>
+    </plurals>
+    <string name="bulletin_too_many_files">Puedes publicar hasta %1$s archivos a la vez. No se publicó nada.</string>
+    <string name="bulletin_file_unreadable">%1$s es una carpeta o no se puede leer, así que no se publicó nada.</string>
+    <string name="delete_set_title">¿Eliminar %1$s?</string>
+    <string name="delete_set_scope">¿Eliminarlos todos solo de este dispositivo o de todos los dispositivos vinculados?</string>
+    <string name="also_remove_remote_set">¿Eliminar también estos archivos del almacenamiento de los otros dispositivos?</string>
+    <string name="remote_delete_prompt_set">Otro dispositivo pidió eliminar %1$s y quitar las copias de este dispositivo. Elige si FileApex debe eliminar del almacenamiento local los archivos compartidos del tablón cuando se solicite. Esta opción se guarda y no se volverá a preguntar.</string>
+    <string name="open_file_set">Abrir %1$s</string>
 </resources>
 

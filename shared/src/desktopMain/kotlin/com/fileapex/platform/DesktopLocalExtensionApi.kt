@@ -1,14 +1,19 @@
 package com.fileapex.platform
 
+import com.fileapex.data.bulletin.BulletinFileSets
+import com.fileapex.data.bulletin.BulletinPostFile
+import com.fileapex.data.bulletin.toNoteRecord
 import com.fileapex.di.FileApexServices
 import com.fileapex.friends.FriendShareTarget
 import com.fileapex.friends.FriendsHub
 import com.fileapex.i18n.AppI18n
+import com.fileapex.network.LocalBulletinItem
 import com.fileapex.network.LocalExtensionApi
 import com.fileapex.network.LocalShareDevice
 import com.fileapex.network.LocalShareResult
 import com.fileapex.util.cancellableCatching
 import java.io.File
+import kotlinx.coroutines.flow.first
 
 internal data class ShareRow(val deviceId: String, val deviceName: String, val isRemoved: Boolean, val ready: Boolean)
 
@@ -21,11 +26,13 @@ internal data class SendOutcome(val sent: Boolean, val queued: Boolean, val mess
 internal class DesktopLocalExtensionApi(
     private val devices: suspend () -> List<ShareRow>,
     private val sendOrQueue: suspend (paths: List<String>, deviceIds: List<String>) -> SendOutcome,
-    private val postFile: suspend (path: String, caption: String) -> Unit,
+    private val postFiles: suspend (paths: List<String>, caption: String) -> Unit,
     private val postText: suspend (String) -> Unit,
     private val text: (String) -> String,
     private val friends: suspend () -> List<FriendShareTarget>,
-    private val sendFriendPaths: suspend (paths: List<String>, friendKey: String) -> Boolean
+    private val sendFriendPaths: suspend (paths: List<String>, friendKey: String) -> Boolean,
+    private val sendClipboardToDevice: suspend (deviceId: String) -> LocalShareResult = { LocalShareResult(false, "unsupported") },
+    private val loadRecentBulletin: suspend (limit: Int) -> List<LocalBulletinItem> = { emptyList() }
 ) : LocalExtensionApi {
     override suspend fun devices(): List<LocalShareDevice> =
         devices.invoke().filter { !it.isRemoved }.map { LocalShareDevice(it.deviceId, it.deviceName, it.ready) } +
@@ -55,12 +62,20 @@ internal class DesktopLocalExtensionApi(
 
     override suspend fun postBulletin(text: String, paths: List<String>): LocalShareResult =
         cancellableCatching("DesktopLocalExtensionApi postBulletin") {
-            val path = paths.firstOrNull { it.isNotBlank() }
-            if (path != null) postFile(path, text) else postText(text)
+            val files = paths.filter { it.isNotBlank() }
+            if (files.isNotEmpty()) postFiles(files, text) else postText(text)
         }.fold(
             onSuccess = { LocalShareResult(true, text("posted_to_bulletin")) },
             onFailure = { LocalShareResult(false, it.message ?: text("could_not_post_bulletin")) }
         )
+
+    override suspend fun sendClipboard(deviceId: String): LocalShareResult =
+        cancellableCatching("DesktopLocalExtensionApi sendClipboard") { sendClipboardToDevice(deviceId) }
+            .getOrElse { LocalShareResult(false, it.message ?: text("send_failed")) }
+
+    override suspend fun recentBulletin(limit: Int): List<LocalBulletinItem> =
+        cancellableCatching("DesktopLocalExtensionApi recentBulletin") { loadRecentBulletin(limit) }
+            .getOrDefault(emptyList())
 
     companion object {
         fun live(): DesktopLocalExtensionApi = DesktopLocalExtensionApi(
@@ -74,13 +89,29 @@ internal class DesktopLocalExtensionApi(
                 val outcome = FileApexServices.transferQueue.sendLocalPathsOrQueue(absolutePaths = paths, deviceIds = ids)
                 SendOutcome(sent = outcome.batch?.allFailed == false, queued = outcome.hadQueue, message = outcome.message)
             },
-            postFile = { path, caption ->
-                FileApexServices.bulletinSyncEngine.ingestSharedFile(path, File(path).name, File(path).length(), caption)
+            postFiles = { paths, caption ->
+                FileApexServices.bulletinSyncEngine.ingestSharedFiles(paths.map { BulletinPostFile(it, File(it).name) }, caption)
             },
             postText = { FileApexServices.bulletinSyncEngine.ingestSharedText(it) },
             text = { AppI18n.t(it) },
             friends = { FriendsHub.shareTargets(Int.MAX_VALUE) },
-            sendFriendPaths = { paths, key -> key in FriendsHub.enqueueShared(listOf(key), paths.map(::File)) }
+            sendFriendPaths = { paths, key -> key in FriendsHub.enqueueShared(listOf(key), paths.map(::File)) },
+            sendClipboardToDevice = { deviceId ->
+                val result = sendTrayClipboard(listOf(deviceId))
+                LocalShareResult(!result.isError, result.text, if (!result.isError) listOf(deviceId) else emptyList())
+            },
+            loadRecentBulletin = { limit ->
+                val repo = FileApexServices.bulletinBoardRepository
+                BulletinFileSets.rows(repo.messages.first().map { it.toNoteRecord() }).takeLast(limit).asReversed().map { row ->
+                    LocalBulletinItem(
+                        id = row.noteId,
+                        text = row.content,
+                        senderName = row.sourceDeviceName,
+                        createdEpochMs = row.epochMs,
+                        fileName = if (row.setFiles.isEmpty()) row.attachmentFileName else BulletinFileSets.label(row)
+                    )
+                }
+            }
         )
     }
 }

@@ -119,7 +119,12 @@ private fun migrateIdentityIfNeeded(loadedFrom: File) {
 private fun persistProps(props: Properties) = synchronized(identityFileLock) {
     DesktopPlatformPaths.applicationSupportDirectory()
     val target = identityFile().toPath()
-    val temp = target.resolveSibling(target.fileName.toString() + ".tmp")
-    java.nio.file.Files.newOutputStream(temp).use { props.store(it, "FileApex identity") }
-    java.nio.file.Files.move(temp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+    // A name of its own: the lock covers this process only, and another one may be saving at the same moment.
+    val temp = java.nio.file.Files.createTempFile(target.parent, target.fileName.toString(), ".tmp")
+    try {
+        java.nio.file.Files.newOutputStream(temp).use { props.store(it, "FileApex identity") }
+        java.nio.file.Files.move(temp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+    } finally {
+        java.nio.file.Files.deleteIfExists(temp)
+    }
 }

@@ -3,6 +3,7 @@ package com.fileapex.drop
 import com.fileapex.data.files.TestPhotos
 import com.fileapex.friends.transfer.FriendsWire
 import com.fileapex.iroh.IrohStream
+import com.fileapex.platform.LibraryOriginals
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -69,8 +70,9 @@ class GuestDropServiceTest {
         drops: GuestDrops = GuestDrops(now = { clock }, maxLive = maxLive),
         allowed: () -> Boolean = { true },
         registrar: DropRelayRegistrar = DropRelayRegistrar.None,
-        cleanPhotos: Boolean = false
-    ) = GuestDropService({ engine }, scope, drops, { clock }, allowed, registrar, "https://drop-relay.example", { cleanPhotos })
+        cleanPhotos: Boolean = false,
+        originals: LibraryOriginals = LibraryOriginals()
+    ) = GuestDropService({ engine }, scope, drops, { clock }, allowed, registrar, "https://drop-relay.example", { cleanPhotos }, originals)
 
     private class RecordingRegistrar(private val answers: MutableList<Boolean> = mutableListOf()) : DropRelayRegistrar {
         val calls = mutableListOf<Pair<List<String>, Long>>()
@@ -120,6 +122,34 @@ class GuestDropServiceTest {
         svc.revokeAll()
         assertFalse("the copy is gone", served.exists())
         assertTrue("the photo is untouched", original.contentEquals(photo.readBytes()))
+    }
+
+    private val released = mutableListOf<String>()
+
+    /** A picture of the iPhone library: no file until it is exported. */
+    private fun library(photo: File, exports: Boolean = true) = LibraryOriginals(
+        isLibraryPath = { it == photo.path },
+        prepare = { if (exports) photo.writeText("picture") else throw IllegalStateException("gone") },
+        hold = {},
+        release = { released += it }
+    )
+
+    @Test fun aLibraryPictureIsExportedAndHeldAsLongAsItsLink() = runBlocking {
+        val photo = File(temp.root, "IMG_0001.txt")
+        val svc = service(FakeEngine(), originals = library(photo))
+        val link = ready(svc.share(photo, 60_000L))
+        assertEquals(7L, link.info.sizeBytes)
+        svc.refresh()
+        assertEquals(emptyList<String>(), released)
+        svc.revoke(link.info.id)
+        assertEquals(listOf(photo.path), released)
+        assertTrue("the cache decides when it goes", photo.exists())
+    }
+
+    @Test fun aLibraryPictureThatIsGoneGetsNoLink() = runBlocking {
+        val photo = File(temp.root, "IMG_0002.txt")
+        assertEquals(ShareResult.Failed(ShareFailure.NotAFile), service(FakeEngine(), originals = library(photo, exports = false)).share(photo, 60_000L))
+        assertEquals(listOf(photo.path), released)
     }
 
     @Test fun aPhotoThatCannotBeCleanedGetsNoLink() = runBlocking {

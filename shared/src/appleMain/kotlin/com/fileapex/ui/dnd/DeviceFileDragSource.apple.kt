@@ -1,11 +1,10 @@
 package com.fileapex.ui.dnd
 
 import androidx.compose.ui.Modifier
+import com.fileapex.domain.model.RemoteFileItem
 
-actual fun Modifier.deviceFileDragSource(
-    absolutePath: String?,
+internal actual fun Modifier.dragSourceOf(
+    item: RemoteFileItem,
     sourceDeviceId: String?,
-    fileName: String?,
-    fileSize: Long,
-    modifiedEpochMs: Long,
-    enabled: Boolean): Modifier = this
+    dragged: () -> List<RemoteFileItem>
+): Modifier = this

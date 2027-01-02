@@ -1,5 +1,6 @@
 package com.fileapex.friends.transfer
 
+import com.fileapex.platform.PhotosAssetUnavailableException
 import com.fileapex.platform.isFileAccessFailure
 import kotlinx.io.files.FileNotFoundException
 import kotlinx.io.IOException
@@ -16,7 +17,7 @@ object FriendFailure {
     fun of(e: Throwable): String {
         val message = e.message.orEmpty()
         return when {
-            e is FileNotFoundException || isFileAccessFailure(e) -> FILE
+            e is FileNotFoundException || e is PhotosAssetUnavailableException || isFileAccessFailure(e) -> FILE
             message.startsWith("friend open") -> UNREACHABLE
             message.contains("timed out") && !message.contains("ended") -> TIMEOUT
             else -> LOST

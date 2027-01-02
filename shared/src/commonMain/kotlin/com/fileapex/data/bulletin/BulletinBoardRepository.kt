@@ -6,8 +6,10 @@ import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.data.note.NoteChecklistItem
 import com.fileapex.data.note.NoteRecord
 import com.fileapex.domain.share.StagedShareFiles
-import com.fileapex.platform.PhotosAssetInfo
+import com.fileapex.i18n.AppI18n
+import com.fileapex.platform.PhotosAssets
 import com.fileapex.platform.shareStagingDirectory
+import com.fileapex.update.BulletinApkUpdatePolicy
 import com.fileapex.util.cancellableCatching
 import com.fileapex.util.sha256HexFile
 import com.fileapex.util.TimeUtils
@@ -17,6 +19,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.io.files.Path
+import kotlinx.io.files.SystemFileSystem
 import kotlinx.serialization.encodeToString
 
 class BulletinBoardRepository(
@@ -163,68 +167,65 @@ class BulletinBoardRepository(
         position = position, stamp = BulletinStampClock.next(), setBy = setBy
     )
 
-    suspend fun ingestLocalFile(
-        absolutePath: String,
-        fileName: String,
-        sizeBytes: Long,
+    /**
+     * Posts the owner's files: one as a plain post, several as one set. Every file is read before the first is stored, so
+     * a file that cannot be read means nothing is posted. An app update stays a post of its own, because the other
+     * devices install it from that post.
+     */
+    suspend fun ingestLocalFiles(
+        files: List<BulletinPostFile>,
         caption: String = "",
         messageId: String? = null
-    ): MessageEntity = withContext(Dispatchers.IO) {
+    ): List<MessageEntity> = withContext(Dispatchers.IO) {
+        val chosen = files.distinctBy { it.path }
+        check(chosen.isNotEmpty()) { AppI18n.t("nothing_to_post_bulletin") }
+        check(chosen.size <= BulletinFileSets.MAX_FILES) { AppI18n.t("bulletin_too_many_files", BulletinFileSets.MAX_FILES.toString()) }
         val identity = loadLocalIdentity()
         val selfName = LocalDeviceNameStore.current().ifBlank { identity.deviceName }
-        val sha256 = sha256HexFile(absolutePath)
-        val preview = cancellableCatching("BulletinBoardRepository ingestLocalFile") {
-            BulletinMediaHelper.buildImagePreviewBase64(absolutePath)
-        }.getOrNull()
-        val contentType = if (preview != null) {
-            BulletinContentType.IMAGE_PREVIEW
-        } else {
-            BulletinContentType.FILE_METADATA
+        val now = TimeUtils.now()
+        val baseId = messageId ?: ("msg-" + now + "-" + (1000..9999).random())
+        val (updates, ordinary) = chosen.partition { BulletinApkUpdatePolicy.isReleaseApk(it.fileName) }
+        val setSize = ordinary.size.takeIf { it > 1 }
+        val posts = (ordinary + updates).mapIndexed { position, file ->
+            val meta = ownFileMetadata(file, identity.deviceId)
+            val inSet = setSize != null && position < setSize
+            val content = json.encodeToString(if (inSet) meta.copy(setId = baseId, setIndex = position, setCount = setSize) else meta)
+            MessageEntity(
+                id = if (chosen.size == 1) baseId else BulletinFileSets.memberId(baseId, position),
+                originDeviceId = identity.deviceId,
+                senderName = selfName,
+                content = if (position == 0 && caption.isNotBlank()) "$caption\n$content" else content,
+                contentType = if (meta.previewBase64 != null) BulletinContentType.IMAGE_PREVIEW else BulletinContentType.FILE_METADATA,
+                // A version without sets lists them by time, so they keep their order there.
+                timestamp = now + position
+            )
         }
-        val meta = BulletinFileMetadata(
-            fileName = fileName,
-            sizeBytes = sizeBytes,
-            sha256 = sha256,
-            originNode = identity.deviceId,
-            localPath = absolutePath,
-            previewBase64 = preview
-        )
-        storeOwnFile(identity.deviceId, selfName, meta, contentType, caption, messageId)
+        transactionDao.storeOwnPosts(posts)
+        posts
     }
 
-    /** An own post of an iPhone Photos item: it keeps the item's library id and streams from the library whenever a peer asks. */
-    suspend fun ingestPhotosItem(
-        item: PhotosAssetInfo,
-        caption: String = "",
-        messageId: String? = null
-    ): MessageEntity = withContext(Dispatchers.IO) {
-        val identity = loadLocalIdentity()
-        val selfName = LocalDeviceNameStore.current().ifBlank { identity.deviceName }
-        val meta = BulletinPhotosItem.metadata(item, identity.deviceId)
-        val contentType = if (meta.previewBase64 != null) BulletinContentType.IMAGE_PREVIEW else BulletinContentType.FILE_METADATA
-        storeOwnFile(identity.deviceId, selfName, meta, contentType, caption, messageId)
+    /** An iPhone Photos item keeps its library id and streams from the library whenever a peer asks. */
+    private suspend fun ownFileMetadata(file: BulletinPostFile, selfId: String): BulletinFileMetadata {
+        PhotosAssets.at(file.path)?.let { return BulletinPhotosItem.metadata(it, selfId) }
+        val onDisk = SystemFileSystem.metadataOrNull(Path(file.path))
+        check(onDisk?.isRegularFile == true) { AppI18n.t("bulletin_file_unreadable", file.fileName) }
+        return BulletinFileMetadata(
+            fileName = file.fileName,
+            sizeBytes = onDisk.size,
+            sha256 = sha256HexFile(file.path),
+            originNode = selfId,
+            localPath = file.path,
+            previewBase64 = cancellableCatching("BulletinBoardRepository ownFileMetadata") {
+                BulletinMediaHelper.buildImagePreviewBase64(file.path)
+            }.getOrNull()
+        )
     }
 
-    private suspend fun storeOwnFile(
-        selfId: String,
-        selfName: String,
-        meta: BulletinFileMetadata,
-        contentType: Int,
-        caption: String,
-        messageId: String?
-    ): MessageEntity {
-        val content = json.encodeToString(meta)
-        val message = MessageEntity(
-            id = messageId ?: ("msg-" + TimeUtils.now() + "-" + (1000..9999).random()),
-            originDeviceId = selfId,
-            senderName = selfName,
-            content = if (caption.isNotBlank()) "$caption\n$content" else content,
-            contentType = contentType,
-            timestamp = TimeUtils.now()
-        )
-        messageDao.upsert(message.copy(updatedAt = BulletinStampClock.next()))
-        return message
-    }
+    /** The posts to delete with [id]: its whole set, files that have not arrived here included. */
+    suspend fun fileSetIds(id: String): List<String> = BulletinFileSets.idsToDelete(id, messageDao.getActiveOnce())
+
+    /** The posts here that share a row with [id]. */
+    suspend fun fileSetMembers(id: String): List<MessageEntity> = BulletinFileSets.membersOf(id, messageDao.getActiveOnce())
 
     suspend fun upsertFromSync(payload: BulletinMessagePayload): Boolean {
         if (tombstoneDao.countById(payload.id) > 0) return false
@@ -298,16 +299,13 @@ class BulletinBoardRepository(
         flag
     }
 
-    suspend fun enqueueOutboxForAllPeers(payloadType: Int, payloadId: String, peerIds: List<String>) {
+    suspend fun enqueueOutboxForAllPeers(payloadType: Int, payloadIds: List<String>, peerIds: List<String>) {
         val selfId = loadLocalIdentity().deviceId
         val now = TimeUtils.now()
-        val entries = peerIds.filter { it != selfId }.map { peerId ->
-            OutboxEntity(
-                targetDeviceId = peerId,
-                payloadType = payloadType,
-                payloadId = payloadId,
-                createdAt = now
-            )
+        val entries = peerIds.filter { it != selfId }.flatMap { peerId ->
+            payloadIds.map { payloadId ->
+                OutboxEntity(targetDeviceId = peerId, payloadType = payloadType, payloadId = payloadId, createdAt = now)
+            }
         }
         if (entries.isNotEmpty()) {
             transactionDao.insertOutboxEntries(entries)

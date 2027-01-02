@@ -1,19 +1,11 @@
 package com.fileapex.platform
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposePanel
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
 import com.fileapex.di.FileApexServices
-import com.fileapex.domain.transfer.TransferActivityGuard
 import com.fileapex.i18n.AppI18n
-import com.fileapex.util.cancellableCatching
 import java.awt.Dimension
 import java.awt.GraphicsEnvironment
 import java.awt.Point
@@ -31,64 +23,28 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.swing.Swing
-import kotlinx.coroutines.withContext
 
 /**
  * The one Drop Files box on macOS, Windows and Linux. Opened from the menu bar or tray, or on the Mac under the
- * pointer by a file drag ([summonAt]). All state is touched on the Swing thread; the disk is read on [Dispatchers.IO].
+ * pointer by a file drag ([summonAt]). Only the window is kept here, on the Swing thread; its files are
+ * [DesktopDropShelfStore]'s.
  */
 object DesktopDropFilesBox {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Swing)
-    private val staging = DesktopDropBoxStagingState()
+    private val shelf get() = DesktopDropShelfStore.app
     private var frame: JFrame? = null
     private var shown = false
     private var persistTimer: Timer? = null
-    private var expiryJob: Job? = null
-    private var locateJob: Job? = null
-    private var notify: (TrayActionMessage) -> Unit = {}
-    private var keepAwake: suspend (suspend () -> Unit) -> Unit = { it() }
-
-    private var entriesUi by mutableStateOf<List<DesktopStagedEntry>>(emptyList())
-    private var selectedUi by mutableStateOf<Set<String>>(emptySet())
-    private var targetsUi by mutableStateOf<List<String>>(emptyList())
-    private var devicesUi by mutableStateOf<List<DesktopTrayDeviceSnapshot>>(emptyList())
-    private var isSendingUi by mutableStateOf(false)
-    private var isPinnedUi by mutableStateOf(false)
+    private var fitJob: Job? = null
     private var isDragOverUi by mutableStateOf(false)
     private var pickerOpenUi by mutableStateOf(false)
-
-    /** [onMessage] shows a send result (Mac toast, tray balloon); [aroundSend] keeps the Mac awake while sending. */
-    fun install(onMessage: (TrayActionMessage) -> Unit, aroundSend: suspend (suspend () -> Unit) -> Unit = { it() }) {
-        notify = onMessage
-        keepAwake = aroundSend
-        scope.launch(Dispatchers.IO) { cancellableCatching("DesktopDropFilesBox clear holding") { DesktopDropHolding.app.clearAll() } }
-    }
-
-    fun updateDevices(devices: List<DesktopTrayDeviceSnapshot>) {
-        SwingUtilities.invokeLater {
-            val countChanged = devicesUi.size != devices.size
-            devicesUi = devices
-            if (pickerOpenUi && countChanged) fitHeight()
-            val known = devices.mapTo(HashSet()) { it.id }
-            val kept = staging.targetDeviceIds.filter { it in known }
-            if (kept != staging.targetDeviceIds) {
-                staging.setTargets(kept)
-                sync()
-            }
-        }
-    }
 
     /** From the menu bar or tray: takes focus, like any window the person asked for. No [deviceIds]: the last choice. */
     fun open(deviceIds: List<String>) {
         SwingUtilities.invokeLater {
-            staging.openedByDrag = false
-            if (!shown) {
-                prepareFresh(staging.targetsForOpen(deviceIds, devicesUi))
-                staging.rememberTargets()
-            }
+            if (shown) shelf.keepTrayBoxOpen() else openShelf(deviceIds, byDrag = false)
             val window = ensureFrame()
             if (!shown) placeAtSavedPosition(window)
             present(window, activate = true)
@@ -100,9 +56,8 @@ object DesktopDropFilesBox {
         SwingUtilities.invokeLater {
             val window = ensureFrame()
             if (!shown) {
-                prepareFresh(staging.targetsForSummon(devicesUi))
-                staging.openedByDrag = true
-                window.setSize(DesktopDropBoxBoundsStore.DEFAULT_WIDTH_PX, DesktopDropBoxBoundsStore.heightForFiles(0))
+                openShelf(emptyList(), byDrag = true)
+                window.setSize(DesktopDropBoxBoundsStore.DEFAULT_WIDTH_PX, DesktopDropBoxBoundsStore.heightForFiles(shelf.state.value.entries.size))
             }
             val origin = DesktopDropBoxBoundsStore.originCenteredOn(awtPoint.x, awtPoint.y, window.width, window.height, usableArea(awtPoint))
             window.setLocation(origin)
@@ -114,16 +69,15 @@ object DesktopDropFilesBox {
     fun fileDragEnded(awtPoint: Point) {
         SwingUtilities.invokeLater {
             val window = frame ?: return@invokeLater
-            val inside = shown && window.bounds.contains(awtPoint)
-            val closes = shown && staging.closesWhenDragEnds(inside, FileApexServices.settings.dropFiles.closeWhenDragEndsElsewhere.value)
-            staging.openedByDrag = false
-            if (closes) close()
+            val closes = shelf.fileDragEnded(window.bounds.contains(awtPoint), FileApexServices.settings.dropFiles.closeWhenDragEndsElsewhere.value)
+            if (shown && closes) close()
         }
     }
 
     fun close() {
         SwingUtilities.invokeLater {
             val window = frame ?: return@invokeLater
+            if (!shown) return@invokeLater
             persistFrameNow()
             pickerOpenUi = false
             if (DesktopPlatformPaths.isMacOs() && window.isVisible) {
@@ -132,9 +86,7 @@ object DesktopDropFilesBox {
                 window.isVisible = false
             }
             shown = false
-            staging.openedByDrag = false
-            clearItems()
-            sync()
+            shelf.trayBoxClosed()
         }
     }
 
@@ -142,37 +94,17 @@ object DesktopDropFilesBox {
         SwingUtilities.invokeLater {
             persistFrameNow()
             persistTimer?.stop()
-            expiryJob?.cancel()
+            fitJob?.cancel()
             frame?.dispose()
             frame = null
+            if (shown) shelf.trayBoxClosed()
             shown = false
-            clearItems()
         }
     }
 
-    /** Empties the box; holding copies of its items are deleted. */
-    private fun clearItems() {
-        forget(staging.stagedEntries)
-        staging.clear()
-    }
-
-    /** Items that left the box: their holding copies go. Files anywhere else are never touched. */
-    private fun forget(entries: List<DesktopStagedEntry>) = releaseCopies(entries.map { it.path })
-
-    private fun releaseCopies(paths: List<String>) {
-        val holding = DesktopDropHolding.app
-        val copies = paths.filter(holding::owns)
-        if (copies.isEmpty()) return
-        scope.launch(Dispatchers.IO) {
-            copies.forEach { path -> cancellableCatching("DesktopDropFilesBox release holding copy") { holding.release(path) } }
-        }
-    }
-
-    private fun prepareFresh(deviceIds: List<String>) {
-        clearItems()
-        staging.setTargets(deviceIds)
+    private fun openShelf(deviceIds: List<String>, byDrag: Boolean) {
+        shelf.openTrayBox(deviceIds, byDrag)
         setPickerOpen(false)
-        sync()
     }
 
     private fun present(window: JFrame, activate: Boolean) {
@@ -183,10 +115,10 @@ object DesktopDropFilesBox {
                 DesktopMacTrayBridge.floatDropFilesWindow(window)
                 DesktopMacTrayBridge.attachDropPromises(
                     window,
-                    DesktopDropHolding.app.root,
+                    shelf.holdingRoot,
                     onDragOver = { over -> SwingUtilities.invokeLater { isDragOverUi = over } },
                     onFile = { path -> SwingUtilities.invokeLater { stagePromisedFile(path) } },
-                    onFailed = { SwingUtilities.invokeLater { notify(TrayActionMessage(AppI18n.t("drop_files_promise_failed"), true)) } }
+                    onFailed = { SwingUtilities.invokeLater { shelf.showMessage(TrayActionMessage(AppI18n.t("drop_files_promise_failed"), true)) } }
                 )
             }
             DesktopMacTrayBridge.orderDropFilesWindow(window, front = true, activate = activate)
@@ -197,52 +129,7 @@ object DesktopDropFilesBox {
             if (activate) window.requestFocus()
         }
         shown = true
-        refreshItems()
-    }
-
-    private fun sync() {
-        if (entriesUi.size != staging.stagedEntries.size) fitHeight()
-        entriesUi = staging.stagedEntries
-        selectedUi = staging.selectedPaths
-        targetsUi = staging.targetDeviceIds
-        isSendingUi = staging.isSending
-        isPinnedUi = staging.isPinned
-        scheduleExpiry()
-    }
-
-    /**
-     * Wakes when the oldest item's hour is up. A sleeping computer pauses this wait, so [refreshItems] also drops
-     * expired items whenever the box is shown, activated or the pointer comes in.
-     */
-    private fun scheduleExpiry() {
-        expiryJob?.cancel()
-        val due = staging.nextExpiryMs() ?: return
-        expiryJob = scope.launch {
-            delay((due - System.currentTimeMillis()).coerceAtLeast(0L))
-            dropExpiredItems()
-        }
-    }
-
-    private fun dropExpiredItems() {
-        val expired = staging.dropExpired(System.currentTimeMillis())
-        if (expired.isEmpty()) return
-        forget(expired)
-        sync()
-    }
-
-    /** Drops expired items and follows renamed or moved files; the pointer coming in runs it before any drag out. */
-    private fun refreshItems() {
-        dropExpiredItems()
-        if (locateJob?.isActive == true || staging.stagedEntries.none { it.identity != null }) return
-        locateJob = scope.launch { followFiles() }
-    }
-
-    private suspend fun followFiles() {
-        val entries = staging.stagedEntries
-        val found = withContext(Dispatchers.IO) { DesktopDropBoxStagingState.locate(entries) }
-        val before = staging.stagedEntries
-        forget(staging.applyWhereabouts(found))
-        if (staging.stagedEntries != before) sync()
+        shelf.refresh()
     }
 
     private fun ensureFrame(): JFrame {
@@ -250,59 +137,25 @@ object DesktopDropFilesBox {
         val composePanel = ComposePanel().apply {
             background = java.awt.Color(DesktopTrayStyle.BACKGROUND_RGB)
             setContent {
-                val dragOutMoves by FileApexServices.settings.dropFiles.dragOutMoves.collectAsState()
-                Box(Modifier.pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            if (awaitPointerEvent(PointerEventPass.Initial).type == PointerEventType.Enter) refreshItems()
-                        }
-                    }
-                }) {
-                    DropFilesBoxContent(
-                        ui = DropFilesBoxUi(
-                            entries = entriesUi,
-                            selectedPaths = selectedUi,
-                            destinationText = DesktopDropBoxStagingState.destinationLabel(targetsUi, devicesUi, AppI18n.t("choose_devices")) { count ->
-                                AppI18n.plural("n_destinations", count, count.toString())
-                            },
-                            hasTargets = targetsUi.isNotEmpty(),
-                            devices = devicesUi,
-                            targetIds = targetsUi,
-                            isPickerOpen = pickerOpenUi,
-                            isSending = isSendingUi,
-                            isPinned = isPinnedUi,
-                            isDragOver = isDragOverUi,
-                            dragOutMoves = dragOutMoves
-                        ),
-                        actions = DropFilesBoxActions(
-                            onTogglePin = {
-                                staging.isPinned = !staging.isPinned
-                                sync()
-                            },
-                            onPickerOpenChange = ::setPickerOpen,
-                            onToggleTarget = { id ->
-                                staging.toggleTarget(id)
-                                sync()
-                            },
-                            onDragOverChange = { isDragOverUi = it },
-                            onFilesDropped = ::stageDroppedPaths,
-                            onRemovePath = { path ->
-                                forget(staging.stagedEntries.filter { it.path == path })
-                                staging.removePath(path)
-                                sync()
-                            },
-                            onSelect = { path, toggle, range ->
-                                staging.select(path, toggle, range)
-                                sync()
-                            },
-                            dragOutPaths = { path -> staging.dragOutPaths(path) },
-                            onDraggedOut = ::afterDragOut,
-                            onDragOutMovesChange = { FileApexServices.settings.dropFiles.setDragOutMoves(it) },
-                            onCancel = ::cancel,
-                            onSend = ::send
-                        )
-                    )
-                }
+                DropFilesShelf(
+                    shelf = shelf,
+                    surface = DropShelfSurface.TrayBox,
+                    isPickerOpen = pickerOpenUi,
+                    onPickerOpenChange = ::setPickerOpen,
+                    isDragOver = isDragOverUi,
+                    onDragOverChange = { isDragOverUi = it },
+                    onDone = ::close
+                )
+            }
+        }
+        fitJob = scope.launch {
+            var files = shelf.state.value.entries.size
+            var devices = shelf.state.value.devices.size
+            shelf.state.collect { now ->
+                val fits = files != now.entries.size || (pickerOpenUi && devices != now.devices.size)
+                files = now.entries.size
+                devices = now.devices.size
+                if (fits) fitHeight()
             }
         }
         return JFrame(AppI18n.t("drop_files")).apply {
@@ -312,11 +165,10 @@ object DesktopDropFilesBox {
             minimumSize = Dimension(DesktopDropBoxBoundsStore.MIN_WIDTH_PX, DesktopDropBoxBoundsStore.MIN_HEIGHT_PX)
             contentPane = composePanel
             addWindowListener(object : WindowAdapter() {
-                override fun windowActivated(e: WindowEvent?) = refreshItems()
+                override fun windowActivated(e: WindowEvent?) = shelf.refresh()
 
                 override fun windowClosing(e: WindowEvent?) {
-                    staging.isPinned = false
-                    sync()
+                    shelf.unpin()
                     close()
                 }
             })
@@ -327,84 +179,9 @@ object DesktopDropFilesBox {
         }.also { frame = it }
     }
 
-    private fun cancel() {
-        when {
-            staging.isSending -> TransferActivityGuard.cancelActiveTransfers()
-            staging.isPinned -> {
-                clearItems()
-                sync()
-            }
-            else -> close()
-        }
-    }
-
-    private fun send() {
-        val ids = staging.targetDeviceIds
-        val paths = staging.stagedPaths
-        if (staging.isSending || paths.isEmpty()) return
-        if (ids.isEmpty()) {
-            setPickerOpen(true)
-            return
-        }
-        staging.rememberTargets()
-        staging.isSending = true
-        sync()
-        scope.launch {
-            locateJob?.join()
-            followFiles()
-            val current = staging.stagedPaths
-            if (current.isEmpty()) {
-                staging.isSending = false
-                sync()
-                return@launch
-            }
-            var message: TrayActionMessage? = null
-            keepAwake { message = withContext(Dispatchers.Default) { sendTrayDropFiles(ids, current) } }
-            message?.let(notify)
-            staging.isSending = false
-            if (staging.isPinned) {
-                clearItems()
-                sync()
-            } else {
-                close()
-            }
-        }
-    }
-
     /** A promised file landed in the holding folder; one arriving after the box closed is not kept. */
     private fun stagePromisedFile(path: String) {
-        if (!shown) {
-            releaseCopies(listOf(path))
-            return
-        }
-        stageDroppedPaths(listOf(path))
-    }
-
-    private fun stageDroppedPaths(paths: List<String>) {
-        scope.launch {
-            val entries = withContext(Dispatchers.IO) { DesktopDropBoxStagingState.inspect(paths, System.currentTimeMillis()) }
-            staging.append(entries)
-            sync()
-        }
-    }
-
-    /**
-     * A file dragged out in Move mode is gone from its place once the file manager moved it; it leaves the box then.
-     * A lookup started during the drag may already have followed it to where it was moved, so it is matched by
-     * identity as well as by path.
-     */
-    private fun afterDragOut(paths: List<String>) {
-        val dragged = staging.stagedEntries.filter { it.path in paths }
-        scope.launch {
-            locateJob?.join()
-            val gone = withContext(Dispatchers.IO) { DesktopDropBoxStagingState.missing(dragged.map { it.path }) }.toSet()
-            val goneKeys = dragged.filter { it.path in gone }.mapNotNullTo(HashSet()) { it.identity?.key }
-            val leaving = staging.stagedEntries.filter { entry -> entry.path in gone || entry.identity?.key?.let(goneKeys::contains) == true }
-            if (leaving.isEmpty()) return@launch
-            forget(leaving)
-            staging.removePaths(leaving.map { it.path })
-            sync()
-        }
+        if (shown) shelf.stage(listOf(path), DropShelfSurface.TrayBox) else shelf.releaseCopies(listOf(path))
     }
 
     private fun usableArea(point: Point): Rectangle {
@@ -418,7 +195,7 @@ object DesktopDropFilesBox {
     }
 
     private fun placeAtSavedPosition(window: JFrame) {
-        window.setSize(DesktopDropBoxBoundsStore.DEFAULT_WIDTH_PX, DesktopDropBoxBoundsStore.heightForFiles(0))
+        window.setSize(DesktopDropBoxBoundsStore.DEFAULT_WIDTH_PX, DesktopDropBoxBoundsStore.heightForFiles(shelf.state.value.entries.size))
         val saved = DesktopDropBoxBoundsStore.loadPosition()
         if (saved != null && GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices.any { it.defaultConfiguration.bounds.contains(saved) }) {
             window.location = saved
@@ -442,7 +219,7 @@ object DesktopDropFilesBox {
         val window = frame ?: return
         val area = usableArea(window.location)
         val titleBar = window.insets.top + window.insets.bottom
-        val height = DesktopDropBoxBoundsStore.heightFor(staging.stagedEntries.size, devicesUi.size.takeIf { pickerOpenUi }, titleBar)
+        val height = DesktopDropBoxBoundsStore.heightFor(shelf.state.value.entries.size, shelf.state.value.devices.size.takeIf { pickerOpenUi }, titleBar)
             .coerceAtMost(area.height)
         if (window.height == height) return
         val y = window.y.coerceAtMost(maxOf(area.y, area.y + area.height - height))

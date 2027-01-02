@@ -15,14 +15,14 @@ class DesktopLocalExtensionApiTest {
         var friendAccepted: Boolean = true
     ) {
         val sent = mutableListOf<Pair<List<String>, List<String>>>()
-        val files = mutableListOf<Triple<String, String, String>>()
+        val files = mutableListOf<Pair<List<String>, String>>()
         val texts = mutableListOf<String>()
         val friendSends = mutableListOf<Pair<List<String>, String>>()
         var failWith: Throwable? = null
         val api = DesktopLocalExtensionApi(
             devices = { listOf(ShareRow("d1", "Fold", false, true), ShareRow("d2", "Studio", false, false), ShareRow("d3", "Gone", true, true)) },
             sendOrQueue = { paths, ids -> failWith?.let { throw it }; sent += paths to ids; queued },
-            postFile = { path, caption -> files += Triple(path, java.io.File(path).name, caption) },
+            postFiles = { paths, caption -> failWith?.let { throw it }; files += paths to caption },
             postText = { texts += it },
             text = { key -> key },
             friends = { friendTargets },
@@ -70,15 +70,19 @@ class DesktopLocalExtensionApiTest {
     }
 
     @Test
-    fun aBulletinFilePostUsesTheFirstFileAndTheTextAsCaption() = runBlocking {
-        val tmp = java.io.File.createTempFile("bulletin", ".txt").also { it.writeText("x") }
+    fun everySelectedFileIsPostedTogetherWithTheTextAsCaption() = runBlocking {
         val rig = Rig()
-        val result = rig.api.postBulletin("caption", listOf(tmp.absolutePath, "/ignored"))
-        assertTrue(result.ok)
-        assertEquals(listOf(Triple(tmp.absolutePath, tmp.name, "caption")), rig.files)
+        assertTrue(rig.api.postBulletin("caption", listOf("/a/one.jpg", " ", "/a/two.jpg")).ok)
+        assertEquals(listOf(listOf("/a/one.jpg", "/a/two.jpg") to "caption"), rig.files)
         assertTrue(rig.texts.isEmpty())
-        tmp.delete()
-        Unit
+    }
+
+    @Test
+    fun aRefusedPostSaysWhy() = runBlocking {
+        val rig = Rig().also { it.failWith = IllegalStateException("too many") }
+        val result = rig.api.postBulletin("", listOf("/a/one.jpg"))
+        assertFalse(result.ok)
+        assertEquals("too many", result.message)
     }
 
     @Test fun finderListsFriendsWithoutAddingThemToThePairedDeviceRepository() = runBlocking {

@@ -1,13 +1,15 @@
 package com.fileapex.data.bulletin
 
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import com.fileapex.cloud.currentPlatformLabel
 import com.fileapex.data.identity.loadLocalIdentity
 import com.fileapex.data.settings.BulletinRemoteFilePurgePreference
 import com.fileapex.di.FileApexServices
 import com.fileapex.platform.defaultDownloadsDir
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 
@@ -23,18 +25,15 @@ data class BulletinRemotePurgePrompt(
     val localPath: String
 )
 
+/** The files another device asked to remove while the owner has not yet chosen; one question covers all of them. */
 object BulletinRemoteFilePurgeCoordinator {
-    private val _pendingPrompts = MutableSharedFlow<BulletinRemotePurgePrompt>(replay = 4, extraBufferCapacity = 8)
-    val pendingPrompts: SharedFlow<BulletinRemotePurgePrompt> = _pendingPrompts.asSharedFlow()
+    private val _pendingPrompts = MutableStateFlow<List<BulletinRemotePurgePrompt>>(emptyList())
+    val pendingPrompts: StateFlow<List<BulletinRemotePurgePrompt>> = _pendingPrompts.asStateFlow()
 
-    fun requestPrompt(prompt: BulletinRemotePurgePrompt) {
-        _pendingPrompts.tryEmit(prompt)
-    }
+    fun requestPrompt(prompt: BulletinRemotePurgePrompt) =
+        _pendingPrompts.update { waiting -> if (waiting.any { it.messageId == prompt.messageId }) waiting else waiting + prompt }
 
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    fun clearPrompts() {
-        _pendingPrompts.resetReplayCache()
-    }
+    fun takePrompts(): List<BulletinRemotePurgePrompt> = _pendingPrompts.getAndUpdate { emptyList() }
 }
 
 object BulletinRemoteFilePurgeHandler {
@@ -59,7 +58,7 @@ object BulletinRemoteFilePurgeHandler {
         val downloadsDir = defaultDownloadsDir()
         val localPath = BulletinRemoteFilePurgeResolver.resolve(meta, downloadsDir)
 
-        val isAutoUpdateApk = BulletinApkUpdatePolicy.matchesAutoUpdateApk(meta.fileName) &&
+        val isAutoUpdateApk = BulletinApkUpdatePolicy.isReleaseApk(meta.fileName) &&
             FileApexServices.settings.bulletin.remoteFilePurgePreference.value != BulletinRemoteFilePurgePreference.DISABLED
         if (isAutoUpdateApk) {
             if (!localPath.isNullOrBlank()) {
@@ -109,17 +108,15 @@ object BulletinRemoteFilePurgeHandler {
         }
     }
 
-    fun resolveFirstTimePrompt(deleteFiles: Boolean, localPath: String) {
+    fun resolveFirstTimePrompt(deleteFiles: Boolean) {
         val preference = if (deleteFiles) {
             BulletinRemoteFilePurgePreference.ENABLED
         } else {
             BulletinRemoteFilePurgePreference.DISABLED
         }
         FileApexServices.settings.bulletin.setRemoteFilePurgePreference(preference)
-        BulletinRemoteFilePurgeCoordinator.clearPrompts()
-        if (deleteFiles) {
-            scrubLocalFile(localPath, defaultDownloadsDir())
-        }
+        val asked = BulletinRemoteFilePurgeCoordinator.takePrompts()
+        if (deleteFiles) asked.forEach { scrubLocalFile(it.localPath, defaultDownloadsDir()) }
     }
 
     fun scrubLocalFile(localPath: String, downloadsDir: String = defaultDownloadsDir()): Boolean {
@@ -164,7 +161,7 @@ object BulletinRemoteFilePurgeHandler {
         cancellableCatching("BulletinRemoteFilePurgeHandler pruneStaleAutoUpdateApks") {
             for (child in SystemFileSystem.list(root)) {
                 val childName = child.name
-                if (BulletinApkUpdatePolicy.matchesAutoUpdateApk(childName)) {
+                if (BulletinApkUpdatePolicy.isReleaseApk(childName)) {
                     val apkVersion = BulletinApkUpdatePolicy.extractVersionFromApkName(childName)
                     val candidate = child.toString()
                     val shouldPrune = when {

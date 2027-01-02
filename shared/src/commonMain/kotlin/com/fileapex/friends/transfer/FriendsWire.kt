@@ -93,15 +93,7 @@ object FriendsWire {
 
     /** A flat, printable file name: no folders, no control characters, no reserved device names, bounded length. */
     fun safeName(raw: String): String {
-        var n = raw.substringAfterLast('/').substringAfterLast('\\')
-            .filter { it.code >= 32 && it !in "<>:\"|?*" }.trim().trimEnd('.', ' ')
-        n = n.trimStart('.').trimStart('_')
-        if (n.isEmpty()) return "file"
-        if (n.length > 120) n = n.take(100) + "." + n.substringAfterLast('.', "").take(10).ifEmpty { "bin" }.let { if (it.length >= 100) "bin" else it }
-        val base = n.substringBeforeLast('.').uppercase()
-        if (n.isEmpty() || base in RESERVED || Regex("COM\\d|LPT\\d").matches(base)) n = "file_$n"
-        return n.ifEmpty { "file" }
+        val flat = raw.substringAfterLast('/').substringAfterLast('\\').trimStart('.', '_', ' ')
+        return com.fileapex.platform.storableEntryName(flat, windowsRules = true, maxLength = 120)
     }
-
-    private val RESERVED = setOf("CON", "PRN", "AUX", "NUL")
 }

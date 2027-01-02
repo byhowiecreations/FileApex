@@ -23,8 +23,10 @@ class BulletinCloudPush(
         if (phones.isEmpty()) return
         val selfId = loadLocalIdentity().deviceId
         val news = items.filter { BulletinItemSigning.author(it, json) == selfId && isNews(it) }
-        for (phone in phones) for (item in news) {
-            cancellableCatching("BulletinCloudPush to ${phone.deviceId}") { if (!send(phone.deviceId, item)) wake(phone.deviceId) }
+        for (phone in phones) {
+            // One wake brings the phone to everything that did not go through, however many files were posted together.
+            val missed = news.count { item -> cancellableCatching("BulletinCloudPush to ${phone.deviceId}") { send(phone.deviceId, item) }.getOrDefault(true).not() }
+            if (missed > 0) cancellableCatching("BulletinCloudPush wake ${phone.deviceId}") { wake(phone.deviceId) }
         }
     }
 

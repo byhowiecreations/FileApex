@@ -11,6 +11,8 @@ import com.fileapex.network.TransferRuntime
 import com.fileapex.network.discardUpload
 import com.fileapex.network.transferCatching
 import com.fileapex.platform.UniqueFileNames
+import com.fileapex.platform.prepareLocalFileAccess
+import com.fileapex.platform.withLocalFile
 import com.fileapex.util.TimeUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -19,6 +21,8 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ClosedSendChannelException
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.fileapex.util.cancellableCatching
@@ -33,7 +37,8 @@ import com.fileapex.util.logFailureOnce
  * channel so the source peer is not asked for the same bytes N times.
  */
 class MultiCopyBroadcastEngine(
-    private val client: FileApexClient
+    private val client: FileApexClient,
+    private val prepareLocalFile: suspend (String) -> Unit = ::prepareLocalFileAccess
 ) {
     suspend fun broadcast(
         sources: List<MultiCopySource>,
@@ -51,11 +56,17 @@ class MultiCopyBroadcastEngine(
         source: MultiCopySource,
         destinations: List<MultiCopyDestination>,
         transferKey: String?
+    ): MultiCopyResult = when (source) {
+        // Held until every destination has it: an iPhone export may leave the cache while a long list is sent.
+        is MultiCopySource.Local -> withLocalFile(source.absolutePath, prepareLocalFile) { broadcastReady(source.verifiedFromDisk(), destinations, transferKey) }
+        is MultiCopySource.Remote -> broadcastReady(source, destinations, transferKey)
+    }
+
+    private suspend fun broadcastReady(
+        verifiedSource: MultiCopySource,
+        destinations: List<MultiCopyDestination>,
+        transferKey: String?
     ): MultiCopyResult = coroutineScope {
-        val verifiedSource = when (source) {
-            is MultiCopySource.Local -> source.verifiedFromDisk()
-            is MultiCopySource.Remote -> source
-        }
         TransferActivityGuard.setTransferContext(
             fileName = verifiedSource.fileName,
             destinationDeviceName = destinations.joinToString(", ") { it.deviceName }
@@ -151,6 +162,7 @@ class MultiCopyBroadcastEngine(
         transactionTimestamp: Long
     ): WriterOutcome {
         val streamKey = "${destination.deviceId}|$transactionId"
+        val ownerId = currentCoroutineContext()[TransferOwner]?.id.orEmpty()
         TransferActivityGuard.beginTransfer(
             fileName = source.fileName,
             destinationDeviceName = destination.deviceName,
@@ -162,48 +174,77 @@ class MultiCopyBroadcastEngine(
                 TransferActivityGuard.updateProgress(sent, total, destination.deviceId, streamKey)
             }
             val failure = transferCatching("copying to a multi-copy destination") {
-                when (destination) {
-                    is MultiCopyDestination.LocalDevice -> when (source) {
-                        is MultiCopySource.Local -> copyLocalWithResume(source, destination.absolutePath, onProgress)
-                        is MultiCopySource.Remote -> client.downloads.downloadToLocal(
-                            host = source.host,
-                            port = source.port,
-                            remotePath = source.absolutePath,
-                            localTargetPath = destination.absolutePath,
-                            expectedSizeBytes = source.sizeBytes.takeIf { it > 0L },
-                            modifiedEpochMs = source.modifiedEpochMs,
-                            onProgress = onProgress
-                        )
-                    }
-                    is MultiCopyDestination.RemoteDevice -> when (source) {
-                        is MultiCopySource.Local -> client.uploads.uploadFromLocal(
-                            host = destination.host,
-                            port = destination.port,
-                            localSourcePath = source.absolutePath,
-                            remoteTargetPath = destination.absolutePath,
-                            transactionId = transactionId,
-                            transactionTimestampEpochMs = transactionTimestamp,
-                            onProgress = onProgress
-                        )
-                        is MultiCopySource.Remote -> client.relays.relayRemoteFile(
-                            sourceHost = source.host,
-                            sourcePort = source.port,
-                            sourcePath = source.absolutePath,
-                            sizeBytes = source.sizeBytes,
-                            modifiedEpochMs = source.modifiedEpochMs,
-                            host = destination.host,
-                            port = destination.port,
-                            remoteTargetPath = destination.absolutePath,
-                            transactionId = transactionId,
-                            transactionTimestampEpochMs = transactionTimestamp,
-                            onProgress = onProgress
-                        )
+                sendUntilSettled(destination, streamKey, transactionId, ownerId) {
+                    when (destination) {
+                        is MultiCopyDestination.LocalDevice -> when (source) {
+                            is MultiCopySource.Local -> copyLocalWithResume(source, destination.absolutePath, onProgress)
+                            is MultiCopySource.Remote -> client.downloads.downloadToLocal(
+                                host = source.host,
+                                port = source.port,
+                                remotePath = source.absolutePath,
+                                localTargetPath = destination.absolutePath,
+                                expectedSizeBytes = source.sizeBytes.takeIf { it > 0L },
+                                modifiedEpochMs = source.modifiedEpochMs,
+                                onProgress = onProgress
+                            )
+                        }
+                        is MultiCopyDestination.RemoteDevice -> when (source) {
+                            is MultiCopySource.Local -> client.uploads.uploadFromLocal(
+                                host = destination.host,
+                                port = destination.port,
+                                localSourcePath = source.absolutePath,
+                                remoteTargetPath = destination.absolutePath,
+                                transactionId = transactionId,
+                                transactionTimestampEpochMs = transactionTimestamp,
+                                onProgress = onProgress
+                            )
+                            is MultiCopySource.Remote -> client.relays.relayRemoteFile(
+                                sourceHost = source.host,
+                                sourcePort = source.port,
+                                sourcePath = source.absolutePath,
+                                sizeBytes = source.sizeBytes,
+                                modifiedEpochMs = source.modifiedEpochMs,
+                                host = destination.host,
+                                port = destination.port,
+                                remoteTargetPath = destination.absolutePath,
+                                transactionId = transactionId,
+                                transactionTimestampEpochMs = transactionTimestamp,
+                                onProgress = onProgress
+                            )
+                        }
                     }
                 }
             }.exceptionOrNull()
+            if (failure == null) onProgress(source.sizeBytes, source.sizeBytes)
             return writerOutcomeFor(destination, failure)
         } finally {
+            TransferActivityGuard.unregisterActivePeerTransfer(streamKey)
             TransferActivityGuard.endTransfer(destination.deviceId, streamKey)
+        }
+    }
+
+    /** Runs [send] so that it ends alone when the receiver turns out to have finished or cancelled this file already. */
+    private suspend fun sendUntilSettled(
+        destination: MultiCopyDestination,
+        streamKey: String,
+        transactionId: String,
+        ownerId: String,
+        send: suspend () -> Unit
+    ) {
+        if (destination !is MultiCopyDestination.RemoteDevice) return send()
+        coroutineScope {
+            val work = async { send() }
+            TransferActivityGuard.registerActivePeerTransfer(
+                ActivePeerTransfer(streamKey, transactionId, destination.deviceId, destination.host, destination.port, ownerId),
+                work
+            )
+            try {
+                work.await()
+            } catch (cancelled: CancellationException) {
+                val settled = TransferActivityGuard.settledPeerStatus(streamKey)
+                if (settled == null || !currentCoroutineContext().isActive) throw cancelled
+                if (settled != PeerTransferStatus.Completed) throw TransferCancelledException()
+            }
         }
     }
 

@@ -2,22 +2,22 @@ package com.fileapex.presentation
 
 /**
  * The text a file drag carries between device tiles and folder views:
- * `fileapex-transfer://<device id or "local">/<path>?name=<name>&size=<bytes>&mtime=<epoch ms>`.
+ * `fileapex-transfer://<device id or "local">/<path>?name=<name>&size=<bytes>&mtime=<epoch ms>&dir=1`, the last one for a folder.
  * Path and name are percent-encoded so `?`, `&`, `#`, `%` and spaces in a file name survive.
  */
 internal object TransferDropUri {
     const val SCHEME = "fileapex-transfer://"
     const val LOCAL_SOURCE = "local"
 
-    data class Parsed(val sourceDeviceId: String, val path: String, val name: String, val size: Long, val modifiedEpochMs: Long = 0L) {
+    data class Parsed(val sourceDeviceId: String, val path: String, val name: String, val size: Long, val modifiedEpochMs: Long = 0L, val isDirectory: Boolean = false) {
         val isLocal: Boolean get() = sourceDeviceId == LOCAL_SOURCE
     }
 
     fun isTransferUri(text: String): Boolean = text.startsWith(SCHEME)
 
-    fun build(sourceDeviceId: String?, absolutePath: String, name: String, size: Long, modifiedEpochMs: Long = 0L): String =
+    fun build(sourceDeviceId: String?, absolutePath: String, name: String, size: Long, modifiedEpochMs: Long = 0L, isDirectory: Boolean = false): String =
         "$SCHEME${sourceDeviceId ?: LOCAL_SOURCE}/${encode(absolutePath, keepSlash = true)}" +
-            "?name=${encode(name, keepSlash = false)}&size=$size" + if (modifiedEpochMs > 0L) "&mtime=$modifiedEpochMs" else ""
+            "?name=${encode(name, keepSlash = false)}&size=$size" + (if (modifiedEpochMs > 0L) "&mtime=$modifiedEpochMs" else "") + if (isDirectory) "&dir=1" else ""
 
     fun parse(uri: String): Parsed? {
         if (!isTransferUri(uri)) return null
@@ -30,7 +30,8 @@ internal object TransferDropUri {
             .ifBlank { path.substringAfterLast('/') }
         val size = query.substringAfter("size=", "0").substringBefore('&').toLongOrNull() ?: 0L
         val modified = query.substringAfter("mtime=", "0").substringBefore('&').toLongOrNull() ?: 0L
-        return Parsed(sourceDeviceId, path, name, size, modified)
+        val isDirectory = query.substringAfter("dir=", "").substringBefore('&') == "1"
+        return Parsed(sourceDeviceId, path, name, size, modified, isDirectory)
     }
 
     private fun encode(text: String, keepSlash: Boolean): String {

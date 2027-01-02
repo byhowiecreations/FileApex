@@ -27,7 +27,7 @@ class ClipboardSettingsTest {
         assertFalse(s.clipboard.shizukuEnabled.value)
         assertFalse(s.clipboard.autoSendEnabled.value)
         assertTrue(s.clipboard.imagesEnabled.value)
-        assertEquals(ClipboardShareMode.UNSET, s.clipboard.shareMode.value)
+        assertEquals(ClipboardShareMode.COMPANION, s.clipboard.shareMode.value)
         assertTrue(s.clipboard.targetDeviceIds.value.isEmpty())
     }
 
@@ -46,7 +46,7 @@ class ClipboardSettingsTest {
         first.clipboard.setShizukuEnabled(true)
         first.clipboard.setAutoSendEnabled(true)
         first.clipboard.setImagesEnabled(false)
-        first.clipboard.setShareMode(ClipboardShareMode.entries.first { it != ClipboardShareMode.UNSET })
+        first.clipboard.setShareMode(ClipboardShareMode.entries.first { it != ClipboardShareMode.COMPANION })
         val second = settings()
         assertTrue(second.clipboard.sharingEnabled.value)
         assertTrue(second.clipboard.disclosureAcknowledged.value)
@@ -61,7 +61,7 @@ class ClipboardSettingsTest {
         assertTrue(second.clipboard.autoSendEnabled.value)
         assertFalse(second.clipboard.imagesEnabled.value)
         assertEquals(first.clipboard.shareMode.value, second.clipboard.shareMode.value)
-        assertTrue(first.clipboard.shareMode.value != ClipboardShareMode.UNSET)
+        assertTrue(first.clipboard.shareMode.value != ClipboardShareMode.COMPANION)
     }
 
     @Test
@@ -83,11 +83,11 @@ class ClipboardSettingsTest {
         s.clipboard.setSharingEnabled(true)
         s.clipboard.setImagesEnabled(false)
         s.clipboard.setTargetDevice("fx-a", true)
-        s.clipboard.setShareMode(ClipboardShareMode.entries.first { it != ClipboardShareMode.UNSET })
+        s.clipboard.setShareMode(ClipboardShareMode.entries.first { it != ClipboardShareMode.COMPANION })
         s.resetToDefaults()
         assertFalse(s.clipboard.sharingEnabled.value)
         assertTrue(s.clipboard.imagesEnabled.value)
         assertTrue(s.clipboard.targetDeviceIds.value.isEmpty())
-        assertEquals(ClipboardShareMode.UNSET, s.clipboard.shareMode.value)
+        assertEquals(ClipboardShareMode.COMPANION, s.clipboard.shareMode.value)
     }
 }

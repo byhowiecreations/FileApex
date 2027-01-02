@@ -98,13 +98,15 @@ fun tornLedgerShape(): Shape {
  * featuring an anchored tail point on the leading edge (bottom-left for incoming)
  * and trailing edge (bottom-right for outgoing messages).
  */
-fun iosBubbleShape(isMine: Boolean): Shape {
+fun iosBubbleShape(isMine: Boolean, density: Float): Shape {
+    // At most the width of the text padding, or the tail covers the first letter on a screen without scaling.
+    val scale = density.coerceAtMost(2.2f)
     return GenericShape { size, _ ->
         val w = size.width
         val h = size.height
-        val r = 18f * 2.2f // 18dp high curvature radius (~40px)
-        val tw = 11f * 2.2f // tail width (~24px)
-        val th = 14f * 2.2f // tail height (~31px)
+        val r = 18f * scale
+        val tw = 11f * scale
+        val th = 14f * scale
 
         if (isMine) {
             // Outgoing: anchored tail on trailing edge (bottom-right)

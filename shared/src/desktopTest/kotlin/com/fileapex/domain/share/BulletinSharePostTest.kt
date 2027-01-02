@@ -8,13 +8,13 @@ import org.junit.Test
 
 class BulletinSharePostTest {
     private val texts = mutableListOf<String>()
-    private val files = mutableListOf<Pair<String, String>>()
+    private val posts = mutableListOf<Pair<List<String>, String>>()
     private var failOn: String? = null
     private val post = BulletinSharePost(
         postText = { texts += it },
-        postFile = { file, caption ->
-            if (file.fileName == failOn) error("disk")
-            files += file.fileName to caption
+        postFiles = { files, caption ->
+            if (files.any { it.fileName == failOn }) error("disk")
+            posts += files.map { it.fileName } to caption
         }
     )
 
@@ -27,26 +27,28 @@ class BulletinSharePostTest {
         assertTrue(payload.isReady)
         post.post(payload)
         assertEquals(listOf("https://example.com"), texts)
-        assertTrue(files.isEmpty())
+        assertTrue(posts.isEmpty())
         assertFalse(post.holdsFiles)
     }
 
     @Test
-    fun everySharedFileIsPostedAndTheCaptionGoesWithTheFirst() = runBlocking {
+    fun everythingSharedTogetherIsPostedTogetherWithItsCaption() = runBlocking {
         post.post(IncomingSharePayload("s", listOf(file("a"), file("b"), file("c")), text = "Trip"))
-        assertEquals(listOf("a" to "Trip", "b" to "", "c" to ""), files)
+        assertEquals(listOf(listOf("a", "b", "c") to "Trip"), posts)
         assertTrue(texts.isEmpty())
         assertTrue("posted files are read from where they are, so they must stay", post.holdsFiles)
     }
 
     @Test
-    fun aRetryPostsOnlyWhatIsStillMissing() = runBlocking {
+    fun aFailedPostLeavesNothingBehindAndARetryPostsTheWholeShareOnce() = runBlocking {
         val payload = IncomingSharePayload("s", listOf(file("a"), file("b")))
         failOn = "b"
         assertTrue(runCatching { post.post(payload) }.isFailure)
+        assertFalse(post.holdsFiles)
         failOn = null
         post.post(payload)
-        assertEquals(listOf("a", "b"), files.map { it.first })
+        post.post(payload)
+        assertEquals(listOf(listOf("a", "b")), posts.map { it.first })
     }
 
     @Test
@@ -55,6 +57,6 @@ class BulletinSharePostTest {
         assertFalse(pending.isReady)
         assertTrue(runCatching { post.post(pending) }.isFailure)
         assertTrue(runCatching { post.post(IncomingSharePayload("s", emptyList())) }.isFailure)
-        assertTrue(files.isEmpty() && texts.isEmpty())
+        assertTrue(posts.isEmpty() && texts.isEmpty())
     }
 }

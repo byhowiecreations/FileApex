@@ -1,6 +1,5 @@
 package com.fileapex.presentation.devices
 
-import com.fileapex.domain.clipboard.applyAutoDefaultClipboardTarget
 import androidx.lifecycle.viewModelScope
 import com.fileapex.cloud.currentPlatformLabel
 import com.fileapex.di.FileApexServices
@@ -37,10 +36,6 @@ internal class DevicesClipboardActions(
             }
             val selfIsAndroid = currentPlatformLabel() == "Android"
             val isConfigured = settings.clipboard.targetConfigured.value
-
-            if (!isConfigured) {
-                settings.applyAutoDefaultClipboardTarget(selfIsAndroid, peers)
-            }
 
             if (ClipboardSharePolicy.shouldPromptTargetConfiguration(isConfigured, selfIsAndroid, peers)) {
                 _uiState.update {

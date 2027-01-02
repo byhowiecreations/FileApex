@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fileapex.i18n.stringRes
+import com.fileapex.platform.isDesktopHost
 import com.fileapex.platform.usesDesktopFileSelection
 import com.fileapex.ui.adaptive.AdaptiveRailColumn
 import com.fileapex.ui.adaptive.RailItem
@@ -71,6 +72,7 @@ import com.fileapex.ui.dnd.EXPLORER_DROP_BOX_KEY
 import com.fileapex.ui.dnd.LocalExplorerDropHighlight
 import com.fileapex.ui.dnd.deviceFileDropTarget
 import com.fileapex.ui.dnd.reportDropSpot
+import com.fileapex.ui.dropfiles.DropFilesRailItem
 import com.fileapex.ui.theme.fileApexChromeContainerColor
 import com.fileapex.ui.theme.fileApexChromeContentColor
 import com.fileapex.ui.theme.fileApexNavSelectedTextColor
@@ -157,11 +159,6 @@ internal fun SimpleRail(
     onMenuAnchor: (Rect) -> Unit,
     onHiddenChanged: (Set<SimpleRailEntry>) -> Unit
 ) {
-    val labelWidth = SimpleRailLabelPolicy.MAX_LABEL_WIDTH_DP.dp
-    val homeLabel = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Home))
-    val localFilesLabel = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.LocalFiles))
-    val splitViewLabel = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Browse))
-    val settingsLabel = stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Settings))
     val moreLabel = stringRes("simple_more")
     val cleanCurved = isFileApexCleanCurved()
 
@@ -174,45 +171,20 @@ internal fun SimpleRail(
         contentColor = fileApexChromeContentColor()
     ) {
         AdaptiveRailColumn(
-            slots = listOf(
-                RailSlot(SimpleRailEntry.Home) {
-                    RailItem(
-                        selected = destination == SimpleDestination.Home,
-                        onClick = { onSelect(SimpleDestination.Home) },
-                        icon = Icons.Outlined.Home,
-                        label = homeLabel,
-                        labelMaxWidth = labelWidth
-                    )
-                },
-                RailSlot(SimpleRailEntry.LocalFiles) {
-                    RailItem(
-                        selected = destination == SimpleDestination.LocalFiles,
-                        onClick = { onSelect(SimpleDestination.LocalFiles) },
-                        icon = Icons.Outlined.Folder,
-                        label = localFilesLabel,
-                        labelMaxWidth = labelWidth
-                    )
-                },
-                RailSlot(SimpleRailEntry.Browse) {
-                    RailItem(
-                        selected = destination == SimpleDestination.Browse,
-                        onClick = { onSelect(SimpleDestination.Browse) },
-                        icon = Icons.Outlined.Devices,
-                        label = splitViewLabel,
-                        labelMaxWidth = labelWidth
-                    )
-                },
-                RailSlot(SimpleRailEntry.Settings) {
-                    RailItem(
-                        selected = destination == SimpleDestination.Settings,
-                        onClick = { onSelect(SimpleDestination.Settings) },
-                        icon = Icons.Outlined.Settings,
-                        label = settingsLabel,
-                        labelMaxWidth = labelWidth,
-                        updateDot = com.fileapex.ui.settingsIconShowsUpdateDot()
-                    )
+            slots = SimpleRailCatalog.railEntries(isDesktopHost()).map { entry ->
+                RailSlot(entry) {
+                    when (entry) {
+                        SimpleRailEntry.LocalFiles -> DestinationItem(entry, SimpleDestination.LocalFiles, Icons.Outlined.Folder, destination, onSelect)
+                        SimpleRailEntry.Browse -> DestinationItem(entry, SimpleDestination.Browse, Icons.Outlined.Devices, destination, onSelect)
+                        SimpleRailEntry.DropFiles -> DropFilesRailItem(SimpleRailLabelPolicy.MAX_LABEL_WIDTH_DP.dp)
+                        SimpleRailEntry.Settings -> DestinationItem(
+                            entry, SimpleDestination.Settings, Icons.Outlined.Settings, destination, onSelect,
+                            updateDot = com.fileapex.ui.settingsIconShowsUpdateDot()
+                        )
+                        else -> DestinationItem(entry, SimpleDestination.Home, Icons.Outlined.Home, destination, onSelect)
+                    }
                 }
-            ),
+            },
             more = {
                 Box(modifier = Modifier.onGloballyPositioned { onMenuAnchor(it.boundsInWindow()) }) {
                     RailItem(
@@ -241,6 +213,25 @@ internal fun SimpleRail(
             modifier = Modifier.weight(1f)
         )
     }
+}
+
+@Composable
+private fun DestinationItem(
+    entry: SimpleRailEntry,
+    target: SimpleDestination,
+    icon: ImageVector,
+    current: SimpleDestination,
+    onSelect: (SimpleDestination) -> Unit,
+    updateDot: Boolean = false
+) {
+    RailItem(
+        selected = current == target,
+        onClick = { onSelect(target) },
+        icon = icon,
+        label = stringRes(SimpleRailCatalog.labelKey(entry)),
+        labelMaxWidth = SimpleRailLabelPolicy.MAX_LABEL_WIDTH_DP.dp,
+        updateDot = updateDot
+    )
 }
 
 @Composable

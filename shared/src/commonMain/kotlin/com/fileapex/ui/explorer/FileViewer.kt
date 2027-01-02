@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -79,6 +80,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.fileapex.i18n.stringRes
 import com.fileapex.platform.usesDesktopFileSelection
 import com.fileapex.presentation.PreviewDownload
+import com.fileapex.ui.ExplorerEntryIcons
 import com.fileapex.ui.rememberKept
 import com.fileapex.ui.rememberKeptList
 import com.fileapex.ui.rememberKeptScroll
@@ -111,12 +113,13 @@ internal fun FileViewer(
     onClose: () -> Unit,
     onPrevious: (() -> Unit)?,
     onNext: (() -> Unit)?,
-    onShare: (() -> Unit)? = null
+    onShare: (() -> Unit)? = null,
+    onOpen: (() -> Unit)? = null
 ) {
     val focus = remember { FocusRequester() }
     var zoomCommand by remember { mutableStateOf<ZoomCommand?>(null) }
     var wrap by rememberKept("viewer-wrap") { mutableStateOf(true) }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    var heldArrow by remember { mutableStateOf<Key?>(null) }
     Dialog(
         onDismissRequest = onClose,
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = true)
@@ -148,26 +151,36 @@ internal fun FileViewer(
                         indication = null,
                         onClick = {}
                     )
-                    .focusRequester(focus)
-                    .focusable()
                     .onPreviewKeyEvent { event ->
-                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        if (event.type != KeyEventType.KeyDown) {
+                            if (event.key == heldArrow) heldArrow = null
+                            return@onPreviewKeyEvent false
+                        }
                         when (event.key) {
                             Key.Escape -> { onClose(); true }
-                            Key.DirectionLeft -> onPrevious?.let { it(); true } ?: false
-                            Key.DirectionRight -> onNext?.let { it(); true } ?: false
+                            // A held key repeats many times a second, which would run past files unseen.
+                            Key.DirectionLeft, Key.DirectionRight -> {
+                                if (onPrevious == null && onNext == null) return@onPreviewKeyEvent false
+                                if (event.key != heldArrow) (if (event.key == Key.DirectionLeft) onPrevious else onNext)?.invoke()
+                                heldArrow = event.key
+                                true
+                            }
                             Key.Plus, Key.Equals, Key.NumPadAdd -> { zoomCommand = ZoomCommand.In; true }
                             Key.Minus, Key.NumPadSubtract -> { zoomCommand = ZoomCommand.Out; true }
                             Key.Zero, Key.NumPad0 -> { zoomCommand = ZoomCommand.Reset; true }
                             else -> false
                         }
-                    },
+                    }
+                    .focusRequester(focus)
+                    .focusable(),
                 shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 shadowElevation = 16.dp,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface
             ) {
+                // Again for each file: a clicked arrow takes the focus, and keeps it from the keys once it is switched off.
+                LaunchedEffect(name, position) { focus.requestFocus() }
                 Column(modifier = Modifier.fillMaxSize()) {
                 ViewerBar(
                     name = name,
@@ -198,13 +211,24 @@ internal fun FileViewer(
                             modifier = Modifier.fillMaxSize().swipeToChangeFile(onPrevious, onNext),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(
-                                text = stringRes("no_preview"),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.padding(24.dp)
-                            )
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (onOpen != null) {
+                                    Icon(
+                                        ExplorerEntryIcons.iconForFile(name, ""),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(72.dp)
+                                    )
+                                }
+                                Text(
+                                    text = stringRes("no_preview"),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center,
+                                    modifier = Modifier.padding(24.dp)
+                                )
+                                if (onOpen != null) FilledTonalButton(onClick = onOpen) { Text(stringRes("open")) }
+                            }
                         }
                         is ViewerBody.Image -> ZoomableImage(body.bitmap, name, zoomCommand, onPrevious, onNext) { zoomCommand = null }
                         is ViewerBody.Pages -> PageList(body.pages, name, Modifier.swipeToChangeFile(onPrevious, onNext))
@@ -249,11 +273,14 @@ private fun ViewerBar(
         if (onShare != null) {
             IconButton(onClick = onShare) { Icon(Icons.Filled.Share, contentDescription = stringRes("share_action")) }
         }
-        if (onPrevious != null) {
-            IconButton(onClick = onPrevious) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringRes("viewer_previous")) }
-        }
-        if (onNext != null) {
-            IconButton(onClick = onNext) { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringRes("viewer_next")) }
+        // Both stay in place at the first and the last file, so the next click does not land on the other one.
+        if (onPrevious != null || onNext != null) {
+            IconButton(onClick = { onPrevious?.invoke() }, enabled = onPrevious != null) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringRes("viewer_previous"))
+            }
+            IconButton(onClick = { onNext?.invoke() }, enabled = onNext != null) {
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = stringRes("viewer_next"))
+            }
         }
         if (showWrap) {
             TextButton(onClick = { onWrap(!wrap) }) { Text(stringRes(if (wrap) "viewer_wrap_off" else "viewer_wrap_on")) }

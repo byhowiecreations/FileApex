@@ -59,6 +59,10 @@ object DesktopAwtTrayCoordinator {
         this.onHideWindow = onHideWindow
         this.onQuitApp = onQuit
 
+        // Drop Files in the app window needs its devices and messages without a tray too.
+        DesktopDropShelfStore.app.install(onMessage = { showBalloon(it.text) })
+        startDeviceSync()
+
         if (DesktopPlatformPaths.isWindows() && !SystemTray.isSupported()) {
             println("DesktopAwtTrayCoordinator: SystemTray unavailable - close will exit app")
             return
@@ -69,7 +73,6 @@ object DesktopAwtTrayCoordinator {
                 println("DesktopAwtTrayCoordinator: no tray host - close will exit app")
                 return
             }
-            startDeviceSync()
             installed = true
             println("DesktopAwtTrayCoordinator: tray installed")
             com.fileapex.i18n.DesktopI18nRuntime.sync()
@@ -121,7 +124,7 @@ object DesktopAwtTrayCoordinator {
         val icon = trayIcon
         if (icon != null) {
             icon.displayMessage("FileApex", message, TrayIcon.MessageType.INFO)
-        } else if (linuxItem != null) {
+        } else if (DesktopPlatformPaths.isLinux()) {
             linuxNotifier.show("FileApex", message) { }
         } else {
             println("DesktopAwtTrayCoordinator: $message")
@@ -158,7 +161,6 @@ object DesktopAwtTrayCoordinator {
 
     /** Returns false when there is no tray host to show the icon (Linux without a StatusNotifier host). */
     private fun installTrayIcon(): Boolean {
-        DesktopDropFilesBox.install(onMessage = { showBalloon(it.text) })
         trayFlyout = DesktopWindowsTrayFlyout(
             onLaunchApp = { showMainWindow() },
             onQuitApp = { quitFromTray() },
@@ -228,7 +230,7 @@ object DesktopAwtTrayCoordinator {
                 DesktopTrayBatteries.readings
             ) { roster, _ -> snapshotsOf(roster) }.collect { snapshots ->
                 devices = snapshots
-                DesktopDropFilesBox.updateDevices(snapshots)
+                DesktopDropShelfStore.app.updateDevices(snapshots)
                 withContext(Dispatchers.Swing) {
                     trayFlyout?.updateDevices(snapshots)
                 }
@@ -300,7 +302,7 @@ object DesktopAwtTrayCoordinator {
     }
 
     private fun openDropBox(deviceIds: List<String>) {
-        DesktopDropFilesBox.updateDevices(devices)
+        DesktopDropShelfStore.app.updateDevices(devices)
         DesktopDropFilesBox.open(deviceIds)
     }
 

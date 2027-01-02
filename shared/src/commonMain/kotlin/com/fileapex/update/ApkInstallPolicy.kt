@@ -12,12 +12,12 @@ enum class ApkTapAction { InstallPackage, ExplainInstall, Ignore, Open }
 object ApkInstallPolicy {
     fun route(fileName: String, isLocal: Boolean, isAndroid: Boolean, managedByStore: Boolean): ApkInstallRoute = when {
         !isLocal || !isAndroid || managedByStore || !isPackage(fileName) -> ApkInstallRoute.None
-        BulletinApkUpdatePolicy.matchesAutoUpdateApk(fileName) -> ApkInstallRoute.FileApexUpdate
+        BulletinApkUpdatePolicy.isReleaseApk(fileName) -> ApkInstallRoute.FileApexUpdate
         else -> ApkInstallRoute.Package
     }
 
     fun onTap(fileName: String, managedByStore: Boolean): ApkTapAction {
-        val fileApex = BulletinApkUpdatePolicy.matchesAutoUpdateApk(fileName)
+        val fileApex = BulletinApkUpdatePolicy.isReleaseApk(fileName)
         return when {
             fileApex && managedByStore -> ApkTapAction.Ignore
             fileApex -> ApkTapAction.ExplainInstall

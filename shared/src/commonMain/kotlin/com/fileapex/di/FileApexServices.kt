@@ -24,6 +24,7 @@ import com.fileapex.domain.transfer.TransferManager
 import com.fileapex.domain.transfer.TransferQueueCoordinator
 import com.fileapex.network.FileApexHttpClientFactory
 import com.fileapex.network.FileApexClient
+import com.fileapex.network.queryTransferState
 import com.fileapex.util.NetworkUtils
 import com.fileapex.util.cancellableCatching
 import io.ktor.client.HttpClient
@@ -46,6 +47,7 @@ object FileApexServices {
 
     @Volatile
     private var database: FileApexDatabase? = null
+    private val databaseOpened = kotlinx.coroutines.CompletableDeferred<Unit>()
 
     @Volatile
     private var bulletinInitialized = false
@@ -115,6 +117,17 @@ object FileApexServices {
         )
     }
 
+    val transferStallWatchdog: com.fileapex.domain.transfer.TransferStallWatchdog by lazy {
+        com.fileapex.domain.transfer.TransferStallWatchdog(
+            isNetworkAvailable = {
+                com.fileapex.platform.isActiveLanConnectivity() || presenceMonitor.onlineDeviceIds.value.isNotEmpty()
+            },
+            probePeer = { transfer ->
+                client.queryTransferState(transfer.host, transfer.port, transfer.transactionId)
+            }
+        )
+    }
+
     val transferQueue: TransferQueueCoordinator by lazy {
         TransferQueueCoordinator(
             dao = database!!.pendingTransferDao(),
@@ -130,7 +143,7 @@ object FileApexServices {
     val client: FileApexClient by lazy {
         FileApexClient(json = FileApexHttpClientFactory.defaultJson)
     }
-    val settings: AppSettings by lazy { createAppSettings() }
+    val settings: AppSettings get() = createAppSettings()
     val locationRecents = com.fileapex.domain.browse.LocationRecents()
 
     /** Custom device icons the user picked, sealed on disk. */
@@ -198,6 +211,7 @@ object FileApexServices {
             membershipPaused = false
             membershipHubInstance = null
         }
+        databaseOpened.complete(Unit)
         membershipSchedule = launchMembershipSchedule()
     }
 
@@ -276,6 +290,7 @@ object FileApexServices {
         presenceMonitor.ensureOnlineSnapshotWatcher()
         presenceMonitor.ensureLanPollLoop()
         transferQueue.ensureDrainWatcher()
+        transferStallWatchdog.ensureStarted(bootstrapScope)
         com.fileapex.domain.clipboard.ClipboardShareCoordinator.ensureStarted()
         bootstrapScope.launch(Dispatchers.IO) {
             cancellableCatching("FileApexServices: com.fileapex.tailscale.TailscaleNodeRuntime.attach") { com.fileapex.tailscale.TailscaleNodeRuntime.attach() }
@@ -355,6 +370,9 @@ object FileApexServices {
             bootstrapDeferred.complete(Unit)
         }
     }
+
+    /** Waits until [init] ran; a window can open before it. */
+    suspend fun awaitDatabase() = databaseOpened.await()
 
     fun isDatabaseReady(): Boolean = database != null && deviceRepositoryInstance != null
 

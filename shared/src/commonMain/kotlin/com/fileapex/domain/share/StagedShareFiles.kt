@@ -39,12 +39,7 @@ class StagedShareFiles(database: FileApexDatabase, private val arrivedAt: (File)
             val meta = BulletinFileContent.decode(message.content) ?: return null
             meta.localPath?.takeIf { it.isNotBlank() }?.let { needed += it }
         }
-        for (entity in queueDao.observeAll().first()) {
-            val paths = QueuedTransferSources.absolutePathsFromEntity(entity)
-            if (paths.isEmpty()) return null
-            needed += paths
-        }
-        return needed
+        return QueuedTransferSources.filesNeededBy(queueDao.observeAll().first())?.let { needed + it }
     }
 
     private companion object {

@@ -1,5 +1,6 @@
 package com.fileapex.data.note
 
+import com.fileapex.data.bulletin.BulletinFileSet
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -22,8 +23,14 @@ data class NoteRecord(
     val attachmentPreviewBase64: String? = null,
     val contentType: Int = 0,
     /** The lines of a checklist post, in order, without the removed ones. */
-    val checklist: List<NoteChecklistItem> = emptyList()
+    val checklist: List<NoteChecklistItem> = emptyList(),
+    val fileSet: BulletinFileSet? = null,
+    /** On a row of files posted together: each file's own post, in order. Empty for every other post. */
+    val setFiles: List<NoteRecord> = emptyList()
 )
+
+/** The posts a row stands for: the files of a set, or the post itself. */
+val NoteRecord.files: List<NoteRecord> get() = setFiles.ifEmpty { listOf(this) }
 
 @Serializable
 data class NoteChecklistItem(val id: String, val text: String, val done: Boolean)

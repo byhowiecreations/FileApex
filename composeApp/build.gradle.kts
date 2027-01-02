@@ -684,6 +684,65 @@ compose.desktop {
                                 </array>
                             </dict>
                         </array>
+                        <key>CFBundleDocumentTypes</key>
+                        <array>
+                            <dict>
+                                <key>CFBundleTypeName</key>
+                                <string>FileApex Sendable Item</string>
+                                <key>CFBundleTypeRole</key>
+                                <string>Viewer</string>
+                                <key>LSHandlerRank</key>
+                                <string>Alternate</string>
+                                <key>LSItemContentTypes</key>
+                                <array>
+                                    <string>public.item</string>
+                                    <string>public.folder</string>
+                                </array>
+                            </dict>
+                        </array>
+                        <key>NSServices</key>
+                        <array>
+                            <dict>
+                                <key>NSMenuItem</key>
+                                <dict>
+                                    <key>default</key>
+                                    <string>Send with FileApex</string>
+                                </dict>
+                                <key>NSMessage</key>
+                                <string>sendFilesService</string>
+                                <key>NSPortName</key>
+                                <string>FileApex</string>
+                                <key>NSSendFileTypes</key>
+                                <array>
+                                    <string>public.item</string>
+                                    <string>public.folder</string>
+                                </array>
+                                <key>NSRequiredContext</key>
+                                <dict/>
+                            </dict>
+                            <dict>
+                                <key>NSMenuItem</key>
+                                <dict>
+                                    <key>default</key>
+                                    <string>Post to FileApex Bulletin Board</string>
+                                </dict>
+                                <key>NSMessage</key>
+                                <string>postBulletinService</string>
+                                <key>NSPortName</key>
+                                <string>FileApex</string>
+                                <key>NSSendTypes</key>
+                                <array>
+                                    <string>NSStringPboardType</string>
+                                    <string>public.utf8-plain-text</string>
+                                </array>
+                                <key>NSSendFileTypes</key>
+                                <array>
+                                    <string>public.item</string>
+                                </array>
+                                <key>NSRequiredContext</key>
+                                <dict/>
+                            </dict>
+                        </array>
                     """.trimIndent()
                 }
             }
@@ -1196,15 +1255,39 @@ private fun Project.verifyDmgSignature(dmg: File) {
     logger.lifecycle("Verified signing identity inside ${dmg.name}")
 }
 
-/** The last signature of a Mac app or DMG: the Apple Developer ID, which macOS and Apple's notary service accept. */
+private fun macSigningMode(): String {
+    val raw = System.getenv("FILEAPEX_MAC_SIGN_MODE")?.trim()?.lowercase().orEmpty()
+    if (raw.isEmpty() || raw == "developer-id") return "developer-id"
+    check(raw == "self-signed") {
+        "Invalid FILEAPEX_MAC_SIGN_MODE='$raw'. Expected 'developer-id' or 'self-signed'."
+    }
+    return "self-signed"
+}
+
+private fun isMacDeveloperIdMode(): Boolean =
+    System.getenv("FILEAPEX_MAC_UNSIGNED") != "1" && macSigningMode() == "developer-id"
+
+/** The last signature of a Mac app or DMG: the Apple Developer ID, or the pinned local certificate when self-signed mode is chosen. */
 private fun Project.signWithDeveloperId(appOrDmg: File) {
     if (System.getenv("FILEAPEX_MAC_UNSIGNED") == "1") return
+    if (macSigningMode() == "self-signed") {
+        if (appOrDmg.extension.equals("dmg", ignoreCase = true)) {
+            runCodesign(*((listOf("/usr/bin/codesign", "--force", "--timestamp=none") + macSignArgs() + listOf(appOrDmg.absolutePath)).toTypedArray()))
+            logger.lifecycle("Signed ${appOrDmg.name} with the pinned local certificate (self-signed mode)")
+        }
+        return
+    }
     runOrFail(developerIdScript().absolutePath, appOrDmg.absolutePath)
     logger.lifecycle("Signed ${appOrDmg.name} with the Apple Developer ID")
 }
 
 private fun Project.requireDeveloperId(app: File) {
     if (System.getenv("FILEAPEX_MAC_UNSIGNED") == "1") return
+    if (macSigningMode() == "self-signed") {
+        val rule = "identifier \"com.fileapex\" and certificate root = H\"${pinnedSigningHash()}\""
+        runOrFail("/usr/bin/codesign", "--verify", "--strict", "-R=$rule", app.absolutePath)
+        return
+    }
     runOrFail(developerIdScript().absolutePath, "--check", app.absolutePath)
 }
 
@@ -1508,6 +1591,14 @@ private fun signMacAppWithPluginEntitlements(
         "/usr/bin/codesign", "--force", *macSignArgs().toTypedArray(), "--timestamp=none",
         "--entitlements", bulletinEnts.absolutePath, bulletin.absolutePath
     )
+    val finderMenu = appBundle.resolve("Contents/PlugIns/FileApexFinderMenu.appex")
+    val finderMenuEnts = entsDir.resolve("FinderMenuExtension.entitlements")
+    if (finderMenu.isDirectory && finderMenuEnts.isFile) {
+        runCodesign(
+            "/usr/bin/codesign", "--force", *macSignArgs().toTypedArray(), "--timestamp=none",
+            "--entitlements", finderMenuEnts.absolutePath, finderMenu.absolutePath
+        )
+    }
     if (tray.isFile) {
         runCodesign(
             "/usr/bin/codesign", "--force", *macSignArgs().toTypedArray(), "--timestamp=none",
@@ -1657,6 +1748,45 @@ private fun Project.requireMacShareCatalogs(appBundle: File) {
     check(bulletinXml.isFile) { "Bulletin extension catalog missing at $bulletinXml" }
 }
 
+private fun Project.embedMacServiceAgentPlistIn(appBundle: File) {
+    val agentsDir = appBundle.resolve("Contents/Library/LaunchAgents")
+    val plist = agentsDir.resolve("com.fileapex.service.plist")
+    if (!isMacDeveloperIdMode()) {
+        plist.delete()
+        return
+    }
+    agentsDir.mkdirs()
+    plist.writeText(
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0">
+        <dict>
+            <key>Label</key>
+            <string>com.fileapex.service</string>
+            <key>BundleProgram</key>
+            <string>Contents/MacOS/FileApex</string>
+            <key>ProgramArguments</key>
+            <array>
+                <string>Contents/MacOS/FileApex</string>
+                <string>--headless</string>
+            </array>
+            <key>KeepAlive</key>
+            <dict>
+                <key>SuccessfulExit</key>
+                <false/>
+            </dict>
+            <key>ProcessType</key>
+            <string>Background</string>
+            <key>LimitLoadToSessionType</key>
+            <string>Aqua</string>
+        </dict>
+        </plist>
+        """.trimIndent() + "\n"
+    )
+    logger.lifecycle("Embedded SMAppService LaunchAgent plist for Developer ID mode")
+}
+
 private fun Project.embedMacExtensionsIn(appBundle: File) {
     if (!isMacHost()) {
         logger.lifecycle("Skipping Mac extension embed - not a macOS build host")
@@ -1666,6 +1796,7 @@ private fun Project.embedMacExtensionsIn(appBundle: File) {
     embedMacTsnetIn(appBundle)
     embedMacInfoPlistStrings(appBundle)
     patchMacRuntimeLocalNetworkPlist(appBundle)
+    embedMacServiceAgentPlistIn(appBundle)
     val embedScript = rootProject.layout.projectDirectory.file("macos/scripts/embed_extensions.sh").asFile
     check(embedScript.isFile) { "Missing ${embedScript.absolutePath}" }
     val embedCode = ProcessBuilder("bash", embedScript.absolutePath, appBundle.absolutePath, "Release")
@@ -1728,7 +1859,7 @@ private fun Project.shipToCurrent(
                 apk.name.contains("fdroid", ignoreCase = true) ->
                     if (isArm32) "FileApex-v$appVersionName-fdroid-armeabi-v7a.apk" else "FileApex-v$appVersionName-fdroid.apk"
                 else ->
-                    if (isArm32) "FileApex-v$appVersionName-armeabi-v7a.apk" else "FileApex-v$appVersionName.apk"
+                    if (isArm32) "FileApex-v$appVersionName-armeabi-v7a.apk" else "FileApex-v$appVersionName-arm64-v8a.apk"
             }
             moveToCurrent(dest, apk, destName = destName, logger = logger)
         }
@@ -1904,7 +2035,7 @@ private fun Project.moveFlavorReleaseApkToCurrent(flavor: String) {
         } else if (flavor.equals("fdroid", ignoreCase = true)) {
             if (isArm32) "FileApex-v$fileapexVersionName-fdroid-armeabi-v7a.apk" else "FileApex-v$fileapexVersionName-fdroid.apk"
         } else {
-            if (isArm32) "FileApex-v$fileapexVersionName-armeabi-v7a.apk" else "FileApex-v$fileapexVersionName.apk"
+            if (isArm32) "FileApex-v$fileapexVersionName-armeabi-v7a.apk" else "FileApex-v$fileapexVersionName-arm64-v8a.apk"
         }
         moveToCurrent(destDir, apk, destName = destName, logger = logger)
     }

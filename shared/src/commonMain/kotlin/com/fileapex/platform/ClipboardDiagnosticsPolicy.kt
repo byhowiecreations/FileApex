@@ -25,10 +25,9 @@ object ClipboardDiagnosticsPolicy {
 
     fun shouldShowEntry(sharingEnabled: Boolean): Boolean = sharingEnabled
 
-    fun recipientsChosen(shareModeAll: Boolean, shareModeSpecific: Boolean, specificTargetCount: Int): Boolean {
-        if (shareModeAll) return true
-        if (shareModeSpecific) return specificTargetCount > 0
-        return false
+    fun recipientsChosen(shareModeAll: Boolean, shareModeSpecific: Boolean, specificTargetCount: Int, hasCompanion: Boolean = false): Boolean {
+        if (shareModeAll || hasCompanion) return true
+        return shareModeSpecific && specificTargetCount > 0
     }
 
     fun checks(

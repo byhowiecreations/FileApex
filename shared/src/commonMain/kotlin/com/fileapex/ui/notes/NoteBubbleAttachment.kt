@@ -1,5 +1,6 @@
 package com.fileapex.ui.notes
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -16,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fileapex.i18n.stringRes
@@ -46,7 +48,11 @@ internal fun NoteBubbleAttachment(
         MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
     }
     if (thumbnail != null) {
-        Surface(onClick = open, enabled = gesturesEnabled, shape = RoundedCornerShape(8.dp), color = container) {
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = container,
+            modifier = Modifier.clickable(interactionSource = null, indication = null, enabled = gesturesEnabled, role = Role.Button, onClick = open)
+        ) {
             NoteAttachmentThumbnail(thumbnail, attachmentName, textColor)
         }
     } else {

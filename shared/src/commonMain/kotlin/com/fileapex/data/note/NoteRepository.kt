@@ -7,6 +7,9 @@ import com.fileapex.data.bulletin.BulletinContentType
 import com.fileapex.data.bulletin.BulletinMessageKind
 import com.fileapex.data.bulletin.BulletinSenderPolicy
 import com.fileapex.data.bulletin.BulletinFileMetadata
+import com.fileapex.data.bulletin.BulletinFileSets
+import com.fileapex.data.bulletin.BulletinPostFile
+import com.fileapex.data.bulletin.BulletinSetNotices
 import com.fileapex.data.bulletin.ingestComposed
 import com.fileapex.data.bulletin.toNoteRecord
 import com.fileapex.data.identity.LocalDeviceNameStore
@@ -55,6 +58,7 @@ class NoteRepository {
     private var bulletinSyncEngine: BulletinBoardSyncEngine? = null
 
     private val notifiedNoteIds = mutableSetOf<String>()
+    private val setNotices = BulletinSetNotices()
 
     private val _downloadingAttachmentIds = MutableStateFlow<Set<String>>(emptySet())
     val downloadingAttachmentIds: StateFlow<Set<String>> = _downloadingAttachmentIds.asStateFlow()
@@ -144,20 +148,22 @@ class NoteRepository {
         )
     }
 
+    /** Posts files chosen together: one post, or one set when there are several. */
+    suspend fun sendFiles(files: List<BulletinPostFile>, caption: String) = withContext(Dispatchers.IO) {
+        checkNotNull(bulletinSyncEngine) { "the Bulletin Board has not started" }.ingestSharedFiles(files, caption.trim())
+    }
+
+    /** Locks or unlocks the post, or every file of its set. */
     suspend fun setAttachmentPinned(noteId: String, pinned: Boolean) {
-        val flag = (bulletinRepository ?: return setAttachmentPinnedLegacy(noteId, pinned)).setPinned(noteId, pinned)
-        bulletinSyncEngine?.publishFlag(flag)
+        val bulletin = bulletinRepository ?: return setAttachmentPinnedLegacy(noteId, pinned)
+        val ids = bulletin.fileSetMembers(noteId).map { it.id }.ifEmpty { listOf(noteId) }
+        bulletinSyncEngine?.publishFlags(ids.map { bulletin.setPinned(it, pinned) })
     }
 
     suspend fun deleteNote(noteId: String) {
         val bulletin = bulletinRepository
         if (bulletin != null) {
-            val existing = bulletin.getMessage(noteId)
-            if (existing?.isPinned == true) return
-            retractedKeys += noteId
-            bulletin.deleteMessageLocalOnly(noteId)
-            val snapshot = mutex.withLock { _notes.value.firstOrNull { it.noteId == noteId } }
-            retractNotifications(snapshot, noteId)
+            deleteSet(bulletin, noteId) { bulletin.deleteMessageLocalOnly(it) }
             return
         }
         val isLocked = mutex.withLock { _notes.value.firstOrNull { it.noteId == noteId }?.attachmentPinned == true }
@@ -169,18 +175,26 @@ class NoteRepository {
         val bulletin = bulletinRepository
         val syncEngine = bulletinSyncEngine
         if (bulletin != null && syncEngine != null) {
-            val existing = bulletin.getMessage(noteId)
-            if (existing?.isPinned == true) return
-            retractedKeys += noteId
-            bulletin.deleteMessage(noteId, remotePurge = remotePurge)
-            syncEngine.publishTombstone(noteId)
-            val snapshot = mutex.withLock { _notes.value.firstOrNull { it.noteId == noteId } }
-            retractNotifications(snapshot, noteId)
+            val deleted = deleteSet(bulletin, noteId) { bulletin.deleteMessage(it, remotePurge = remotePurge) }
+            if (deleted.isNotEmpty()) syncEngine.publishTombstones(deleted)
             return
         }
         val isLocked = mutex.withLock { _notes.value.firstOrNull { it.noteId == noteId }?.attachmentPinned == true }
         if (isLocked) return
         deleteNoteFromAllDevicesLegacy(noteId)
+    }
+
+    /** Deletes the post with [noteId] and the files posted with it; nothing when any of them is locked. */
+    private suspend fun deleteSet(bulletin: BulletinBoardRepository, noteId: String, delete: suspend (String) -> Unit): List<String> {
+        if (bulletin.getMessage(noteId)?.isPinned == true || bulletin.fileSetMembers(noteId).any { it.isPinned }) return emptyList()
+        val ids = bulletin.fileSetIds(noteId)
+        for (id in ids) {
+            retractedKeys += id
+            val snapshot = mutex.withLock { _notes.value.firstOrNull { it.noteId == id } }
+            delete(id)
+            retractNotifications(snapshot, id)
+        }
+        return ids
     }
 
     suspend fun sendBatteryAlert(levelPercent: Int?): NoteRecord {
@@ -253,7 +267,8 @@ class NoteRepository {
         }
     }
 
-    suspend fun setAttachmentLocalPath(noteId: String, localPath: String) {
+    /** [announce] is false when the owner is looking at the file already, so browsing a set raises no notices. */
+    suspend fun setAttachmentLocalPath(noteId: String, localPath: String, announce: Boolean = true) {
         val previous = mutex.withLock { _notes.value.firstOrNull { it.noteId == noteId } }
         val alreadyHadLocalFile = previous?.let { resolveLocalAttachmentPath(it) } != null
         bulletinRepository?.bindLocalPath(noteId, localPath)
@@ -274,7 +289,7 @@ class NoteRepository {
         ) {
             val version = com.fileapex.update.BulletinApkUpdatePolicy.extractVersionFromApkName(fileName) ?: "v0.0.0"
             com.fileapex.update.BulletinApkUpdateCoordinator.triggerDirectApkInstall(localPath, version, fileName)
-        } else if (NoteNotifyPolicy.shouldNotifyAttachmentReady(latest.isMine, alreadyHadLocalFile, fileName)) {
+        } else if (announce && NoteNotifyPolicy.shouldNotifyAttachmentReady(latest.isMine, alreadyHadLocalFile, fileName)) {
             cancellableCatching("NoteRepository setAttachmentLocalPath") { com.fileapex.platform.notifyFilesReceived(listOf(fileName), listOf(localPath)) }
         }
     }
@@ -307,7 +322,7 @@ class NoteRepository {
         return bulletinSyncEngine?.requestFullFile(noteId)
     }
 
-    suspend fun fetchAttachmentIfNeeded(noteId: String): String? {
+    suspend fun fetchAttachmentIfNeeded(noteId: String, announce: Boolean = true): String? {
         val note = mutex.withLock { _notes.value.firstOrNull { it.noteId == noteId } }
             ?: bulletinRepository?.getMessage(noteId)?.toNoteRecord()?.also { loaded ->
                 mutex.withLock {
@@ -327,7 +342,7 @@ class NoteRepository {
                 hydrateIncomingAttachment(note)
             } else if (!note.attachmentFileName.isNullOrBlank()) {
                 requestFullFile(noteId)?.also { path ->
-                    setAttachmentLocalPath(noteId, path)
+                    setAttachmentLocalPath(noteId, path, announce)
                 }
             } else {
                 null
@@ -463,7 +478,7 @@ class NoteRepository {
             } else if (!BulletinIngestPolicy.notifies(note.epochMs, newestOnBoard) || BulletinIngestPolicy.isHistory(note.epochMs, joinedAt)) {
                 notifiedNoteIds += note.noteId
             } else {
-                maybeNotifyIncoming(note)
+                announceOnce(note)
             }
         }
         for (tombstone in tombstones) {
@@ -490,8 +505,21 @@ class NoteRepository {
         }
     }
 
-    private suspend fun maybeNotifyIncoming(note: NoteRecord) {
-        val preview = NoteNotifyPolicy.incomingPreview(note.content, note.attachmentFileName)
+    private suspend fun announceOnce(note: NoteRecord) {
+        val key = BulletinFileSets.key(note) ?: return maybeNotifyIncoming(note)
+        val stored = bulletinRepository?.fileSetMembers(note.noteId).orEmpty()
+        if (!setNotices.first(key, stored.map { it.updatedAt })) {
+            notifiedNoteIds += note.noteId
+            return
+        }
+        val row = BulletinFileSets.rows(stored.map { it.toNoteRecord() }).firstOrNull() ?: note
+        maybeNotifyIncoming(note, row.content.trim().ifBlank { BulletinFileSets.announcedLabel(row) })
+    }
+
+    private suspend fun maybeNotifyIncoming(
+        note: NoteRecord,
+        preview: String = NoteNotifyPolicy.incomingPreview(note.content, note.attachmentFileName)
+    ) {
         if (!NoteNotifyPolicy.shouldNotifyIncomingNote(
                 isMine = note.isMine,
                 alreadyNotified = note.noteId in notifiedNoteIds,

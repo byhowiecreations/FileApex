@@ -1,8 +1,10 @@
 package com.fileapex.ui.dnd
 
-import com.fileapex.presentation.TransferDropUri
+import com.fileapex.domain.model.RemoteFileItem
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropSource
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draganddrop.DragAndDropTransferData
@@ -16,7 +18,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -55,54 +56,42 @@ private class FileApexTransferable(
     }
 }
 
+/** Files of this computer that still exist, or links to what is on another device; null when nothing is left to drag. */
+internal fun fileDragTransferable(items: List<RemoteFileItem>, sourceDeviceId: String?): Transferable? {
+    val carried = if (sourceDeviceId == null) items.filter { File(it.absolutePath).exists() } else items
+    if (carried.isEmpty()) return null
+    return FileApexTransferable(
+        localFiles = if (sourceDeviceId == null) carried.map { File(it.absolutePath) } else emptyList(),
+        payloadUri = dragLinksOf(carried, sourceDeviceId)
+    )
+}
+
 @OptIn(ExperimentalFoundationApi::class, ExperimentalComposeUiApi::class)
-actual fun Modifier.deviceFileDragSource(
-    absolutePath: String?,
+internal actual fun Modifier.dragSourceOf(
+    item: RemoteFileItem,
     sourceDeviceId: String?,
-    fileName: String?,
-    fileSize: Long,
-    modifiedEpochMs: Long,
-    enabled: Boolean
+    dragged: () -> List<RemoteFileItem>
 ): Modifier {
-    if (!enabled || absolutePath.isNullOrBlank()) return this
-
-    val isLocal = sourceDeviceId == null
-    val localFile = if (isLocal) File(absolutePath) else null
-    if (isLocal && (localFile == null || !localFile.exists())) return this
-
-    val safeName = fileName ?: (if (isLocal) localFile!!.name else absolutePath.substringAfterLast('/'))
-    val safeSize = if (isLocal) (localFile?.length() ?: 0L) else fileSize
-
-    val encodedUri = TransferDropUri.build(
-        sourceDeviceId = sourceDeviceId,
-        absolutePath = if (isLocal) localFile!!.absolutePath else absolutePath,
-        name = safeName,
-        size = safeSize,
-        modifiedEpochMs = modifiedEpochMs
-    )
-
-    val transferable = FileApexTransferable(
-        localFiles = if (localFile != null) listOf(localFile) else emptyList(),
-        payloadUri = encodedUri
-    )
+    if (item.absolutePath.isBlank()) return this
 
     return this.composed {
         val textMeasurer = rememberTextMeasurer()
-        val ext = safeName.substringAfterLast('.', "").take(4).uppercase().ifEmpty { "FILE" }
-        val shortName = if (safeName.length > 26) safeName.take(23) + "..." else safeName
-        val extResult = textMeasurer.measure(
-            text = ext,
-            style = TextStyle(color = Color(0xFF061523), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        )
-        val nameResult = textMeasurer.measure(
-            text = shortName,
-            style = TextStyle(color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium),
-            overflow = TextOverflow.Ellipsis,
-            maxLines = 1,
-            constraints = Constraints(maxWidth = with(LocalDensity.current) { 180.dp.roundToPx() })
-        )
+        val current by rememberUpdatedState(dragged)
         dragAndDropSource(
             drawDragDecoration = {
+                val name = item.name.ifBlank { item.absolutePath.substringAfterLast('/') }
+                val count = current().size
+                val extResult = textMeasurer.measure(
+                    text = if (count > 1) count.toString() else name.substringAfterLast('.', "").take(4).uppercase().ifEmpty { "FILE" },
+                    style = TextStyle(color = Color(0xFF061523), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                )
+                val nameResult = textMeasurer.measure(
+                    text = if (name.length > 26) name.take(23) + "..." else name,
+                    style = TextStyle(color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    overflow = TextOverflow.Ellipsis,
+                    maxLines = 1,
+                    constraints = Constraints(maxWidth = 180.dp.roundToPx())
+                )
                 val badgeW = (extResult.size.width + 14.dp.toPx()).coerceAtLeast(38.dp.toPx())
                 val cardH = 38.dp.toPx()
                 val plusR = 9.dp.toPx()
@@ -152,7 +141,9 @@ actual fun Modifier.deviceFileDragSource(
                 drawLine(Color.White, Offset(cx, cy - arm), Offset(cx, cy + arm), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
             }
         ) { _ ->
-            ActiveDrag.sourcePath = absolutePath
+            val items = current()
+            val transferable = fileDragTransferable(items, sourceDeviceId) ?: return@dragAndDropSource null
+            ActiveDrag.sourcePaths = items.mapTo(HashSet()) { it.absolutePath }
             DragAndDropTransferData(
                 transferable = DragAndDropTransferable(transferable),
                 supportedActions = listOf(DragAndDropTransferAction.Copy)
@@ -175,9 +166,13 @@ internal fun Modifier.dropFilesDragOutSource(
     onFinished: () -> Unit
 ): Modifier =
     dragAndDropSource(drawDragDecoration = drawDecoration) { _ ->
+        ActiveDrag.copies = !moves
         DragAndDropTransferData(
             transferable = DragAndDropTransferable(FileApexTransferable(localFiles = files(), payloadUri = null)),
             supportedActions = listOf(if (moves) DragAndDropTransferAction.Move else DragAndDropTransferAction.Copy),
-            onTransferCompleted = { onFinished() }
+            onTransferCompleted = {
+                ActiveDrag.copies = false
+                onFinished()
+            }
         )
     }

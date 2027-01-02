@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.fileapex.i18n.stringRes
+import com.fileapex.platform.appCacheToolsSupported
 import com.fileapex.platform.defaultStorageRoot
 import com.fileapex.platform.listStorageVolumes
 import com.fileapex.ui.ExplorerIcon
@@ -39,7 +40,13 @@ import kotlinx.coroutines.withContext
 
 /** The first page of Tools on a computer: a folder is read only after a tap. [filesRead] is null while nothing runs. */
 @Composable
-internal fun StorageFolderStart(startFolder: String, filesRead: Int?, onScan: (String) -> Unit, onCancel: () -> Unit) {
+internal fun StorageFolderStart(
+    startFolder: String,
+    filesRead: Int?,
+    onScan: (String) -> Unit,
+    onCancel: () -> Unit,
+    onOpenAppCaches: (() -> Unit)? = null,
+) {
     val modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)
     if (filesRead != null) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -57,6 +64,9 @@ internal fun StorageFolderStart(startFolder: String, filesRead: Int?, onScan: (S
         Text(stringRes("storage_scan_folder"), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         (listOf(startFolder, home) + volumes).filter { it.isNotBlank() }.distinct().forEach { path -> FolderChoice(path) { onScan(path) } }
         FolderChoice(stringRes("storage_scan_other")) { picking = true }
+        if (onOpenAppCaches != null && appCacheToolsSupported()) {
+            ActionChoice(ExplorerIcon.AppCaches, stringRes("storage_app_caches"), onOpenAppCaches)
+        }
     }
     KeptWhile("scan-picker", picking.takeIf { it }) {
         if (picking) {
@@ -72,13 +82,16 @@ internal fun StorageFolderStart(startFolder: String, filesRead: Int?, onScan: (S
 }
 
 @Composable
-private fun FolderChoice(label: String, onClick: () -> Unit) {
+private fun FolderChoice(label: String, onClick: () -> Unit) = ActionChoice(ExplorerIcon.Folder, label, onClick)
+
+@Composable
+private fun ActionChoice(icon: ExplorerIcon, label: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Icon(explorerIcon(ExplorerIcon.Folder), contentDescription = null, tint = RingUsed, modifier = Modifier.size(24.dp))
+        Icon(explorerIcon(icon), contentDescription = null, tint = RingUsed, modifier = Modifier.size(24.dp))
         Text(label)
     }
 }

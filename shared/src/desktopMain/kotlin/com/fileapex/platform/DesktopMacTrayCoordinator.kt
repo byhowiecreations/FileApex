@@ -63,7 +63,7 @@ object DesktopMacTrayCoordinator {
             DesktopMacTrayBridge.installAppLifecycle()
             DesktopLifecycleLog.log("DesktopMacTrayCoordinator: lifecycle ${ms()}ms")
             DesktopMacTrayBridge.startLocalNetworkProbe()
-            DesktopDropFilesBox.install(
+            DesktopDropShelfStore.app.install(
                 onMessage = { DesktopMacTrayBridge.showToast(it.text) },
                 aroundSend = { send ->
                     DesktopMacTrayBridge.beginBackgroundActivity()
@@ -85,6 +85,10 @@ object DesktopMacTrayCoordinator {
                 onSendClipboard = { deviceId -> sendClipboardFromTray(deviceId) },
                 onBrowseDevice = { deviceId -> browseFromTray(deviceId) },
                 onPostNote = { text -> postNoteFromTray(text) },
+                onServiceSendFiles = { paths ->
+                    DesktopUriHandler.queueFiles(paths.map { java.io.File(it) })
+                    syncMainWindowOnSwing()
+                },
                 onCheckBatteries = { checkBatteriesFromTray() },
                 onQuit = { dispatchToSwing(onQuit) },
                 onShowMainWindow = { syncMainWindowOnSwing() }
@@ -218,7 +222,7 @@ object DesktopMacTrayCoordinator {
     private fun publishSnapshots(snapshots: List<DesktopTrayDeviceSnapshot>) {
         lastSnapshots = snapshots
         DesktopMacTrayBridge.updateDevices(json.encodeToString(snapshots))
-        DesktopDropFilesBox.updateDevices(snapshots)
+        DesktopDropShelfStore.app.updateDevices(snapshots)
     }
 
     private fun openDropFiles(deviceIdsJson: String) {

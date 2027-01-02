@@ -178,7 +178,10 @@ internal fun runNoteMenuAction(
     }
 }
 
-/** A tap closes an open swipe; a long press copies the text and opens the swipe buttons. Anywhere on the post. */
+/**
+ * A tap closes an open swipe; a long press copies the text and opens the swipe buttons. Anywhere on the post. No indication:
+ * it would tint the pictures in the post whenever the mouse is over it.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 internal fun Modifier.bubbleTaps(
     enabled: Boolean,
@@ -188,6 +191,8 @@ internal fun Modifier.bubbleTaps(
     copyableText: String?,
     snackbar: NotesSnackbar?
 ): Modifier = if (!enabled) this else combinedClickable(
+    interactionSource = null,
+    indication = null,
     onClick = { if (revealed) onRevealedChange(false) else onCloseAnyReveal() },
     onLongClick = {
         if (copyableText != null) {

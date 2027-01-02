@@ -43,6 +43,7 @@ internal fun Route.registerFileRoutes(server: FileApexServer) {
     registerFileMutationRoutes(server)
     registerFileDigestRoute(server)
     registerUploadCancelRoute(server)
+    registerTransferStateRoute(server)
 
     get("/api/v1/files/capabilities") {
         call.respondText(

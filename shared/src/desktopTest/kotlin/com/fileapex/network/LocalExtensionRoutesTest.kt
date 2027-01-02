@@ -181,4 +181,12 @@ class LocalExtensionRoutesTest {
         assertTrue(text.contains("\"port\":8080"))
         assertTrue(text.contains("\"token\":\"${LocalApiToken.current}\""))
     }
+
+    @Test
+    fun aFolderForTheBulletinBoardReachesTheAppSoItCanSayWhyItIsNotPosted() {
+        val folder = file.parentFile.absolutePath
+        assertEquals(200, call("POST", "/api/v1/local/bulletin", """{"text":"","paths":["$folder"]}""").first)
+        assertEquals(listOf("" to listOf(folder)), fake.posts)
+        assertEquals(400, call("POST", "/api/v1/local/bulletin", """{"text":"","paths":["$folder/not-there"]}""").first)
+    }
 }

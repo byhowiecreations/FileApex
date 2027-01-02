@@ -148,7 +148,7 @@ actual fun decodeImageBytes(bytes: ByteArray, maxEdge: Int): ImageBitmap? {
             image = oriented,
             src = Rect.makeXYWH(0f, 0f, oriented.width.toFloat(), oriented.height.toFloat()),
             dst = Rect.makeXYWH(0f, 0f, dstWidth.toFloat(), dstHeight.toFloat()),
-            samplingMode = FilterMipmap(FilterMode.LINEAR, MipmapMode.NONE),
+            samplingMode = FilterMipmap(FilterMode.LINEAR, MipmapMode.LINEAR),
             paint = null,
             strict = true
         )

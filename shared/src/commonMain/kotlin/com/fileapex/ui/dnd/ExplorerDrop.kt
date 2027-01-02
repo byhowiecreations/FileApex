@@ -16,7 +16,11 @@ const val EXPLORER_DROP_BOX_KEY = "simple-drop-box"
 const val EXPLORER_DROP_BOX_DEST = "fileapex-drop-box://target"
 
 object ActiveDrag {
-    var sourcePath: String? = null
+    /** What a folder list's drag carries; a drop on one of these goes to the folder they are in. */
+    var sourcePaths: Set<String> = emptySet()
+
+    /** A drag out of Drop Files in Copy mode: a folder in the app copies these files, where other drops move. */
+    var copies: Boolean = false
 }
 
 private class DropSpot(
@@ -58,15 +62,11 @@ class ExplorerDropHighlight {
 
     fun clear() {
         path = null
-        ActiveDrag.sourcePath = null
+        ActiveDrag.sourcePaths = emptySet()
     }
 
     private fun resolve(destination: String): String {
-        val source = ActiveDrag.sourcePath
-        if (!source.isNullOrBlank() && source == destination) {
-            return dropParentOf(destination) ?: destination
-        }
-        return destination
+        return if (destination in ActiveDrag.sourcePaths) dropParentOf(destination) ?: destination else destination
     }
 }
 

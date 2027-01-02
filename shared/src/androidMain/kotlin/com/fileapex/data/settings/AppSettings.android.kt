@@ -91,9 +91,11 @@ private fun buildAndroidSettings(): AppSettings {
 }
 
 fun initAndroidAppSettings(context: Context) {
-    androidAppContext = context.applicationContext
+    val app = context.applicationContext
     synchronized(androidSettingsLock) {
-        if (androidSettings == null) androidSettings = buildAndroidSettings()
+        val contextChanged = !::androidAppContext.isInitialized || androidAppContext !== app
+        androidAppContext = app
+        if (androidSettings == null || contextChanged) androidSettings = buildAndroidSettings()
     }
 }
 

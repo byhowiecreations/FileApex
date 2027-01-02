@@ -175,6 +175,25 @@ class BulletinCloudPushTest {
     }
 
     @Test
+    fun aSetThatDoesNotFitWakesThePhoneOnce() = runBlocking {
+        fits = false
+        engine.publishMessages(listOf(ownPost("a"), ownPost("b"), ownPost("c")))
+        waitFor("the wake") { woken.isNotEmpty() }
+        delay(300)
+        assertEquals(listOf(peerId), woken.toList())
+    }
+
+    @Test
+    fun aSetIsQueuedAndDeletedAsOne() = runBlocking {
+        online = true
+        engine.publishMessages(listOf(ownPost("a"), ownPost("b")))
+        assertEquals(listOf("a", "b"), self.db.outboxDao().getForDevice(peerId, 5).map { it.payloadId })
+        listOf("a", "b").forEach { repository.deleteMessage(it) }
+        engine.publishTombstones(listOf("a", "b"))
+        assertEquals(2, self.db.outboxDao().getForDevice(peerId, 9).count { it.payloadType == BulletinPayloadType.TOMBSTONE })
+    }
+
+    @Test
     fun onlyAPhoneOnABuildThatReadsItIsSentOne() = runBlocking {
         val phone = self.repo.getDevice(peerId)!!
         assertTrue(BulletinCloudPush.reads(phone))

@@ -4,16 +4,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.fileapex.i18n.UserFacingErrors
+import com.fileapex.platform.AppCacheEvents
+import com.fileapex.platform.AppCacheState
 import com.fileapex.platform.DuplicateGroup
 import com.fileapex.platform.FolderScanner
 import com.fileapex.platform.StorageScan
 import com.fileapex.platform.StorageToolsEvents
 import com.fileapex.platform.TrashedEntry
+import com.fileapex.platform.appCacheToolsSupported
 import com.fileapex.platform.defaultStorageRoot
 import com.fileapex.platform.fileDigest
 import com.fileapex.platform.findDuplicateGroups
 import com.fileapex.platform.folderScanner
 import com.fileapex.platform.listTrashed
+import com.fileapex.platform.queryAppCaches
 import com.fileapex.platform.scanStorage
 import com.fileapex.platform.without
 import com.fileapex.util.cancellableCatching
@@ -34,6 +38,7 @@ internal class StorageToolsSession(
     private val readDevice: () -> Pair<StorageScan, List<TrashedEntry>> = { scanStorage() to listTrashed() },
     private val digest: (path: String, maxBytes: Long) -> String? = ::fileDigest,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val readAppCaches: () -> AppCacheState = ::queryAppCaches,
 ) {
     private val shown = mutableStateOf<ToolsPage>(ToolsPage.Home)
     var page: ToolsPage
@@ -41,6 +46,9 @@ internal class StorageToolsSession(
         set(value) {
             shown.value = value
             lookForDuplicates()
+            if (value == ToolsPage.AppCaches && appCaches == null) {
+                refreshAppCaches()
+            }
         }
     var root by mutableStateOf(defaultStorageRoot().trimEnd('/'))
         private set
@@ -51,6 +59,10 @@ internal class StorageToolsSession(
         private set
     var duplicates by mutableStateOf<List<DuplicateGroup>?>(null)
         private set
+    var appCaches by mutableStateOf<AppCacheState?>(null)
+        private set
+    var appCachesLoading by mutableStateOf(false)
+        private set
     var loading by mutableStateOf(scanner == null)
         private set
     var filesRead by mutableStateOf(0)
@@ -60,13 +72,39 @@ internal class StorageToolsSession(
     private var started = false
     private var scanning: Job? = null
     private var comparing: Job? = null
+    private var readingCaches: Job? = null
 
     /** Called by each layout that shows Tools; only the first one reads. */
     fun start() {
         if (started) return
         started = true
         reload()
-        scope.launch { StorageToolsEvents.changed.collect { reload() } }
+        if (scanner == null && appCacheToolsSupported()) refreshAppCaches()
+        scope.launch {
+            StorageToolsEvents.changed.collect {
+                reload()
+                if ((scanner == null && appCacheToolsSupported()) || page == ToolsPage.AppCaches) refreshAppCaches()
+            }
+        }
+        scope.launch {
+            AppCacheEvents.resumed.collect {
+                if (page == ToolsPage.AppCaches) refreshAppCaches()
+            }
+        }
+    }
+
+    fun refreshAppCaches() {
+        readingCaches?.cancel()
+        readingCaches = scope.launch {
+            appCachesLoading = true
+            try {
+                val result = withContext(io) { cancellableCatching("StorageToolsSession refreshAppCaches") { readAppCaches() } }
+                result.onSuccess { appCaches = it }
+                    .onFailure { error = UserFacingErrors.message(it, "storage_scan_failed") }
+            } finally {
+                appCachesLoading = false
+            }
+        }
     }
 
     fun reload() {

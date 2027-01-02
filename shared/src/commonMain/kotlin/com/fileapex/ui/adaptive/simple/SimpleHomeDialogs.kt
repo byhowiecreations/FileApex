@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.outlined.MoveToInbox
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ListItem
@@ -80,6 +81,7 @@ import com.fileapex.ui.adaptive.SimpleDestination
 import kotlin.math.roundToInt
 import com.fileapex.ui.adaptive.SimplePopover
 import com.fileapex.ui.adaptive.SimpleRailEntry
+import com.fileapex.ui.dropfiles.LocalDropFilesPanel
 import com.fileapex.ui.dialogs.ClipboardTargetConfigDialog
 
 @Composable
@@ -252,6 +254,10 @@ internal fun SimpleHomePopoverLayer(
                 if (SimpleRailEntry.Home in hiddenEntries) SimpleManagementItem(Icons.Filled.Home, stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Home))) { onChangePopover(null); onNavigate(SimpleDestination.Home) }
                 if (SimpleRailEntry.LocalFiles in hiddenEntries) SimpleManagementItem(Icons.Filled.Folder, stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.LocalFiles))) { onChangePopover(null); onNavigate(SimpleDestination.LocalFiles) }
                 if (SimpleRailEntry.Browse in hiddenEntries) SimpleManagementItem(Icons.Filled.Devices, stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Browse))) { onChangePopover(null); onNavigate(SimpleDestination.Browse) }
+                if (SimpleRailEntry.DropFiles in hiddenEntries) {
+                    val dropFiles = LocalDropFilesPanel.current
+                    SimpleManagementItem(Icons.Outlined.MoveToInbox, stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.DropFiles))) { onChangePopover(null); dropFiles?.open(menuAnchor) }
+                }
                 if (SimpleRailEntry.Clipboard in hiddenEntries) SimpleManagementItem(Icons.Filled.ContentPaste, stringRes("send_clipboard")) { onChangePopover(null); onSendClipboard() }
                 if (SimpleRailEntry.BulletinBoard in hiddenEntries) SimpleManagementItem(Icons.Outlined.PushPin, stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.BulletinBoard))) { onChangePopover(null); onOpenNotes() }
                 if (SimpleRailEntry.Settings in hiddenEntries) SimpleManagementItem(Icons.Filled.Settings, stringRes(SimpleRailCatalog.labelKey(SimpleRailEntry.Settings))) { onChangePopover(null); onNavigate(SimpleDestination.Settings) }

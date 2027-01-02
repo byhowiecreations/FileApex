@@ -1,6 +1,8 @@
 package com.fileapex.domain.widget
 
 import com.fileapex.data.bulletin.BulletinContentType
+import com.fileapex.data.bulletin.BulletinFileSets
+import com.fileapex.data.note.NoteNotifyPolicy
 import com.fileapex.data.note.NoteRecord
 import com.fileapex.util.TimeUtils
 
@@ -38,13 +40,14 @@ object BulletinWidgetSnapshotBuilder {
         if (notes.isEmpty()) {
             return BulletinWidgetSnapshot(items = emptyList(), totalCount = 0, isEmpty = true)
         }
-        val latest = notes
+        val rows = BulletinFileSets.rows(notes)
+        val latest = rows
             .sortedByDescending { it.epochMs }
             .take(maxItems.coerceAtLeast(1))
             .map { note -> toWidgetItem(note, zoneId) }
         return BulletinWidgetSnapshot(
             items = latest,
-            totalCount = notes.size,
+            totalCount = rows.size,
             isEmpty = latest.isEmpty()
         )
     }
@@ -53,12 +56,7 @@ object BulletinWidgetSnapshotBuilder {
         val stamp = TimeUtils.noteListStamp(note.epochMs, zoneId)
         val isChecklist = note.contentType == BulletinContentType.CHECKLIST
         val checklistTitle = note.content.trim().lineSequence().firstOrNull().orEmpty().take(MAX_PREVIEW_CHARS)
-        val rawPreview = when {
-            isChecklist -> checklistTitle
-            note.content.isNotBlank() -> note.content.trim()
-            !note.attachmentFileName.isNullOrBlank() -> note.attachmentFileName.trim()
-            else -> ""
-        }
+        val rawPreview = if (isChecklist) checklistTitle else NoteNotifyPolicy.rowPreview(note)
         val preview = truncatePreview(rawPreview)
         return BulletinWidgetItem(
             noteId = note.noteId,

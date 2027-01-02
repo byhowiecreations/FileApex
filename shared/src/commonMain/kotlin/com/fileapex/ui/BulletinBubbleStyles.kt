@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.fileapex.ui.theme.fileApexAccent
 import com.fileapex.ui.theme.FluxGlassPalette
@@ -78,7 +79,7 @@ internal fun IosModernBubble(
     isCustomGlass: Boolean,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = iosBubbleShape(isMine)
+    val shape = iosBubbleShape(isMine, LocalDensity.current.density)
     val bgBrush = if (isMine) {
         // Smooth cool-blue gradient derived from logo apex center swatch (#3FB5D8)
         Brush.verticalGradient(listOf(IosModernCyanTop, IosModernApexBlue, IosModernBlueBottom))

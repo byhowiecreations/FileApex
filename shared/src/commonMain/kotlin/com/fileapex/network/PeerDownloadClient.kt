@@ -58,13 +58,14 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
         modifiedEpochMs: Long = 0L,
         onProgress: ((receivedBytes: Long, totalBytes: Long) -> Unit)? = null
     ) {
+        val targetPath = com.fileapex.platform.storableLocalPath(localTargetPath)
         val expected = expectedSizeBytes?.takeIf { it > 0L } ?: 0L
         val segments = TransferRuntime.segmentsFor(expected)
         if (segments > 1 && capabilities.of(host, port).rangedStream) {
-            downloadSegmented(host, port, remotePath, localTargetPath, expected, segments, modifiedEpochMs, onProgress)
+            downloadSegmented(host, port, remotePath, targetPath, expected, segments, modifiedEpochMs, onProgress)
             return
         }
-        val partPath = SocketFileStreamer.partPathFor(localTargetPath)
+        val partPath = SocketFileStreamer.partPathFor(targetPath)
         var lastError: Throwable? = null
         for (attempt in 0 until TransferResumeProtocol.MAX_ATTEMPTS) {
             if (attempt > 0) {
@@ -74,7 +75,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
             if (expected > 0L && requestedOffset >= expected) {
                 val failure = transferCatching {
                     verifyPart(host, port, remotePath, partPath)
-                    SocketFileStreamer.finalizePart(partPath, localTargetPath, modifiedEpochMs = modifiedEpochMs)
+                    SocketFileStreamer.finalizePart(partPath, targetPath, modifiedEpochMs = modifiedEpochMs)
                 }.exceptionOrNull() ?: return
                 if (failure is PeerUnreachableException || failure is TransferCancelledException ||
                     failure is RemoteFileUnavailableException
@@ -87,7 +88,7 @@ class PeerDownloadClient internal constructor(private val http: FileApexClient, 
             val failure = transferCatching {
                 TransferRuntime.streamBudget(host).withPermit {
                     downloadSingleStreamAttempt(
-                        host, port, remotePath, localTargetPath, partPath, requestedOffset, expected, modifiedEpochMs, onProgress
+                        host, port, remotePath, targetPath, partPath, requestedOffset, expected, modifiedEpochMs, onProgress
                     )
                 }
             }.exceptionOrNull() ?: return

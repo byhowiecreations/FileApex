@@ -1,5 +1,7 @@
 package com.fileapex.network
 
+import com.fileapex.domain.transfer.PeerTransferProbeResult
+import com.fileapex.domain.transfer.PeerTransferStatus
 import com.fileapex.util.cancellableCatching
 
 private const val CANCEL_NOTICE_TIMEOUT_MS = 3_000L
@@ -19,3 +21,32 @@ internal suspend fun FileApexClient.discardUpload(host: String, port: Int, remot
         )
         requireSuccess(boundPost(host, port, path, body = "", contentType = "text/plain", timeoutMs = CANCEL_NOTICE_TIMEOUT_MS), "upload-cancel refused")
     }.isSuccess
+
+/**
+ * Probes the receiver over the existing authenticated channel for [transactionId]'s current status
+ * so a stalled sender can distinguish offline links from peer-cancelled or already-completed transfers.
+ */
+internal suspend fun FileApexClient.queryTransferState(
+    host: String,
+    port: Int,
+    transactionId: String
+): PeerTransferProbeResult {
+    if (transactionId.isBlank()) return PeerTransferProbeResult.OfflineOrUnreachable
+    val response = cancellableCatching("probing peer transfer state") {
+        PeerLanHttpPolicy.ensureRoute(host)
+        val path = withSenderQuery(
+            queryPath(
+                basePath = "/api/v1/files/transfer-state",
+                host = host,
+                port = port,
+                params = mapOf(TransferResumeProtocol.TRANSACTION_ID_QUERY to transactionId)
+            )
+        )
+        boundGet(host, port, path, timeoutMs = CANCEL_NOTICE_TIMEOUT_MS)
+    }.getOrNull() ?: return PeerTransferProbeResult.OfflineOrUnreachable
+    if (response.statusCode !in 200..299) return PeerTransferProbeResult.Reached(PeerTransferStatus.Unknown)
+    val parsed = cancellableCatching("decoding peer transfer state") {
+        json.decodeFromString(TransferPeerStateResponse.serializer(), response.body)
+    }.getOrNull() ?: return PeerTransferProbeResult.Reached(PeerTransferStatus.Unknown)
+    return PeerTransferProbeResult.Reached(PeerTransferStatus.fromWire(parsed.status))
+}

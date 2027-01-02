@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.fileapex.data.identity.LocalIdentity
 import com.fileapex.di.FileApexServices
 import com.fileapex.domain.presence.RouteUse
+import com.fileapex.domain.transfer.LocalTransferTree
 import com.fileapex.domain.transfer.MultiCopyDeviceOption
 import com.fileapex.domain.transfer.MultiCopySource
 import com.fileapex.i18n.AppI18n
@@ -56,19 +57,14 @@ internal class DevicesDropActions(
                 return@launch
             }
 
-            val roots = withContext(Dispatchers.IO) {
-                absolutePaths.filter { path ->
-                    cancellableCatching("DevicesDropActions sendDroppedLocalFiles") {
-                        val file = kotlinx.io.files.Path(path)
-                        kotlinx.io.files.SystemFileSystem.exists(file)
-                    }.getOrDefault(false)
-                }
-            }
+            val (roots, unavailable) = withContext(Dispatchers.IO) { LocalTransferTree.splitAvailable(absolutePaths) }
+            val notFound = unavailable.takeIf { it.isNotEmpty() }
+                ?.let { paths -> AppI18n.t("picked_files_unavailable", paths.joinToString(", ") { it.substringAfterLast('/').substringAfterLast('\\') }) }
             if (roots.isEmpty()) {
                 _uiState.update {
                     it.copy(
                         statusMessage = null,
-                        errorMessage = AppI18n.t("drop_files_or_folders")
+                        errorMessage = notFound ?: AppI18n.t("drop_files_or_folders")
                     )
                 }
                 return@launch
@@ -99,7 +95,7 @@ internal class DevicesDropActions(
                             )
                         } else {
                             it.copy(
-                                statusMessage = outcome.message,
+                                statusMessage = listOfNotNull(outcome.message, notFound).joinToString(" "),
                                 errorMessage = null
                             )
                         }
@@ -118,8 +114,8 @@ internal class DevicesDropActions(
     }
 
     private suspend fun handleDroppedRemoteTransfer(targetDeviceId: String, uriList: List<String>) {
-        val uris = uriList.mapNotNull { TransferDropUri.parse(it) }
-        if (uris.isEmpty()) return
+        val (local, uris) = uriList.mapNotNull { TransferDropUri.parse(it) }.partition { it.isLocal }
+        if (local.isNotEmpty()) sendDroppedLocalFiles(targetDeviceId, local.map { it.path })
         for (uri in uris) {
             val sourceDeviceId = uri.sourceDeviceId
             val remotePath = if (uri.path.startsWith('/')) uri.path else "/${uri.path}"
@@ -128,11 +124,6 @@ internal class DevicesDropActions(
 
             if (sourceDeviceId == targetDeviceId) {
                 _uiState.update { it.copy(errorMessage = AppI18n.t("cannot_send_to_self")) }
-                return
-            }
-
-            if (sourceDeviceId == "local") {
-                sendDroppedLocalFiles(targetDeviceId, listOf(remotePath))
                 return
             }
 
@@ -153,7 +144,7 @@ internal class DevicesDropActions(
 
             _uiState.update {
                 it.copy(
-                    statusMessage = "Transferring $fileName from ${sourceDevice.deviceName} to $targetName...",
+                    statusMessage = AppI18n.t("drop_transfer_running", fileName, sourceDevice.deviceName, targetName),
                     errorMessage = null
                 )
             }
@@ -180,34 +171,37 @@ internal class DevicesDropActions(
             }
 
             val sourceEndpoint = presence.probeNow(sourceDevice, RouteUse.Bulk)
+            val host = sourceEndpoint?.host ?: sourceDevice.lastKnownIp
+            val port = sourceEndpoint?.port ?: sourceDevice.port
             val source = MultiCopySource.Remote(
                 fileName = fileName,
                 sizeBytes = fileSize,
                 absolutePath = remotePath,
-                host = sourceEndpoint?.host ?: sourceDevice.lastKnownIp,
-                port = sourceEndpoint?.port ?: sourceDevice.port,
-                isDirectory = false,
+                host = host,
+                port = port,
+                isDirectory = uri.isDirectory,
                 relativeDestPath = fileName,
                 modifiedEpochMs = uri.modifiedEpochMs
             )
 
             withContext(Dispatchers.IO) {
                 cancellableCatching("DevicesDropActions handleDroppedRemoteTransfer") {
-                    FileApexServices.transferManager.sendToDevices(listOf(source), listOf(destination))
+                    val sources = if (uri.isDirectory) FileApexServices.transferService.listRemoteRecursively(host, port, remotePath, fileName) else listOf(source)
+                    FileApexServices.transferManager.sendToDevices(sources, listOf(destination))
                 }.fold(
                     onSuccess = { res ->
                         _uiState.update {
                             if (res.allFailed) {
                                 val reason = res.results.flatMap { it.failures.values }.firstOrNull()?.let { ": $it" }.orEmpty()
-                                it.copy(errorMessage = "Transfer of $fileName failed$reason", statusMessage = null)
+                                it.copy(errorMessage = AppI18n.t("drop_transfer_failed", fileName) + reason, statusMessage = null)
                             } else {
-                                it.copy(statusMessage = "Transferred $fileName to $targetName", errorMessage = null)
+                                it.copy(statusMessage = AppI18n.t("drop_transfer_done", fileName, targetName), errorMessage = null)
                             }
                         }
                     },
                     onFailure = { err ->
                         _uiState.update {
-                            it.copy(errorMessage = "Transfer failed: ${err.message}", statusMessage = null)
+                            it.copy(errorMessage = UserFacingErrors.message(err, "send_failed"), statusMessage = null)
                         }
                     }
                 )

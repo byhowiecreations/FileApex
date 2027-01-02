@@ -2,6 +2,7 @@ package com.fileapex.wear
 
 import android.content.Context
 import com.fileapex.data.bulletin.BulletinChecklists
+import com.fileapex.data.bulletin.BulletinFileSets
 import com.fileapex.data.bulletin.BulletinSenderPolicy
 import com.fileapex.data.bulletin.BulletinUnread
 import com.fileapex.data.identity.loadLocalIdentity
@@ -17,11 +18,11 @@ import kotlinx.coroutines.flow.first
 internal class LiveWatchBoard(private val context: Context) : WatchRequests.Board {
     private val repository get() = FileApexServices.bulletinBoardRepository
 
-    override suspend fun notes(): List<NoteRecord> = repository.observeAsNotes().first().map { note ->
+    override suspend fun notes(): List<NoteRecord> = BulletinFileSets.rows(repository.observeAsNotes().first()).map { note ->
         note.copy(sourceDeviceName = BulletinSenderPolicy.senderOf(note))
     }
 
-    override suspend fun unreadIds(): Set<String> = BulletinUnread.unreadIds(
+    override suspend fun unreadIds(): Set<String> = BulletinUnread.unreadRowIds(
         repository.messages.first(), loadLocalIdentity().deviceId, FileApexServices.settings.bulletin.seenAtEpochMs.value
     )
 

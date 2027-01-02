@@ -35,6 +35,7 @@ import com.fileapex.domain.share.isText
 import com.fileapex.data.settings.backgroundBrush
 import com.fileapex.data.settings.KineticStyle
 import com.fileapex.data.settings.traits
+import com.fileapex.ui.dropfiles.DropFilesPanelHost
 import com.fileapex.ui.rememberLayoutWidth
 import com.fileapex.ui.theme.JadedSteelWash
 import com.fileapex.ui.theme.simpleSteelBackground
@@ -487,7 +488,7 @@ fun App(
                                 focusNoteId = pendingOpenNoteId,
                                 onFocusNoteConsumed = onOpenNoteRequestConsumed
                             )
-                            else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                            else -> DropFilesPanelHost { BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                                 val widthClass = widthSizeClassFor(rememberLayoutWidth(maxWidth))
                                 val isWide = appTheme.traits.dockHome || widthClass.isWide
 
@@ -749,7 +750,7 @@ fun App(
                                 }
                                 }
                                 KineticDropFxLayer()
-                            }
+                            } }
                         }
                     }
                     if (hasDock) {

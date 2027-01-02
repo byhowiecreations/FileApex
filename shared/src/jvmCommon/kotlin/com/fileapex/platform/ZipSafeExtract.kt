@@ -13,13 +13,18 @@ import java.util.zip.ZipInputStream
  * never touched: the new one gets a " (2)", " (3)" suffix. If the archive is refused or extraction fails, the
  * folder this call created is removed.
  */
-internal fun extractZipSafely(zipFile: File, limits: ZipExtractLimits, availableBytes: Long): String {
+internal fun extractZipSafely(
+    zipFile: File,
+    limits: ZipExtractLimits,
+    availableBytes: Long,
+    windowsRules: Boolean = isWindowsPath(zipFile.absolutePath) || isWindowsHost()
+): String {
     val parent = zipFile.absoluteFile.parentFile ?: throw IOException("archive has no parent folder")
-    val destDir = createUniqueFolder(parent, zipFile.nameWithoutExtension)
+    val destDir = createUniqueFolder(parent, storableEntryName(zipFile.nameWithoutExtension, parent.absolutePath, windowsRules))
     var completed = false
     try {
         val freeSpaceCap = (availableBytes - ZipExtractLimits.FREE_SPACE_RESERVE_BYTES).coerceAtLeast(0L)
-        extractEntries(zipFile, destDir, limits, minOf(limits.maxTotalBytes, freeSpaceCap))
+        extractEntries(zipFile, destDir, limits, minOf(limits.maxTotalBytes, freeSpaceCap), windowsRules)
         completed = true
     } finally {
         if (!completed) destDir.deleteRecursively()
@@ -37,9 +42,17 @@ private fun createUniqueFolder(parent: File, baseName: String): File {
     }
 }
 
-private fun extractEntries(zipFile: File, destDir: File, limits: ZipExtractLimits, totalCap: Long) {
+private fun extractEntries(
+    zipFile: File,
+    destDir: File,
+    limits: ZipExtractLimits,
+    totalCap: Long,
+    windowsRules: Boolean
+) {
     val canonicalDest = destDir.canonicalPath
     val buffer = ByteArray(COPY_BUFFER_BYTES)
+    val reserved = HashSet<String>()
+    val caseInsensitive = windowsRules || isMacHost() || isWindowsHost()
     var entryCount = 0
     var totalBytes = 0L
     CountingInputStream(FileInputStream(zipFile)).use { counted ->
@@ -47,7 +60,31 @@ private fun extractEntries(zipFile: File, destDir: File, limits: ZipExtractLimit
             var entry = zip.nextEntry
             while (entry != null) {
                 if (++entryCount > limits.maxEntries) throw ArchiveRefusedException("too many entries")
-                val out = File(destDir, entry.name)
+                val rawName = entry.name
+                if (rawName.startsWith("/") || rawName.startsWith("\\") ||
+                    (rawName.length > 1 && rawName[1] == ':' && rawName[0].isLetter()) ||
+                    com.fileapex.util.PathUtils.hasParentSegment(rawName)
+                ) {
+                    throw ArchiveRefusedException("entry escapes destination")
+                }
+                val segments = rawName.split('/', '\\').filter { it.isNotEmpty() && it != "." }
+                val safeRelative = segments.joinToString(File.separator) {
+                    storableEntryName(it, destDir.absolutePath, windowsRules)
+                }
+                val rawOut = if (safeRelative.isEmpty()) destDir else File(destDir, safeRelative)
+                val out = if (entry.isDirectory || safeRelative.isEmpty()) {
+                    rawOut
+                } else {
+                    val parentDir = rawOut.parentFile ?: destDir
+                    val resolved = UniqueFileNames.resolveInDirectory(
+                        parentDir.absolutePath,
+                        rawOut.name,
+                        reserved,
+                        caseInsensitive = caseInsensitive
+                    )
+                    reserved += resolved
+                    File(resolved)
+                }
                 val canonicalOut = out.canonicalPath
                 val inside = canonicalOut.startsWith(canonicalDest + File.separator)
                 if (!inside && !(entry.isDirectory && canonicalOut == canonicalDest)) {

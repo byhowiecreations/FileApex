@@ -68,7 +68,11 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="themes">Themes</string>
     <string name="notifications">Notifications</string>
     <string name="companion_device">Companion device</string>
-    <string name="companion_device_subtitle">Used by flick to send and by clipboard when no devices are picked.</string>
+    <string name="companion_device_subtitle">Used by flick to send, and by clipboard unless you choose other devices.</string>
+    <string name="clipboard_companion_subtitle">Your companion device gets what you copy.</string>
+    <string name="clipboard_to_companion">Now %1$s. Changes with your companion.</string>
+    <string name="clipboard_companion_none">No companion that can receive it. Pick one under Companion device.</string>
+    <string name="clipboard_no_recipient">Nobody to send the clipboard to. Pick a companion or devices in Settings.</string>
     <string name="companion_follows_simple_home">Follows the device shown in Simple Home</string>
     <string name="flick_no_companion">Pick a companion device in Settings to flick files.</string>
     <string name="flick_sending_to">Sending to %1$s...</string>
@@ -264,7 +268,6 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="automatically_send">Automatically send</string>
     <string name="automatically_send_subtitle">Automatically send clipboard content to below selection</string>
     <string name="share_clipboard_with">Share clipboard with:</string>
-    <string name="choose_all_or_specific">Choose All devices or Specific devices. Clipboard is not sent until you pick one.</string>
     <string name="broadcast_clipboard_wifi">Broadcast clipboard to paired peers on the same Wi-Fi.</string>
     <string name="only_checked_devices">Only the devices you check below.</string>
     <string name="no_paired_devices">No paired devices yet.</string>
@@ -391,7 +394,6 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="drive_relay_limit_file">This file is %1$s. Google Drive Relay is set to %2$s per file or group at once.</string>
     <string name="drive_relay_limit_group">This send is %1$s. Google Drive Relay is set to %2$s per file or group at once.</string>
     <string name="already_sent">Already sent</string>
-    <string name="choose_all_or_specific_toast">Choose All or Specific devices in Clipboard settings</string>
     <string name="open_fileapex_send_clipboard">Open FileApex and tap Send Clipboard</string>
     <string name="fileapex_still_starting">FileApex is still starting…</string>
     <string name="notes">Notes</string>
@@ -541,7 +543,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="icon_style_flux">Flux</string>
     <string name="icon_style_freestyle">Freestyle</string>
     <string name="icon_pack">Icon Pack</string>
-    <string name="kinetic_style">Style</string>
+    <string name="kinetic_style">Backgrounds</string>
     <string name="kinetic_style_space">Space</string>
     <string name="kinetic_style_jaded_steel">Jaded Steel</string>
     <string name="freestyle_onboarding_hint">Edit Mode: Drag elements to reposition. Reorder menu options with drag handles.</string>
@@ -1008,6 +1010,7 @@ Tap Central Hub (+) to Pair</string>
     <string name="remove_failed">Remove failed</string>
     <string name="cannot_send_to_self">Can\'t send to this device: drop onto a paired peer</string>
     <string name="drop_files_or_folders">Drop one or more files or folders</string>
+    <string name="picked_files_unavailable">%1$s could not be found, so it was not sent.</string>
     <string name="device_no_longer_paired">Device is no longer paired</string>
     <string name="sending_to_device">Sending to %1$s…</string>
     <string name="send_failed">Send failed</string>
@@ -1123,6 +1126,10 @@ Tap Central Hub (+) to Pair</string>
     <string name="tray_multi_select_tip">Click a device to send files to it. Hold Ctrl (Command on a Mac) and click to select several devices, then press the Send button.</string>
     <string name="tray_icon_friend">Friend (can only send and receive files)</string>
     <string name="drag_drop_files_here">Drag &amp; drop files here</string>
+    <string name="drop_files_rail_tip">Drop files here to keep them at hand, then send them or drag them out</string>
+    <string name="drop_transfer_running">Sending %1$s from %2$s to %3$s</string>
+    <string name="drop_transfer_done">Sent %1$s to %2$s</string>
+    <string name="drop_transfer_failed">Could not send %1$s</string>
     <string name="drop_files">Drop Files</string>
     <string name="drop_files_first">Drop one or more files first</string>
     <string name="unpin_to_close">Unpin to close window</string>
@@ -1225,6 +1232,7 @@ Tap Central Hub (+) to Pair</string>
     <string name="update_allow_unknown_apps">Allow Install unknown apps for FileApex in Settings → Check for Updates, then retry.</string>
     <string name="update_invalid_package">The downloaded update could not be verified. Try again.</string>
     <string name="update_wrong_package">The update is for a different app and was not installed.</string>
+    <string name="update_watch_package">The update is for a watch and was not installed.</string>
     <string name="update_signature_mismatch">The update is signed by a different key than this app and was not installed.</string>
     <string name="update_older_version">The update is older than the installed version and was not installed.</string>
     <string name="update_mac_only">Desktop auto-update is only available on macOS.</string>
@@ -1422,6 +1430,7 @@ Tap Central Hub (+) to Pair</string>
     <string name="queued_sending_background">Sending to %1$s</string>
     <string name="queued_source_changed">%1$s changed after it was queued, so it was not sent. Retry to send the current version.</string>
     <string name="queued_source_missing">%1$s was not found, so it was not sent. Retry once the file is back, or remove it from the queue.</string>
+    <string name="queued_photo_unavailable">%1$s could not be read from the photo library, so it was not sent. Retry, or remove it from the queue.</string>
     <string name="drive_encrypt">Encrypt files</string>
     <string name="drive_encrypt_off">Off. Files reach Drive as they are, so you can also download them there.</string>
     <string name="drive_encrypt_on">On. Files are encrypted before upload and only your paired devices can open them. Names stay visible.</string>
@@ -1477,6 +1486,31 @@ Tap Central Hub (+) to Pair</string>
     <string name="storage_age_90d">90 days</string>
     <string name="storage_age_1y">1 yr</string>
     <string name="storage_tap_to_scan">Tap to scan</string>
+    <string name="storage_app_caches">App caches</string>
+    <string name="storage_app_caches_usage_prompt">Allow Usage Access to see which apps hold the largest caches.</string>
+    <string name="storage_app_caches_restricted_hint">If Android says "App was denied access": tap Open App Info, tap the ⋮ menu (top right), choose Allow restricted settings, then return and grant Usage Access.</string>
+    <string name="storage_app_caches_grant_usage">Grant usage access</string>
+    <string name="storage_app_caches_clear_all">Clear all caches</string>
+    <string name="storage_app_caches_tap_hint">Tap an app to open its storage settings.</string>
+    <string name="storage_app_caches_tap_hint_desktop">Tap an item to open its cache folder.</string>
+    <string name="storage_app_caches_clear_selected">Clear selected</string>
+    <string name="storage_app_caches_auto_hint">Optional bulk clear:</string>
+    <string name="storage_app_caches_accessibility">Accessibility</string>
+    <string name="storage_app_caches_clear_shizuku">Clear via Shizuku</string>
+    <string name="storage_app_caches_clear_accessibility">Auto-clear</string>
+    <string name="storage_app_caches_clearing_progress">Clearing %1$d of %2$d: %3$s</string>
+    <string name="storage_app_caches_filter_all">All</string>
+    <string name="storage_app_caches_filter_50m">&gt; 50 MB</string>
+    <string name="storage_app_caches_filter_100m">&gt; 100 MB</string>
+    <string name="storage_app_caches_select_large">Select &gt; 100 MB</string>
+    <string name="storage_app_caches_running">Running</string>
+    <string name="storage_app_caches_kept">Kept</string>
+    <string name="storage_app_caches_keep">Pin to skip bulk clear</string>
+    <string name="storage_app_caches_unkeep">Unpin from bulk clear</string>
+    <string name="storage_app_caches_freed_summary">Freed %1$s across %2$d apps</string>
+    <string name="storage_app_caches_cleared_count">Cleared %1$d of %2$d apps</string>
+    <string name="storage_app_caches_skipped_files">%1$d in-use files skipped</string>
+    <string name="storage_app_caches_skipped_apps">%1$d skipped. Tap an app to open its settings:</string>
     <string name="move_action">Move</string>
     <string name="move_to_title">Move %1$s to…</string>
     <string name="move_here">Move here</string>
@@ -1816,6 +1850,7 @@ Tap Central Hub (+) to Pair</string>
     <string name="friends_send_file">Send file</string>
     <string name="friends_send_dropped_no_friend">Nothing was sent: that friend is no longer in your list.</string>
     <string name="friends_send_dropped_nothing">Nothing was sent: no file was chosen.</string>
+    <string name="friends_send_dropped_photo_unavailable">Some photos were not sent, because they could not be read from the photo library.</string>
     <string name="friends_send_dropped_not_file">Some chosen items are not files and were skipped.</string>
     <string name="friends_rename">Rename</string>
     <string name="friends_block">Block</string>
@@ -2194,5 +2229,20 @@ Tap Central Hub (+) to Pair</string>
     <string name="iphone_notifications_off_desc">Turn on Allow Notifications for FileApex in Settings. Until then you are not told when a file is waiting while FileApex is closed.</string>
     <string name="system_notifications_off_title">macOS is not showing FileApex notifications</string>
     <string name="system_notifications_off_desc">Turn on Allow notifications for FileApex in System Settings, Notifications.</string>
+    <plurals name="bulletin_set_photos">
+        <item quantity="one">%1$s photo</item>
+        <item quantity="other">%1$s photos</item>
+    </plurals>
+    <plurals name="bulletin_set_files">
+        <item quantity="one">%1$s file</item>
+        <item quantity="other">%1$s files</item>
+    </plurals>
+    <string name="bulletin_too_many_files">You can post up to %1$s files at once. Nothing was posted.</string>
+    <string name="bulletin_file_unreadable">%1$s is a folder or cannot be read, so nothing was posted.</string>
+    <string name="delete_set_title">Delete %1$s?</string>
+    <string name="delete_set_scope">Delete all of them from this device only, or from all paired devices?</string>
+    <string name="also_remove_remote_set">Also remove these files from remote device storage?</string>
+    <string name="remote_delete_prompt_set">Another device asked to delete %1$s and remove the copies from this device. Choose whether FileApex should delete shared bulletin files from local storage when requested. This choice is saved and won't be asked again.</string>
+    <string name="open_file_set">Open %1$s</string>
 </resources>
 

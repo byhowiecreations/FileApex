@@ -62,6 +62,13 @@ class BuildScriptTestOptionTest {
         }
     }
 
+    /** The encryption of the app's own Java runtime cannot be tested on the JDK the other tests use, so it has a task of its own. */
+    @Test fun theTestRunIncludesTheTestsThatNeedTheAppsJava() {
+        assertTrue(functionBody("run_tests").contains(":shared:desktopHybridTlsTest"))
+        val list = File("build.gradle.kts").readLines().single { it.startsWith("val runtimeJdkTestClasses") }
+        assertTrue(list, list.contains("GoDaemonInteropTest"))
+    }
+
     @Test fun theFdroidCompileRunsAloneBecauseItCannotShareAnInvocation() {
         val body = functionBody("run_tests")
         val fdroidLine = body.lines().single { it.contains("compileFdroidDebugKotlinAndroid") }

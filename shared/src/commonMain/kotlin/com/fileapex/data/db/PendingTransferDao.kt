@@ -4,6 +4,7 @@ import androidx.room3.Dao
 import androidx.room3.Insert
 import androidx.room3.OnConflictStrategy
 import androidx.room3.Query
+import androidx.room3.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -25,6 +26,14 @@ interface PendingTransferDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(entity: PendingTransferEntity)
+
+    /** Writes [rows] only while [id] still has [status]: its owner may have removed or paused it meanwhile. */
+    @Transaction
+    suspend fun upsertWhile(id: String, status: String, rows: List<PendingTransferEntity>): Boolean {
+        if (getById(id)?.status != status) return false
+        rows.forEach { upsert(it) }
+        return true
+    }
 
     @Query("DELETE FROM pending_transfers WHERE id = :id")
     suspend fun deleteById(id: String)

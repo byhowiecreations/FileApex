@@ -149,23 +149,29 @@ class BulletinBoardSyncEngine(
         }
     }
 
-    suspend fun publishMessage(message: MessageEntity) {
-        publish(BulletinPayloadType.MESSAGE, message.id)
+    suspend fun publishMessage(message: MessageEntity) = publishMessages(listOf(message))
+
+    suspend fun publishMessages(messages: List<MessageEntity>) {
+        publish(BulletinPayloadType.MESSAGE, messages.map { it.id })
     }
 
-    suspend fun publishTombstone(messageId: String) {
-        publish(BulletinPayloadType.TOMBSTONE, messageId)
+    suspend fun publishTombstone(messageId: String) = publishTombstones(listOf(messageId))
+
+    suspend fun publishTombstones(messageIds: List<String>) {
+        publish(BulletinPayloadType.TOMBSTONE, messageIds)
         FcmWakeCoordinator.dispatchPresenceWakeToLinkedPeers()
     }
 
     /** A new or changed checklist line goes out like a flag does. */
-    suspend fun publishChecklistItem(item: ChecklistItemEntity) = publishToNewPeers(BulletinPayloadType.CHECKLIST_ITEM, item.itemId)
+    suspend fun publishChecklistItem(item: ChecklistItemEntity) = publishToNewPeers(BulletinPayloadType.CHECKLIST_ITEM, listOf(item.itemId))
 
     /** A lock or unlock goes to every device that understands flags at once; devices that are away pull it later. */
-    suspend fun publishFlag(flag: MessageFlagEntity) = publishToNewPeers(BulletinPayloadType.FLAG, flag.flagId)
+    suspend fun publishFlag(flag: MessageFlagEntity) = publishFlags(listOf(flag))
 
-    private suspend fun publishToNewPeers(payloadType: Int, payloadId: String) {
-        if (publish(payloadType, payloadId) { BulletinFlags.supportedBy(it.clientVersionCode) }) FcmWakeCoordinator.dispatchPresenceWakeToLinkedPeers()
+    suspend fun publishFlags(flags: List<MessageFlagEntity>) = publishToNewPeers(BulletinPayloadType.FLAG, flags.map { it.flagId })
+
+    private suspend fun publishToNewPeers(payloadType: Int, payloadIds: List<String>) {
+        if (publish(payloadType, payloadIds) { BulletinFlags.supportedBy(it.clientVersionCode) }) FcmWakeCoordinator.dispatchPresenceWakeToLinkedPeers()
     }
 
     private suspend fun boardPeers(): List<PairedDeviceEntity> {
@@ -174,12 +180,15 @@ class BulletinBoardSyncEngine(
             .filter { it.deviceId != selfId && BulletinBoardPolicy.takesPartInBulletin(it) && it.supportsBulletinSync() }
     }
 
-    /** Queues the row for the devices that are reachable and sends it through Google to the others; false when nothing was queued. */
-    private suspend fun publish(payloadType: Int, payloadId: String, understands: (PairedDeviceEntity) -> Boolean = { true }): Boolean {
+    /** Queues the rows for the devices that are reachable and sends them through Google to the others; false when nothing was queued. */
+    private suspend fun publish(payloadType: Int, payloadIds: List<String>, understands: (PairedDeviceEntity) -> Boolean = { true }): Boolean {
         val (reachable, away) = boardPeers().filter(understands).partition(::shouldQueueFor)
-        if (away.isNotEmpty()) wireItem(payloadType, payloadId)?.let { item -> scope.launch(Dispatchers.IO) { cloudPush.push(away, listOf(item)) } }
+        if (away.isNotEmpty()) {
+            val items = payloadIds.mapNotNull { wireItem(payloadType, it) }
+            if (items.isNotEmpty()) scope.launch(Dispatchers.IO) { cloudPush.push(away, items) }
+        }
         if (reachable.isEmpty()) return false
-        repository.enqueueOutboxForAllPeers(payloadType, payloadId, reachable.map { it.deviceId })
+        repository.enqueueOutboxForAllPeers(payloadType, payloadIds, reachable.map { it.deviceId })
         reachable.forEach { peerBackoff.reset(it.deviceId) }
         requestDrain()
         return true
@@ -197,7 +206,7 @@ class BulletinBoardSyncEngine(
         repository.rememberRetractByKind(payload)
         repository.enqueueOutboxForAllPeers(
             payloadType = BulletinPayloadType.RETRACT_BY_KIND,
-            payloadId = payloadId,
+            payloadIds = listOf(payloadId),
             peerIds = bulletinPeers.map { it.deviceId }
         )
         bulletinPeers.forEach { peerBackoff.reset(it.deviceId) }
@@ -234,10 +243,9 @@ class BulletinBoardSyncEngine(
         publishMessage(message)
     }
 
-    suspend fun ingestSharedFile(absolutePath: String, fileName: String, sizeBytes: Long, caption: String = "") {
-        val message = repository.ingestLocalFile(absolutePath, fileName, sizeBytes, caption)
-        publishMessage(message)
-    }
+    /** Posts files handed to the board together: one post, or one set when there are several. */
+    suspend fun ingestSharedFiles(files: List<BulletinPostFile>, caption: String = "") =
+        publishMessages(repository.ingestLocalFiles(files, caption))
 
     suspend fun processIncomingBatch(batch: BulletinSyncBatch): BulletinSyncAck {
         if (processedPacketDao.countById(batch.packetId) > 0) {

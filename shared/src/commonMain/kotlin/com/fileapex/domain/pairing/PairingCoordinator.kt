@@ -83,7 +83,6 @@ class PairingCoordinator(
      */
     suspend fun afterOutboundPair(peer: PairedDeviceEntity, preexistingDeviceIds: Set<String>? = null) {
         com.fileapex.cloud.device.DeviceIdentity.onPaired()
-        com.fileapex.domain.clipboard.ClipboardShareCoordinator.checkAndApplyAutoDefaultTarget()
         cancellableCatching("PairingCoordinator: FileApexServices.bulletinSyncEngineOrNull") { FileApexServices.bulletinSyncEngineOrNull()?.onDevicePairingComplete(peer) }
     }
 

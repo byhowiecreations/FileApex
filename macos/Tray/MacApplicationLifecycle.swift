@@ -15,6 +15,8 @@ import AppKit
     func install(trayManager: MacTrayManager) {
         self.trayManager = trayManager
         NSApp.setActivationPolicy(.regular)
+        NSApp.servicesProvider = MacServicesProvider.shared
+        NSUpdateDynamicServices()
         if NSApp.delegate === self {
             return
         }

@@ -710,7 +710,7 @@ printf x > "${'$'}2/FileApex-v1.0-x86_64.pkg.tar.zst"
         assertTrue(calls, calls.contains("-i ${b.home.absolutePath}/.ssh/mac") && calls.contains("dev@macbox"))
         assertTrue(calls, calls.contains("bash build_remote_signed.sh 'work' '$head' 'mirror' 'src/FileApex' '-mac' 'FileApex-v1.0-Silicon.dmg' 'FileApex-v1.0-Intel.dmg'"))
         listOf("FileApex-v1.0-Silicon.dmg", "FileApex-v1.0-Intel.dmg").forEach { assertTrue("$it missing", File(b.project, "current/$it").isFile) }
-        assertFalse(File(b.project, "current/FileApex-v1.0.apk").exists())
+        assertFalse(File(b.project, "current/FileApex-v1.0-arm64-v8a.apk").exists())
         assertFalse(calls, calls.contains("notarize"))
     }
 
@@ -747,8 +747,8 @@ printf x > "${'$'}2/FileApex-v1.0-x86_64.pkg.tar.zst"
         val r = call(b, "run_remote_signed ANDROID 1.0 work", withFakes(b))
         assertEquals(r.out, 0, r.code)
         val calls = File(b.root, "calls.log").readText()
-        assertTrue(calls, calls.contains("'-android' 'FileApex-v1.0.apk' 'FileApex-v1.0-armeabi-v7a.apk' 'FileApex-v1.0-release.aab'") && calls.contains("'$head'"))
-        listOf("FileApex-v1.0.apk", "FileApex-v1.0-armeabi-v7a.apk", "FileApex-v1.0-release.aab").forEach { assertTrue("$it missing", File(b.project, "current/$it").isFile) }
+        assertTrue(calls, calls.contains("'-android' 'FileApex-v1.0-arm64-v8a.apk' 'FileApex-v1.0-armeabi-v7a.apk' 'FileApex-v1.0-release.aab'") && calls.contains("'$head'"))
+        listOf("FileApex-v1.0-arm64-v8a.apk", "FileApex-v1.0-armeabi-v7a.apk", "FileApex-v1.0-release.aab").forEach { assertTrue("$it missing", File(b.project, "current/$it").isFile) }
         assertFalse(File(b.project, "current/FileApex-v1.0-Silicon.dmg").exists())
     }
 
@@ -774,7 +774,7 @@ printf x > "${'$'}2/FileApex-v1.0-x86_64.pkg.tar.zst"
         val r = call(b, "run_complete_all_platforms 1.0 work", withFakes(b) + mapOf("FILEAPEX_UNAME" to "MINGW64_NT-10.0"))
         assertEquals(r.out, 0, r.code)
         assertTrue(File(b.project, "current/FileApex-v1.0-Silicon.dmg").isFile)
-        assertFalse(File(b.project, "current/FileApex-v1.0.apk").exists())
+        assertFalse(File(b.project, "current/FileApex-v1.0-arm64-v8a.apk").exists())
         assertTrue(r.out, r.out.contains("Android release steps skipped"))
         assertTrue(r.out, r.out.contains("Not built (not configured): Windows Linux"))
     }
@@ -808,7 +808,7 @@ printf x > "${'$'}2/FileApex-v1.0-x86_64.pkg.tar.zst"
         assertEquals(r.out, 0, r.code)
         val g = log.readText()
         assertTrue(g, g.contains("packageBothDmg") && !g.contains("shipGithubRelease") && !g.contains("bundlePlayRelease"))
-        assertTrue(File(b.project, "current/FileApex-v1.0.apk").isFile)
+        assertTrue(File(b.project, "current/FileApex-v1.0-arm64-v8a.apk").isFile)
     }
 
     @Test fun aMacWithNoAndroidSettingKeepsBuildingAndroidItselfAsBefore() {
@@ -842,7 +842,7 @@ printf x > "${'$'}2/FileApex-v1.0-x86_64.pkg.tar.zst"
         assertEquals(r.out, 0, r.code)
         val calls = File(b.root, "calls.log").readText()
         assertTrue(calls, calls.indexOf("'-mac'") in 0 until calls.indexOf("'-android'"))
-        val firstAndroidFetch = calls.indexOf("FileApex-v1.0.apk")
+        val firstAndroidFetch = calls.indexOf("FileApex-v1.0-arm64-v8a.apk")
         assertTrue("android must start after the Mac files were fetched", calls.lastIndexOf("Intel.dmg") < calls.indexOf("'-android'") || firstAndroidFetch > calls.indexOf("Intel.dmg"))
     }
 

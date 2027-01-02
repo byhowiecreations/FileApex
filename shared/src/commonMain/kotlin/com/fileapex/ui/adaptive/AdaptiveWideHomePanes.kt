@@ -1,5 +1,6 @@
 package com.fileapex.ui.adaptive
 
+import com.fileapex.ui.DesktopHoverTooltip
 import com.fileapex.ui.carousel.carouselPanel
 import com.fileapex.data.settings.KineticStyle
 import com.fileapex.data.settings.LocalKineticStyle
@@ -104,27 +105,29 @@ internal fun RowScope.DeviceOrderHeaderActions(
             }
         }
     } else if (deviceRows.isNotEmpty()) {
-        if (isFileApexTiledChrome()) {
-            Box(
-                modifier = Modifier.size(40.dp).clickable(onClick = devicesViewModel::enterDeviceOrderEditMode),
-                contentAlignment = Alignment.Center
-            ) {
-                JadedRaisedTile(tileSize = 28.dp) {
+        DesktopHoverTooltip(text = stringRes("reorder_devices")) {
+            if (isFileApexTiledChrome()) {
+                Box(
+                    modifier = Modifier.size(40.dp).clickable(onClick = devicesViewModel::enterDeviceOrderEditMode),
+                    contentAlignment = Alignment.Center
+                ) {
+                    JadedRaisedTile(tileSize = 28.dp) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = stringRes("reorder_devices"),
+                            tint = fileApexTileTint(),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            } else {
+                IconButton(onClick = devicesViewModel::enterDeviceOrderEditMode) {
                     Icon(
                         imageVector = Icons.Filled.Edit,
                         contentDescription = stringRes("reorder_devices"),
-                        tint = fileApexTileTint(),
-                        modifier = Modifier.size(16.dp)
+                        tint = editTint
                     )
                 }
-            }
-        } else {
-            IconButton(onClick = devicesViewModel::enterDeviceOrderEditMode) {
-                Icon(
-                    imageVector = Icons.Filled.Edit,
-                    contentDescription = stringRes("reorder_devices"),
-                    tint = editTint
-                )
             }
         }
     }

@@ -5,6 +5,9 @@ import android.content.res.Resources
 import android.os.SystemClock
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draganddrop.DragAndDropEvent
@@ -34,14 +37,21 @@ actual fun Modifier.localFolderDropTarget(
 ): Modifier = composed {
     if (!enabled) return@composed this
     val view = LocalView.current
-    dragAndDropTarget(
-        shouldStartDragAndDrop = { event ->
-            event.toAndroidDragEvent().clipDescription
-                ?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true
-        },
-        target = object : DragAndDropTarget {
+    val files by rememberUpdatedState(onFiles)
+    val hover by rememberUpdatedState(onHoverChanged)
+    val move by rememberUpdatedState(onDragMove)
+    val dragEnded by rememberUpdatedState(onDragEnded)
+    val shouldStart = remember {
+        { event: DragAndDropEvent ->
+            event.toAndroidDragEvent().clipDescription?.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) == true
+        }
+    }
+    // One target for the whole drag: a new one per recomposition forgets where the drag was, see flickTopZoneTarget.
+    val target = remember(view) {
+        object : DragAndDropTarget {
             private val samples = ArrayList<FlickGesture.Sample>()
             private var wasInZone = false
+            private val topEdge = TopEdgeRelease()
 
             private fun record(position: Offset) {
                 samples += FlickGesture.Sample(position.x, position.y, SystemClock.uptimeMillis())
@@ -66,7 +76,8 @@ actual fun Modifier.localFolderDropTarget(
             override fun onEntered(event: DragAndDropEvent) {
                 samples.clear()
                 wasInZone = false
-                onHoverChanged(true)
+                topEdge.entered()
+                hover(true)
                 moved(dragPosition(event))
             }
 
@@ -77,6 +88,7 @@ actual fun Modifier.localFolderDropTarget(
             /** In the top zone the folder under the finger is not a target, so its highlight is cleared. */
             private fun moved(position: Offset) {
                 record(position)
+                topEdge.moved(position)
                 val effects = FileApexServices.settings.transferEffects
                 val density = Resources.getSystem().displayMetrics.density
                 val dragTopAllowed = effects.dragToTopEnabled.value
@@ -87,27 +99,30 @@ actual fun Modifier.localFolderDropTarget(
                     performAndroidTransferHaptic(view, TransferHapticKind.ZoneEnter)
                 }
                 wasInZone = inZone
-                if (inZone) onHoverChanged(false) else onDragMove(position)
+                if (inZone) hover(false) else move(position)
             }
 
             override fun onExited(event: DragAndDropEvent) {
-                onHoverChanged(false)
+                topEdge.exited(leftWindow = wasInZone && event.toAndroidDragEvent().leftOverStatusBar(view))
+                hover(false)
             }
 
             override fun onEnded(event: DragAndDropEvent) {
+                val drag = event.toAndroidDragEvent()
+                topEdge.ended(accepted = drag.result)?.let {
+                    performAndroidTransferHaptic(view, TransferHapticKind.Commit)
+                    FlickDropLink.dropInZone(drag.fileLinks(), it, enabled = true)
+                }
                 wasInZone = false
                 FlickDragState.reset()
-                onDragEnded()
+                dragEnded()
             }
 
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 val position = dragPosition(event)
-                val text = event.toAndroidDragEvent().clipData
-                    ?.getItemAt(0)
-                    ?.text
-                    ?.toString()
-                    .orEmpty()
-                if (!text.startsWith("fileapex-transfer://")) return false
+                val text = event.toAndroidDragEvent().fileLinks()
+                val payloads = dragPayloads(text)
+                if (payloads.isEmpty()) return false
                 val effects = FileApexServices.settings.transferEffects
                 val density = Resources.getSystem().displayMetrics.density
                 val inZone = effects.dragToTopEnabled.value && FlickZone.contains(position.y, density)
@@ -118,10 +133,11 @@ actual fun Modifier.localFolderDropTarget(
                     FlickDropLink.requestFor(text, position, speed)?.let(FlickBus::post)
                     return FlickDropLink.consumes(text)
                 }
-                onDragMove(position)
-                onFiles(listOf(text))
+                move(position)
+                files(payloads)
                 return true
             }
         }
-    )
+    }
+    dragAndDropTarget(shouldStartDragAndDrop = shouldStart, target = target)
 }

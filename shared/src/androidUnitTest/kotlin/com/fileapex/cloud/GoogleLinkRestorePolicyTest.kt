@@ -66,4 +66,10 @@ class GoogleLinkRestorePolicyTest {
         )
     }
 
+    @Test
+    fun theQuestionAfterAReinstallWaitsWhenTheAppWasOpenedOnlyToShare() {
+        assertFalse(GoogleLinkRestorePolicy.asksAfterReinstall(restorePending = true, openedToShare = true))
+        assertTrue(GoogleLinkRestorePolicy.asksAfterReinstall(restorePending = true, openedToShare = false))
+        assertFalse(GoogleLinkRestorePolicy.asksAfterReinstall(restorePending = false, openedToShare = false))
+    }
 }

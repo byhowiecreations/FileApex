@@ -51,7 +51,7 @@ data class SettingsUiState(
     val clipboardDisclosureAcknowledged: Boolean = false,
     val accessibilityDisclosureAcknowledged: Boolean = false,
     val installPackagesDisclosureAcknowledged: Boolean = false,
-    val clipboardShareMode: ClipboardShareMode = ClipboardShareMode.UNSET,
+    val clipboardShareMode: ClipboardShareMode = ClipboardShareMode.COMPANION,
     val clipboardTargetDeviceIds: Set<String> = emptySet(),
     val clipboardViaCellularEnabled: Boolean = false,
     val clipboardAccessibilityEnabled: Boolean = false,

@@ -15,6 +15,7 @@ import com.fileapex.ui.notes.NotesDeleteDialogs
 import com.fileapex.ui.notes.LocalNotesSnackbar
 import com.fileapex.ui.notes.NotesSnackbar
 import com.fileapex.ui.notes.NotesEffects
+import com.fileapex.ui.notes.NotesGallery
 import com.fileapex.ui.notes.rememberNotesScope
 
 @Composable
@@ -34,6 +35,7 @@ fun NotesScreen(
         notes.NotesBody(modifier)
         notes.NotesAttachDialogs()
         notes.NotesDeleteDialogs()
+        notes.NotesGallery()
         notes.NotesChecklistDialog()
     }
 }

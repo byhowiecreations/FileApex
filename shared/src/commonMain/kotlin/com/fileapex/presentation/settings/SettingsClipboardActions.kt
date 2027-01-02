@@ -1,6 +1,5 @@
 package com.fileapex.presentation.settings
 
-import com.fileapex.domain.clipboard.applyAutoDefaultClipboardTarget
 import androidx.lifecycle.viewModelScope
 import com.fileapex.di.FileApexServices
 import com.fileapex.cloud.currentPlatformLabel
@@ -33,17 +32,6 @@ internal class SettingsClipboardActions(
                 }
                 val selfIsAndroid = currentPlatformLabel() == "Android"
                 val isConfigured = settings.clipboard.targetConfigured.value
-
-                if (!isConfigured) {
-                    settings.applyAutoDefaultClipboardTarget(selfIsAndroid, peers)?.let { defaultTargetId ->
-                        _uiState.update {
-                            it.copy(
-                                clipboardShareMode = ClipboardShareMode.SPECIFIC,
-                                clipboardTargetDeviceIds = setOf(defaultTargetId)
-                            )
-                        }
-                    }
-                }
 
                 if (com.fileapex.domain.clipboard.ClipboardSharePolicy.shouldPromptTargetConfiguration(isConfigured, selfIsAndroid, peers)) {
                     _uiState.update {

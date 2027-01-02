@@ -68,7 +68,11 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="themes">主题</string>
     <string name="notifications">通知</string>
     <string name="companion_device">伴侣设备</string>
-    <string name="companion_device_subtitle">用于轻扫发送，以及未选择设备时的剪贴板。</string>
+    <string name="companion_device_subtitle">用于轻扫发送和剪贴板；剪贴板也可以改选其他设备。</string>
+    <string name="clipboard_companion_subtitle">你复制的内容会发送到伴侣设备。</string>
+    <string name="clipboard_to_companion">当前为 %1$s，随伴侣设备变化。</string>
+    <string name="clipboard_companion_none">没有可接收的伴侣设备，请在“伴侣设备”中选择。</string>
+    <string name="clipboard_no_recipient">没有可接收剪贴板的设备，请在设置中选择。</string>
     <string name="companion_follows_simple_home">跟随简易主页中显示的设备</string>
     <string name="flick_no_companion">请先在设置中选择伴侣设备，再轻扫发送文件。</string>
     <string name="flick_sending_to">正在发送到 %1$s...</string>
@@ -254,7 +258,6 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="automatically_send">自动发送</string>
     <string name="automatically_send_subtitle">自动将剪贴板内容发送到下方所选设备</string>
     <string name="share_clipboard_with">将剪贴板共享给：</string>
-    <string name="choose_all_or_specific">请选择全部设备或指定设备。在选择之前不会发送。</string>
     <string name="broadcast_clipboard_wifi">将剪贴板广播到同一 Wi‑Fi 上的已配对设备。</string>
     <string name="only_checked_devices">仅发送到下方勾选的设备。</string>
     <string name="no_paired_devices">还没有已配对的设备。</string>
@@ -381,7 +384,6 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="drive_relay_limit_file">此文件大小为 %1$s。Google Drive 中继当前限制为每次 %2$s（单个文件或一组）。</string>
     <string name="drive_relay_limit_group">此次发送大小为 %1$s。Google Drive 中继当前限制为每次 %2$s（单个文件或一组）。</string>
     <string name="already_sent">已发送过</string>
-    <string name="choose_all_or_specific_toast">请在剪贴板设置中选择全部或指定设备</string>
     <string name="open_fileapex_send_clipboard">打开 FileApex 并点按发送剪贴板</string>
     <string name="fileapex_still_starting">FileApex 仍在启动…</string>
     <string name="notes">笔记</string>
@@ -531,7 +533,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="icon_style_flux">Flux</string>
     <string name="icon_style_freestyle">自由风格</string>
     <string name="icon_pack">图标包</string>
-    <string name="kinetic_style">样式</string>
+    <string name="kinetic_style">背景</string>
     <string name="kinetic_style_space">太空</string>
     <string name="kinetic_style_jaded_steel">玉钢</string>
     <string name="freestyle_onboarding_hint">编辑模式：拖动元素以重新调整位置。使用拖动手柄重新排序菜单选项。</string>
@@ -988,6 +990,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="remove_failed">移除失败</string>
     <string name="cannot_send_to_self">不能发送到此设备: 请拖放到已配对的对端</string>
     <string name="drop_files_or_folders">请拖放一个或多个文件或文件夹</string>
+    <string name="picked_files_unavailable">未找到 %1$s，因此未发送。</string>
     <string name="device_no_longer_paired">设备已不再配对</string>
     <string name="sending_to_device">正在发送到 %1$s…</string>
     <string name="send_failed">发送失败</string>
@@ -1102,6 +1105,10 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="tray_multi_select_tip">点击设备即可向其发送文件。按住 Ctrl（Mac 上为 Command）并点击可选择多台设备，然后按发送按钮。</string>
     <string name="tray_icon_friend">好友（只能发送和接收文件）</string>
     <string name="drag_drop_files_here">请将文件拖放到此处</string>
+    <string name="drop_files_rail_tip">将文件放到这里备用，随后可发送或拖出</string>
+    <string name="drop_transfer_running">正在将 %1$s 从 %2$s 发送到 %3$s</string>
+    <string name="drop_transfer_done">已将 %1$s 发送到 %2$s</string>
+    <string name="drop_transfer_failed">无法发送 %1$s</string>
     <string name="drop_files">投放文件</string>
     <string name="drop_files_first">请先拖放一个或多个文件</string>
     <string name="unpin_to_close">取消固定以关闭窗口</string>
@@ -1204,6 +1211,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="update_allow_unknown_apps">请在设置 → 检查更新中允许 FileApex 安装未知应用，然后重试。</string>
     <string name="update_invalid_package">无法验证下载的更新。请重试。</string>
     <string name="update_wrong_package">该更新属于另一个应用,未安装。</string>
+    <string name="update_watch_package">该更新适用于手表,未安装。</string>
     <string name="update_signature_mismatch">该更新的签名密钥与本应用不同,未安装。</string>
     <string name="update_older_version">该更新比已安装的版本旧,未安装。</string>
     <string name="update_mac_only">桌面自动更新仅适用于 macOS。</string>
@@ -1403,6 +1411,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="queued_sending_background">正在发送到 %1$s</string>
     <string name="queued_source_changed">%1$s 在加入队列后已更改，因此未发送。重试即可发送当前版本。</string>
     <string name="queued_source_missing">未找到 %1$s，因此未发送。文件恢复后可重试，或将其从队列中移除。</string>
+    <string name="queued_photo_unavailable">无法从照片图库读取 %1$s，因此未发送。请重试，或将其从队列中移除。</string>
     <string name="drive_encrypt">加密文件</string>
     <string name="drive_encrypt_off">已关闭。文件将原样上传到 Drive，你也可以直接在 Drive 下载。</string>
     <string name="drive_encrypt_on">已开启。文件上传前加密，仅你已配对的设备可以打开。文件名仍可见。</string>
@@ -1458,6 +1467,31 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="storage_age_90d">90 天</string>
     <string name="storage_age_1y">1 年</string>
     <string name="storage_tap_to_scan">点按扫描</string>
+    <string name="storage_app_caches">应用缓存</string>
+    <string name="storage_app_caches_usage_prompt">授予使用情况访问权限以查看占用缓存最多的应用。</string>
+    <string name="storage_app_caches_restricted_hint">如果 Android 提示“应用访问权限被拒绝”：点按“打开应用信息”，点按右上角 ⋮ 菜单，选择“允许受限设置”，然后返回并授予使用情况访问权限。</string>
+    <string name="storage_app_caches_grant_usage">授予使用情况权限</string>
+    <string name="storage_app_caches_clear_all">清除全部缓存</string>
+    <string name="storage_app_caches_tap_hint">点按应用打开其存储设置。</string>
+    <string name="storage_app_caches_tap_hint_desktop">点按项目打开其缓存文件夹。</string>
+    <string name="storage_app_caches_clear_selected">清除所选</string>
+    <string name="storage_app_caches_auto_hint">可选批量清理：</string>
+    <string name="storage_app_caches_accessibility">无障碍</string>
+    <string name="storage_app_caches_clear_shizuku">通过 Shizuku 清除</string>
+    <string name="storage_app_caches_clear_accessibility">自动清除</string>
+    <string name="storage_app_caches_clearing_progress">正在清除第 %1$d/%2$d 个：%3$s</string>
+    <string name="storage_app_caches_filter_all">全部</string>
+    <string name="storage_app_caches_filter_50m">&gt; 50 MB</string>
+    <string name="storage_app_caches_filter_100m">&gt; 100 MB</string>
+    <string name="storage_app_caches_select_large">选择 &gt; 100 MB</string>
+    <string name="storage_app_caches_running">运行中</string>
+    <string name="storage_app_caches_kept">已保留</string>
+    <string name="storage_app_caches_keep">固定以跳过批量清理</string>
+    <string name="storage_app_caches_unkeep">取消固定</string>
+    <string name="storage_app_caches_freed_summary">已释放 %1$s（%2$d 个应用）</string>
+    <string name="storage_app_caches_cleared_count">已清除 %1$d/%2$d 个应用</string>
+    <string name="storage_app_caches_skipped_files">已跳过 %1$d 个使用中的文件</string>
+    <string name="storage_app_caches_skipped_apps">已跳过 %1$d 个。点按应用打开其设置：</string>
     <string name="move_action">移动</string>
     <string name="move_to_title">将 %1$s 移动到…</string>
     <string name="move_here">移动到此处</string>
@@ -1797,6 +1831,7 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="friends_send_file">发送文件</string>
     <string name="friends_send_dropped_no_friend">未发送任何内容：该好友已不在你的列表中。</string>
     <string name="friends_send_dropped_nothing">未发送任何内容：未选择文件。</string>
+    <string name="friends_send_dropped_photo_unavailable">部分照片未发送，因为无法从照片图库读取。</string>
     <string name="friends_send_dropped_not_file">所选的部分项目不是文件，已跳过。</string>
     <string name="friends_rename">重命名</string>
     <string name="friends_block">屏蔽</string>
@@ -2175,5 +2210,18 @@ Would you like to use English? / 您想使用英语吗？</string>
     <string name="iphone_notifications_off_desc">请在“设置”中为 FileApex 打开“允许通知”。在此之前，FileApex 关闭时有文件等待接收将不会通知你。</string>
     <string name="system_notifications_off_title">macOS 未显示 FileApex 的通知</string>
     <string name="system_notifications_off_desc">请在“系统设置”的“通知”中为 FileApex 打开“允许通知”。</string>
+    <plurals name="bulletin_set_photos">
+        <item quantity="other">%1$s 张照片</item>
+    </plurals>
+    <plurals name="bulletin_set_files">
+        <item quantity="other">%1$s 个文件</item>
+    </plurals>
+    <string name="bulletin_too_many_files">一次最多可发布 %1$s 个文件。未发布任何内容。</string>
+    <string name="bulletin_file_unreadable">%1$s 是文件夹或无法读取，因此未发布任何内容。</string>
+    <string name="delete_set_title">删除 %1$s？</string>
+    <string name="delete_set_scope">仅从此设备删除全部，还是从所有已配对设备删除？</string>
+    <string name="also_remove_remote_set">是否同时从远程设备存储中移除这些文件？</string>
+    <string name="remote_delete_prompt_set">另一台设备请求删除 %1$s 并移除此设备上的副本。请选择 FileApex 在收到请求时是否应从本地存储中删除公告板共享文件。此选择会被保存，不会再次询问。</string>
+    <string name="open_file_set">打开 %1$s</string>
 </resources>
 

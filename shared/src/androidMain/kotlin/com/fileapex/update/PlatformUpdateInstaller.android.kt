@@ -27,21 +27,10 @@ actual object PlatformUpdateInstaller {
         return dir.absolutePath
     }
 
-    actual fun selectAsset(assets: List<GitHubReleaseAsset>): GitHubReleaseAsset? {
-        val apks = assets.filter {
-            it.name.endsWith(".apk", ignoreCase = true) &&
-                !it.name.contains("debug", ignoreCase = true)
-        }
-        return apks.firstOrNull { asset ->
-            val lower = asset.name.lowercase()
-            lower.contains("arm64v8a") || lower.contains("arm64-v8a")
-        } ?: apks.firstOrNull { asset ->
-            val lower = asset.name.lowercase()
-            !lower.contains("armv7") &&
-                !lower.contains("armeabi") &&
-                !lower.contains("x86")
-        } ?: apks.firstOrNull()
-    }
+    // Null only under the plain JVM stubs of unit tests.
+    actual val deviceAbis: List<String> get() = Build.SUPPORTED_ABIS?.toList().orEmpty()
+
+    actual fun selectAsset(assets: List<GitHubReleaseAsset>): GitHubReleaseAsset? = androidAssetFor(assets, deviceAbis)
 
     actual fun installAndRelaunch(localFilePath: String, remoteVersion: String) {
         val context = requireContext()
@@ -146,7 +135,8 @@ actual object PlatformUpdateInstaller {
                 ownPackage = context.packageName,
                 archiveVersionCode = PackageInfoCompat.getLongVersionCode(archiveInfo),
                 installedVersionCode = PackageInfoCompat.getLongVersionCode(installed),
-                signaturesMatch = signaturesMatch(archiveInfo, installed)
+                signaturesMatch = signaturesMatch(archiveInfo, installed),
+                requiresWatch = archiveInfo.reqFeatures.orEmpty().any { it.name == PackageManager.FEATURE_WATCH }
             )
             check(verdict == ApkUpdateVerdict.ACCEPT) {
                 AppI18n.t(verdict.messageKey ?: "update_invalid_package")
@@ -155,7 +145,7 @@ actual object PlatformUpdateInstaller {
     }
 
     private fun archiveFlags(): Int =
-        PackageManager.GET_ACTIVITIES or
+        PackageManager.GET_ACTIVITIES or PackageManager.GET_CONFIGURATIONS or
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else 0
 
     private fun installedFlags(): Int =

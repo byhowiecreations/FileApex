@@ -224,6 +224,12 @@ abstract class BulletinBoardTransactionDao {
     @Query("DELETE FROM outbox WHERE payloadId = :payloadId AND targetDeviceId = :targetDeviceId")
     protected abstract suspend fun deleteOutboxPayload(targetDeviceId: String, payloadId: String)
 
+    /** Files posted together are stored together or not at all. */
+    @Transaction
+    open suspend fun storeOwnPosts(messages: List<MessageEntity>) {
+        for (message in messages) upsertMessage(message.copy(updatedAt = BulletinStampClock.next()))
+    }
+
     @Transaction
     open suspend fun applyTombstone(tombstone: TombstoneEntity) {
         val existing = getMessageById(tombstone.id)

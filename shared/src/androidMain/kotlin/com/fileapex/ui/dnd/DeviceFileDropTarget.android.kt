@@ -9,5 +9,6 @@ actual fun Modifier.deviceFileDropTarget(
     enabled: Boolean,
     onHoverChange: (Boolean) -> Unit,
     onFilesDropped: (paths: List<String>) -> Unit,
-    onDropPosition: (Offset) -> Unit
+    onDropPosition: (Offset) -> Unit,
+    onDragInWindow: (Boolean) -> Unit
 ): Modifier = this

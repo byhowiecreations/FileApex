@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.fileapex.platform.isDesktopHost
+import com.fileapex.ui.dnd.ActiveDrag
 import com.fileapex.ui.dnd.EXPLORER_DROP_BOX_DEST
 import com.fileapex.ui.dnd.ExplorerDropHighlight
 
@@ -25,7 +26,7 @@ internal fun ExplorerScope.ExplorerScaffoldContent(padding: PaddingValues) {
             if (destination == EXPLORER_DROP_BOX_DEST && onDropBoxFiles != null) {
                 onDropBoxFiles(files)
             } else {
-                viewModel.importDropped(files, destination)
+                viewModel.importDropped(files, destination, copy = ActiveDrag.copies)
             }
         }
         val explorerBody: @Composable () -> Unit = {

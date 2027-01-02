@@ -2,6 +2,7 @@ package com.fileapex.presentation
 
 import com.fileapex.data.bulletin.BulletinContentType
 import com.fileapex.data.note.NoteRecord
+import com.fileapex.data.note.files
 import com.fileapex.platform.isWebUrl
 import com.fileapex.platform.textContainsWebUrl
 
@@ -15,11 +16,13 @@ object BulletinSearchPolicy {
     /** Returns true when [note] matches [query] across body text, attachments, device name, or checklist lines. */
     fun matches(note: NoteRecord, query: String): Boolean = matches(note, SearchQuery.parse(query))
 
-    private fun matches(note: NoteRecord, query: SearchQuery): Boolean = query.isEmpty || query.matches(
-        texts = listOfNotNull(note.content, note.attachmentFileName, note.sourceDeviceName) + note.checklist.map { it.text },
-        fileName = note.attachmentFileName,
-        sizeBytes = note.attachmentSizeBytes.takeIf { note.attachmentFileName != null }
-    )
+    private fun matches(note: NoteRecord, query: SearchQuery): Boolean = query.isEmpty || note.files.any { file ->
+        query.matches(
+            texts = listOfNotNull(note.content, file.attachmentFileName, note.sourceDeviceName) + note.checklist.map { it.text },
+            fileName = file.attachmentFileName,
+            sizeBytes = file.attachmentSizeBytes.takeIf { file.attachmentFileName != null }
+        )
+    }
 
     /** Applies the active [BulletinFilter] category and optional text [query] together. */
     fun filterNotes(
@@ -30,10 +33,10 @@ object BulletinSearchPolicy {
         val byCategory = when (filter) {
             BulletinFilter.All -> notes
             BulletinFilter.Links -> notes.filter { isWebUrl(it.content) || textContainsWebUrl(it.content) }
-            BulletinFilter.Images -> notes.filter { isBulletinImage(it.attachmentFileName) }
-            BulletinFilter.Documents -> notes.filter { isBulletinDoc(it.attachmentFileName) }
+            BulletinFilter.Images -> notes.filter { note -> note.files.any { isBulletinImage(it.attachmentFileName) } }
+            BulletinFilter.Documents -> notes.filter { note -> note.files.any { isBulletinDoc(it.attachmentFileName) } }
             BulletinFilter.Snippets -> notes.filter { isBulletinSnippet(it) }
-            BulletinFilter.Files -> notes.filter { isBulletinOtherFile(it.attachmentFileName) }
+            BulletinFilter.Files -> notes.filter { note -> note.files.any { isBulletinOtherFile(it.attachmentFileName) } }
             BulletinFilter.Pinned -> notes.filter { it.attachmentPinned }
             BulletinFilter.Todo -> notes.filter { it.contentType == BulletinContentType.CHECKLIST }
             is BulletinFilter.Tag -> {

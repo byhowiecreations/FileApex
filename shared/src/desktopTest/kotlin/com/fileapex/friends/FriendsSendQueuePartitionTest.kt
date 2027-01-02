@@ -32,6 +32,21 @@ class FriendsSendQueuePartitionTest {
         } finally { scope.cancel() }
     }
 
+    @Test fun aFileForAFriendIsInUseUntilItsTransferEnds() {
+        val file = temp.newFile("a.bin").apply { writeBytes(byteArrayOf(1)) }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val board = FriendsTransferBoard(scope)
+            FriendsSendQueue().enqueue("friend", "Alex", listOf(file), { false }, board, scope) { throw IOException("Enqueue must not connect") }
+            assertEquals(setOf(file.path), filesBeingSent(board.transfers.value))
+            val id = board.transfers.value.single().id
+            board.status(id, FriendTransferStatus.ACTIVE)
+            assertEquals(setOf(file.path), filesBeingSent(board.transfers.value))
+            board.status(id, FriendTransferStatus.DONE)
+            assertEquals(emptySet<String>(), filesBeingSent(board.transfers.value))
+        } finally { scope.cancel() }
+    }
+
     @Test fun overflowingBatchSizesCannotLeaveAnEarlierBatchPartiallyQueued() {
         val small = temp.newFile("small.bin").apply { writeBytes(byteArrayOf(1)) }
         val huge = (1..2).map { n -> object : File(temp.root, "huge$n.bin") { override fun length() = Long.MAX_VALUE } }

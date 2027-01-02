@@ -495,7 +495,8 @@ class ExplorerViewModel(
     fun uncompressItem(item: RemoteFileItem) = mutations.uncompressItem(item)
     fun moveItem(item: RemoteFileItem, destination: String) = mutations.moveItem(item, destination)
     fun deleteItem(item: RemoteFileItem) = mutations.deleteItem(item)
-    fun importDropped(paths: List<String>, destinationDirectory: String? = null) = mutations.importDropped(paths, destinationDirectory)
+    fun importDropped(paths: List<String>, destinationDirectory: String? = null, copy: Boolean = false) =
+        mutations.importDropped(paths, destinationDirectory, copy)
     fun clearPendingCopy() = copying.clearPendingCopy()
     fun copySelected(cut: Boolean = false) = copying.copySelected(cut)
     fun copyItem(item: RemoteFileItem) = copying.copyItem(item)

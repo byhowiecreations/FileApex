@@ -40,11 +40,31 @@ class ClipboardCompanionTargetTest {
     }
 
     @Test
-    fun otherModesIgnoreTheCompanion() {
+    fun theCompanionIsTheDefaultAndOldPicksDoNotCount() {
+        assertEquals(ClipboardShareMode.COMPANION, ClipboardShareMode.fromStorage(""))
+        assertEquals("a choice never made before this version", ClipboardShareMode.COMPANION, ClipboardShareMode.fromStorage("UNSET"))
+        assertEquals(
+            setOf("fx-aaa"),
+            ClipboardSharePolicy.resolveTargetIds(ClipboardShareMode.COMPANION, paired, setOf("fx-bbb"), companionDeviceId = "fx-aaa")
+        )
         assertEquals(
             emptySet<String>(),
-            ClipboardSharePolicy.resolveTargetIds(ClipboardShareMode.UNSET, paired, emptySet(), companionDeviceId = "fx-aaa")
+            ClipboardSharePolicy.resolveTargetIds(ClipboardShareMode.COMPANION, paired, setOf("fx-bbb"))
         )
+    }
+
+    /** A phone sends copies to computers only, and must not pick another one for a companion that is a phone. */
+    @Test
+    fun aCompanionThatCannotGetTheCopyIsNotReplaced() {
+        val peers = listOf(ClipboardSharePolicy.PeerRef("fx-aaa", isDesktop = true), ClipboardSharePolicy.PeerRef("fx-bbb", isDesktop = false))
+        assertEquals(
+            emptySet<String>(),
+            ClipboardSharePolicy.resolveBroadcastTargets(ClipboardShareMode.COMPANION, peers, emptySet(), desktopPeersOnly = true, companionDeviceId = "fx-bbb")
+        )
+    }
+
+    @Test
+    fun allDevicesIgnoresTheCompanion() {
         assertEquals(
             paired.toSet(),
             ClipboardSharePolicy.resolveTargetIds(ClipboardShareMode.ALL, paired, emptySet(), companionDeviceId = "fx-aaa")

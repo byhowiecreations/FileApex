@@ -107,7 +107,7 @@ fun FlickOverlayHost() {
                 flight = null
             }
             scope.launch {
-                pill = when (val outcome = FlickSender.send(target, request.path)) {
+                pill = when (val outcome = FlickSender.send(target, request.paths)) {
                     is FlickOutcome.Sent -> FlickPillStatus.Sent(AppI18n.t("flick_sent_to", outcome.deviceName))
                     is FlickOutcome.Failed -> FlickPillStatus.Failed(outcome.message)
                 }
@@ -180,8 +180,7 @@ fun FlickOverlayHost() {
                     onActiveChange = { FlickDragState.active = it; if (!it) FlickDragState.reset() },
                     onHoverChange = { FlickDragState.hovering = it },
                     onDrop = { link, position ->
-                        FlickDropLink.requestFor(link, position)?.let(FlickBus::post)
-                        FlickDropLink.consumes(link)
+                        FlickDropLink.dropInZone(link, position, FileApexServices.settings.transferEffects.dragToTopEnabled.value)
                     }
                 )
         )

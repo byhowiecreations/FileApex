@@ -21,6 +21,12 @@ data class ResumeOffsetResponse(
 )
 
 @Serializable
+data class TransferPeerStateResponse(
+    val transactionId: String,
+    val status: String
+)
+
+@Serializable
 data class TransferTransactionRecord(
     val transactionId: String,
     val senderDeviceId: String,

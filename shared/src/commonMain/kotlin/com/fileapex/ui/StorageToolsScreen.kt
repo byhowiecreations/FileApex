@@ -46,6 +46,7 @@ import com.fileapex.platform.StorageCategory
 import com.fileapex.platform.folderUsages
 import com.fileapex.ui.explorer.ItemDialogHost
 import com.fileapex.ui.theme.KineticStyleLook
+import com.fileapex.ui.tools.AppCachesPage
 import com.fileapex.ui.tools.CenteredNote
 import com.fileapex.ui.tools.CleanupPage
 import com.fileapex.ui.tools.DuplicatesPage
@@ -79,6 +80,7 @@ internal sealed interface ToolsPage {
     data object Folders : ToolsPage
     data class Cleanup(val kind: CleanupKind) : ToolsPage
     data object Trash : ToolsPage
+    data object AppCaches : ToolsPage
 }
 
 internal val ageChoices = listOf(30 to "storage_age_30d", 90 to "storage_age_90d", 365 to "storage_age_1y")
@@ -168,6 +170,7 @@ internal fun StorageToolsScreen(
                 ToolsPage.Folders -> stringRes("storage_folder_sizes")
                 is ToolsPage.Cleanup -> p.kind.label()
                 ToolsPage.Trash -> stringRes("storage_cat_trash")
+                ToolsPage.AppCaches -> stringRes("storage_app_caches")
             }
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
@@ -192,11 +195,23 @@ internal fun StorageToolsScreen(
             val current = scan
             val scanner = session.scanner
             when {
+                session.page == ToolsPage.AppCaches -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    Column(Modifier.fillMaxHeight().widthIn(max = ListMaxWidth).fillMaxWidth()) {
+                        AppCachesPage(
+                            state = session.appCaches,
+                            loading = session.appCachesLoading,
+                            scope = scope,
+                            onRefresh = session::refreshAppCaches,
+                            onError = { session.error = it }
+                        )
+                    }
+                }
                 current == null && scanner != null -> StorageFolderStart(
                     startFolder = startFolder,
                     filesRead = session.filesRead.takeIf { session.loading },
                     onScan = session::readFolder,
-                    onCancel = session::cancelScan
+                    onCancel = session::cancelScan,
+                    onOpenAppCaches = { session.page = ToolsPage.AppCaches }
                 )
                 current == null && session.loading -> CenteredNote(stringRes("storage_scanning"))
                 current == null -> CenteredNote(session.error ?: stringRes("storage_scan_failed"))
@@ -205,7 +220,7 @@ internal fun StorageToolsScreen(
                     else Modifier.fillMaxHeight().widthIn(max = ListMaxWidth).fillMaxWidth()
                     Column(pageModifier) {
                         when (val p = session.page) {
-                            ToolsPage.Home -> ToolsHome(current, session.trash, wide, columns) { session.page = it }
+                            ToolsPage.Home -> ToolsHome(current, session.trash, session.appCaches, wide, columns) { session.page = it }
                             ToolsPage.Largest -> FileListPage(current.largest, scope, session::onTrashed, onError = { session.error = it })
                             ToolsPage.Recent -> FileListPage(
                                 remember(current) { recentFiles(current.everything, currentTimeMillis()) }, scope, session::onTrashed, onError = { session.error = it }
@@ -221,6 +236,13 @@ internal fun StorageToolsScreen(
                             )
                             is ToolsPage.Cleanup -> CleanupPage(p.kind, current, scope, session::onTrashed) { session.error = it }
                             ToolsPage.Trash -> TrashPage(session.trash, scope, session::reload) { session.error = it }
+                            ToolsPage.AppCaches -> AppCachesPage(
+                                state = session.appCaches,
+                                loading = session.appCachesLoading,
+                                scope = scope,
+                                onRefresh = session::refreshAppCaches,
+                                onError = { session.error = it }
+                            )
                         }
                         ItemDialogHost()
                     }

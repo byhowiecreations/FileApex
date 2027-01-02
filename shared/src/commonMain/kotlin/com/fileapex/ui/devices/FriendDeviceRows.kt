@@ -89,7 +89,7 @@ class FriendDeviceActions internal constructor(
 
     fun drop(deviceId: String, paths: List<String>): Boolean {
         if (!isFriend(deviceId)) return false
-        scope.launch { FriendsHub.sendPaths(key(deviceId), paths) }
+        FriendsHub.queueSend(key(deviceId), paths)
         return true
     }
 }

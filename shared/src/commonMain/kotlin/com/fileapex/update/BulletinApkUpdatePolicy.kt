@@ -1,27 +1,32 @@
 package com.fileapex.update
 
-/**
- * Selective auto-download and update policy for Bulletin Board APK payloads.
- *
- * Restricts automatic background downloading strictly to APK files matching:
- * `FileApex-v[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z]*\.apk`
- */
+/** Which FileApex packages download and install by themselves, and which only when asked. */
 object BulletinApkUpdatePolicy {
-    val APK_NAME_REGEX = Regex("^FileApex-v[0-9]+\\.[0-9]+\\.[0-9]+[a-zA-Z]*(?: \\([0-9]+\\))?\\.apk$")
+    /** A FileApex release package for any processor. It installs only through the update checks. */
+    fun isReleaseApk(fileName: String?): Boolean =
+        fileName != null && AndroidReleaseApk.version(fileName) != null
 
-    fun matchesAutoUpdateApk(fileName: String?): Boolean {
-        if (fileName.isNullOrBlank()) return false
-        return APK_NAME_REGEX.matches(fileName.trim())
+    /** A release package this device may install by itself. Without a processor list nothing is installed anyway. */
+    fun matchesAutoUpdateApk(
+        fileName: String?,
+        deviceAbis: List<String> = PlatformUpdateInstaller.deviceAbis
+    ): Boolean {
+        if (fileName == null) return false
+        val abi = AndroidReleaseApk.abi(fileName) ?: return false
+        return deviceAbis.isEmpty() || abi == AndroidReleaseApk.preferredAbi(deviceAbis)
     }
 
     /** Install only after another FileApex device sent this package. Browsing and Send never do. */
-    fun installsWhenOpening(fileName: String?, receivedFromPeer: Boolean): Boolean =
-        receivedFromPeer && matchesAutoUpdateApk(fileName)
+    fun installsWhenOpening(
+        fileName: String?,
+        receivedFromPeer: Boolean,
+        deviceAbis: List<String> = PlatformUpdateInstaller.deviceAbis
+    ): Boolean = receivedFromPeer && matchesAutoUpdateApk(fileName, deviceAbis)
 
     /** Any other package installs only when the user taps it; FileApex release packages keep the update path. */
     fun installsOnUserTap(fileName: String?): Boolean {
         val name = fileName?.trim().orEmpty()
-        return name.endsWith(".apk", ignoreCase = true) && !matchesAutoUpdateApk(name)
+        return name.endsWith(".apk", ignoreCase = true) && !isReleaseApk(name)
     }
 
     /** A package that came from a peer is already local, so the sheet only appears when the install permission is missing. */
@@ -34,11 +39,8 @@ object BulletinApkUpdatePolicy {
     fun extractVersionFromApkName(fileName: String?): String? {
         if (fileName.isNullOrBlank()) return null
         val trimmed = fileName.trim()
-        val withoutCollision = trimmed.replace(Regex(""" \([0-9]+\)\.apk$"""), ".apk")
-        if (matchesAutoUpdateApk(withoutCollision)) {
-            return withoutCollision.removePrefix("FileApex-").removeSuffix(".apk")
-        }
-        val match = Regex("""v?[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9]*""").find(withoutCollision)
+        AndroidReleaseApk.version(trimmed)?.let { return it }
+        val match = Regex("""v?[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9]*""").find(trimmed)
         return match?.value?.let { if (it.startsWith("v")) it else "v$it" }
     }
 

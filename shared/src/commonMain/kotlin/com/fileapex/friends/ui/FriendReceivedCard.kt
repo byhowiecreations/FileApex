@@ -56,6 +56,7 @@ fun FriendReceivedHost() {
                             FriendSendIntake.Drop.NO_FRIEND -> "friends_send_dropped_no_friend"
                             FriendSendIntake.Drop.NOTHING_CHOSEN -> "friends_send_dropped_nothing"
                             FriendSendIntake.Drop.NOT_A_FILE -> "friends_send_dropped_not_file"
+                            FriendSendIntake.Drop.PHOTO_UNAVAILABLE -> "friends_send_dropped_photo_unavailable"
                             FriendSendIntake.Drop.UNAVAILABLE -> "friends_unavailable"
                             FriendSendIntake.Drop.PHOTO_NOT_CLEANED -> "friends_send_dropped_photo"
                         }),

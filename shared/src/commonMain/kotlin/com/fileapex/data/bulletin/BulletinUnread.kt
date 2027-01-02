@@ -21,7 +21,15 @@ object BulletinUnread {
      * store time, so a post written long ago by a device that was away still counts when it arrives. Battery alerts
      * have their own line.
      */
-    fun count(messages: List<MessageEntity>, selfId: String, seenAt: Long): Int = unreadIds(messages, selfId, seenAt).size
+    fun count(messages: List<MessageEntity>, selfId: String, seenAt: Long): Int = unreadRowIds(messages, selfId, seenAt).size
+
+    /** The rows with something unread; files posted together are one row. */
+    fun unreadRowIds(messages: List<MessageEntity>, selfId: String, seenAt: Long): Set<String> {
+        val unread = unreadIds(messages, selfId, seenAt)
+        if (unread.isEmpty()) return unread
+        val rows = BulletinFileSets.rowIds(messages.filter { !it.isDeleted })
+        return unread.map { rows[it] ?: it }.toSet()
+    }
 
     fun unreadIds(messages: List<MessageEntity>, selfId: String, seenAt: Long): Set<String> = messages
         .filter { !it.isDeleted && it.originDeviceId != selfId && it.updatedAt > seenAt && it.contentType != BulletinContentType.BATTERY_LOW }

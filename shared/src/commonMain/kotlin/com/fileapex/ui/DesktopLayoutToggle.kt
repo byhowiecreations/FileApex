@@ -38,34 +38,36 @@ fun DesktopLayoutToggle(
         FileApexServices.settings.desktop.setLayoutMode(next)
     }
 
-    val jaded = isFileApexTiledChrome()
-    if (jaded) {
-        Box(
-            modifier = modifier
-                .size(40.dp)
-                .clickable(onClick = onToggle),
-            contentAlignment = Alignment.Center
-        ) {
-            JadedRaisedTile(tileSize = 28.dp) {
+    DesktopHoverTooltip(text = desc) {
+        val jaded = isFileApexTiledChrome()
+        if (jaded) {
+            Box(
+                modifier = modifier
+                    .size(40.dp)
+                    .clickable(onClick = onToggle),
+                contentAlignment = Alignment.Center
+            ) {
+                JadedRaisedTile(tileSize = 28.dp) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = desc,
+                        tint = fileApexTileTint(),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        } else {
+            IconButton(
+                onClick = onToggle,
+                modifier = modifier
+            ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = desc,
-                    tint = fileApexTileTint(),
-                    modifier = Modifier.size(16.dp)
+                    tint = iconTint,
+                    modifier = Modifier.size(22.dp)
                 )
             }
-        }
-    } else {
-        IconButton(
-            onClick = onToggle,
-            modifier = modifier
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = desc,
-                tint = iconTint,
-                modifier = Modifier.size(22.dp)
-            )
         }
     }
 }

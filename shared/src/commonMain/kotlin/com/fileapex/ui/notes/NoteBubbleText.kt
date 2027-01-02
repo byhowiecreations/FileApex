@@ -12,11 +12,12 @@ internal class NoteBubbleText private constructor(
 
     companion object {
         fun of(item: NoteRecord): NoteBubbleText {
+            val isSet = item.setFiles.isNotEmpty()
             val attachmentName = item.attachmentFileName?.ifBlank { null }
             val caption = item.content.trim().takeIf { text ->
                 text.isNotEmpty() && text != attachmentName && !text.startsWith("[Synced note from Drive:")
             }
-            return NoteBubbleText(caption, attachmentName, caption ?: attachmentName ?: item.content.trim())
+            return NoteBubbleText(caption, attachmentName, if (isSet) caption.orEmpty() else caption ?: attachmentName ?: item.content.trim())
         }
     }
 }

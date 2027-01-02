@@ -2,8 +2,9 @@ package com.fileapex.domain.link
 
 import com.fileapex.domain.notifications.NotificationCompanion
 
-/** The device this node shows on Simple Home right now, whichever kind of node it is; empty off Simple Home. */
+/** What this node shows on Simple Home right now and what its link says about it. */
 object PairLinkState {
+    /** The computer a phone shows or the phone a computer shows; empty off Simple Home. */
     fun partnerId(): String = NotificationCompanion.desiredDeviceId().ifEmpty { PhoneLink.shownId() }
 
     /**

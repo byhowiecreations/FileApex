@@ -118,7 +118,7 @@ class ClipboardSettingsStore(private val store: SettingsKvStore) {
             sharing, receive, disclosure, accessibilityDisclosure, installPackagesDisclosure, multiCopyIntro, targetConfiguredFlag,
             viaCellular, accessibility, sendNotification, shizuku, autoSend, images
         ).forEach { it.forget() }
-        shareModeFlow.value = ClipboardShareMode.UNSET
+        shareModeFlow.value = ClipboardShareMode.COMPANION
         targetDevicesFlow.value = emptySet()
         privateKeyStored.value = ""
     }

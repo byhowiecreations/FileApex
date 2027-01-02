@@ -9,10 +9,13 @@ Browse, send and sync between your own devices without a cloud in the middle.**
 [![Platform](https://img.shields.io/badge/Platform-Android_|_macOS_|_Windows_|_Linux-blue.svg)](#download)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](#license)
 [![Status: new and moving fast](https://img.shields.io/badge/status-new_%26_moving_fast-f2a516.svg)](#download)
+[![iPhone & iPad: public beta](https://img.shields.io/badge/iPhone_%26_iPad-public_beta_on_TestFlight-0D96F6?logo=apple&logoColor=white)](https://getfileapex.com/ios-beta/)
 
 [**Download**](#download) • [**Features**](#features) • [**Pairing**](#pairing) • [**Notifications & Bulletin Board**](#notifications--bulletin-board) • [**Networking**](#networking) • [**Security**](#security) • [**Privacy**](#privacy) • [**License**](#license)
 
-Also available on: [**Google Play**](https://play.google.com/store/apps/details?id=com.fileapex)
+**Stores:** [Google Play](https://play.google.com/store/apps/details?id=com.fileapex) • [TestFlight beta for iPhone and iPad](https://getfileapex.com/ios-beta/)  
+**Mac:** [Homebrew](https://github.com/fileapex/homebrew-tap) (`brew install --cask fileapex/tap/fileapex`)  
+**Linux catalogs:** [AppImageHub](https://appimage.github.io/FileApex/) • [AM](https://github.com/ivan-hc/AM) • [deb-get](https://github.com/wimpysworld/deb-get)
 </div>
 
 ## 📰 In the press
@@ -73,13 +76,27 @@ Pair your phone, Mac and PC once, then move files, share the clipboard, send mes
 | Platform | Get it |
 | --- | --- |
 | **Android** | Get the `.apk` from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) or [Google Play](https://play.google.com/store/apps/details?id=com.fileapex) |
-| **macOS 14 or newer** (Apple Silicon / Intel) | Installer from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest), or with Homebrew: `brew install --cask fileapex/tap/fileapex` |
+| **macOS** (Apple Silicon / Intel, macOS 14 or newer) | Installer from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest), or [Homebrew](#macos-installation-with-homebrew): `brew install --cask fileapex/tap/fileapex` |
 | **Windows** | Installer from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
 | **Linux** | `.deb`, `.rpm`, Arch package (`.pkg.tar.zst`), or AppImage from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
-| **iPhone and iPad** | In testing. Join the beta at [getfileapex.com/ios-beta](https://getfileapex.com/ios-beta/) |
+| **iPhone and iPad** | Public beta on [TestFlight](https://getfileapex.com/ios-beta/) (iOS 15 or newer) |
 | **Firefox Extension** | Installer from the [latest release](https://github.com/byhowiecreations/FileApex/releases/latest) |
 
 Builds from GitHub check for updates and can install them from inside the app, after checking the file's SHA-256. The check is on by default and can be turned off in Settings. Play builds update through Google Play.
+
+### macOS Installation with Homebrew
+
+```bash
+brew install --cask fileapex/tap/fileapex
+```
+
+The cask installs the same signed and notarized app as the release page and needs macOS 14 (Sonoma) or newer. FileApex keeps updating itself from inside the app, so `brew upgrade` leaves it alone unless you add `--greedy`.  
+
+To remove it, run: 
+```bash
+brew uninstall --cask fileapex
+```
+Add `--zap` to also remove its settings and background service.
 
 ### Linux Installation
 
@@ -127,6 +144,8 @@ Received files go to the Downloads folder under `FileApex`.
 Updating: when the app finds a new version, an AppImage replaces its own file, and a `.deb` or `.rpm` install downloads the new package to your Downloads folder and opens it in your system installer. On Arch it opens the folder, and you run the `pacman -U` command again. To update by hand, quit FileApex, then replace the AppImage or install the new package over the old one.
 
 The AppImage also carries update information, so AppImageUpdate and AppImage catalogs can update it from the GitHub release.
+
+**Already use a package catalog?** FileApex is also listed in [AppImageHub](https://appimage.github.io/FileApex/), [AM](https://github.com/ivan-hc/AM) (`am -i fileapex`) and [deb-get](https://github.com/wimpysworld/deb-get) (`deb-get install fileapex`).
 
 Chromebook: the Linux app is not supported there, because the Linux container sits behind its own network and other devices cannot reach it.
 
